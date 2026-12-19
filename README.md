@@ -69,6 +69,8 @@ Full scaling curves (`2–32 cores`), stage-by-stage breakdowns, and NAMD trajec
 
 ## Build Instructions
 
+See the [single-GPU DF-RHF guide](tools/gpu/README.md) for CUDA builds, supported inputs and [accuracy checks](tools/gpu/research/README.md).
+
 ### Prerequisites
 - C++11 compiler with OpenMP 4.5+ (tested on GCC 8.5, GCC 10.2, and GCC 13.3)
 - MPI library (Intel MPI or OpenMPI)

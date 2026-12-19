@@ -67,6 +67,8 @@ class Matrix1e_ : public MatType{
 
 };
 
+// Allocate storage for matrices populated by a separate integral backend.
+struct AllocateOnly {};
 using Matrix1e = Matrix1e_<Matrix>;
 using ZMatrix1e = Matrix1e_<ZMatrix>;
 

@@ -32,8 +32,15 @@
 
 namespace bagel {
 
+class RHFBackend;
+
 class RHF : public SCF_base {
   protected:
+    RHF(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>, std::shared_ptr<const Reference>, CoreMatrices);
+    void compute_impl(RHFBackend* backend);
+    void report_convergence(double residual, int iterations) const;
+    void finish_rhf(std::shared_ptr<const Matrix> density);
+
     double lshift_;
     std::shared_ptr<LevelShift<DistMatrix>> levelshift_;
 

@@ -139,6 +139,30 @@ if test "x${with_mpi}" != xno; then
     AC_CHECK_HEADERS([mpi.h], [], [AC_MSG_ERROR([mpi.h not found or not working])], [])
 fi
 
+AC_ARG_ENABLE([cuda], AS_HELP_STRING([--enable-cuda], [Build the single GPU DF-RHF backend]), [], [enable_cuda=no])
+AC_ARG_WITH([gemmul8], AS_HELP_STRING([--with-gemmul8=DIR], [Enable optional Ozaki II in CUDA DF-RHF]), [], [with_gemmul8=no])
+AS_IF([test "x$with_gemmul8" != xno && test "x$enable_cuda" != xyes],
+      [AC_MSG_ERROR([--with-gemmul8 requires --enable-cuda])])
+AC_ARG_VAR([NVCC], [CUDA compiler])
+AC_ARG_VAR([NVCCFLAGS], [CUDA flags, e.g. -arch=native -ccbin=g++-12])
+AM_CONDITIONAL([BAGEL_CUDA], [test "x$enable_cuda" = xyes])
+AS_IF([test "x$enable_cuda" = xyes], [
+  AC_PATH_PROG([NVCC], [nvcc])
+  AS_IF([test -z "$NVCC"], [AC_MSG_ERROR([nvcc required for --enable-cuda])])
+  AC_CHECK_LIB([cudart], [cudaGetDeviceCount], [], [AC_MSG_ERROR([missing CUDA runtime])])
+  AC_CHECK_LIB([cublas], [cublasCreate_v2], [], [AC_MSG_ERROR([missing cuBLAS])])
+  AS_IF([test "x$with_gemmul8" != xno], [
+    AS_IF([test ! -f "$with_gemmul8/include/gemmul8.hpp" || test ! -f "$with_gemmul8/lib/libgemmul8.a"],
+          [AC_MSG_ERROR([expected GEMMul8 headers and lib/libgemmul8.a under --with-gemmul8=DIR])])
+    gemmul8_root=`cd "$with_gemmul8" && pwd`
+    NVCCFLAGS="-std=c++20 -DBAGEL_GEMMUL8 -I$gemmul8_root/include $NVCCFLAGS"
+    LIBS="$gemmul8_root/lib/libgemmul8.a -lcublasLt $LIBS"
+    AC_CHECK_LIB([cusolver], [cusolverDnDsyevd], [
+      NVCCFLAGS="-DBAGEL_CUSOLVER $NVCCFLAGS"
+      LIBS="-lcusolver $LIBS"
+    ], [AC_MSG_WARN([cuSOLVER unavailable, disabling gpu.resident_scf])])
+  ], [NVCCFLAGS="-std=c++14 $NVCCFLAGS"])
+])
 AC_CONFIG_FILES([Makefile
                  src/Makefile
                  src/util/Makefile

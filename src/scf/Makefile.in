@@ -14,6 +14,7 @@
 
 @SET_MAKE@
 
+
 VPATH = @srcdir@
 am__is_gnu_make = { \
   if test -z '$(MAKELEVEL)'; then \
@@ -88,6 +89,7 @@ PRE_UNINSTALL = :
 POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
+@BAGEL_CUDA_TRUE@am__append_1 = hf/cuda/rhf_cuda.cc hf/cuda/job.cc
 subdir = src/scf
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/ax_boost_base.m4 \
@@ -101,20 +103,28 @@ am__aclocal_m4_deps = $(top_srcdir)/m4/ax_boost_base.m4 \
 	$(top_srcdir)/configure.ac
 am__configure_deps = $(am__aclocal_m4_deps) $(CONFIGURE_DEPENDENCIES) \
 	$(ACLOCAL_M4)
-DIST_COMMON = $(srcdir)/Makefile.am $(am__DIST_COMMON)
+DIST_COMMON = $(srcdir)/Makefile.am $(noinst_HEADERS) \
+	$(am__DIST_COMMON)
 mkinstalldirs = $(install_sh) -d
 CONFIG_HEADER = $(top_builddir)/bagel_config.h
 CONFIG_CLEAN_FILES =
 CONFIG_CLEAN_VPATH_FILES =
 LTLIBRARIES = $(noinst_LTLIBRARIES)
 libbagel_scf_la_LIBADD =
+am__libbagel_scf_la_SOURCES_DIST = scf_base.cc atomicdensities.cc \
+	slater2e.cc hf/rhf.cc hf/fock_base.cc hf/fock.cc hf/uhf.cc \
+	hf/rohf.cc sohf/soscf.cc sohf/sofock.cc ks/dftgrid.cc \
+	ks/grid.cc ks/ks.cc ks/lebedev.cc dhf/dirac.cc dhf/dfock.cc \
+	dhf/diracgrad.cc giaohf/fock_london.cc giaohf/rhf_london.cc \
+	fmm/fmm.cc fmm/box.cc hf/cuda/rhf_cuda.cc hf/cuda/job.cc
 am__dirstamp = $(am__leading_dot)dirstamp
+@BAGEL_CUDA_TRUE@am__objects_1 = hf/cuda/rhf_cuda.lo hf/cuda/job.lo
 am_libbagel_scf_la_OBJECTS = scf_base.lo atomicdensities.lo \
 	slater2e.lo hf/rhf.lo hf/fock_base.lo hf/fock.lo hf/uhf.lo \
 	hf/rohf.lo sohf/soscf.lo sohf/sofock.lo ks/dftgrid.lo \
 	ks/grid.lo ks/ks.lo ks/lebedev.lo dhf/dirac.lo dhf/dfock.lo \
 	dhf/diracgrad.lo giaohf/fock_london.lo giaohf/rhf_london.lo \
-	fmm/fmm.lo fmm/box.lo
+	fmm/fmm.lo fmm/box.lo $(am__objects_1)
 libbagel_scf_la_OBJECTS = $(am_libbagel_scf_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -143,6 +153,7 @@ am__depfiles_remade = ./$(DEPDIR)/atomicdensities.Plo \
 	giaohf/$(DEPDIR)/rhf_london.Plo hf/$(DEPDIR)/fock.Plo \
 	hf/$(DEPDIR)/fock_base.Plo hf/$(DEPDIR)/rhf.Plo \
 	hf/$(DEPDIR)/rohf.Plo hf/$(DEPDIR)/uhf.Plo \
+	hf/cuda/$(DEPDIR)/job.Plo hf/cuda/$(DEPDIR)/rhf_cuda.Plo \
 	ks/$(DEPDIR)/dftgrid.Plo ks/$(DEPDIR)/grid.Plo \
 	ks/$(DEPDIR)/ks.Plo ks/$(DEPDIR)/lebedev.Plo \
 	sohf/$(DEPDIR)/sofock.Plo sohf/$(DEPDIR)/soscf.Plo
@@ -166,12 +177,13 @@ am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
 am__v_CXXLD_1 = 
 SOURCES = $(libbagel_scf_la_SOURCES)
-DIST_SOURCES = $(libbagel_scf_la_SOURCES)
+DIST_SOURCES = $(am__libbagel_scf_la_SOURCES_DIST)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
     *) (install-info --version) >/dev/null 2>&1;; \
   esac
+HEADERS = $(noinst_HEADERS)
 am__tagged_files = $(HEADERS) $(SOURCES) $(TAGS_FILES) $(LISP)
 # Read a list of newline-separated strings from the standard input,
 # and print each of them once, without duplicates.  Input order is
@@ -250,6 +262,8 @@ MPICC = @MPICC@
 MPICXX = @MPICXX@
 NM = @NM@
 NMEDIT = @NMEDIT@
+NVCC = @NVCC@
+NVCCFLAGS = @NVCCFLAGS@
 OBJDUMP = @OBJDUMP@
 OBJEXT = @OBJEXT@
 OTOOL = @OTOOL@
@@ -333,12 +347,14 @@ top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 AUTOMAKE_OPTIONS = subdir-objects
 noinst_LTLIBRARIES = libbagel_scf.la
-libbagel_scf_la_SOURCES = scf_base.cc atomicdensities.cc slater2e.cc hf/rhf.cc hf/fock_base.cc hf/fock.cc hf/uhf.cc hf/rohf.cc \
-sohf/soscf.cc sohf/sofock.cc ks/dftgrid.cc ks/grid.cc ks/ks.cc ks/lebedev.cc dhf/dirac.cc dhf/dfock.cc dhf/diracgrad.cc \
-giaohf/fock_london.cc giaohf/rhf_london.cc \
-fmm/fmm.cc fmm/box.cc
-
+libbagel_scf_la_SOURCES = scf_base.cc atomicdensities.cc slater2e.cc \
+	hf/rhf.cc hf/fock_base.cc hf/fock.cc hf/uhf.cc hf/rohf.cc \
+	sohf/soscf.cc sohf/sofock.cc ks/dftgrid.cc ks/grid.cc ks/ks.cc \
+	ks/lebedev.cc dhf/dirac.cc dhf/dfock.cc dhf/diracgrad.cc \
+	giaohf/fock_london.cc giaohf/rhf_london.cc fmm/fmm.cc \
+	fmm/box.cc $(am__append_1)
 AM_CXXFLAGS = -I$(top_srcdir)
+noinst_HEADERS = hf/rhf_backend.h hf/cuda/job.h hf/cuda/options.h
 all: all-am
 
 .SUFFIXES:
@@ -439,6 +455,16 @@ fmm/$(DEPDIR)/$(am__dirstamp):
 	@: > fmm/$(DEPDIR)/$(am__dirstamp)
 fmm/fmm.lo: fmm/$(am__dirstamp) fmm/$(DEPDIR)/$(am__dirstamp)
 fmm/box.lo: fmm/$(am__dirstamp) fmm/$(DEPDIR)/$(am__dirstamp)
+hf/cuda/$(am__dirstamp):
+	@$(MKDIR_P) hf/cuda
+	@: > hf/cuda/$(am__dirstamp)
+hf/cuda/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) hf/cuda/$(DEPDIR)
+	@: > hf/cuda/$(DEPDIR)/$(am__dirstamp)
+hf/cuda/rhf_cuda.lo: hf/cuda/$(am__dirstamp) \
+	hf/cuda/$(DEPDIR)/$(am__dirstamp)
+hf/cuda/job.lo: hf/cuda/$(am__dirstamp) \
+	hf/cuda/$(DEPDIR)/$(am__dirstamp)
 
 libbagel_scf.la: $(libbagel_scf_la_OBJECTS) $(libbagel_scf_la_DEPENDENCIES) $(EXTRA_libbagel_scf_la_DEPENDENCIES) 
 	$(AM_V_CXXLD)$(CXXLINK)  $(libbagel_scf_la_OBJECTS) $(libbagel_scf_la_LIBADD) $(LIBS)
@@ -453,6 +479,8 @@ mostlyclean-compile:
 	-rm -f giaohf/*.lo
 	-rm -f hf/*.$(OBJEXT)
 	-rm -f hf/*.lo
+	-rm -f hf/cuda/*.$(OBJEXT)
+	-rm -f hf/cuda/*.lo
 	-rm -f ks/*.$(OBJEXT)
 	-rm -f ks/*.lo
 	-rm -f sohf/*.$(OBJEXT)
@@ -476,6 +504,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@hf/$(DEPDIR)/rhf.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@hf/$(DEPDIR)/rohf.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@hf/$(DEPDIR)/uhf.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@hf/cuda/$(DEPDIR)/job.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@hf/cuda/$(DEPDIR)/rhf_cuda.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@ks/$(DEPDIR)/dftgrid.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@ks/$(DEPDIR)/grid.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@ks/$(DEPDIR)/ks.Plo@am__quote@ # am--include-marker
@@ -522,6 +552,7 @@ clean-libtool:
 	-rm -rf fmm/.libs fmm/_libs
 	-rm -rf giaohf/.libs giaohf/_libs
 	-rm -rf hf/.libs hf/_libs
+	-rm -rf hf/cuda/.libs hf/cuda/_libs
 	-rm -rf ks/.libs ks/_libs
 	-rm -rf sohf/.libs sohf/_libs
 
@@ -611,7 +642,7 @@ distdir-am: $(DISTFILES)
 	done
 check-am: all-am
 check: check-am
-all-am: Makefile $(LTLIBRARIES)
+all-am: Makefile $(LTLIBRARIES) $(HEADERS)
 installdirs:
 install: install-am
 install-exec: install-exec-am
@@ -647,6 +678,8 @@ distclean-generic:
 	-rm -f giaohf/$(am__dirstamp)
 	-rm -f hf/$(DEPDIR)/$(am__dirstamp)
 	-rm -f hf/$(am__dirstamp)
+	-rm -f hf/cuda/$(DEPDIR)/$(am__dirstamp)
+	-rm -f hf/cuda/$(am__dirstamp)
 	-rm -f ks/$(DEPDIR)/$(am__dirstamp)
 	-rm -f ks/$(am__dirstamp)
 	-rm -f sohf/$(DEPDIR)/$(am__dirstamp)
@@ -676,6 +709,8 @@ distclean: distclean-am
 	-rm -f hf/$(DEPDIR)/rhf.Plo
 	-rm -f hf/$(DEPDIR)/rohf.Plo
 	-rm -f hf/$(DEPDIR)/uhf.Plo
+	-rm -f hf/cuda/$(DEPDIR)/job.Plo
+	-rm -f hf/cuda/$(DEPDIR)/rhf_cuda.Plo
 	-rm -f ks/$(DEPDIR)/dftgrid.Plo
 	-rm -f ks/$(DEPDIR)/grid.Plo
 	-rm -f ks/$(DEPDIR)/ks.Plo
@@ -742,6 +777,8 @@ maintainer-clean: maintainer-clean-am
 	-rm -f hf/$(DEPDIR)/rhf.Plo
 	-rm -f hf/$(DEPDIR)/rohf.Plo
 	-rm -f hf/$(DEPDIR)/uhf.Plo
+	-rm -f hf/cuda/$(DEPDIR)/job.Plo
+	-rm -f hf/cuda/$(DEPDIR)/rhf_cuda.Plo
 	-rm -f ks/$(DEPDIR)/dftgrid.Plo
 	-rm -f ks/$(DEPDIR)/grid.Plo
 	-rm -f ks/$(DEPDIR)/ks.Plo

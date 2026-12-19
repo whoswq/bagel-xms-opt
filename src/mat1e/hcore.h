@@ -46,6 +46,7 @@ class Hcore : public Matrix1e {
     }
 
   public:
+    Hcore(std::shared_ptr<const Molecule> mol, AllocateOnly) : Matrix1e(mol), hso_(std::make_shared<HSO>(mol->nbasis())) { }
     Hcore() { }
     Hcore(std::shared_ptr<const Molecule> mol) : Hcore(mol, std::make_shared<const HcoreInfo>()) { }
     Hcore(std::shared_ptr<const Molecule> mol, std::shared_ptr<const HcoreInfo> hcoreinfo);

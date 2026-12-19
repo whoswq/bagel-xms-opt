@@ -86,15 +86,17 @@ class DFDist : public ParallelDF {
 template<class TBatch>
 class DFDist_ints : public DFDist {
   protected:
+    using Tasks = TaskQueue<DFIntTask<TBatch,TBatch::Nblocks()>>;
+
     void compute_3index(const std::vector<std::shared_ptr<const Shell>>& ashell,
                         const std::vector<std::shared_ptr<const Shell>>& b1shell,
                         const std::vector<std::shared_ptr<const Shell>>& b2shell,
                         const size_t asize, const size_t b1size, const size_t b2size,
-                        const size_t astart, const double thresh, const bool compute_inv) {
+                        const size_t astart, const double thresh, const bool compute_inv, Tasks* pending = nullptr) {
       Timer time;
 
       // making a task list
-      TaskQueue<DFIntTask<TBatch,TBatch::Nblocks()>> tasks(b1shell.size()*b2shell.size()*ashell.size());
+      Tasks tasks(b1shell.size()*b2shell.size()*ashell.size());
 
       auto i3 = std::make_shared<const Shell>(ashell.front()->spherical());
 
@@ -118,15 +120,24 @@ class DFDist_ints : public DFDist {
         j2 += i2->nbasis();
       }
       time.tick_print("3-index ints prep");
+      if (pending) {
+        *pending = std::move(tasks);
+        return;
+      }
       tasks.compute();
       time.tick_print("3-index ints");
 
     }
 
-  public:
     DFDist_ints(const int nbas, const int naux, const std::vector<std::shared_ptr<const Atom>>& atoms, const std::vector<std::shared_ptr<const Atom>>& aux_atoms,
-                const double thr, const bool inverse, const double dum, const bool average = false, const std::shared_ptr<Matrix> data2 = nullptr, const bool serial = false)
+                const double thr, const bool inverse, const double dum, const bool average, const std::shared_ptr<Matrix> data2,
+                const bool serial, Tasks* pending)
       : DFDist(nbas, naux, nullptr, nullptr, nullptr, serial) {
+
+      // Deferred jobs retain the shells and their destination. The caller must
+      // complete them before reading or redistributing any three-center block.
+      if (pending && (average || mpi__->size() != 1))
+        throw std::logic_error("Deferred DF requires local, unaveraged blocks");
 
       // 3index Integral is now made in DFBlock.
       std::vector<std::shared_ptr<const Shell>> ashell, b1shell, b2shell;
@@ -150,7 +161,7 @@ class DFDist_ints : public DFDist {
         block_.push_back(std::make_shared<DFBlock>(adist_shell, adist_averaged, asize, b1size, b2size, astart, 0, 0));
 
       // 3-index integrals
-      compute_3index(myashell, b1shell, b2shell, asize, b1size, b2size, astart, thr, inverse);
+      compute_3index(myashell, b1shell, b2shell, asize, b1size, b2size, astart, thr, inverse, pending);
 
       // 2-index integrals
       if (data2)
@@ -162,6 +173,12 @@ class DFDist_ints : public DFDist {
       if (average)
         average_3index();
     }
+
+  public:
+    DFDist_ints(const int nbas, const int naux, const std::vector<std::shared_ptr<const Atom>>& atoms, const std::vector<std::shared_ptr<const Atom>>& aux_atoms,
+                const double thr, const bool inverse, const double dum, const bool average = false,
+                const std::shared_ptr<Matrix> data2 = nullptr, const bool serial = false)
+      : DFDist_ints(nbas, naux, atoms, aux_atoms, thr, inverse, dum, average, data2, serial, nullptr) { }
 
 };
 

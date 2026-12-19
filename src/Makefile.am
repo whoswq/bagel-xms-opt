@@ -15,3 +15,38 @@ BAGEL_LDADD = libbagel.la $(INTLIBS)
 check_PROGRAMS = TestSuite
 TestSuite_SOURCES = test_main.cc
 TestSuite_LDADD = libbagel.la $(INTLIBS)
+
+# CUDA objects exchange plain descriptors and buffer pointers through host
+# entry points. No device link step or CUDA headers in the CPU ABI.
+cuda_common = util/cuda/runtime.cuh integral/cuda/integrals.cuh
+cuda_basis = util/constants.h integral/cuda/basis.h integral/cuda/device_basis.cuh
+cuda_ozaki = gpu/ozaki2.cuh gpu/packed_encode.cuh
+cuda_df = df/cuda/df_jk.h df/cuda/storage.h df/cuda/pipeline.cuh
+
+if BAGEL_CUDA
+AM_CXXFLAGS += -DBAGEL_CUDA
+libbagel_la_LIBADD += libbagel_cuda.a
+cuda_objects = cuda_integrals.o cuda_df.o cuda_scf.o
+cuda_compile = $(NVCC) -O3 -Xcompiler=-fPIC -I$(top_srcdir) -I. $(NVCCFLAGS)
+
+libbagel_cuda.a: $(cuda_objects)
+	$(AR) rcs $@ $^
+
+cuda_integrals.o: $(srcdir)/integral/cuda/integrals.cu $(cuda_common) $(cuda_basis) integral/cuda/rys.cuh rys_tables.inc
+	$(cuda_compile) -c $< -o $@
+cuda_df.o: $(srcdir)/df/cuda/df_jk.cu $(cuda_common) $(cuda_basis) $(cuda_df) $(cuda_ozaki)
+	$(cuda_compile) -c $< -o $@
+cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h util/cuda/runtime.cuh \
+  df/cuda/df_jk.h df/cuda/storage.h integral/cuda/basis.h
+	$(cuda_compile) -c $< -o $@
+
+rys_tables.inc: $(srcdir)/integral/cuda/tables.py integral/rys/_eriroot_1.cc integral/rys/_eriroot_2.cc \
+  integral/rys/_eriroot_3.cc integral/rys/_eriroot_4.cc integral/rys/_eriroot_5.cc \
+  integral/_carsph_20.cc integral/_carsph_30.cc integral/_carsph_40.cc
+	$(PYTHON) $< >$@.tmp && mv $@.tmp $@
+CLEANFILES = $(cuda_objects) libbagel_cuda.a rys_tables.inc rys_tables.inc.tmp
+endif
+
+EXTRA_DIST = $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) \
+  df/cuda/df_jk.cu integral/cuda/integrals.cu integral/cuda/rys.cuh \
+  integral/cuda/tables.py df/deferred_df.h scf/hf/cuda/resident.cu scf/hf/cuda/resident.h

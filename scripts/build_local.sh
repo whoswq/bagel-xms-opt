@@ -40,6 +40,13 @@ CONFIGURE_ARGS=(
   "--prefix=$PREFIX"
 )
 
+if [[ "${ENABLE_CUDA:-0}" == 1 ]]; then
+  CONFIGURE_ARGS+=("--enable-cuda")
+  if [[ -n "${GEMMUL8_ROOT:-}" ]]; then
+    CONFIGURE_ARGS+=("--with-gemmul8=$GEMMUL8_ROOT")
+  fi
+fi
+
 # Prevent dual OpenMP runtime loading (libgomp + libiomp5) on GCC/RHEL toolchains:
 # libiomp5 implements the full GOMP_* ABI, so --as-needed drops redundant libgomp.so.1.
 LDFLAGS_EFFECTIVE="-Wl,--as-needed ${LDFLAGS:-}"

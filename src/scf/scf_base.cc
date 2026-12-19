@@ -38,6 +38,11 @@ using namespace bagel;
 
 template <typename MatType, typename OvlType, typename HcType, class Enable>
 SCF_base_<MatType, OvlType, HcType, Enable>::SCF_base_(shared_ptr<const PTree> idat, shared_ptr<const Geometry> geom, shared_ptr<const Reference> re, const bool need_schwarz)
+ : SCF_base_(idat, geom, re, need_schwarz, CoreMatrices{}) { }
+
+template <typename MatType, typename OvlType, typename HcType, class Enable>
+SCF_base_<MatType, OvlType, HcType, Enable>::SCF_base_(shared_ptr<const PTree> idat, shared_ptr<const Geometry> geom,
+                                                    shared_ptr<const Reference> re, bool need_schwarz, CoreMatrices core)
  : Method(idat, geom, re), eig_(geom->nbasis()) {
 
   // if this is called by Opt
@@ -47,10 +52,12 @@ SCF_base_<MatType, OvlType, HcType, Enable>::SCF_base_(shared_ptr<const PTree> i
   dofmm_   = !(geom_->fmm() == nullptr);
 
   Timer scfb;
-  overlap_ = make_shared<const OvlType>(geom_);
+  if (bool(core.overlap) != bool(core.hcore))
+    throw logic_error("Incomplete SCF core matrices");
+  overlap_ = core.overlap ? core.overlap : make_shared<const OvlType>(geom_);
   scfb.tick_print("Overlap matrix");
 
-  hcore_ = make_shared<HcType>(geom_, geom_->hcoreinfo());
+  hcore_ = core.hcore ? core.hcore : make_shared<HcType>(geom_, geom_->hcoreinfo());
   scfb.tick_print("Hcore matrix");
 
   max_iter_ = idata_->get<int>("maxiter", 100);

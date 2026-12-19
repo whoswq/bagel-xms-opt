@@ -41,7 +41,11 @@ using namespace bagel;
 
 BOOST_CLASS_EXPORT_IMPLEMENT(Geometry)
 
-Geometry::Geometry(shared_ptr<const PTree> geominfo) : magnetism_(false), do_periodic_df_(false) {
+Geometry::Geometry(shared_ptr<const PTree> geominfo)
+ : Geometry(geominfo, DFSetup::Build, 0) { }
+
+Geometry::Geometry(shared_ptr<const PTree> geominfo, DFSetup setup, size_t max_df_bytes)
+ : magnetism_(false), do_periodic_df_(false) {
 
   // members of Molecule
   spherical_ = true;
@@ -139,7 +143,10 @@ Geometry::Geometry(shared_ptr<const PTree> geominfo) : magnetism_(false), do_per
 
   print_atoms();
 
-  common_init2(true, overlap_thresh_);
+  if (setup == DFSetup::Build && max_df_bytes && nbasis() &&
+      naux() > max_df_bytes / sizeof(double) / nbasis() / nbasis())
+    throw runtime_error("Insufficient host memory for the DF tensor");
+  common_init2(true, overlap_thresh_, setup == DFSetup::Defer);
   get_electric_field(geominfo);
 
   // FMM

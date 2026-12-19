@@ -664,6 +664,10 @@ ac_subst_vars='am__EXEEXT_FALSE
 am__EXEEXT_TRUE
 LTLIBOBJS
 LIBOBJS
+BAGEL_CUDA_FALSE
+BAGEL_CUDA_TRUE
+NVCCFLAGS
+NVCC
 BOOST_SERIALIZATION_LIB
 BOOST_UNIT_TEST_FRAMEWORK_LIB
 BOOST_REGEX_LIB
@@ -833,6 +837,8 @@ with_boost_unit_test_framework
 with_boost_serialization
 enable_openmp
 enable_smith
+enable_cuda
+with_gemmul8
 '
       ac_precious_vars='build_alias
 host_alias
@@ -849,7 +855,9 @@ CCC
 MPICC
 MPICXX
 LT_SYS_LIBRARY_PATH
-CXXCPP'
+CXXCPP
+NVCC
+NVCCFLAGS'
 
 
 # Initialize some variables set by options.
@@ -1492,6 +1500,7 @@ Optional Features:
   --disable-scalapack     disable scalapack.
   --enable-openmp         enable OpenMP shared-memory parallelism
   --disable-smith         disable SMITH code.
+  --enable-cuda           Build the single GPU DF-RHF backend
 
 Optional Packages:
   --with-PACKAGE[=ARG]    use PACKAGE [ARG=yes]
@@ -1537,6 +1546,7 @@ Optional Packages:
                           possible to specify a certain library for the linker
                           e.g.
                           --with-boost-serialization=boost_serialization-gcc-mt-d-1_33_1
+  --with-gemmul8=DIR      Enable optional Ozaki II in CUDA DF-RHF
 
 Some influential environment variables:
   PYTHON      the Python interpreter
@@ -1554,6 +1564,8 @@ Some influential environment variables:
   LT_SYS_LIBRARY_PATH
               User-defined run-time library search path.
   CXXCPP      C++ preprocessor
+  NVCC        CUDA compiler
+  NVCCFLAGS   CUDA flags, e.g. -arch=native -ccbin=g++-12
 
 Use these variables to override the choices made by `configure' or to help
 it to find libraries and programs with nonstandard names/locations.
@@ -19616,6 +19628,241 @@ fi
 done
 fi
 
+# Check whether --enable-cuda was given.
+if test ${enable_cuda+y}
+then :
+  enableval=$enable_cuda;
+else $as_nop
+  enable_cuda=no
+fi
+
+
+# Check whether --with-gemmul8 was given.
+if test ${with_gemmul8+y}
+then :
+  withval=$with_gemmul8;
+else $as_nop
+  with_gemmul8=no
+fi
+
+if test "x$with_gemmul8" != xno && test "x$enable_cuda" != xyes
+then :
+  as_fn_error $? "--with-gemmul8 requires --enable-cuda" "$LINENO" 5
+fi
+
+
+ if test "x$enable_cuda" = xyes; then
+  BAGEL_CUDA_TRUE=
+  BAGEL_CUDA_FALSE='#'
+else
+  BAGEL_CUDA_TRUE='#'
+  BAGEL_CUDA_FALSE=
+fi
+
+if test "x$enable_cuda" = xyes
+then :
+
+  # Extract the first word of "nvcc", so it can be a program name with args.
+set dummy nvcc; ac_word=$2
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_path_NVCC+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+  case $NVCC in
+  [\\/]* | ?:[\\/]*)
+  ac_cv_path_NVCC="$NVCC" # Let the user override the test with a path.
+  ;;
+  *)
+  as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $PATH
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_path_NVCC="$as_dir$ac_word$ac_exec_ext"
+    printf "%s\n" "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+  ;;
+esac
+fi
+NVCC=$ac_cv_path_NVCC
+if test -n "$NVCC"; then
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $NVCC" >&5
+printf "%s\n" "$NVCC" >&6; }
+else
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+fi
+
+
+  if test -z "$NVCC"
+then :
+  as_fn_error $? "nvcc required for --enable-cuda" "$LINENO" 5
+fi
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for cudaGetDeviceCount in -lcudart" >&5
+printf %s "checking for cudaGetDeviceCount in -lcudart... " >&6; }
+if test ${ac_cv_lib_cudart_cudaGetDeviceCount+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+  ac_check_lib_save_LIBS=$LIBS
+LIBS="-lcudart  $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+/* Override any GCC internal prototype to avoid an error.
+   Use char because int might match the return type of a GCC
+   builtin and then its argument prototype would still apply.  */
+char cudaGetDeviceCount ();
+int
+main (void)
+{
+return cudaGetDeviceCount ();
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  ac_cv_lib_cudart_cudaGetDeviceCount=yes
+else $as_nop
+  ac_cv_lib_cudart_cudaGetDeviceCount=no
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS=$ac_check_lib_save_LIBS
+fi
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_cudart_cudaGetDeviceCount" >&5
+printf "%s\n" "$ac_cv_lib_cudart_cudaGetDeviceCount" >&6; }
+if test "x$ac_cv_lib_cudart_cudaGetDeviceCount" = xyes
+then :
+  printf "%s\n" "#define HAVE_LIBCUDART 1" >>confdefs.h
+
+  LIBS="-lcudart $LIBS"
+
+else $as_nop
+  as_fn_error $? "missing CUDA runtime" "$LINENO" 5
+fi
+
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for cublasCreate_v2 in -lcublas" >&5
+printf %s "checking for cublasCreate_v2 in -lcublas... " >&6; }
+if test ${ac_cv_lib_cublas_cublasCreate_v2+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+  ac_check_lib_save_LIBS=$LIBS
+LIBS="-lcublas  $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+/* Override any GCC internal prototype to avoid an error.
+   Use char because int might match the return type of a GCC
+   builtin and then its argument prototype would still apply.  */
+char cublasCreate_v2 ();
+int
+main (void)
+{
+return cublasCreate_v2 ();
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  ac_cv_lib_cublas_cublasCreate_v2=yes
+else $as_nop
+  ac_cv_lib_cublas_cublasCreate_v2=no
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS=$ac_check_lib_save_LIBS
+fi
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_cublas_cublasCreate_v2" >&5
+printf "%s\n" "$ac_cv_lib_cublas_cublasCreate_v2" >&6; }
+if test "x$ac_cv_lib_cublas_cublasCreate_v2" = xyes
+then :
+  printf "%s\n" "#define HAVE_LIBCUBLAS 1" >>confdefs.h
+
+  LIBS="-lcublas $LIBS"
+
+else $as_nop
+  as_fn_error $? "missing cuBLAS" "$LINENO" 5
+fi
+
+  if test "x$with_gemmul8" != xno
+then :
+
+    if test ! -f "$with_gemmul8/include/gemmul8.hpp" || test ! -f "$with_gemmul8/lib/libgemmul8.a"
+then :
+  as_fn_error $? "expected GEMMul8 headers and lib/libgemmul8.a under --with-gemmul8=DIR" "$LINENO" 5
+fi
+    gemmul8_root=`cd "$with_gemmul8" && pwd`
+    NVCCFLAGS="-std=c++20 -DBAGEL_GEMMUL8 -I$gemmul8_root/include $NVCCFLAGS"
+    LIBS="$gemmul8_root/lib/libgemmul8.a -lcublasLt $LIBS"
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for cusolverDnDsyevd in -lcusolver" >&5
+printf %s "checking for cusolverDnDsyevd in -lcusolver... " >&6; }
+if test ${ac_cv_lib_cusolver_cusolverDnDsyevd+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+  ac_check_lib_save_LIBS=$LIBS
+LIBS="-lcusolver  $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+/* Override any GCC internal prototype to avoid an error.
+   Use char because int might match the return type of a GCC
+   builtin and then its argument prototype would still apply.  */
+char cusolverDnDsyevd ();
+int
+main (void)
+{
+return cusolverDnDsyevd ();
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  ac_cv_lib_cusolver_cusolverDnDsyevd=yes
+else $as_nop
+  ac_cv_lib_cusolver_cusolverDnDsyevd=no
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS=$ac_check_lib_save_LIBS
+fi
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_cusolver_cusolverDnDsyevd" >&5
+printf "%s\n" "$ac_cv_lib_cusolver_cusolverDnDsyevd" >&6; }
+if test "x$ac_cv_lib_cusolver_cusolverDnDsyevd" = xyes
+then :
+
+      NVCCFLAGS="-DBAGEL_CUSOLVER $NVCCFLAGS"
+      LIBS="-lcusolver $LIBS"
+
+else $as_nop
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: WARNING: cuSOLVER unavailable, disabling gpu.resident_scf" >&5
+printf "%s\n" "$as_me: WARNING: cuSOLVER unavailable, disabling gpu.resident_scf" >&2;}
+fi
+
+
+else $as_nop
+  NVCCFLAGS="-std=c++14 $NVCCFLAGS"
+fi
+
+fi
 ac_config_files="$ac_config_files Makefile src/Makefile src/util/Makefile src/util/input/Makefile src/util/io/Makefile src/util/parallel/Makefile src/util/math/Makefile src/asd/multisite/Makefile src/asd/dimer/Makefile src/asd/dmrg/Makefile src/asd/orbital/Makefile src/asd/Makefile src/wfn/Makefile src/grad/Makefile src/integral/Makefile src/scf/Makefile src/df/Makefile src/prop/Makefile src/smith/Makefile src/molecule/Makefile src/pt2/Makefile src/ci/Makefile src/ci/ciutil/Makefile src/ci/fci/Makefile src/ci/zfci/Makefile src/ci/ras/Makefile src/response/Makefile src/multi/Makefile src/multi/casscf/Makefile src/multi/zcasscf/Makefile src/mat1e/Makefile src/opt/Makefile src/basis/Makefile"
 
 cat >confcache <<\_ACEOF
@@ -19761,6 +20008,10 @@ Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 if test -z "${am__fastdepCXX_TRUE}" && test -z "${am__fastdepCXX_FALSE}"; then
   as_fn_error $? "conditional \"am__fastdepCXX\" was never defined.
+Usually this means the macro was only invoked conditionally." "$LINENO" 5
+fi
+if test -z "${BAGEL_CUDA_TRUE}" && test -z "${BAGEL_CUDA_FALSE}"; then
+  as_fn_error $? "conditional \"BAGEL_CUDA\" was never defined.
 Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 

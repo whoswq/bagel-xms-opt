@@ -44,6 +44,7 @@ class Overlap : public Matrix1e {
     }
 
   public:
+    Overlap(std::shared_ptr<const Molecule> mol, AllocateOnly) : Matrix1e(mol) { }
     Overlap() { }
     Overlap(std::shared_ptr<const Molecule>);
 

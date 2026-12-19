@@ -26,6 +26,9 @@
 #include <typeinfo>
 #include <src/bagel.h>
 #include <src/global.h>
+#ifdef BAGEL_CUDA
+#include <src/scf/hf/cuda/job.h>
+#endif
 #include <src/pt2/mp2/mp2grad.h>
 #include <src/grad/force.h>
 #include <src/grad/hess.h>
@@ -73,6 +76,22 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
   shared_ptr<Dimer> dimer;
 
   map<string, shared_ptr<const void>> saved;
+  auto keys = idata->get_child("bagel");
+#ifdef BAGEL_CUDA
+  unique_ptr<gpu::RHFJob> gpu_job;
+#endif
+  for (auto& item : *keys) {
+    if (item->get_child_optional("_gpu"))
+      throw runtime_error("_gpu is reserved. Use molecule.gpu to select CUDA.");
+    if (!item->get_child_optional("gpu.enabled") || !item->get<bool>("gpu.enabled")) continue;
+#ifndef BAGEL_CUDA
+    throw runtime_error("GPU requested in a CPU build. Configure with --enable-cuda.");
+#else
+    if (to_lower(item->get<string>("title", "")) != "molecule")
+      throw runtime_error("Enable CUDA in the molecule block");
+    gpu_job.reset(new gpu::RHFJob(*keys, *item->get_child("gpu")));
+#endif
+  }
   bool dodf = true;
   bool dofmm = false;
 
@@ -103,7 +122,11 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     }
 
     if (title == "molecule") {
-      cur_geom = cur_geom ? make_shared<Geometry>(*cur_geom, itree) : make_shared<Geometry>(itree);
+#ifdef BAGEL_CUDA
+      if (gpu_job) cur_geom = gpu_job->geometry(itree);
+      else
+#endif
+        cur_geom = cur_geom ? make_shared<Geometry>(*cur_geom, itree) : make_shared<Geometry>(itree);
       if (itree->get<bool>("restart", false))
         cur_ref.reset();
       if (cur_ref) {
@@ -147,6 +170,14 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
         throw runtime_error("molecule block is missing");
     } else {
       if (!itree->get<bool>("df",true)) dodf = false;
+#ifdef BAGEL_CUDA
+      // Only RHF may run without a host tensor. Every later consumer
+      // must pass the normal DF availability check after the handoff.
+      if (gpu_job && title == "hf") {
+        cur_ref = gpu_job->compute(itree, cur_geom, cur_ref);
+        return;
+      }
+#endif
       if (dodf && !cur_geom->df() && !cur_geom->do_periodic_df() && !dofmm) throw runtime_error("It seems that DF basis was not specified in molecule block");
     }
 
@@ -336,8 +367,6 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
       tie(ignore, cur_ref) = get_energy(title, itree, cur_geom, cur_ref);
     }
   };
-
-  shared_ptr<const PTree> keys = idata->get_child("bagel");
 
   for (auto& itree : *keys) {
 

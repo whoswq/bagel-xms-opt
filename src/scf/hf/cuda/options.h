@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <src/df/cuda/df_jk.h>
+
+namespace bagel {
+class PTree;
+
+namespace gpu {
+// Validated once, before allocating the host DF tensor. No private JSON
+// flags are needed to select a solver or to skip integral construction.
+enum class HostDF { None, Immediate, Overlap };
+
+struct RHFOptions {
+  RHFOptions(const PTree& blocks, const PTree& options);
+
+  Settings df;
+  HostDF host = HostDF::None;
+  bool integrals = true;
+  bool verify = false;
+  bool resident_scf = false;
+  bool reference_metric = false;
+};
+
+}  // namespace gpu
+}  // namespace bagel

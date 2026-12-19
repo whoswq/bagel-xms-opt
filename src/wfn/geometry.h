@@ -33,8 +33,10 @@
 #include <src/wfn/fmminfo.h>
 
 namespace bagel {
+class DeferredDF;
 
 class Geometry : public Molecule {
+    friend class DeferredDF; // Publish deferred DF only after all blocks are ready.
   protected:
     // integral screening
     double schwarz_thresh_;
@@ -114,6 +116,10 @@ class Geometry : public Molecule {
   public:
     Geometry() { }
     Geometry(std::shared_ptr<const PTree> idata);
+    // An external integral provider can defer the host tensor. A nonzero
+    // byte limit bounds the uncompressed host DF allocation.
+    enum class DFSetup { Build, Defer };
+    Geometry(std::shared_ptr<const PTree> idata, DFSetup setup, size_t max_df_bytes);
     Geometry(const std::vector<std::shared_ptr<const Atom>> atoms, std::shared_ptr<const PTree> o);
     Geometry(const Geometry& o, std::shared_ptr<const PTree> idata, const bool discard_prev_df = true);
     Geometry(const Geometry& o, std::shared_ptr<const Matrix> disp, std::shared_ptr<const PTree> geominfo, const bool rotate = true, const bool nodf = false);

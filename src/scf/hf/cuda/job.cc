@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <src/scf/hf/cuda/job.h>
+#include <src/scf/hf/cuda/options.h>
+#include <src/wfn/geometry.h>
+#include <src/util/string_util.h>
+#include <src/util/parallel/thread_budget.h>
+
+using namespace std;
+using namespace bagel;
+
+namespace {
+// PTree::get(key, default) silently uses the default on conversion failure.
+// A present but malformed device, budget or verification flag must fail.
+template <typename T>
+T option(const PTree& input, const string& key, T fallback) {
+  return input.get_child_optional(key) ? input.get<T>(key) : fallback;
+}
+}
+
+gpu::RHFJob::RHFJob(const PTree& blocks, const PTree& opt) : options_(new RHFOptions(blocks, opt)) {}
+
+gpu::RHFJob::~RHFJob() = default;
+
+gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
+  if (mpi__->size() != 1 || (blocks.size() != 2 && blocks.size() != 3))
+    throw runtime_error("CUDA requires one rank and molecule + hf with optional casscf");
+  auto it = blocks.begin();
+  auto mol = *it;
+  auto hf = *(++it);
+  if (to_lower(mol->get<string>("title", "")) != "molecule" || to_lower(hf->get<string>("title", "")) != "hf" ||
+      mol->get<string>("df_basis", "").empty() || mol->get_child_optional("primitive_vectors") ||
+      mol->get<bool>("cfmm", false) || mol->get<bool>("cartesian", false) || !hf->get<bool>("df", true) ||
+      hf->get<bool>("restart", false) || hf->get<bool>("_gradient", false) || !option(opt, "fock", true))
+    throw runtime_error("CUDA requires a molecular spherical DF-RHF single point with a fitting basis and GPU Fock");
+
+  integrals = option(opt, "integrals", true);
+  verify = option(opt, "verify", false);
+  reference_metric = option(opt, "reference_metric", false);
+  auto& cfg = df;
+  cfg.device = option(opt, "device", 0);
+  cfg.fraction = option(opt, "memory_fraction", 0.8);
+  cfg.storage = parse_storage(option(opt, "df_storage", string("auto")));
+  cfg.ozaki2 = option(opt, "ozaki2", false);
+  cfg.pipeline = option(opt, "pipeline", false);
+  resident_scf = option(opt, "resident_scf", false);
+  cfg.exchange_moduli = option(opt, "ozaki2_exchange_moduli", 14);
+  cfg.profile = option(opt, "profile", false);
+  if (cfg.device < 0 || !(cfg.fraction > 0 && cfg.fraction <= 1))
+    throw runtime_error("CUDA requires device >= 0 and 0 < memory_fraction <= 1");
+  const bool packed = cfg.storage == Storage::Packed || cfg.storage == Storage::Stream;
+  if (!integrals && cfg.storage == Storage::Direct)
+    throw runtime_error("Direct DF needs GPU integrals");
+  if (cfg.pipeline && (!cfg.ozaki2 || !integrals || verify || (!packed && cfg.storage != Storage::Auto)))
+    throw runtime_error("gpu.pipeline requires Ozaki II, CUDA integrals, auto/packed/stream storage and verify=false");
+  if (cfg.ozaki2 && !cfg.pipeline && cfg.storage != Storage::Auto && cfg.storage != Storage::Dense)
+    throw runtime_error("gpu.ozaki2 requires dense DF storage");
+  if (resident_scf && (!cfg.pipeline || blocks.size() != 2 || !mol->get<string>("molden_file", "").empty()))
+    throw runtime_error("gpu.resident_scf requires the standalone RHF pipeline and atomic guess");
+
+  if (!integrals || verify) host = HostDF::Immediate;
+  if (blocks.size() == 3) {
+    auto cas = *(++it);
+    if (to_lower(cas->get<string>("title", "")) != "casscf" || cas->get<bool>("restart", false)
+        || !cas->get<bool>("casscf_opt.enabled", false) || !cas->get<bool>("df", true))
+      throw runtime_error("CUDA after HF requires DF-CASSCF with casscf_opt enabled");
+    host = HostDF::Immediate;
+#ifdef _OPENMP
+    if (option(opt, "overlap_cas_df", true) && cfg.pipeline && mol->get<string>("molden_file", "").empty()
+        && resources__->max_num_threads() > 1)
+      host = HostDF::Overlap;
+#endif
+  }
+}
+
+shared_ptr<const Geometry> gpu::RHFJob::geometry(shared_ptr<const PTree> input) const {
+  const size_t budget = thread_budget::available_extra_worker_bytes(0, 0);
+  if (options_->host != HostDF::None && !budget)
+    throw runtime_error("Insufficient host memory for the DF tensor");
+  const auto setup = options_->host == HostDF::Immediate ? Geometry::DFSetup::Build : Geometry::DFSetup::Defer;
+  auto geom = make_shared<Geometry>(input, setup, budget);
+  if (geom->magnetism() || !geom->spherical() || !geom->naux() || !geom->nbasis())
+    throw runtime_error("CUDA DF-RHF requires nonmagnetic spherical primary and fitting bases");
+  if (options_->host == HostDF::Overlap && geom->naux() > budget / sizeof(double) / geom->nbasis() / geom->nbasis())
+    throw runtime_error("Insufficient host memory for the deferred DF tensor");
+  return geom;
+}

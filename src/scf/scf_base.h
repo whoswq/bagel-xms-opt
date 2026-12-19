@@ -39,6 +39,14 @@ template <typename MatType = Matrix, typename OvlType = Overlap, typename HcType
                       || (std::is_same<MatType, ZMatrix>::value && std::is_same<OvlType, ZOverlap>::value && std::is_same<HcType, ZHcore>::value))>::type>
 class SCF_base_ : public Method {
   protected:
+    // Supply both matrices together, or leave both empty for the standard CPU integrals.
+    struct CoreMatrices {
+      std::shared_ptr<const OvlType> overlap;
+      std::shared_ptr<const HcType> hcore;
+    };
+    SCF_base_(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>,
+              std::shared_ptr<const Reference>, bool need_schwarz, CoreMatrices);
+
     std::shared_ptr<const MatType> tildex_;
     std::shared_ptr<const OvlType> overlap_;
     std::shared_ptr<const HcType> hcore_;
