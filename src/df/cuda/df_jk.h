@@ -8,6 +8,7 @@
 namespace bagel {
 namespace gpu {
 enum class MatrixLocation { Host, Device };
+enum class MetricInverse { CPU, FP64, Ozaki2, Ozaki2Gemm, ProjectedCholesky };
 struct Settings {
   int device = 0;
   double fraction = 0.8;
@@ -32,6 +33,14 @@ class DFBackend {
   virtual size_t budget_bytes() const = 0;
   virtual void prefetch() = 0;
   virtual void metric(double* v) = 0;
+  // Produce the whitener on device. Only the pipeline accepts the
+  // nonsymmetric projected Cholesky factor. A null raw matrix asks
+  // the backend to generate the two-center integrals there as well.
+  // In async mode the caller retains raw until wait_for_prefetch() or
+  // backend destruction. Join before launching any further CUDA work.
+  virtual void inverse_metric(const double* raw, MetricInverse method, double threshold, bool async = false) = 0;
+  virtual void wait_for_prefetch() = 0;
+  // Pass a null inverse_half to consume the result of inverse_metric().
   virtual void prepare(const double* inverse_half, const double* raw, const double* reference) = 0;
   // D supplies the total Coulomb density. The exchange factor may include
   // fractional occupations during the superposition-of-atomic-densities guess.

@@ -7,6 +7,9 @@
 #include <sstream>
 #if defined(BAGEL_CUSOLVER) && __has_include(<cusolverDn.h>)
 #include <cusolverDn.h>
+#ifdef BAGEL_GEMMUL8
+#include <gemmul8.hpp>
+#endif
 #define BAGEL_RESIDENT_SCF
 #endif
 
@@ -46,11 +49,19 @@ __global__ void shift_virtual(double* a, int n, int occ, double shift) {
   if (i < n) a[i + i*n] += shift;
 }
 
-// Append the Pulay constraint to the active residual Gram matrix.
-__global__ void constrain(double* a, double* rhs, int count) {
+// LU destroys the Pulay system. Retain its Gram part in the same physical
+// slot order as the residual ring. DGEMV has just updated column 'slot'.
+__global__ void constrain(double* a, double* rhs, int count, double* gram, int depth, int slot) {
   int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i > count) return;
   const int ld = count + 1;
+  if (gram && i < count) {
+    // Each pair has one owner. Keep the lower triangle between iterations.
+    for (int j = 0; j <= i; ++j) {
+      if (i == slot) gram[i + j*depth] = gram[j + i*depth];
+      a[i + j*ld] = a[j + i*ld] = gram[i + j*depth];
+    }
+  }
   a[count + i*ld] = a[i + count*ld] = i == count ? 0. : -1.;
   rhs[i] = i == count ? -1. : 0.;
 }
@@ -69,7 +80,8 @@ class State final : public ResidentSCF {
   Blas blas;
   Solver solver;
   Buffer<> c, d, h, s, temp, rotation, eig, work, dots;
-  Buffer<> focks, errors, system, weights;
+  Buffer<> focks, errors, system, weights, gram;
+  bool ozaki_orbitals = false;
   Buffer<int> info, pivots;
   Buffer<SCFStep> result;
   size_t initial_h2d = 0, initial_d2h = 0;
@@ -86,17 +98,30 @@ class State final : public ResidentSCF {
     check_info("SCF symmetric eigensolve");
   }
 
+  void product(cublasOperation_t op, int rows, int cols, int k, const double* a, int lda,
+               const double* b, int ldb, double* out) {
+#ifdef BAGEL_GEMMUL8
+    if (ozaki_orbitals) {
+      gemmul8::gemm<double>(blas.h, op, CUBLAS_OP_N, rows, cols, k, &one, a, lda, b, ldb,
+                            &zero, out, rows, 18, true, work.p);
+      check(cudaGetLastError());
+      return;
+    }
+#endif
+    check(cublasDgemm(blas.h, op, CUBLAS_OP_N, rows, cols, k, &one, a, lda, b, ldb, &zero, out, rows));
+  }
+
   // C is initially the (possibly rectangular) orthogonalizer. Thereafter
   // it is the current orbital basis, as in RHF::compute_impl.
   void rotate(const double* f, double shift) {
-    check(cublasDgemm(blas.h, CUBLAS_OP_T, CUBLAS_OP_N, m, n, n, &one, c.p, n, f, n, &zero, temp.p, m));
-    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, m, m, n, &one, temp.p, m, c.p, n, &zero, rotation.p, m));
+    product(CUBLAS_OP_T, m, n, n, c.p, n, f, n, temp.p);
+    product(CUBLAS_OP_N, m, m, n, temp.p, m, c.p, n, rotation.p);
     if (shift != 0. && m > occ) {
       shift_virtual<<<(m-occ+127)/128, 128>>>(rotation.p, m, occ, shift);
       check(cudaGetLastError());
     }
     diagonalize(m);
-    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, m, m, &one, c.p, n, rotation.p, m, &zero, temp.p, n));
+    product(CUBLAS_OP_N, n, m, m, c.p, n, rotation.p, m, temp.p);
     std::swap(c.p, temp.p); // Both buffers always have nn elements.
     check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, n, n, occ, &two, c.p, n, c.p, n, &zero, d.p, n));
   }
@@ -134,9 +159,39 @@ class State final : public ResidentSCF {
     required = std::max(required, lu);
     if (traffic.live > budget || size_t(required) > (budget - traffic.live) / sizeof(double))
       throw runtime_error("Insufficient device budget for SCF solver workspace");
+    if (depth > 1 && depth <= 128 && size_t(depth)*depth + required <= (budget - traffic.live)/sizeof(double))
+      gram.resize(size_t(depth)*depth);
+#ifdef BAGEL_GEMMUL8
+    // The three square products reuse the solver workspace sequentially.
+    // Preserve the native path on strong FP64 devices, for small or rank-
+    // deficient bases, and when scratch would consume >1% of the DF budget.
+    if (n == m && n >= 512) {
+      int device, ratio;
+      check(cudaGetDevice(&device));
+      check(cudaDeviceGetAttribute(&ratio, cudaDevAttrSingleToDoublePrecisionPerfRatio, device));
+      if (ratio >= 16) {
+        double bytes = 0;
+        for (auto op : {CUBLAS_OP_T, CUBLAS_OP_N}) {
+          const auto query = gemmul8::gemm<double>(blas.h, op, CUBLAS_OP_N, n, n, n, &one, c.p, n, d.p, n,
+                                                   &zero, temp.p, n, 18, true, nullptr);
+          if (query.empty() || !(query[0] > 0. && query[0] <= budget/100)) {
+            bytes = 0;
+            break;
+          }
+          bytes = std::max(bytes, query[0]);
+        }
+        const size_t elements = (size_t(bytes) + sizeof(double) - 1) / sizeof(double);
+        if (elements && elements <= (budget - traffic.live)/sizeof(double) && elements <= 2147483647) {
+          required = std::max(required, int(elements));
+          ozaki_orbitals = true;
+        }
+      }
+    }
+#endif
     work.resize(required);
     std::cout << "  CUDA_RESIDENT_SCF n=" << n << " m=" << m << " nocc=" << occ << " history=" << depth
-              << " state_bytes=" << traffic.live - before << std::endl;
+              << " state_bytes=" << traffic.live - before << " orbital_moduli=" << (ozaki_orbitals ? 18 : 0)
+              << " incremental_diis=" << int(gram.p != nullptr) << std::endl;
   }
 
   void initialize(const double* guess, const double* x, const double* core, const double* overlap) override {
@@ -176,15 +231,19 @@ class State final : public ResidentSCF {
 
   void advance(double shift) override {
     count = std::min(count + 1, depth);
+    if (gram.p)
+      check(cublasDgemv(blas.h, CUBLAS_OP_T, nn, count, &one, errors.p, nn, errors.p + size_t(slot)*nn, 1,
+                        &zero, gram.p + slot*depth, 1));
     if (count == 1) {
       rotate(focks.p, shift);
     } else {
       // History columns form a ring. The same permutation of F and R
       // leaves the Pulay constraint and extrapolation unchanged.
       const int ld = count + 1;
-      check(cublasDgemm(blas.h, CUBLAS_OP_T, CUBLAS_OP_N, count, count, nn, &one, errors.p, nn,
-                        errors.p, nn, &zero, system.p, ld));
-      constrain<<<(ld+127)/128, 128>>>(system.p, weights.p, count);
+      if (!gram.p)
+        check(cublasDgemm(blas.h, CUBLAS_OP_T, CUBLAS_OP_N, count, count, nn, &one, errors.p, nn,
+                          errors.p, nn, &zero, system.p, ld));
+      constrain<<<(ld+127)/128, 128>>>(system.p, weights.p, count, gram.p, depth, slot);
       check(cudaGetLastError());
       solver_check(cusolverDnDgetrf(solver.handle, ld, ld, system.p, ld, work.p, pivots.p, info.p));
       check_info("DIIS factorization");

@@ -19,6 +19,7 @@ struct RHFOptions {
   bool verify = false;
   bool resident_scf = false;
   bool reference_metric = false;
+  MetricInverse metric_inverse = MetricInverse::CPU;
 };
 
 }  // namespace gpu

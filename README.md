@@ -71,6 +71,8 @@ Full scaling curves (`2–32 cores`), stage-by-stage breakdowns, and NAMD trajec
 
 See the [single-GPU DF-RHF guide](tools/gpu/README.md) for CUDA builds, supported inputs and [accuracy checks](tools/gpu/research/README.md).
 
+The [single-GPU RHF optimization notes](tools/gpu/research/README.md) show how fused Ozaki II kernels reduced TPE monomer runtime from 9.38 to 7.47 s on one RTX 3090. CPU metric inversion remains the default. The experimental GPU solvers missed the TPE energy tolerance.
+
 ### Prerequisites
 - C++11 compiler with OpenMP 4.5+ (tested on GCC 8.5, GCC 10.2, and GCC 13.3)
 - MPI library (Intel MPI or OpenMPI)

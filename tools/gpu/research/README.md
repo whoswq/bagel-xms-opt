@@ -1,5 +1,15 @@
 # 单卡基准与精度核查
 
+## RHF 优化经验
+
+单张 RTX 3090 上，TPE 单体的 30 轮 RHF 在保留 CPU 度量求逆时从 **9.381 s 降至 7.468 s**。复算用 `tpe1-resident.json`，白化用 18 模，交换收缩用 12 模，保留 `gpu.reference_metric=true` 和默认的 `gpu.metric_inverse=cpu`。
+
+- **按实际矩阵形状优化。** TPE 只有 88 个占据轨道。[半变换](rhf_fusion.md)直接读取筛选后的三角张量，把编码、INT8 乘加、模约简和 CRT 融合，按 Gram 布局写回。配合下三角 Gram 分块，稳态 J/K 从 130.38 降至 83.93 ms/轮。
+- **只复用不变的数据。** 白化时跨面板复用度量编码，每轮只编码一次轨道系数，DIIS 只更新最新残差对应的内积。[实测](rhf_fusion.json)中程序跟踪的显存峰值从 18.07 降至 14.27 GiB。
+- **分开测首次调用、预热和完整 RHF。** [Ozaki II 重构](metric_inverse.md)预热后很快，首次求逆仍以 FP64 较快。[投影 Cholesky](metric_subspace.md)只求被截断的子空间，另一组交错复测中整次 RHF 从 7.513 降至 6.472 s。
+
+**精度边界。** 融合优化与原 GPU 实现的 16 组能量对照均通过，`failed=0`、`abs_fallback=0`。[原 GPU 与 CPU 参考的差异](rhf_ozaki2.md)仍未解决。四种 GPU 度量求解选项相对 CPU 求逆也都未通过 TPE 能量验收，仅用于实验。
+
 [构建指南](../README.md)说明单卡 DF-RHF 的启用方式。请将生成的输入、二进制、日志、轨迹和 SQLite 文件放在源码树外的独立目录。项目内仅保存复算工具、必要的测试和汇总结果。
 
 ## RHF 回归检查

@@ -36,12 +36,27 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   integrals = option(opt, "integrals", true);
   verify = option(opt, "verify", false);
   reference_metric = option(opt, "reference_metric", false);
+  const auto inverse = to_lower(option(opt, "metric_inverse", string("cpu")));
+  if (inverse == "fp64")
+    metric_inverse = MetricInverse::FP64;
+  else if (inverse == "ozaki2")
+    metric_inverse = MetricInverse::Ozaki2;
+  else if (inverse == "ozaki2_gemm")
+    metric_inverse = MetricInverse::Ozaki2Gemm;
+  else if (inverse == "projected_cholesky")
+    metric_inverse = MetricInverse::ProjectedCholesky;
+  else if (inverse != "cpu")
+    throw runtime_error("gpu.metric_inverse must be cpu, fp64, ozaki2, ozaki2_gemm or projected_cholesky");
+  if (!integrals && metric_inverse != MetricInverse::CPU)
+    throw runtime_error("GPU metric inversion requires gpu.integrals=true");
   auto& cfg = df;
   cfg.device = option(opt, "device", 0);
   cfg.fraction = option(opt, "memory_fraction", 0.8);
   cfg.storage = parse_storage(option(opt, "df_storage", string("auto")));
   cfg.ozaki2 = option(opt, "ozaki2", false);
   cfg.pipeline = option(opt, "pipeline", false);
+  if (metric_inverse == MetricInverse::ProjectedCholesky && !cfg.pipeline)
+    throw runtime_error("gpu.metric_inverse=projected_cholesky requires gpu.pipeline=true");
   resident_scf = option(opt, "resident_scf", false);
   cfg.exchange_moduli = option(opt, "ozaki2_exchange_moduli", 14);
   cfg.profile = option(opt, "profile", false);

@@ -20,8 +20,8 @@ TestSuite_LDADD = libbagel.la $(INTLIBS)
 # entry points. No device link step or CUDA headers in the CPU ABI.
 cuda_common = util/cuda/runtime.cuh integral/cuda/integrals.cuh
 cuda_basis = util/constants.h integral/cuda/basis.h integral/cuda/device_basis.cuh
-cuda_ozaki = gpu/ozaki2.cuh gpu/packed_encode.cuh
-cuda_df = df/cuda/df_jk.h df/cuda/storage.h df/cuda/pipeline.cuh
+cuda_ozaki = gpu/ozaki2.cuh gpu/packed_encode.cuh gpu/cas_fast_encode.cuh gpu/cas_crt13.cuh gpu/int8_mma.cuh
+cuda_df = df/cuda/df_jk.h df/cuda/metric.cuh df/cuda/metric_subspace.cuh df/cuda/storage.h df/cuda/pipeline.cuh gpu/rhf_half.cuh gpu/rhf_gram.cuh
 
 if BAGEL_CUDA
 AM_CXXFLAGS += -DBAGEL_CUDA

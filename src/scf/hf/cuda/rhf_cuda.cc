@@ -9,6 +9,7 @@
 #include <src/mat1e/kinetic.h>
 #include <src/mat1e/nai.h>
 #include <cmath>
+#include <future>
 #include <sstream>
 
 using namespace bagel;
@@ -52,6 +53,14 @@ struct ReferenceMetric : DFDist {
     for (auto& atom : geom.aux_atoms()) shells.insert(shells.end(), atom->shells().begin(), atom->shells().end());
     compute_2index(shells, geom.overlap_thresh(), invert);
   }
+
+  shared_ptr<const Matrix> inverse_half(double threshold) {
+    Timer timer;
+    data2_->inverse_half(threshold);
+    data2_->localize();
+    timer.tick_print("computing inverse");
+    return data2_;
+  }
 };
 
 // Local to this translation unit. No device state or configuration is
@@ -64,7 +73,16 @@ class CudaRHF final : public RHF, private RHFBackend {
   vector<double> work_;
   vector<int> iwork_;
 
-  static CoreMatrices core_matrices(const shared_ptr<const Geometry>&, int device, bool verify);
+  struct Startup {
+    CoreMatrices core;
+    unique_ptr<ReferenceMetric> raw_metric;
+    // Destroy the worker before the matrix it reads, including if the
+    // base class throws while constructing the AO orthogonalizer.
+    unique_ptr<DFBackend> early;
+  };
+  static Startup startup(const shared_ptr<const Geometry>&, const RHFOptions&);
+  CudaRHF(shared_ptr<const PTree>, shared_ptr<const Geometry>, shared_ptr<const Reference>,
+          const RHFOptions&, Startup);
   void diagonalize_local(Matrix&, VectorB&);
   void compute_resident();
   void diagonalize(DistMatrix& a, VectorB& values) override {
@@ -78,8 +96,8 @@ class CudaRHF final : public RHF, private RHFBackend {
                                  shared_ptr<const Matrix>&) override;
 
  public:
-  CudaRHF(shared_ptr<const PTree>, shared_ptr<const Geometry>, shared_ptr<const Reference>,
-          const RHFOptions&);
+  CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, shared_ptr<const Reference> ref,
+          const RHFOptions& options) : CudaRHF(hf, geom, ref, options, startup(geom, options)) {}
   void compute() override {
     if (resident_) return compute_resident();
     compute_impl(this);
@@ -88,9 +106,8 @@ class CudaRHF final : public RHF, private RHFBackend {
 };
 
 CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, shared_ptr<const Reference> ref,
-                 const RHFOptions& options)
-    : RHF(hf, geom, ref, options.integrals ? core_matrices(geom, options.df.device, options.verify) : CoreMatrices{}),
-      verify_(options.verify), pipeline_(options.df.pipeline) {
+                 const RHFOptions& options, Startup initial)
+    : RHF(hf, geom, ref, initial.core), verify_(options.verify), pipeline_(options.df.pipeline) {
   auto cfg = options.df;
   const bool integrals = options.integrals, overlap_df = options.host == HostDF::Overlap;
   if (!dodf_ || do_grad_ || dofmm_ || geom->magnetism() || restart_ || restarted_)
@@ -107,21 +124,45 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
   if (!geom->spherical() || !ao.n || !aux.n || ao.n != geom->nbasis() || aux.n != geom->naux())
     throw runtime_error("CUDA DF-RHF requires spherical primary and fitting bases");
   Timer t;
-  backend_ = make_df_backend(cfg, ao, aux);
+  const bool early_metric = bool(initial.early);
+  if (early_metric) {
+    initial.early->wait_for_prefetch();
+    backend_ = std::move(initial.early);
+  } else {
+    backend_ = make_df_backend(cfg, ao, aux);
+  }
   if (options.resident_scf) {
     if (coeff_ || deferred_ || overlap_df) throw logic_error("Unexpected reference or deferred DF in resident RHF");
     resident_ = make_resident_scf(*backend_, n, tildex_->mdim(), nocc_, min(diis_size_, max_iter_));
   }
-  if (pipeline_) backend_->prefetch();
+  const bool device_metric = options.metric_inverse != MetricInverse::CPU;
+  if (pipeline_ && !device_metric) backend_->prefetch();
   auto df = geom->df();
   if (overlap_df) deferred_.reset(new DeferredDF(*geom));
   auto cpu_metric = [&]() -> shared_ptr<const Matrix> {
     if (deferred_) return deferred_->metric();
     if (df) return df->data2();
+    if (initial.raw_metric) return initial.raw_metric->inverse_half(geom->overlap_thresh());
     return ReferenceMetric(*geom, true).data2();
   };
   shared_ptr<const Matrix> m;
-  if (integrals && options.reference_metric) {
+  if (device_metric) {
+    // Use the identical raw CPU matrix for comparisons. The CPU fallback
+    // for a rank-deficient GPU metric applies only to the default CPU mode.
+    if ((options.reference_metric || verify_) && !initial.raw_metric)
+      initial.raw_metric.reset(new ReferenceMetric(*geom, false));
+    if (verify_) {
+      Matrix raw(aux.n, aux.n);
+      backend_->metric(raw.data());
+      compare("metric", raw, *initial.raw_metric->data2());
+    }
+    const double* raw = options.reference_metric ? initial.raw_metric->data2()->data() : nullptr;
+    if (!early_metric) backend_->inverse_metric(raw, options.metric_inverse, geom->overlap_thresh());
+    initial.raw_metric.reset();
+    t.tick_print(early_metric ? "CUDA metric wait and SCF setup" : "CUDA metric inverse half");
+    // Reuse the eigensolver workspace budget for the three-center panels.
+    if (pipeline_) backend_->prefetch();
+  } else if (integrals && options.reference_metric) {
     // Skip a redundant eigensolve on systems known to require the CPU projector.
     if (verify_) {
       Matrix raw(aux.n, aux.n);
@@ -148,7 +189,8 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
   }
   if ((!integrals || verify_) && !df) throw logic_error("Missing CPU reference DF");
   auto prepare = [&] {
-    backend_->prepare(integrals ? m->data() : df->data2()->data(), integrals ? nullptr : df->block(0)->data(),
+    const double* inverse = device_metric ? nullptr : (integrals ? m->data() : df->data2()->data());
+    backend_->prepare(inverse, integrals ? nullptr : df->block(0)->data(),
                       integrals && verify_ ? df->block(0)->data() : nullptr);
   };
   if (deferred_) deferred_->run(prepare);
@@ -181,7 +223,8 @@ void CudaRHF::compute_resident() {
   throw runtime_error("Accelerated RHF did not converge");
 }
 
-CudaRHF::CoreMatrices CudaRHF::core_matrices(const shared_ptr<const Geometry>& geom, int device, bool verify) {
+CudaRHF::Startup CudaRHF::startup(const shared_ptr<const Geometry>& geom, const RHFOptions& options) {
+  if (!options.integrals) return {};
   Timer timer;
   if (!geom->spherical() || !geom->hcoreinfo()->standard() || geom->external() || geom->has_finite_nucleus() ||
       geom->magnetism())
@@ -196,15 +239,37 @@ CudaRHF::CoreMatrices CudaRHF::core_matrices(const shared_ptr<const Geometry>& g
   auto overlap = make_shared<Overlap>(geom, AllocateOnly{});
   auto core = make_shared<Hcore>(geom, AllocateOnly{});
   Matrix v(ao.n, ao.n);
-  one_electron(device, ao, atoms, overlap->data(), core->data(), v.data());
-  if (verify) {
+  auto compute = [&] { one_electron(options.df.device, ao, atoms, overlap->data(), core->data(), v.data()); };
+  unique_ptr<ReferenceMetric> metric;
+  // For smaller fitting bases the two-center work rarely covers the cost
+  // of starting a separate CUDA worker.
+  constexpr int min_overlap_aux = 2048;
+  // Keep BAGEL and MPI calls on the caller. CUDA work can start early.
+  if (options.df.pipeline && options.reference_metric && options.host == HostDF::None &&
+      geom->naux() >= min_overlap_aux && !geom->df()) {
+    auto gpu = std::async(std::launch::async, compute);
+    metric.reset(new ReferenceMetric(*geom, false));
+    gpu.get();
+  } else {
+    compute();
+  }
+  if (options.verify) {
     compare("S", *overlap, Overlap(geom));
     compare("T", *core, Kinetic(geom));
     compare("V", v, NAI(geom));
   }
   *core += v;
-  timer.tick_print("CUDA S, T and V");
-  return {overlap, core};
+  timer.tick_print(metric ? "CUDA S, T, V + CPU 2-index" : "CUDA S, T and V");
+  unique_ptr<DFBackend> early;
+  if (metric && options.metric_inverse != MetricInverse::CPU) {
+    auto cfg = options.df;
+    cfg.host_budget = thread_budget::available_extra_worker_bytes(0, 0);
+    const auto aux = flatten(geom->aux_atoms());
+    if (aux.n != geom->naux()) throw runtime_error("Invalid CUDA fitting basis dimension");
+    early = make_df_backend(cfg, ao, aux);
+    early->inverse_metric(metric->data2()->data(), options.metric_inverse, geom->overlap_thresh(), true);
+  }
+  return {{overlap, core}, std::move(metric), std::move(early)};
 }
 
 // Keep BAGEL's original eigensolver for the ill-conditioned fitting metric.

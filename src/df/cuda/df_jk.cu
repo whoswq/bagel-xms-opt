@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/df/cuda/df_jk.h>
+#include <src/df/cuda/metric.cuh>
+#include <src/df/cuda/metric_subspace.cuh>
 #include <src/integral/cuda/device_basis.cuh>
 #ifdef BAGEL_GEMMUL8
 #include <gemmul8.hpp>
 #include <src/gpu/packed_encode.cuh>
+#include <src/gpu/rhf_half.cuh>
+#include <src/gpu/rhf_gram.cuh>
 #endif
 #include <atomic>
 #include <cstring>
@@ -165,13 +169,16 @@ class CudaDF final : public DFBackend {
     // Keep the full raw triangle only when it fits alongside all whitened planes.
     const size_t tile = std::min<size_t>(pairs, std::max(8192, 5 * n));
     if (!cfg.pipeline) return;
-    if (traffic.live >= ops.limit || size_t(q) * q * sizeof(double) >= ops.limit - traffic.live)
+    // Count the inverse once whether it was computed before the prefetch
+    // on the device or will be uploaded after the host eigensolve.
+    const size_t reserved = traffic.live - metric_inv.count * sizeof(double);
+    if (reserved >= ops.limit || size_t(q) * q * sizeof(double) >= ops.limit - reserved)
       throw runtime_error("Insufficient CUDA memory after reserving SCF state");
-    if (traffic.live / sizeof(double) + 2 * pairs * q + 3 * tile * q + 4 * size_t(q) * q + 12 * n2 + (size_t(12) << 20) > budget) {
+    if (reserved / sizeof(double) + 2 * pairs * q + 3 * tile * q + 4 * size_t(q) * q + 12 * n2 + (size_t(12) << 20) > budget) {
       if (cfg.storage == Storage::Stream) return;
       // The worker has its own thread-local tracker. Reserve the main
       // thread's device buffers and metric before planning the raw panels.
-      size_t limit = ops.limit - traffic.live - size_t(q) * q * sizeof(double);
+      size_t limit = ops.limit - reserved - size_t(q) * q * sizeof(double);
       pending = std::async(std::launch::async, [this, limit] {
         check(cudaSetDevice(cfg.device));
         pipe.prefetch_in_place(cfg, ao, aux, device, limit);
@@ -189,21 +196,111 @@ class CudaDF final : public DFBackend {
     });
 #endif
   }
-  void metric(double* v) override {
+  void wait_for_prefetch() override {
+#ifdef BAGEL_GEMMUL8
+    if (pending.valid()) {
+      auto extra = pending.get();
+      traffic.peak = std::max(traffic.peak, traffic.live + extra.peak);
+      // A streamed prefetch transfers the packed buffers to this thread.
+      traffic.live += extra.live;
+      traffic.h2d += extra.h2d;
+      traffic.d2h += extra.d2h;
+    }
+#endif
+  }
+  void raw_metric(double* mat) {
     Basis b = aux;
     b.shells.push_back({{0, 0, 0}, 0., 0, 0, int(b.primitives.size()), 1});
     b.primitives.push_back({0., 1.});
     DeviceBasis db;
     db.init(b);
+    integrals(b, aux, db, 0, aux.shells.size(), 0, q, mat, true);
+  }
+  void metric(double* v) override {
     Buffer<> mat(size_t(q) * q);
-    integrals(b, aux, db, 0, aux.shells.size(), 0, q, mat.p, true);
+    raw_metric(mat.p);
     mat.download(v, mat.count);
     for (int j = 0; j < q; j++)
       for (int i = 0; i < j; i++) v[i + size_t(j) * q] = v[j + size_t(i) * q];
   }
+  void inverse_metric(const double* raw, MetricInverse method, double threshold, bool async) override {
+#ifdef BAGEL_METRIC_SOLVER
+    auto start = Clock::now();
+    const size_t qq = size_t(q) * q;
+    if (traffic.live > budget_bytes() || qq > (budget_bytes() - traffic.live) / (2 * sizeof(double)))
+      throw runtime_error("Insufficient CUDA storage for metric inversion");
+    metric_inv.resize(qq);
+#ifdef BAGEL_GEMMUL8
+    if (async) {
+      const size_t limit = budget_bytes() - traffic.live;
+      pending = std::async(std::launch::async, [this, raw, method, threshold, limit, start] {
+        check(cudaSetDevice(cfg.device));
+        solve_metric(raw, method, threshold, limit, start);
+        return traffic;
+      });
+      return;
+    }
+#endif
+    solve_metric(raw, method, threshold, budget_bytes(), start);
+#else
+    throw runtime_error("CUDA metric inversion requires a build with cuSOLVER");
+#endif
+  }
+#ifdef BAGEL_METRIC_SOLVER
+  void solve_metric(const double* raw, MetricInverse method, double threshold, size_t limit, Clock::time_point start) {
+    const size_t qq = size_t(q) * q;
+    Buffer<> vectors(qq);
+    if (raw)
+      vectors.upload(raw, qq);
+    else
+      raw_metric(vectors.p);
+    if (method == MetricInverse::ProjectedCholesky) {
+      if (!cfg.pipeline) throw runtime_error("Projected Cholesky needs the DF whitening pipeline");
+#ifdef BAGEL_METRIC_CHOLESKY
+      if (coulomb::projected_cholesky(blas.h, q, threshold, vectors.p, metric_inv.p, limit, cfg.profile,
+                                      raw != nullptr, start)) return;
+      std::cout << "  CUDA projected Cholesky rejected, using full ozaki2_gemm metric" << std::endl;
+      method = MetricInverse::Ozaki2Gemm;
+#else
+      throw runtime_error("Projected Cholesky requires cuSOLVER 11.4.3 or newer");
+#endif
+    }
+    coulomb::InverseHalf solve(blas.h, q, method, vectors.p, metric_inv.p, limit);
+    vector<double> eig;
+    auto ready = Clock::now();
+    solve.diagonalize(vectors.p, eig);
+    auto factorized = Clock::now();
+    const int removed = std::upper_bound(eig.begin(), eig.end(), threshold) - eig.begin();
+    if (removed == q) throw runtime_error("No Coulomb eigenvalues above cutoff");
+    if (removed) {
+      std::ostringstream msg;
+      msg << "  CUDA metric discarded " << removed << " / " << q
+          << " directions at cutoff " << threshold << " (experimental GPU projector)";
+      std::cout << msg.str() << std::endl;
+    }
+    solve.scale(vectors.p, threshold);
+    solve.reconstruct(vectors.p, metric_inv.p);
+    if (cfg.profile) {
+      check(cudaStreamSynchronize(nullptr));
+      auto end = Clock::now();
+      std::ostringstream msg;
+      msg << "  CUDA_METRIC source=" << (raw ? "cpu" : "cuda")
+          << " method=" << (method == MetricInverse::FP64 ? "fp64" :
+                              method == MetricInverse::Ozaki2 ? "ozaki2" : "ozaki2_gemm")
+          << " n=" << q << " cutoff=" << threshold << " removed=" << removed
+          << " last_removed=" << (removed ? eig[removed-1] : 0.) << " first_kept=" << eig[removed]
+          << " setup_s=" << std::chrono::duration<double>(ready - start).count()
+          << " eig_s=" << std::chrono::duration<double>(factorized - ready).count()
+          << " restore_s=" << std::chrono::duration<double>(end - factorized).count()
+          << " total_s=" << std::chrono::duration<double>(end - start).count();
+      std::cout << msg.str() << std::endl;
+    }
+  }
+#endif
   void prepare(const double* m, const double* raw_cpu, const double* reference) override {
     const size_t qq = size_t(q) * q;
-    metric_inv.upload(m, qq);
+    if (m) metric_inv.upload(m, qq);
+    if (metric_inv.count != qq) throw runtime_error("Missing inverse Coulomb metric");
     if (!raw_cpu) {
       for (auto& s : ao.shells)
         if (s.l > 2) throw runtime_error("CUDA ERI supports primary s through d; use gpu.integrals=false");
@@ -212,14 +309,7 @@ class CudaDF final : public DFBackend {
     }
 #ifdef BAGEL_GEMMUL8
     if (cfg.pipeline) {
-      if (pending.valid()) {
-        auto extra = pending.get();
-        traffic.peak = std::max(traffic.peak, traffic.live + extra.peak);
-        // A streamed prefetch transfers the packed buffers to this thread.
-        traffic.live += extra.live;
-        traffic.h2d += extra.h2d;
-        traffic.d2h += extra.d2h;
-      }
+      wait_for_prefetch();
       pipe.prepare(cfg, ao, aux, device, blas.h, ops, metric_inv, L);
       return;
     }

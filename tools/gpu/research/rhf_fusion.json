@@ -1,0 +1,371 @@
+{
+  "date": "2026-12-19",
+  "device": "single RTX 3090",
+  "software": "CUDA 12.9, GEMMul8 3.5.7 compact gram512, MKL 12 threads",
+  "original": {
+    "runs": [
+      {
+        "wall_seconds": 9.265,
+        "jk_seconds": 4.36298,
+        "warm_jk_mean_ms": 130.24448,
+        "metric_seconds": 1.54,
+        "preparation_seconds": 0.75,
+        "peak_df_bytes": 19399824565,
+        "code_bytes": 11204773632
+      },
+      {
+        "wall_seconds": 9.403,
+        "jk_seconds": 4.37299,
+        "warm_jk_mean_ms": 130.37503,
+        "metric_seconds": 1.55,
+        "preparation_seconds": 0.77,
+        "peak_df_bytes": 19399824565,
+        "code_bytes": 11204773632
+      },
+      {
+        "wall_seconds": 9.381,
+        "jk_seconds": 4.38316,
+        "warm_jk_mean_ms": 130.50528,
+        "metric_seconds": 1.61,
+        "preparation_seconds": 0.75,
+        "peak_df_bytes": 19399824565,
+        "code_bytes": 11204773632
+      }
+    ],
+    "median": {
+      "wall_seconds": 9.381,
+      "jk_seconds": 4.37299,
+      "warm_jk_mean_ms": 130.37503,
+      "metric_seconds": 1.55,
+      "preparation_seconds": 0.75,
+      "peak_df_bytes": 19399824565,
+      "code_bytes": 11204773632
+    }
+  },
+  "optimized": {
+    "runs": [
+      {
+        "wall_seconds": 7.599,
+        "jk_seconds": 2.74704,
+        "warm_jk_mean_ms": 83.52973,
+        "metric_seconds": 1.57,
+        "preparation_seconds": 0.72,
+        "peak_df_bytes": 15318853985,
+        "code_bytes": 921856,
+        "fused_cols": 96
+      },
+      {
+        "wall_seconds": 7.468,
+        "jk_seconds": 2.76469,
+        "warm_jk_mean_ms": 84.13053,
+        "metric_seconds": 1.53,
+        "preparation_seconds": 0.72,
+        "peak_df_bytes": 15318853985,
+        "code_bytes": 921856,
+        "fused_cols": 96
+      },
+      {
+        "wall_seconds": 7.455,
+        "jk_seconds": 2.75916,
+        "warm_jk_mean_ms": 83.92687,
+        "metric_seconds": 1.52,
+        "preparation_seconds": 0.73,
+        "peak_df_bytes": 15318853985,
+        "code_bytes": 921856,
+        "fused_cols": 96
+      }
+    ],
+    "median": {
+      "wall_seconds": 7.468,
+      "jk_seconds": 2.75916,
+      "warm_jk_mean_ms": 83.92687,
+      "metric_seconds": 1.53,
+      "preparation_seconds": 0.72,
+      "peak_df_bytes": 15318853985,
+      "code_bytes": 921856,
+      "fused_cols": 96
+    }
+  },
+  "metrics": {
+    "original": {
+      "fold": 0.013,
+      "J stream": 19.518,
+      "H encoding": 0.254,
+      "H MMA": 42.379,
+      "H CRT": 17.707,
+      "transpose_blocks": 4.22,
+      "K encoding": 7.153,
+      "K MMA": 23.671,
+      "K CRT": 1.416,
+      "encode_scaled": 22.189,
+      "assemble": 0.025,
+      "H2D": 0.0,
+      "H2D overlap main": 0.0,
+      "J overlap main": 11.329,
+      "main gaps": 8.419,
+      "elapsed": 127.446,
+      "interbuild_ms": 41.909,
+      "metric_encodings": 34
+    },
+    "optimized": {
+      "fold": 0.013,
+      "J stream": 19.144,
+      "H encoding": 0.077,
+      "H fused": 51.149,
+      "K encoding": 5.861,
+      "K setup": 0.091,
+      "K MMA": 17.589,
+      "K CRT": 1.11,
+      "assemble": 0.024,
+      "H2D": 0.0,
+      "H2D overlap main": 0.0,
+      "J overlap main": 12.243,
+      "main gaps": 6.986,
+      "elapsed": 82.9,
+      "interbuild_ms": 34.517,
+      "metric_encodings": 1
+    }
+  },
+  "reference": "GPU; the 13-modulus cases use GEMMul8 public headers only as reference",
+  "cases": [
+    {
+      "case": "TPE 12",
+      "reference_Eh": "-996.30033648851213",
+      "candidate_Eh": "-996.30033648851349",
+      "iterations": 30,
+      "residual": 6.928630255410798e-13,
+      "error_Eh": 1.3642420526593924e-12,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 96,
+      "warm_ms": [
+        130.24448,
+        83.52973
+      ]
+    },
+    {
+      "case": "TPE 12 repeat 2",
+      "reference_Eh": "-996.30033648851213",
+      "candidate_Eh": "-996.30033648851349",
+      "iterations": 30,
+      "residual": 6.928630255410798e-13,
+      "error_Eh": 1.3642420526593924e-12,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 96,
+      "warm_ms": [
+        130.37503,
+        84.13053
+      ]
+    },
+    {
+      "case": "TPE 12 repeat 3",
+      "reference_Eh": "-996.30033648851213",
+      "candidate_Eh": "-996.30033648851349",
+      "iterations": 30,
+      "residual": 6.928630255410798e-13,
+      "error_Eh": 1.3642420526593924e-12,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 96,
+      "warm_ms": [
+        130.50528,
+        83.92687
+      ]
+    },
+    {
+      "case": "TPE 0.26",
+      "reference_Eh": "-996.30033648852623",
+      "candidate_Eh": "-996.30033648852532",
+      "iterations": 30,
+      "residual": 7.379786780495246e-13,
+      "error_Eh": 9.094947017729282e-13,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 96,
+      "warm_ms": [
+        159.64817,
+        90.65686
+      ]
+    },
+    {
+      "case": "TPE 0.44",
+      "reference_Eh": "-996.30033648851213",
+      "candidate_Eh": "-996.30033648851349",
+      "iterations": 30,
+      "residual": 6.928630255410798e-13,
+      "error_Eh": 1.3642420526593924e-12,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 96,
+      "warm_ms": [
+        148.07845,
+        84.31651
+      ]
+    },
+    {
+      "case": "TPE host orbital update",
+      "reference_Eh": "-996.30033648851622",
+      "candidate_Eh": "-996.30033648851622",
+      "iterations": 30,
+      "residual": 7.14695025647438e-13,
+      "error_Eh": 0.0,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 96,
+      "warm_ms": [
+        130.03724,
+        84.82128
+      ]
+    },
+    {
+      "case": "TPE 14",
+      "reference_Eh": "-996.30033648858443",
+      "candidate_Eh": "-996.30033648858353",
+      "iterations": 30,
+      "residual": 6.927243150518118e-13,
+      "error_Eh": 9.094947017729282e-13,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 0,
+      "warm_ms": [
+        151.9009,
+        150.2399
+      ]
+    },
+    {
+      "case": "TPE 13 vs public API",
+      "reference_Eh": "-996.30033648857807",
+      "candidate_Eh": "-996.30033648857625",
+      "iterations": 30,
+      "residual": 6.926217366659123e-13,
+      "error_Eh": 1.8189894035458565e-12,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 0,
+      "warm_ms": [
+        166.91734,
+        142.42634
+      ]
+    },
+    {
+      "case": "water",
+      "reference_Eh": "-76.041401213073826",
+      "candidate_Eh": "-76.041401213073698",
+      "iterations": 18,
+      "residual": 9.264495583719288e-13,
+      "error_Eh": 1.2789769243681803e-13,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 0,
+      "warm_ms": [
+        0.20546,
+        0.17672
+      ]
+    },
+    {
+      "case": "water 13 vs public API",
+      "reference_Eh": "-76.041401213074991",
+      "candidate_Eh": "-76.041401213074806",
+      "iterations": 18,
+      "residual": 9.263547098773246e-13,
+      "error_Eh": 1.8474111129762605e-13,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 0,
+      "warm_ms": [
+        0.20058,
+        0.21036
+      ]
+    },
+    {
+      "case": "water streamed",
+      "reference_Eh": "-76.041401213074025",
+      "candidate_Eh": "-76.041401213074082",
+      "iterations": 18,
+      "residual": 9.261749378639648e-13,
+      "error_Eh": 5.684341886080802e-14,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 0,
+      "warm_ms": [
+        0.43519,
+        0.44805
+      ]
+    },
+    {
+      "case": "13 waters",
+      "reference_Eh": "-988.49214883518232",
+      "candidate_Eh": "-988.49214883518255",
+      "iterations": 21,
+      "residual": 3.975669532295018e-13,
+      "error_Eh": 2.2737367544323206e-13,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 96,
+      "warm_ms": [
+        35.54829,
+        25.53788
+      ]
+    },
+    {
+      "case": "9 waters",
+      "reference_Eh": "-684.3453231339613",
+      "candidate_Eh": "-684.34532313396107",
+      "iterations": 20,
+      "residual": 8.658291295125423e-13,
+      "error_Eh": 2.2737367544323206e-13,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 64,
+      "warm_ms": [
+        11.01994,
+        7.9653
+      ]
+    },
+    {
+      "case": "6 waters + H2",
+      "reference_Eh": "-457.36285751017112",
+      "candidate_Eh": "-457.36285751017124",
+      "iterations": 20,
+      "residual": 5.703958909215785e-13,
+      "error_Eh": 1.1368683772161603e-13,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 32,
+      "warm_ms": [
+        4.22134,
+        2.88307
+      ]
+    },
+    {
+      "case": "TPE no profile vs original profiled",
+      "reference_Eh": "-996.30033648851213",
+      "candidate_Eh": "-996.30033648851349",
+      "iterations": 30,
+      "residual": 6.928630255410798e-13,
+      "error_Eh": 1.3642420526593924e-12,
+      "abs_fallback": 0,
+      "failed": 0
+    },
+    {
+      "case": "TPE public API build vs original",
+      "reference_Eh": "-996.30033648851213",
+      "candidate_Eh": "-996.30033648851213",
+      "iterations": 30,
+      "residual": 7.501007688237979e-13,
+      "error_Eh": 0.0,
+      "abs_fallback": 0,
+      "failed": 0,
+      "fused_cols": 0,
+      "warm_ms": [
+        130.24448,
+        157.13669
+      ]
+    }
+  ],
+  "totals": {
+    "failed": 0,
+    "abs_fallback": 0
+  }
+}

@@ -50,7 +50,20 @@ def analyze(path):
                 times['J stream'] += b-a
                 continue
             primary.append((a, b))
-            if name in ('fold', 'assemble', 'inflate', 'transpose_blocks', 'packed_encode', 'encode_scaled'):
+            direct = '::load_mma::multiply<' in full
+            restore = '::rhf_gram::restore(' in full
+            if direct:
+                key = 'H fused'
+                seen.add('H')
+            elif restore:
+                key = 'K CRT'
+            elif '::rhf_gram::encode_half<' in full:
+                key = 'K encoding'
+            elif '::rhf_gram::panels(' in full:
+                key = 'K setup'
+            elif '::load_mma::pack_pairs(' in full:
+                key = 'H encoding'
+            elif name in ('fold', 'assemble', 'inflate', 'transpose_blocks', 'packed_encode', 'encode_scaled'):
                 key = name
             elif name == 'Kernel2' and 'gemm_s8_' in full:
                 key = stage + ' MMA'
@@ -62,9 +75,9 @@ def analyze(path):
             else:
                 key = 'other'
             times[key] += b-a
-            if name == 'transpose_blocks':
+            if name == 'transpose_blocks' or direct:
                 stage = 'K'
-            elif stage == 'K' and name.startswith('undo_scaling'):
+            elif stage == 'K' and (name.startswith('undo_scaling') or restore):
                 stage = 'H'
         if seen != {'H', 'K'} or stage != 'H':
             raise ValueError('unrecognized INT8 kernels or incomplete H/K sequence')

@@ -49,16 +49,23 @@ struct Ops {
   size_t limit = 0;
   const double one = 1., zero = 0.;
   template <class F>
-  bool run(F op) {
+  bool run(F op, bool* saved_a = nullptr) {
     auto bytes = op(nullptr).at(0);
     if (!(bytes > 0. && bytes < 1.e12)) throw runtime_error("Invalid GEMMul8 workspace");
     if (limit && traffic.live - work.count + std::max(work.count, size_t(bytes)) > limit) return false;
+    if (saved_a && size_t(bytes) > work.count) *saved_a = false;
     work.resize(size_t(bytes));
     op(work.p);
     check(cudaGetLastError());
+    if (saved_a) *saved_a = true;
     return true;
   }
-  void whiten(cublasHandle_t handle, bool tri, int q, int cols, const double* a, const double* b, double* c) {
+  void whiten(cublasHandle_t handle, bool tri, int q, int cols, const double* a, const double* b, double* c,
+              bool* saved_metric = nullptr) {
+    // GEMMul8 keeps A and its exponents at the start of the workspace.
+    // Only consecutive calls with the same metric may share this flag.
+    // A larger panel can force a reallocation, invalidating the prefix.
+    if (tri || !fast) saved_metric = nullptr;
     int tile = 8192;
     for (int j = 0; j < cols;) {
       int nc = std::min(cols - j, tile);
@@ -69,8 +76,9 @@ struct Ops {
                                            CUBLAS_DIAG_NON_UNIT, q, nc, &one, a, q, b + off, q, c + off, q, w, fast,
                                            p);
             return gemmul8::gemm<double>(handle, CUBLAS_OP_N, CUBLAS_OP_N, q, nc, q, &one, a, q, b + off, q, &zero,
-                                         c + off, q, w, fast, p);
-          }))
+                                         c + off, q, w, fast, p, nullptr, nullptr, saved_metric != nullptr, false,
+                                         saved_metric && *saved_metric, false);
+          }, saved_metric))
         j += nc;
       else if (!(tile = nc / 2))
         throw runtime_error("Insufficient GPU workspace for Ozaki II whitening");

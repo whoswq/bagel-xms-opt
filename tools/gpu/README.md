@@ -85,10 +85,30 @@ The Ozaki II path uses 18 moduli for whitening, 14 for the occupied transform, a
 Use `python3 tools/gpu/inputs.py runs` and run `BAGEL runs/tpe1-pipeline.json` with the GEMMul8 build above. The fixture selects `gpu.pipeline=true`, 18/12/12 moduli, `gpu.reference_metric=true`, DIIS history 5 and a residual threshold of 1e-12. The pipeline is optional. It requires GPU integrals, Ozaki II and final-energy verification only. The original dense and FP64 modes remain available.
 
 * In `auto` mode, the memory planner uses free VRAM times `gpu.memory_fraction`, the host memory headroom and measured copy throughput. Set the fraction to 0.26 to test the constrained case. `packed` requires all whitened planes on the GPU. `stream` forces all planes into host RAM. If even the combined budgets cannot hold the tensor, use the separate FP64 `direct` mode with both pipeline and Ozaki II disabled.
-* `CUDA_PIPELINE` reports the number of active and resident entries, the host spill in bytes and the measured payload rates. `CUDA_CODEC` reports cached auxiliary planes and the corresponding buffer size. `peak_df_bytes` excludes runtime and library allocations.
+* `CUDA_PIPELINE` reports the number of active and resident entries, the host spill in bytes and the measured payload rates. `CUDA_CODEC` reports cached auxiliary planes, buffer size and the padded occupied width of a fused transform (`fused_cols`). In fused mode the buffer holds only the packed orbital coefficients and their exponents. `peak_df_bytes` excludes runtime and library allocations.
 * The [benchmark guide](research/README.md) describes the optional shortened INT8 stride build. Ordinary GEMMul8 needs no patches for this pipeline.
-* For fast INT8 with 12 or 14 transform moduli and up to 4096 AOs, the adapter can use the pinned GEMMul8 3.5.7 checkout's internal scaling headers. It verifies the workspace size before writing residues directly. `CUDA_CODEC encoded_ld` reports the stride in elements. A zero stride selects the original expansion path.
+* For fast INT8 with 12, 13 or 14 transform moduli and up to 4096 AOs, the adapter can use the pinned GEMMul8 3.5.7 checkout's internal scaling headers. It verifies the workspace size before writing residues directly. `CUDA_CODEC encoded_ld` reports the stride in elements. A zero stride selects the original expansion path.
+* The 12-modulus RHF path reuses the initial row exponents. With the 3.5.7 internal headers, SM80+ code and sufficient shared memory, 256–4096 AOs and 17–96 occupied columns can use a fused INT8 half transform. It writes the reconstructed panel directly in Gram order. A separate lower-triangle Gram path handles 512–4096 AOs and 1024–65536 terms if scratch permits. Unsupported cases continue to use GEMMul8. See [single-card measurements](research/rhf_fusion.md).
 * With limited VRAM, in-place prefetch generates screened three-center integrals during the CPU metric calculation. Registered host panels are prefetched ahead of local work.
+
+### Experimental GPU Coulomb metric whitening
+
+The optional `gpu.metric_inverse` selects the whitener. The default `cpu` keeps the existing CPU solver and its rank-deficiency fallback. For comparisons on identical two-center integrals, leave `gpu.reference_metric=true` and set `gpu.metric_inverse` to one of the following values.
+
+| Value | Eigensolver | Reconstruction |
+| --- | --- | --- |
+| `fp64` | cuSOLVER FP64 | cuBLAS DSYRK |
+| `ozaki2` | cuSOLVER FP64 | GEMMul8 SYRK, 18 moduli |
+| `ozaki2_gemm` | cuSOLVER FP64 | GEMMul8 GEMM, 18 moduli |
+| `projected_cholesky` | FP64 Cholesky and inverse subspace iteration | Nonsymmetric left whitener, pipeline only |
+
+Use a CUDA build with cuSOLVER and GEMMul8 and set `gpu.integrals=true`. With `gpu.reference_metric=false` the GPU also evaluates the two-center integrals. The first three methods form a symmetric inverse square root with the CPU eigenvalue cutoff. All experimental methods keep the result on device and bypass the CPU projector fallback.
+
+`projected_cholesky` requires `gpu.pipeline=true` and a build with cuSOLVER 11.4.3 or newer. It estimates the discarded subspace, checks residuals and tests the shifted metric for additional excluded directions. A rejected candidate falls back to `ozaki2_gemm`. The resulting factor is only valid for a single left whitening.
+
+With `gpu.profile=true`, `CUDA_METRIC` reports source, method, cutoff, discarded count and phase timings in seconds. On eligible large standalone pipeline jobs, the GPU solve overlaps the CPU's AO orthogonalization. `CUDA metric wait and SCF setup` includes the remaining wait and SCF initialization. Do not add it to `total_s`.
+
+**The TPE energy check fails for all four GPU modes.** Keep the default for reference calculations. See the [full eigensolver comparison](research/metric_inverse.md) and [projected Cholesky benchmark](research/metric_subspace.md).
 
 ### Device-resident SCF iterations
 
@@ -102,6 +122,8 @@ python3 -B tools/gpu/benchmark.py install-oz2/bin/BAGEL runs/water.json scf-chec
 ```
 
 The host prepares the atomic density and AO orthogonalizer once. The TPE fixture also keeps BAGEL's CPU reference metric. The GPU diagonalizes the initial density, builds the initial Fock matrix and solves for the starting orbitals. Each iteration forms the density, J/K, Fock matrix, commutator, energy and residual norm on the GPU. The device solves the Pulay system with pivoted LU, extrapolates the Fock matrix, rotates the orbitals with cuSOLVER and rebuilds the density. The CPU schedules calls and reads scalar results and status codes. The final orbitals, eigenvalues and density are downloaded for the standard BAGEL reference and property routines.
+
+The resident solver retains the DIIS Gram matrix when space permits. It updates only the column associated with the newest residual. Three square orbital products can use 18-modulus GEMMul8 when the full rank is at least 512, the device reports a single-to-double precision throughput ratio of at least 16, and the scratch fits within 1% of the device budget. Other shapes and devices use cuBLAS. The eigensolver still uses FP64. Check `CUDA_RESIDENT_SCF` for `orbital_moduli` and `incremental_diis`.
 
 The memory planner reserves the SCF matrices, DIIS history and solver workspace before allocating DF planes. With `df_storage=auto`, the pipeline can keep part of the whitened tensor in host memory and prefetch it through two device buffers. Encoded panels use the remaining space. Set `memory_fraction=0.26` on the TPE fixture to exercise a tighter budget, or use `df_storage=stream` to put all whitened planes in host memory. The SCF state must still fit on the GPU. The [timing notes](research/README.md) distinguish the DF allocation budget from total device usage.
 

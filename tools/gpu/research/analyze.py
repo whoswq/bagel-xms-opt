@@ -42,19 +42,34 @@ def summarize(path, reference, threshold=1e-12, rtol=1e-12):
         row['budget_bytes'] = int(re.search(r'CUDA DF-RHF .*?budget_bytes=(\d+)', log)[1])
         if tracked is None or tracked > row['budget_bytes']:
             raise ValueError('missing peak or GPU memory budget exceeded')
-        caches = re.findall(r'CUDA_CODEC rank=(\d+) cached_aux=(\d+) code_bytes=(\d+)(?: encoded_ld=(\d+))?', log)
+        caches = re.findall(r'CUDA_CODEC rank=(\d+) cached_aux=(\d+) code_bytes=(\d+)'
+                            r'(?: encoded_ld=(\d+))?(?: fused_cols=(\d+))?', log)
         if not caches:
             raise ValueError('missing Ozaki II cache counters')
         row['occupied_rank'], row['cached_aux'], row['code_bytes'] = map(int, caches[-1][:3])
         if caches[-1][3]:
             row['encoded_ld'] = int(caches[-1][3])
+        if caches[-1][4]:
+            row['fused_cols'] = int(caches[-1][4])
         # Omit the fractional guess and the first occupied build (cold cache).
         warm = [float(x) for x in re.findall(r'CUDA_JK seconds=(\S+)', log)][2:]
         if warm:
             row['warm_jk_mean_ms'] = sum(warm)*1000/len(warm)
-        metric = re.search(r'CPU reference metric\s+([\d.]+)', log)
-        if metric:
-            row['metric_seconds'] = float(metric[1])
+    metric = re.search(r'(?:CPU reference metric|CUDA metric inverse half)\s+([\d.]+)', log)
+    if metric:
+        row['metric_seconds'] = float(metric[1])
+    wait = re.search(r'CUDA metric wait and SCF setup\s+([\d.]+)', log)
+    if wait:
+        row['metric_wait_seconds'] = float(wait[1])
+    if 'CUDA projected Cholesky rejected' in log:
+        row['metric_fallback'] = True
+    solver = re.search(r'CUDA_METRIC (.*)', log)
+    if solver:
+        fields = dict(token.split('=', 1) for token in solver[1].split())
+        row['metric_inverse'] = {
+            key: value if key in ('source', 'method') else int(value) if key in ('n', 'removed') else float(value)
+            for key, value in fields.items()
+        }
     result = check_energy(reference,row['energy'],rtol)
     row['energy_error'] = result['error']
     row['relative_energy_error'] = result['error'] / max(abs(reference), abs(row['energy']), sys.float_info.min)
