@@ -96,16 +96,26 @@ __device__ inline bool screen(double estimate, double p, double q, double distan
 
 // One contracted shell triple per thread. Dummy exponents in the two-center
 // case have unit screening exponent, as in ERIBatch_Base::rnd.
-template <int A, int B, int C>
+// Preserve the coalescing and primitive-loop divergence of actual warps.
+// Sample the same job indices even when the two block sizes differ.
+__device__ inline size_t probe_job(size_t id, size_t count, size_t total) {
+  if (count == total) return id;
+  const size_t warps = (count + warpSize - 1) / warpSize;
+  return (id / warpSize * (total / warpSize) / warps) * warpSize + id % warpSize;
+}
+
+template <int A, int B, int C, bool Slice>
 __global__ void eri(const Shell* ao, const Primitive* ap, const Pair* pairs, const Shell* aux, const Primitive* cp,
-                    int nc, size_t jobs, double* dst, size_t base, int ld, int q0, bool metric) {
+                    int nc, size_t jobs, double* dst, size_t base, int ld, int q0, bool metric, double* sample, size_t total) {
   constexpr int rank = (A + B + C) / 2 + 1;
   constexpr int na = 2 * A + 1, nb = 2 * B + 1, ns = 2 * C + 1;
   const size_t id = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
   if (id >= jobs) return;
-  const Pair pair = pairs[id / nc];
-  const Shell a = ao[pair.a], b = ao[pair.b], c = aux[id % nc];
-  double sums[na * nb * ns] = {};
+  const size_t job = sample ? probe_job(id, jobs, total) : id;
+  const Pair pair = pairs[job / nc];
+  const Shell a = ao[pair.a], b = ao[pair.b], c = aux[job % nc];
+  constexpr int width = Slice ? 1 : na;
+  double sums[width * nb * ns] = {};
   double r2 = 0;
   for (int d = 0; d < 3; d++) r2 += sq(a.xyz[d] - b.xyz[d]);
   // set_swap_info interchanges the bra and ket for an all-s quartet.
@@ -148,19 +158,22 @@ __global__ void eri(const Shell* ao, const Primitive* ap, const Pair* pairs, con
             v[d].build(center[d] - a.xyz[d] + q * delta, -p * delta, a.xyz[d] - b.xyz[d], (1. - q * h) / (2 * p),
                        (1. - p * h) / (2 * q), 0.5 * h);
           }
-          Contract<A, B, C>::add(v[0], v[1], v[2], pref * w, sums);
+          Contract<A, B, C>::template add<Slice>(v[0], v[1], v[2], pref * w, sums, blockIdx.y);
         }
       }
     }
 #pragma unroll
   for (int j = 0; j < nb; ++j) {
 #pragma unroll
-    for (int i = 0; i < na; ++i) {
-      if (pair.a == pair.b && i > j) continue;
+    for (int ii = 0; ii < width; ++ii) {
+      const int i = Slice ? int(blockIdx.y) : ii;
+      if (!sample && pair.a == pair.b && i > j) continue;
       int mu = a.offset + i, nu = b.offset + j;
       size_t col = metric ? mu : triangle(max(mu, nu)) + min(mu, nu) - base;
+      double* out = sample ? sample + ((id * nb + j) * na + i) * ns
+                           : dst + col * ld + (c.offset - q0);
 #pragma unroll
-      for (int k = 0; k < ns; ++k) dst[col * ld + c.offset + k - q0] = sums[(j * na + i) * ns + k];
+      for (int k = 0; k < ns; ++k) out[k] = sums[(j * width + ii) * ns + k];
     }
   }
 }
@@ -176,16 +189,17 @@ struct KineticAxis {
   }
 };
 
-template <int A, int B>
+template <int A, int B, bool Slice>
 __global__ void core_integrals(const Shell* shells, const Primitive* prim, const Pair* pairs, int count,
                                const Nucleus* nuclei, int natom, int n, double* overlap, double* kinetic,
-                               double* potential) {
+                               double* potential, double* sample, size_t total) {
   constexpr int na = 2 * A + 1, nb = 2 * B + 1, rank = (A + B) / 2 + 1;
   const int id = blockIdx.x * blockDim.x + threadIdx.x;
   if (id >= count) return;
-  Pair pair = pairs[id];
+  Pair pair = pairs[sample ? probe_job(id, count, total) : id];
   Shell a = shells[pair.a], b = shells[pair.b];
-  double s[na * nb] = {}, t[na * nb] = {}, v[na * nb] = {};
+  constexpr int width = Slice ? 1 : na;
+  double s[width * nb] = {}, t[width * nb] = {}, v[width * nb] = {};
   double r2 = 0;
   for (int d = 0; d < 3; ++d) r2 += sq(a.xyz[d] - b.xyz[d]);
   for (int ia = a.first; ia < a.first + a.count; ++ia)
@@ -203,10 +217,10 @@ __global__ void core_integrals(const Shell* shells, const Primitive* prim, const
       }
       const double pref = e * w * (pi / p) * sqrt(pi / p);
       using Sum = Contract<A, B, 0>;
-      Sum::add(m[0], m[1], m[2], pref, s);
-      Sum::add(KineticAxis<Axis>{m[0], pb.exponent}, m[1], m[2], pref, t);
-      Sum::add(m[0], KineticAxis<Axis>{m[1], pb.exponent}, m[2], pref, t);
-      Sum::add(m[0], m[1], KineticAxis<Axis>{m[2], pb.exponent}, pref, t);
+      Sum::template add<Slice>(m[0], m[1], m[2], pref, s, blockIdx.y);
+      Sum::template add<Slice>(KineticAxis<Axis>{m[0], pb.exponent}, m[1], m[2], pref, t, blockIdx.y);
+      Sum::template add<Slice>(m[0], KineticAxis<Axis>{m[1], pb.exponent}, m[2], pref, t, blockIdx.y);
+      Sum::template add<Slice>(m[0], m[1], KineticAxis<Axis>{m[2], pb.exponent}, pref, t, blockIdx.y);
       double norm = pow(4. * ab / (pi * pi), 0.75);
       for (int z = 0; z < natom; ++z) {
         Nucleus c = nuclei[z];
@@ -227,18 +241,27 @@ __global__ void core_integrals(const Shell* shells, const Primitive* prim, const
           for (int d = 0; d < 3; ++d)
             h[d].build(center[d] - a.xyz[d] + (c.xyz[d] - center[d]) * u, 0., a.xyz[d] - b.xyz[d], (1. - u) / (2 * p),
                        0., 0.);
-          Sum::add(h[0], h[1], h[2], w * fac * weight, v);
+          Sum::template add<Slice>(h[0], h[1], h[2], w * fac * weight, v, blockIdx.y);
         }
       }
     }
   for (int j = 0; j < nb; ++j)
-    for (int i = 0; i < na; ++i) {
+    for (int ii = 0; ii < width; ++ii) {
+      const int i = Slice ? int(blockIdx.y) : ii;
+      const int k = j * width + ii;
+      if (sample) {
+        double* out = sample + (size_t(id) * nb + j) * na + i;
+        out[0] = s[k];
+        out[size_t(count) * na * nb] = t[k];
+        out[2 * size_t(count) * na * nb] = v[k];
+        continue;
+      }
       if (pair.a == pair.b && i > j) continue;
       int mu = a.offset + i, nu = b.offset + j;
       int ij = mu + n * nu, ji = nu + n * mu;
-      overlap[ij] = overlap[ji] = s[j * na + i];
-      kinetic[ij] = kinetic[ji] = t[j * na + i];
-      potential[ij] = potential[ji] = v[j * na + i];
+      overlap[ij] = overlap[ji] = s[k];
+      kinetic[ij] = kinetic[ji] = t[k];
+      potential[ij] = potential[ji] = v[k];
     }
 }
 }  // namespace gpu

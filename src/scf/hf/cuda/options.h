@@ -18,6 +18,8 @@ struct RHFOptions {
   bool integrals = true;
   bool verify = false;
   bool resident_scf = false;
+  bool adaptive_scf = false;
+  int cas_closed = 0, cas_active = 0;
   bool reference_metric = false;
   MetricInverse metric_inverse = MetricInverse::CPU;
 };

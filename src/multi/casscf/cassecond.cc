@@ -34,6 +34,13 @@
 #include <src/casopt/denominator.h>
 #include <src/casopt/df_projected.h>
 #include <src/casopt/df_store.h>
+#include <src/df/cuda/resident_df.h>
+#include <src/multi/casscf/cuda/options.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
+#include <src/multi/casscf/cuda/ci/plan.h>
+#include <src/multi/casscf/cuda/ci/trust_region.h>
+#include <src/ci/fci/csf_sigma.h>
+#include <future>
 #include <src/casopt/profile.h>
 #include <src/casopt/relaxed_hessian.h>
 #include <src/casopt/csf_relaxed_hessian.h>
@@ -74,14 +81,18 @@ void CASSecond::compute() {
   casopt::ScopedConfigGuard casopt_cfg_guard(casopt_cfg);
   casopt::CasMacroProfile casopt_prof;
   const double t_cas_all0 = casopt_cfg.profile ? casopt::now_sec() : 0.0;
-  const bool single_rank_df = (mpi__->size() == 1 && geom_->df() && geom_->df()->block().size() == 1);
+  const auto leased_df = dynamic_pointer_cast<const gpu::ResidentDF>(geom_->df());
+  const bool single_rank_df = mpi__->size() == 1 && geom_->df() && (leased_df || geom_->df()->block().size() == 1);
 
   // Milestone 2: Geometry-lifetime packed upper-triangle whitened DF store & reusable micro scratch (freed before CASPT2/grad!)
   casopt::PackedWhitenedDF packed_df;
   casopt::CasMicroScratch micro_scratch;
+  gpu::plan::TrialPolicy precision;
+  bool adaptive_precision=false;
+  bool on_device = false;
   if (casopt_cfg.enabled && casopt_cfg.df_store == "packed_whitened" && single_rank_df) {
-    const int q_df = static_cast<int>(geom_->df()->block(0)->asize());
-    const int n_df = static_cast<int>(geom_->df()->block(0)->b1size());
+    const int q_df = static_cast<int>(geom_->df()->naux());
+    const int n_df = static_cast<int>(geom_->df()->nindex1());
     const size_t need_bytes = casopt::PackedWhitenedDF::packed_bytes(q_df, n_df);
     size_t budget_bytes = static_cast<size_t>(casopt_cfg.memory_mib) * 1024ULL * 1024ULL / 2ULL;
     if (!casopt_cfg.memory_mib_set) {
@@ -93,7 +104,17 @@ void CASSecond::compute() {
         budget_bytes = std::max<size_t>(min_bytes, std::min<size_t>(kMaxAutoBytes, mem_snap.available_bytes / 4));
       }
     }
-    if (need_bytes <= budget_bytes) {
+    // The metric shares the orbital workspace during device initialization.
+#ifdef BAGEL_CUDA
+    if (idata_->get_child_optional("_gpu") && size_t(q_df) <= size_t(n_df)*(nclosed_+nact_)) {
+      on_device = true;
+      packed_df.owner_df = geom_->df().get();
+      packed_df.q = q_df;
+      packed_df.n = n_df;
+      packed_df.m = size_t(n_df)*(n_df+1)/2;
+    }
+#endif
+    if (!on_device && need_bytes <= budget_bytes) {
       const double ts0 = casopt::now_sec();
       packed_df.build(*geom_->df(), casopt_cfg.df_pair_tile);
       const double ts1 = casopt::now_sec();
@@ -103,13 +124,94 @@ void CASSecond::compute() {
              << (static_cast<double>(need_bytes) / (1024.0 * 1024.0)) << " MiB in "
              << setprecision(3) << (ts1 - ts0) << " s" << endl;
       }
-    } else if (mpi__->rank() == 0) {
+    } else if (!on_device && mpi__->rank() == 0) {
       cout << "    * CASOPT PackedWhitenedDF skipped (needs "
            << (need_bytes / (1024ULL * 1024ULL)) << " MiB > budget "
            << (budget_bytes / (1024ULL * 1024ULL)) << " MiB); using raw DF fallback" << endl;
     }
   }
+#ifdef BAGEL_CUDA
+  std::future<void> csf_setup;
+  gpu::CasGpuOptions options;
+  bool device_csf = false;
+  if (auto gpu_opt = idata_->get_child_optional("_gpu")) {
+    options = gpu::CasGpuOptions::parse(*gpu_opt);
+    device_csf = options.csf && idata_->get<string>("ci_basis","default") == "csf" && external_rdm_.empty();
+    adaptive_precision = options.adaptive;
+    precision.cumulative_recovery = options.cumulative_recovery;
+    if ((!packed_df.ready && !on_device) || casopt_cfg.hessian != "df_projected" || nclosed_ <= 0 || nact_ <= 0)
+      throw runtime_error("CUDA CASSCF requires packed_whitened DF, df_projected and closed and active orbitals");
+    const double start = casopt::now_sec();
+    const auto df = geom_->df();
+    // Overlap reading and indexing the immutable singlet excitation table
+    // with device calibration. Keep one worker within the existing budget.
+    // The FCI constructor below remains authoritative for all dimensions.
+    if (device_csf && thread_budget::worker_threads()>1 && nact_<=32) {
+      const int n=nact_;
+      const int occ=(geom_->nele()-idata_->get<int>("charge",0))/2-nclosed_;
+      if (occ>0 && occ<=n) {
+        const string path=idata_->get<string>("csf_table");
+        csf_setup=std::async(std::launch::async | std::launch::deferred,[n,occ,path]() {
+          thread_budget::ScopedWorkerBudget worker(1);
+          size_t strings=1;
+          for (int j=1;j<=occ;++j) strings=strings*(n-j+1)/j;
+          if (strings<=65536)
+            csf_sigma::cached_operator(csf_rdm4::load(path.c_str(),n,occ,occ,strings*strings));
+        });
+      }
+    }
+    packed_df.device = gpu::make_cas_df(options.device, options.fraction, packed_df.q, packed_df.n,
+        nclosed_, nact_, options.ozaki2,
+        on_device && !leased_df ? df->block(0)->data() : packed_df.L_tri.data(),
+        on_device ? df->data2()->data() : nullptr, nullptr,
+        leased_df ? leased_df->take() : gpu::CasDFLease{}, options.trial_fp32);
+    packed_df.ready = true;
+    casopt_prof.setup_total += casopt::now_sec() - start;
+  }
+#endif
   casopt::ScopedPackedDFGuard packed_df_guard(packed_df.ready ? &packed_df : nullptr);
+
+#ifdef BAGEL_CUDA
+  if (packed_df.device && !fci_) {
+    const double start = casopt::now_sec();
+    muffle_->mute();
+    initialize_fci();
+    muffle_->unmute();
+    if (casopt_cfg.profile) casopt_prof.fci_transform += casopt::now_sec() - start;
+  }
+#endif
+
+  // The FCI constructor has established the active electron counts. Only
+  // upload the static excitation maps once, scoped to this geometry.
+  std::unique_ptr<gpu::CasCI> ci_backend;
+#ifdef BAGEL_CUDA
+  if (packed_df.device && fci_ && device_csf) {
+    const double start = casopt::now_sec();
+    if (csf_setup.valid()) csf_setup.get();
+    const auto det=fci_->det();
+    const auto table=csf_rdm4::load(idata_->get<string>("csf_table").c_str(),
+                                    nact_,det->nelea(),det->neleb(),det->size());
+    const auto op=csf_sigma::cached_operator(table);
+    if (adaptive_precision && !gpu::plan::df_trial_candidate(packed_df.device->hardware(),
+          packed_df.n,packed_df.q,nclosed_+nact_,nact_,table->ncsf(),nstate_)) {
+      adaptive_precision=false;
+      cout << "  CUDA_CAS_PRECISION reason=ci_dominated allow_df_fp32=0" << endl;
+    }
+    const auto view=[](const csf_rdm4::CSR& csr) {
+      return gpu::CiCsr{csr.offsets.data(),csr.columns.data(),csr.values.data(),csr.values.size()};
+    };
+    if (op->offsets32() && table->ndet()<=size_t(std::numeric_limits<int>::max()))
+      ci_backend=gpu::make_cas_ci(nact_,table->ncsf(),table->ndet(),nstate_,
+          options.fraction,op->offsets32(),op->columns(),op->values(),
+          view(table->excitations()),view(table->transform()),view(table->expansion()),
+          {packed_df.device->hardware(),packed_df.n,packed_df.q,nclosed_+nact_,
+           options.ci_spectrum,options.adaptive_davidson,options.adaptive_schur,
+           options.schur_block && !idata_->get_child_optional("casscf_opt.ci_krylov_recycle")});
+    if (!ci_backend) cout << "  CUDA_CI unavailable for this build, shape or memory budget; using host CI" << endl;
+    casopt_prof.setup_total += casopt::now_sec() - start;
+  }
+#endif
+  gpu::CasCIScope ci_scope(std::move(ci_backend));
 
   // Milestone 4: Geometry-lifetime Symmetric AO-THC-K micro-Hessian (freed before CASPT2/grad!)
   casopt::SymmetricAOTHCK thc_k;
@@ -191,13 +293,21 @@ void CASSecond::compute() {
     ~ScopedFciThreshRestore() { if (fci) fci->set_thresh(base); }
   } fci_thresh_guard(fci_, base_fci_thresh);
   bool converged = false;
+  shared_ptr<const Matrix> final_core,final_active;
 
   auto run_trans_natorb = [&]() -> Matrix {
     auto trans = make_shared<Matrix>(nact_, nact_);
-    trans->add_diag(2.0);
-    blas::ax_plus_y_n(-1.0, fci_->rdm1_av()->data(), nact_ * nact_, trans->data());
     VectorB occup(nact_);
-    trans->diagonalize(occup);
+    auto cnew = make_shared<Coeff>(*coeff_);
+    if (auto* ci=gpu::active_ci()) {
+      ci->natural(fci_->rdm1_av()->data(),trans->data(),occup.data(),coeff_->ndim(),
+                  coeff_->element_ptr(0,nclosed_),cnew->element_ptr(0,nclosed_));
+    } else {
+      trans->add_diag(2.0);
+      blas::ax_plus_y_n(-1.0, fci_->rdm1_av()->data(), nact_ * nact_, trans->data());
+      trans->diagonalize(occup);
+      cnew->copy_block(0, nclosed_, cnew->ndim(), nact_, coeff_->slice(nclosed_, nocc_) * *trans);
+    }
     if (natocc_) {
       cout << " " << endl;
       cout << "  ========       state-averaged       ======== " << endl;
@@ -208,8 +318,6 @@ void CASSecond::compute() {
       cout << "  ============================================ " << endl;
     }
     fci_->rotate_rdms(trans);
-    auto cnew = make_shared<Coeff>(*coeff_);
-    cnew->copy_block(0, nclosed_, cnew->ndim(), nact_, coeff_->slice(nclosed_, nocc_) * *trans);
     coeff_ = cnew;
     return *trans;
   };
@@ -400,6 +508,7 @@ void CASSecond::compute() {
     shared_ptr<const Matrix> afock;
     shared_ptr<const RotFile> grad;
 
+    double gradient=0.;
     auto eval_fock_and_grad = [&]() {
       const double tfq0 = do_prof ? casopt::now_sec() : 0.0;
       cfockao = fci_->jop()->core_fock();
@@ -420,16 +529,32 @@ void CASSecond::compute() {
         afockao = compute_active_fock(coeff_->slice(nclosed_, nocc_), fci_->rdm1_av());
         qxr_mat = make_shared<Qvec>(coeff_->mdim(), nact_, coeff_, nclosed_, fci_, fci_->rdm2_av());
       }
-      cfock = make_shared<Matrix>(*coeff_ % *cfockao * *coeff_);
-      afock = make_shared<Matrix>(*coeff_ % *afockao * *coeff_);
-      grad = compute_gradient(cfock, afock, qxr_mat);
+      const int d = nocc_ + nvirt_;
+      bool projected = false;
+      if (packed_df.device && coeff_->mdim() == d && qxr_mat->ndim() == d && qxr_mat->mdim() == nact_) {
+        auto fc = make_shared<Matrix>(d, d);
+        auto fa = make_shared<Matrix>(d, d);
+        auto g = make_shared<RotFile>(nclosed_, nact_, nvirt_);
+        projected = packed_df.device->project_focks(nvirt_, coeff_->data(), cfockao->data(), afockao->data(),
+            fci_->rdm1_av()->data(), qxr_mat->data(), fc->data(), fa->data(), g->data(),gradient);
+        if (projected) {
+          cfock = fc;
+          afock = fa;
+          grad = g;
+        }
+      }
+      if (!projected) {
+        cfock = make_shared<Matrix>(*coeff_ % *cfockao * *coeff_);
+        afock = make_shared<Matrix>(*coeff_ % *afockao * *coeff_);
+        grad = compute_gradient(cfock, afock, qxr_mat);
+        gradient=grad->rms();
+      }
       if (do_prof) casopt_prof.fock_core_act_qvec += casopt::now_sec() - tfq0;
     };
 
     eval_fock_and_grad();
 
     // check gradient and break if converged (with strict exact-final FCI verification)
-    double gradient = grad->rms();
     print_iteration(iter, energy_, gradient, timer.tick());
     if (gradient < thresh_) {
       const bool ci_exact_ok = !external_rdm_.empty() ||
@@ -462,10 +587,13 @@ void CASSecond::compute() {
         last_fci_rdm_sec = casopt::now_sec() - tx1;
         if (do_prof) casopt_prof.fci_solve_rdm += last_fci_rdm_sec;
         eval_fock_and_grad();
-        gradient = grad->rms();
         print_iteration(iter, energy_, gradient, timer.tick());
       }
       if (gradient < thresh_ && (external_rdm_.empty() ? (!fci_->has_fci_max_rms() || fci_->last_fci_max_rms() <= base_fci_thresh) : true)) {
+        if (gpu::active_ci() && nmo_==nocc_+nvirt_ && coeff_->mdim()==nmo_) {
+          final_core=cfock;
+          final_active=afock;
+        }
         converged = true;
         if (!print_ci_all_iters && fci_ && external_rdm_.empty()) fci_->print_ci();
         muffle_->unmute();
@@ -481,7 +609,16 @@ void CASSecond::compute() {
     shared_ptr<const DFHalfDist> halfa;
     shared_ptr<const RotFile> denom;
     const bool use_fast_hess = use_macro_cache && casopt_cfg.hessian == "df_projected";
-    const bool want_s_qpp = use_macro_cache && (casopt_cfg.hessian != "native" || casopt_cfg.optimizer_model != "orbital_ah");
+    const bool want_s_qpp = !packed_df.device && use_macro_cache && (casopt_cfg.hessian != "native" || casopt_cfg.optimizer_model != "orbital_ah");
+
+    if (adaptive_precision && packed_df.device) {
+      // SO-SCI reuses the (ii|vv) projection in its Hessian. Do not
+      // approximate this or the quasi-Newton initialization.
+      const auto guard=(want_sosci_lbfgs || bfgs_active || !use_fast_hess)
+          ? gpu::plan::TrialGuard::unsupported
+          : precision.select(gradient,thresh_,energy_,tr_shrunk_recently);
+      packed_df.device->trial_precision(iter,guard);
+    }
 
     vector<double> diag_iivv;
     if (casopt_cfg.enabled && casopt_cfg.denominator == "fock_diagonal") {
@@ -491,13 +628,25 @@ void CASSecond::compute() {
     } else if (casopt_cfg.enabled && casopt_cfg.denominator == "exact_batched" && single_rank_df) {
       shared_ptr<const DFHalfDist> half_a_1j = use_macro_cache ? nullptr : fci_->jop()->mo2e_1ext()->apply_J();
       if (do_prof) casopt_prof.metric_prep += casopt::now_sec() - tm0;
-      denom = casopt::compute_denom_exact_batched(
+      casopt::DenomPairs pairs{macro_cache.L_AA, macro_cache.L_AA_G, macro_cache.L_CC,
+                               macro_cache.L_CA, macro_cache.L_AC};
+      auto build_diagonal = [&]() {
+        return casopt::compute_denom_exact_batched(
           geom_, coeff_, nclosed_, nact_, nvirt_, half_1j, half_a_1j, cfock, afock,
           fci_->rdm1_av(), fci_->rdm2_av(), casopt_cfg, do_prof ? &casopt_prof : nullptr,
           want_s_qpp ? &macro_cache.S_Qpp : nullptr,
-          use_macro_cache ? macro_cache.LA.data() : nullptr,
+          use_macro_cache && !macro_cache.LA.empty() ? macro_cache.LA.data() : nullptr,
           packed_df.ready ? packed_df.L_tri.data() : nullptr,
-          want_sosci_lbfgs ? &diag_iivv : nullptr);
+          want_sosci_lbfgs ? &diag_iivv : nullptr, packed_df.device.get(),
+          packed_df.device && use_fast_hess ? &pairs : nullptr);
+      };
+      denom=build_diagonal();
+      // The compact occupied halves are still valid until pairs().
+      if (adaptive_precision && packed_df.device && packed_df.device->mixed_diagonal() &&
+          gpu::plan::fragile_diagonal(denom->data(),denom->size())) {
+        packed_df.device->trial_precision(iter,gpu::plan::TrialGuard::denominator);
+        denom=build_diagonal();
+      }
     } else {
       half = nclosed_ ? half_1j->apply_J() : nullptr;
       halfa = fci_->jop()->mo2e_1ext()->apply_JJ();
@@ -752,7 +901,15 @@ void CASSecond::compute() {
       };
       const double tci0 = do_prof ? casopt::now_sec() : 0.0;
       if (do_prof) muffle_->unmute();
-      if (ci_schur.build(fci_, geom_, nstate_, casopt_cfg)) {
+      // A small determinant count used to force a CPU eigensolve and
+      // download both half transformations, even with resident CSF roots.
+      // Prefer the corresponding spin-adapted GPU response in that case.
+      const bool small_device_ci = gpu::active_ci() && fci_->det() &&
+          fci_->det()->size()<=static_cast<size_t>(casopt_cfg.ci_dense_limit);
+      if (small_device_ci && csf_ci_schur.build(fci_, geom_, idata_, nstate_, casopt_cfg,
+                                                  /*device_only=*/true)) {
+        use_csf_ci_schur = true;
+      } else if (ci_schur.build(fci_, geom_, nstate_, casopt_cfg)) {
         macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr);
         macro_cache.build_ci_coupling_factors();
         use_ci_schur = true;
@@ -760,20 +917,19 @@ void CASSecond::compute() {
         const double pre_sigma_sec = fci_->last_csf_sigma_sec();
         const bool pre_cost_ok = (pre_sigma_sec > 0.0) ? eval_csf_schur_cost_ok(pre_sigma_sec) : true;
         if (pre_cost_ok && csf_ci_schur.build(fci_, geom_, idata_, nstate_, casopt_cfg)) {
-          const bool post_cost_ok = (pre_sigma_sec > 0.0) ? true : eval_csf_schur_cost_ok(csf_ci_schur.last_sigma_sec);
-          if (post_cost_ok) {
-            macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr);
-            macro_cache.build_ci_coupling_factors();
-            use_csf_ci_schur = true;
-          }
+          use_csf_ci_schur = (pre_sigma_sec > 0.0) ? true : eval_csf_schur_cost_ok(csf_ci_schur.last_sigma_sec);
         }
+      }
+      if (use_csf_ci_schur) {
+        macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr);
+        csf_ci_schur.build_coupling(macro_cache);
       }
       if (do_prof) muffle_->mute();
       if (do_prof) casopt_prof.metric_prep += casopt::now_sec() - tci0;
     }
     const bool any_ci_schur = use_ci_schur || use_csf_ci_schur;
 
-    const double grad_norm = grad->norm();
+    const double grad_norm = gpu::active_ci() ? gradient*std::sqrt(double(grad->size())) : grad->norm();
     if (!thc_latched_exact && thc_k.ready) {
       const bool tail_hit = casopt_cfg.exact_final && (grad_norm < 2.0e-3 || gradient < max(50.0 * thresh_, 1.0e-5));
       const bool reject_hit = (thc_consec_rejects >= 2) || (thc_total_rejects >= 4 && grad_norm < 5.0e-2);
@@ -799,7 +955,7 @@ void CASSecond::compute() {
     } else if (use_fast_hess_eff) {
       const double tm1 = do_prof ? casopt::now_sec() : 0.0;
       macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr);
-      macro_cache.ensure_s_qpp(*geom_, casopt_cfg, packed_df.ready ? &packed_df : nullptr);
+      if (!packed_df.device) macro_cache.ensure_s_qpp(*geom_, casopt_cfg, packed_df.ready ? &packed_df : nullptr);
       if (do_prof) casopt_prof.metric_prep += casopt::now_sec() - tm1;
     } else {
       if (!half && nclosed_) {
@@ -894,17 +1050,39 @@ void CASSecond::compute() {
           ? adapt_ctrl.compute_budget(casopt_cfg, gradient, max_micro_iter_, tr_shrunk_recently)
           : max_micro_iter_;
       unique_ptr<casopt::TrustRegionAugHess> tr_solver;
+      unique_ptr<gpu::CasCITrust> tr_gpu;
       unique_ptr<AugHess<RotFile>> native_solver;
-      if (use_tr_ah)
+      auto* device=packed_df.device.get();
+      const bool resident_ah=device && use_fast_hess_eff && !use_tr_ah && !use_thc_hess_eff &&
+          !any_ci_schur_pass && coeff_->mdim()==nocc_+nvirt_ &&
+          device->begin_micro(nvirt_,eff_micro_budget,grad->data(),denom->data());
+#ifdef BAGEL_CUDA
+      if (use_tr_ah && gpu::active_ci() && device && use_fast_hess_eff && !use_thc_hess_eff)
+        tr_gpu=gpu::make_ci_tr(grad->size(),eff_micro_budget,tr_radius,grad->data(),denom->data());
+#endif
+      if (use_tr_ah && !tr_gpu)
         tr_solver.reset(new casopt::TrustRegionAugHess(max_micro_iter_, grad, tr_radius));
-      else
+      else if (!use_tr_ah && !resident_ah)
         native_solver.reset(new AugHess<RotFile>(max_micro_iter_, grad));
-      // initial trial vector
-      shared_ptr<RotFile> trot = apply_denom(grad, denom, 0.001, 1.0);
-      trot->normalize();
+      // Check dimensions and reserve scratch before committing to device-only
+      // Krylov vectors. CPU Schur and unsupported products still use RotFile.
+      const bool resident_tr = tr_gpu && !use_ci_schur && (!use_csf_ci_schur || csf_ci_schur.device) &&
+          macro_cache.supports_device_hessian(*coeff_,*cfock,*afock,*qxr_mat) &&
+          device->reserve_hessian(nvirt_);
+      shared_ptr<RotFile> trot;
+      if (tr_gpu) {
+        if (!resident_tr) trot=grad->clone();
+        if (!tr_gpu->next(.001,1.,resident_tr ? nullptr : trot->data()))
+          throw runtime_error("Could not initialize CUDA trust-region subspace");
+      } else if (!resident_ah) {
+        trot = apply_denom(grad, denom, 0.001, 1.0);
+        trot->normalize();
+      }
 
       bool schur_aborted = false;
       bool schur_indefinite = false;
+      int tr_device_steps = 0;
+      double tr_min = 0.;
       double step_lambda = 1.0;
 
       for (int miter = 0; miter != eff_micro_budget; ++miter) {
@@ -912,7 +1090,13 @@ void CASSecond::compute() {
         const double tmic0 = casopt::now_sec();
         if (do_prof) ++casopt_prof.n_micro;
         shared_ptr<RotFile> sigma;
-        if (use_thc_hess_eff) {
+        if (resident_ah) {
+          device->micro_product(nvirt_,coeff_->data(),cfock->data(),afock->data(),qxr_mat->data());
+        } else if (resident_tr) {
+          device->device_product(nvirt_,coeff_->data(),cfock->data(),afock->data(),qxr_mat->data(),
+                                 tr_gpu->trial_device(),tr_gpu->image_device());
+          if (do_prof) casopt_prof.micro_exchange += casopt::now_sec() - tmic0;
+        } else if (use_thc_hess_eff) {
           sigma = macro_cache.eval_hess_trial_common(
               trot, *coeff_, cfock, afock, qxr_mat,
               /*include_G_terms=*/true,
@@ -930,7 +1114,7 @@ void CASSecond::compute() {
                                                   Tc, Ta_g, Yc, Ya,
                                                   do_prof ? &casopt_prof : nullptr);
               },
-              do_prof ? &casopt_prof : nullptr);
+              do_prof ? &casopt_prof : nullptr, packed_df.device.get());
         } else {
           sigma = compute_hess_trial(trot, half, halfa, cfock, afock, qxr_mat);
         }
@@ -941,7 +1125,10 @@ void CASSecond::compute() {
         if (use_ci_schur) {
           ci_schur.add_ci_schur_to_sigma(*trot, *coeff_, *cfock, macro_cache, u_nat, *sigma);
         } else if (use_csf_ci_schur) {
-          if (!csf_ci_schur.add_ci_schur_to_sigma(*trot, *coeff_, *cfock, macro_cache, u_nat, *sigma)) {
+          const bool applied = resident_tr
+              ? csf_ci_schur.add_gpu_schur(tr_gpu->trial_device(),*coeff_,*cfock,u_nat,tr_gpu->image_device(),true)
+              : csf_ci_schur.add_ci_schur_to_sigma(*trot, *coeff_, *cfock, macro_cache, u_nat, *sigma);
+          if (!applied) {
             schur_aborted = true;
             break;
           }
@@ -949,11 +1136,21 @@ void CASSecond::compute() {
         const double tmic1 = do_prof ? casopt::now_sec() : 0.0;
         shared_ptr<RotFile> residual;
         double lambda, epsilon, stepsize;
-        tie(residual, lambda, epsilon, stepsize) = use_tr_ah
-            ? tr_solver->compute_residual(trot, sigma)
-            : native_solver->compute_residual(trot, sigma);
+        double err;
+        if (resident_ah) {
+          err=device->micro_residual(lambda,epsilon,stepsize);
+        } else if (tr_gpu) {
+          err=tr_gpu->residual(resident_tr ? nullptr : sigma->data(),lambda,epsilon,stepsize);
+          ++tr_device_steps;
+        } else {
+          tie(residual, lambda, epsilon, stepsize) = use_tr_ah
+              ? tr_solver->compute_residual(trot, sigma)
+              : native_solver->compute_residual(trot, sigma);
+          err=residual->norm()/lambda;
+        }
         if (do_prof) {
           const double tmic2 = casopt::now_sec();
+          if (resident_ah) casopt_prof.micro_exchange += tmic1 - tmic0;
           casopt_prof.micro_aughess += tmic2 - tmic1;
           casopt_prof.micro_total += tmic2 - tmic0;
         }
@@ -963,12 +1160,12 @@ void CASSecond::compute() {
         // is guaranteed (zero false positives at any strict local minimum where H_relaxed > 0!).
         // Abort coupled Schur and cleanly fall back to exact pure-H_oo AugHess so "auto" mode
         // never escapes an upstream stationary basin into a different active-space local minimum.
-        if (want_auto_opt && any_ci_schur_pass && use_tr_ah && tr_solver->last_min_eig() < -1.0e-6) {
+        if (use_tr_ah) tr_min=tr_gpu ? tr_gpu->last_min_eig() : tr_solver->last_min_eig();
+        if (want_auto_opt && any_ci_schur_pass && use_tr_ah && tr_min < -1.0e-6) {
           schur_aborted = true;
           schur_indefinite = true;
           break;
         }
-        const double err = residual->norm() / lambda;
         muffle_->unmute();
         if (!miter) cout << endl;
         cout << "         res : " << setw(8) << setprecision(2) << scientific << err
@@ -983,6 +1180,14 @@ void CASSecond::compute() {
         if (err < stop_tol)
           break;
 
+        if (resident_ah) {
+          if (!device->next_micro(-epsilon,1./lambda)) break;
+          continue;
+        }
+        if (tr_gpu) {
+          if (!tr_gpu->next(-epsilon,1./lambda,resident_tr ? nullptr : trot->data())) break;
+          continue;
+        }
         trot = apply_denom(residual, denom, -epsilon, 1.0 / lambda);
         double nrm = 0.0;
         for (int i = 0; i != 10; ++i) {
@@ -992,6 +1197,12 @@ void CASSecond::compute() {
         if (nrm < 1.0e-12) break;
       }
 
+      if (tr_gpu && do_prof) {
+        muffle_->unmute();
+        cout << "  CUDA_CI_TR steps=" << tr_device_steps << " rotations=" << grad->size()
+             << " resident=" << int(resident_tr) << endl;
+        muffle_->mute();
+      }
       if (schur_aborted && solve_pass == 0) {
         use_ci_schur = false;
         use_csf_ci_schur = false;
@@ -1003,7 +1214,7 @@ void CASSecond::compute() {
           if (mpi__->rank() == 0 && do_prof) {
             muffle_->unmute();
             cout << "    * CASOPT auto coupled Schur detected indefinite curvature (min_eig="
-                 << scientific << setprecision(2) << (tr_solver ? tr_solver->last_min_eig() : 0.0)
+                 << scientific << setprecision(2) << tr_min
                  << "); falling back to exact orbital AugHess to preserve upstream basin" << endl;
             muffle_->mute();
           }
@@ -1011,19 +1222,29 @@ void CASSecond::compute() {
         continue;
       }
 
-      sol = use_tr_ah ? tr_solver->civec() : native_solver->civec();
+      if (tr_gpu) {
+        auto step=grad->clone();
+        final_dm=tr_gpu->finish(step->data());
+        sol=step;
+      } else if (resident_ah) {
+        auto step=grad->clone();
+        device->end_micro(step->data());
+        sol=step;
+      } else sol = use_tr_ah ? tr_solver->civec() : native_solver->civec();
       final_lambda = step_lambda;
       final_use_tr_ah = use_tr_ah;
-      final_dm = use_tr_ah ? tr_solver->model_reduction() : 0.0;
+      if (tr_solver) final_dm=tr_solver->model_reduction();
       break;
     }
 
     const double tupd0 = do_prof ? casopt::now_sec() : 0.0;
-    const double step_norm_now = sol->norm();
-    double step_max_now = 0.0;
-    for (int i = 0; i < sol->size(); ++i) {
-      const double a_i = fabs(sol->data(i));
-      if (a_i > step_max_now) step_max_now = a_i;
+    double step_norm_now=0.,step_max_now=0.;
+    if (auto* ci=gpu::active_ci())
+      ci->step_stats(sol->size(),sol->data(),step_norm_now,step_max_now);
+    else {
+      step_norm_now=sol->norm();
+      for (int i=0;i<sol->size();++i)
+        step_max_now=std::max(step_max_now,std::abs(sol->data(i)));
     }
     prev_ah_valid = true;
     prev_ah_energy = energy_av();
@@ -1040,9 +1261,15 @@ void CASSecond::compute() {
       tr_prev_step_norm = step_norm_now;
       tr_has_prev = true;
     }
-    const Matrix R = casopt::rotfile_exp_matrix(*sol);
-
-    coeff_ = make_shared<Coeff>(*coeff_ * R);
+    if (packed_df.device) {
+      auto updated = make_shared<Coeff>(*coeff_);
+      if (coeff_->mdim() == nocc_+nvirt_ &&
+          packed_df.device->orbital_update(nvirt_, coeff_->data(), sol->data(), step_norm_now, updated->data()))
+        coeff_ = updated;
+      else
+        coeff_ = make_shared<Coeff>(casopt::apply_orbital_rotation(*coeff_, *sol, nclosed_, nact_, nvirt_));
+    } else
+      coeff_ = make_shared<Coeff>(*coeff_ * casopt::rotfile_exp_matrix(*sol));
     if (do_prof) casopt_prof.orbital_update += casopt::now_sec() - tupd0;
 
     const double macro_wall_sec = casopt::now_sec() - t_macro_wall0;
@@ -1094,10 +1321,21 @@ void CASSecond::compute() {
   const double t_semi0 = (casopt_cfg.enabled && casopt_cfg.profile) ? casopt::now_sec() : 0.0;
   if (max_iter_ > 0) {
     shared_ptr<Matrix> active_trans;
-    auto tmp = semi_canonical_orb(&active_trans);
-    coeff_ = get<0>(tmp);
-    eig_   = get<1>(tmp);
-    occup_ = get<2>(tmp);
+    if (final_core && final_active) {
+      auto result=make_shared<Coeff>(*coeff_);
+      if (canonical_) active_trans=make_shared<Matrix>(nact_,nact_);
+      eig_=VectorB(nmo_);
+      occup_=VectorB(nmo_);
+      gpu::active_ci()->semicanonical(coeff_->ndim(),nclosed_,nvirt_,coeff_->data(),
+          final_core->data(),final_active->data(),fci_->rdm1_av()->data(),result->data(),
+          eig_.data(),occup_.data(),active_trans ? active_trans->data() : nullptr);
+      coeff_=result;
+    } else {
+      auto tmp = semi_canonical_orb(&active_trans);
+      coeff_ = get<0>(tmp);
+      eig_   = get<1>(tmp);
+      occup_ = get<2>(tmp);
+    }
     if (active_trans && nact_ && external_rdm_.empty()) {
       fci_->rotate_next_guess(active_trans);
     }
@@ -1139,9 +1377,17 @@ void CASSecond::compute() {
   if (casopt_cfg.enabled && casopt_cfg.profile && mpi__->rank() == 0) {
     casopt_prof.semicanon_total = casopt::now_sec() - t_semi0;
     casopt_prof.print(cout);
+    if (packed_df.device && converged) {
+      ostringstream out;
+      out << "  CUDA_CASSCF energies" << setprecision(17);
+      for (double value : energy_) out << " " << value;
+      cout << out.str() << endl;
+    }
   }
 
   // Explicitly release PackedWhitenedDF, CasMicroScratch & SymmetricAOTHCK before returning to CASPT2 / Z-CASSCF!
+  if (packed_df.device && fci_ && fci_->jop() && fci_->jop()->mo2e_1ext())
+    packed_df.device->materialize_raw(fci_->jop()->mo2e_1ext()->block(0)->data());
   packed_df.release();
   micro_scratch.release();
   thc_k.release();

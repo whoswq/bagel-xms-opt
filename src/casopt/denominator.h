@@ -2,6 +2,9 @@
 #define CASSCF_OPT_CASOPT_DENOMINATOR_H
 
 #include <src/casopt/config.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
+#include <src/multi/casscf/cuda/ci/denominator.h>
+#include <src/multi/casscf/cuda/casscf.h>
 #include <src/casopt/profile.h>
 #include <src/df/df.h>
 #include <src/multi/casscf/rotfile.h>
@@ -51,6 +54,12 @@ inline std::shared_ptr<RotFile> compute_denom_fock_diagonal(
     const std::shared_ptr<const RDM<1>>& rdm1_av) {
   auto denom = std::make_shared<RotFile>(nclosed, nact, nvirt);
   const int nocc = nclosed + nact;
+  if (gpu::active_ci() && nclosed>0 && nact>0 && nvirt>0 &&
+      cfock->ndim()==nocc+nvirt && afock->ndim()==nocc+nvirt) {
+    gpu::active_ci()->denom().fock(nclosed,nact,nvirt,cfock->data(),afock->data(),
+                                    rdm1_av->data(),denom->data());
+    return denom;
+  }
   Matrix rdm1(nact, nact);
   std::copy_n(rdm1_av->data(), nact * nact, rdm1.data());
   const Matrix fcd = *cfock->get_submatrix(nclosed, nclosed, nact, nact) * rdm1;
@@ -142,6 +151,15 @@ inline void symmetric_mo_diagonal(
 //   - full (q x nclosed x nvirt) 440 MB allocation for +12 * vvc
 // Also optionally populates whitened L_A (q x a x n), L_AA (q x a x a), L_AA_G (q x a x a),
 // and precomputed S_Qpp (n x n x a x a) for Milestone 2 cached Q''!
+struct DenomPairs {
+  const std::vector<double>& aa;
+  const std::vector<double>& aag;
+  std::vector<double>& cc;
+  std::vector<double>& ca;
+  std::vector<double>& ac;
+  bool copy_cc = false;  // full block needed only for replay capture
+};
+
 inline std::shared_ptr<RotFile> compute_denom_exact_batched(
     const std::shared_ptr<const Geometry>& geom,
     const std::shared_ptr<const Matrix>& coeff,
@@ -157,7 +175,8 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
     std::vector<double>* out_S_Qpp = nullptr /* optional n*n*a*a for cached Q'' */,
     const double* LA_override = nullptr,
     const double* L_tri_packed = nullptr /* optional prewhitened upper-triangle (q x m) */,
-    std::vector<double>* out_diag_iivv = nullptr /* optional nvirt*nclosed (ii|vv) for SO-SCI */) {
+    std::vector<double>* out_diag_iivv = nullptr /* optional nvirt*nclosed (ii|vv) for SO-SCI */,
+    gpu::CasDF* device = nullptr, DenomPairs* pairs = nullptr) {
 
   const double t0 = prof ? now_sec() : 0.0;
   auto denom = compute_denom_fock_diagonal(nclosed, nact, nvirt, cfock, afock, rdm1_av);
@@ -169,18 +188,29 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
   const double* V_ptr = coeff->element_ptr(0, nocc);
 
   const auto df = geom->df();
-  const int q = static_cast<int>(df->block(0)->asize());
-  const double* B_raw = df->block(0)->data();
+  const int q = static_cast<int>(df->naux());
+  const double* B_raw = df->block().empty() ? nullptr : df->block(0)->data();
   const double* M_ptr = df->data2()->data();
-
-  Matrix rdm1(nact, nact);
-  std::copy_n(rdm1_av->data(), nact * nact, rdm1.data());
 
   // ---------------------------------------------------------------------------
   // 1. Closed-virtual exchange diagonal: +12 * sum_Q L_{Q, i, v}^2 (tiled over v)
   // ---------------------------------------------------------------------------
   const double t_vc0 = prof ? now_sec() : 0.0;
-  if (nclosed > 0) {
+  std::vector<double> diagonal_cc;
+  if (device && nclosed > 0) {
+    if (pairs) {
+      if (pairs->copy_cc) pairs->cc.resize(size_t(q)*nclosed*nclosed);
+      else {
+        pairs->cc.clear();
+        diagonal_cc.resize(size_t(q)*nclosed);
+      }
+      pairs->ca.resize(size_t(q)*nclosed*nact);
+    }
+    device->diagonal(half_1j ? half_1j->block(0)->data() : nullptr, V_ptr, nvirt, denom->ptr_vc(),
+                     pairs ? C_ptr : nullptr,
+                     pairs && pairs->copy_cc ? pairs->cc.data() : diagonal_cc.data(),
+                     pairs ? pairs->ca.data() : nullptr, !diagonal_cc.empty());
+  } else if (nclosed > 0) {
     const double* LC_ptr = half_1j->block(0)->data(); // (q, nclosed, nao)
     const size_t qc = static_cast<size_t>(q) * static_cast<size_t>(nclosed);
     const int bv = std::min(nvirt, std::max(16, static_cast<int>((64ULL * 1024ULL * 1024ULL) / std::max<size_t>(1, qc * sizeof(double)))));
@@ -217,21 +247,58 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
   // 2. Active-space exact intermediates using ONLY whitened L_A (zero apply_JJ!)
   // ---------------------------------------------------------------------------
   const double t_act0 = prof ? now_sec() : 0.0;
-  const double* LA_ptr = LA_override ? LA_override : half_a_1j->block(0)->data(); // (q, nact, nao)
+  const double* LA_ptr = half_a_1j && !LA_override ? half_a_1j->block(0)->data() : LA_override;
+  if (!LA_ptr && !(device && pairs)) throw std::logic_error("Missing active half transform");
   const size_t qa = static_cast<size_t>(q) * static_cast<size_t>(nact);
   const int na2 = nact * nact;
 
-  // L_AA(q, t, u) = sum_mu L_A(q, t, mu) * A(mu, u)
-  std::vector<double> L_AA(static_cast<size_t>(q) * static_cast<size_t>(na2));
-  dgemm_("N", "N", static_cast<int>(qa), nact, nao,
-         1.0, LA_ptr, static_cast<int>(qa), A_ptr, ldC,
-         0.0, L_AA.data(), static_cast<int>(qa));
+  // The macro cache already contracted these with the same A and averaged RDM.
+  std::vector<double> aa, aag;
+  if (!pairs) {
+    aa.resize(size_t(q)*na2);
+    aag.resize(size_t(q)*na2);
+    dgemm_("N", "N", static_cast<int>(qa), nact, nao, 1.0, LA_ptr, static_cast<int>(qa),
+           A_ptr, ldC, 0.0, aa.data(), static_cast<int>(qa));
+    dgemm_("N", "N", q, na2, na2, 1.0, aa.data(), q, rdm2_av->data(), na2, 0.0, aag.data(), q);
+  }
+  const auto& L_AA = pairs ? pairs->aa : aa;
+  const auto& L_AA_G = pairs ? pairs->aag : aag;
 
-  // L_AA_G(q, t, u) = sum_{kl} L_AA(q, k, l) * rdm2_av(k, l, t, u)
-  std::vector<double> L_AA_G(static_cast<size_t>(q) * static_cast<size_t>(na2));
-  dgemm_("N", "N", q, na2, na2,
-         1.0, L_AA.data(), q, rdm2_av->data(), na2,
-         0.0, L_AA_G.data(), q);
+  Matrix g_av(na2, nvirt);
+  Matrix mcaa(nclosed, na2);
+  std::vector<double> ac;
+  auto& L_AC = pairs ? pairs->ac : ac;
+  if (pairs) L_AC.resize(qa * static_cast<size_t>(nclosed));
+  const bool projected = device && nclosed > 0 && device->active_grams(
+      LA_ptr, C_ptr, V_ptr, nvirt, pairs ? L_AC.data() : nullptr, mcaa.data(), g_av.data());
+
+  // The common DF-projected path already has the closed source columns.
+  // Keep the active corrections on device through the source projection.
+  // On a workspace miss the host diagonal still contains just Fock + VC.
+  if (projected && gpu::active_ci() && !out_S_Qpp && !diagonal_cc.empty()) {
+    auto& backend=gpu::active_ci()->denom();
+    const size_t qc=diagonal_cc.size();
+    diagonal_cc.resize(qc+2*qa);
+    backend.active(nclosed,nact,nvirt,q,L_AA.data(),L_AA_G.data(),rdm1_av->data(),
+                   rdm2_av->data(),mcaa.data(),g_av.data(),denom->data(),diagonal_cc.data()+qc);
+    const double t_src0=prof ? now_sec() : 0.;
+    std::vector<double> vd(size_t(nvirt)*nocc),cd(size_t(nclosed)*2*nact);
+    if (device->project_sources(diagonal_cc.data(),V_ptr,nvirt,C_ptr,vd.data(),cd.data())) {
+      backend.finish(nclosed,nact,nvirt,vd.data(),cd.data(),denom->data());
+      if (out_diag_iivv) out_diag_iivv->assign(vd.begin(),vd.begin()+nvirt*nclosed);
+      if (prof) {
+        const double end=now_sec();
+        prof->denom_active+=t_src0-t_act0;
+        prof->denom_sources+=end-t_src0;
+        prof->denom_total+=end-t0;
+      }
+      return denom;
+    }
+    diagonal_cc.resize(qc);
+  }
+
+  Matrix rdm1(nact, nact);
+  std::copy_n(rdm1_av->data(), nact * nact, rdm1.data());
 
   // Active 4-index e2 = -2 * sum_{klm} (kl|mt) * rdm2(k,l,m,t)
   // Note: (M^2 B_AA)^T B_AA == L_AA^T * L_AA!
@@ -259,12 +326,17 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
         rdmk(k + nact * j, i) = rdm2_av->element(k, i, j, i) + rdm2_av->element(k, i, i, j);
 
   // vav = L_A * V  (q x a x nvirt) -> Gram (na2 x nvirt) -> +2.0 * (rdmk^T * Gram)^T to va
-  {
+  std::vector<double> host_active;
+  if (!projected) {
+    if (!LA_ptr) {
+      host_active.resize(qa*nao);
+      device->copy_active(host_active.data());
+      LA_ptr=host_active.data();
+    }
     std::vector<double> L_AV(qa * static_cast<size_t>(nvirt));
     dgemm_("N", "N", static_cast<int>(qa), nvirt, nao,
            1.0, LA_ptr, static_cast<int>(qa), V_ptr, ldC,
            0.0, L_AV.data(), static_cast<int>(qa));
-    Matrix g_av(na2, nvirt);
     const int nt_av = std::min(static_cast<int>(resources__->max_num_threads()), std::max(1, nvirt));
 #ifdef _OPENMP
     #pragma omp parallel num_threads(nt_av) if (nt_av > 1 && !omp_in_parallel() && nvirt >= 8)
@@ -279,6 +351,8 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
         dgemm_("T", "N", nact, nact, q, 1.0, slice, q, slice, q, 0.0, g_av.element_ptr(0, v), nact);
       }
     }
+  }
+  {
     // (rdmk^T * g_av)^T is (nvirt x nact)
     Matrix tmp_va(nvirt, nact);
     dgemm_("T", "N", nvirt, nact, na2, 2.0, g_av.data(), na2, rdmk.data(), na2, 0.0, tmp_va.data(), nvirt);
@@ -286,12 +360,11 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
   }
 
   // vac = L_A * C  (q x a x nclosed) -> mcaa (nclosed x na2) -> ca terms
-  if (nclosed > 0) {
-    std::vector<double> L_AC(qa * static_cast<size_t>(nclosed));
+  if (!projected && nclosed > 0) {
+    if (!pairs) L_AC.resize(qa * static_cast<size_t>(nclosed));
     dgemm_("N", "N", static_cast<int>(qa), nclosed, nao,
            1.0, LA_ptr, static_cast<int>(qa), C_ptr, ldC,
            0.0, L_AC.data(), static_cast<int>(qa));
-    Matrix mcaa(nclosed, na2);
     const int nt_ac = std::min(static_cast<int>(resources__->max_num_threads()), std::max(1, nclosed));
 #ifdef _OPENMP
     #pragma omp parallel num_threads(nt_ac) if (nt_ac > 1 && !omp_in_parallel() && nclosed >= 4)
@@ -309,6 +382,8 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
           mcaa(i, p) = gram_i[p];
       }
     }
+  }
+  if (nclosed > 0) {
     denom->ax_plus_y_ca(2.0, mcaa * rdmk);
     Matrix mcaad(mcaa);
     dgemm_("N", "N", nclosed * nact, nact, nact, -1.0, mcaa.data(), nclosed * nact, rdm1.data(), nact, 1.0, mcaad.data(), nclosed * nact);
@@ -331,8 +406,13 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
   const int nw = nclosed + n_gamma_cols + n_rdm1_cols;
   std::vector<double> W_white(static_cast<size_t>(q) * static_cast<size_t>(nw), 0.0);
 
-  // Fill w^c_i = sum_mu L_C(Q, i, mu) * C(mu, i)
-  if (nclosed > 0) {
+  // w^c_i is exactly the diagonal of L_CC prepared with the virtuals.
+  if (!diagonal_cc.empty()) {
+    std::copy(diagonal_cc.begin(), diagonal_cc.end(), W_white.begin());
+  } else if (device && pairs) {
+    for (int i=0; i<nclosed; ++i)
+      std::copy_n(pairs->cc.data()+size_t(i)*(nclosed+1)*q, q, W_white.data()+size_t(i)*q);
+  } else if (nclosed > 0) {
     const double* LC_ptr = half_1j->block(0)->data();
     const size_t qc = static_cast<size_t>(q) * static_cast<size_t>(nclosed);
     const int nthr = std::min(static_cast<int>(resources__->max_num_threads()), nclosed);
@@ -382,9 +462,29 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
     }
   }
 
+  // Q'' now shares the trial exchange contraction. With only diagonal
+  // sources left, keep S packed on the GPU and return just the MO diagonals.
+  if (device && nclosed && !out_S_Qpp) {
+    std::vector<double> vd(size_t(nvirt)*(nclosed+nact)), cd(size_t(nclosed)*2*nact);
+    if (device->project_sources(W_white.data(), V_ptr, nvirt, C_ptr, vd.data(), cd.data())) {
+      const int vc=nvirt*nclosed, va=nvirt*nact, ca=nclosed*nact;
+      daxpy_(vc,-4.,vd.data(),1,denom->ptr_vc(),1);
+      daxpy_(va,2.,vd.data()+vc,1,denom->ptr_va(),1);
+      daxpy_(ca,2.,cd.data(),1,denom->ptr_ca(),1);
+      daxpy_(ca,4.,cd.data()+ca,1,denom->ptr_ca(),1);
+      if (out_diag_iivv) out_diag_iivv->assign(vd.begin(),vd.begin()+vc);
+      if (prof) {
+        const double end=now_sec();
+        prof->denom_sources+=end-t_src0;
+        prof->denom_total+=end-t0;
+      }
+      return denom;
+    }
+  }
+
   // Apply auxiliary metric M once to all nw columns ONLY if not using prewhitened L_tri!
   std::vector<double> W_raw;
-  if (!L_tri_packed) {
+  if (!L_tri_packed && !device) {
     W_raw.resize(static_cast<size_t>(q) * static_cast<size_t>(nw));
     dgemm_("N", "N", q, nw, q, 1.0, M_ptr, q, W_white.data(), q, 0.0, W_raw.data(), q);
   }
@@ -400,7 +500,9 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
   const int nthr_proj = std::min(static_cast<int>(resources__->max_num_threads()), bw);
   for (int w0 = 0; w0 < nw; w0 += bw) {
     const int cur = std::min(bw, nw - w0);
-    if (L_tri_packed) {
+    if (device) {
+      device->sources(W_white.data() + static_cast<size_t>(w0) * q, cur, S_chunk.data());
+    } else if (L_tri_packed) {
       // Direct contiguous DGEMM over packed prewhitened L_tri(q, m) without any tile_B copy!
       const int max_p = std::max(256, cfg.df_pair_tile);
       std::vector<double> tile_S(static_cast<size_t>(max_p) * static_cast<size_t>(cur));

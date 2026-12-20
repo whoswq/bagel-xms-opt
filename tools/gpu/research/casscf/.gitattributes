@@ -1,0 +1,2 @@
+# Preserve byte-for-byte CSV exports, including the csv module's CRLF terminators.
+*.csv -text whitespace=cr-at-eol

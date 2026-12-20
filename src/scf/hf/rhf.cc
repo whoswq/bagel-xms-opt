@@ -25,6 +25,7 @@
 #include <src/scf/atomicdensities.h>
 #include <src/scf/hf/rhf.h>
 #include <src/scf/hf/rhf_backend.h>
+#include <src/scf/hf/compensated_df.h>
 #include <sstream>
 #include <src/scf/hf/fock.h>
 #include <src/prop/multipole.h>
@@ -56,6 +57,16 @@ RHF::RHF(shared_ptr<const PTree> idata, shared_ptr<const Geometry> geom, shared_
 
 
 void RHF::compute() {
+  if (idata_->get<bool>("compensated_df", false)) {
+    auto df = geom_->df();
+    if (!dodf_ || dofmm_ || do_grad_ || restarted_ || restart_ || mpi__->size() != 1 ||
+        !df || !df->naux() || !df->data2() || df->block().size() != 1 || df->block(0)->asize() != df->naux())
+      throw runtime_error("compensated_df requires single-rank CPU DF-RHF energy without restart");
+    CompensatedDF reference(df);
+    cout << indent << "CPU RHF compensated DF reference" << endl;
+    compute_impl(&reference);
+    return;
+  }
   compute_impl(nullptr);
 }
 
@@ -170,6 +181,7 @@ void RHF::compute_impl(RHFBackend* backend) {
     shared_ptr<const DistMatrix> fock = previous_fock->distmatrix();
 
     energy_  = 0.5*aodensity->dot_product(*hcore+*fock) + geom_->nuclear_repulsion();
+    if (iter == 0) report_initial();
 
     pdebug.tick_print("Fock build");
 
@@ -220,6 +232,13 @@ void RHF::compute_impl(RHFBackend* backend) {
   }
   if (!geom_->external() && multipole_print_ && dodf_) aodensity_ = aodensity->matrix();
   finish_rhf(aodensity_);
+}
+
+void RHF::report_initial() const {
+  if (!idata_->get<bool>("report_scf", false)) return;
+  ostringstream report;
+  report << setprecision(17) << "  RHF_INITIAL energy=" << energy_;
+  cout << report.str() << endl;
 }
 
 void RHF::report_convergence(double residual, int iterations) const {

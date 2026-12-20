@@ -1,12 +1,50 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <src/integral/cuda/basis.h>
 
 namespace bagel {
 namespace gpu {
+
+// The reference whitener is symmetric and already available on the host.
+// ||M||_1 * eps estimates the amplification of a unit-scale rounding
+// perturbation. This is a dispatch heuristic, not an energy error bound.
+inline double whitening_roundoff(const double* inverse_half, size_t q) {
+  double largest = 0.;
+  for (size_t j = 0; j < q; ++j) {
+    double sum = 0.;
+    for (size_t i = 0; i < q; ++i) sum += std::abs(inverse_half[j*q+i]);
+    if (!std::isfinite(sum)) throw std::runtime_error("Nonfinite DF whitener");
+    largest = std::max(largest, sum);
+  }
+  return largest * std::numeric_limits<double>::epsilon();
+}
+
+inline bool sensitive_whitener(double roundoff) {
+  return roundoff > 1.e-12;
+}
+
+// An integral panel cannot end inside a contracted shell. Count triangular
+// AO pairs rather than assuming a maximum shell width for the given basis.
+inline size_t largest_shell_row(const Basis& ao) {
+  size_t largest = 0;
+  for (const auto& shell : ao.shells) {
+    const size_t width = 2 * shell.l + 1;
+    largest = std::max(largest, width * shell.offset + width * (width + 1) / 2);
+  }
+  return largest;
+}
+
+inline size_t integral_panel(size_t pairs, size_t minimum, size_t target, size_t spare, size_t q) {
+  if (!q || !minimum || minimum > pairs) throw std::runtime_error("Invalid integral panel dimensions");
+  // The storage plan already reserved two panels of the minimum size.
+  return std::min({pairs, std::max(minimum, target), minimum + spare / (2 * q * sizeof(double))});
+}
 
 enum class Storage { Auto, Dense, Packed, Stream, Direct };
 

@@ -23,6 +23,6 @@ struct Nucleus {
   double xyz[3], charge;
 };
 void one_electron(int device, const Basis&, const std::vector<Nucleus>&, double* overlap, double* kinetic,
-                  double* potential);
+                  double* potential, bool profile = false);
 }  // namespace gpu
 }  // namespace bagel

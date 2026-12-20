@@ -1,0 +1,2580 @@
+{
+  "initial_sha256": "081e2e3ae25d6eb7b9ef2e25cacf3726a1f2ba0d256c75c41864f8f9e3ec4223",
+  "cpu": {
+    "casscf_s": 58.69,
+    "process_s": 59.36,
+    "rss_KiB": 620328,
+    "macros": 16,
+    "micros": 140,
+    "gradient_rms": 2.434193643702813e-10,
+    "final_Eh": [
+      -244.68802120239673,
+      -244.46218539920022,
+      -244.43340998633354,
+      -244.4262649753965,
+      -244.4128750522639,
+      -244.4080393819851,
+      -244.38998923801424,
+      -244.38322556289532
+    ],
+    "first_Eh": [
+      -244.6463656568392,
+      -244.3887310478505,
+      -244.36553709155334,
+      -244.35957412181781,
+      -244.35897802708735,
+      -244.2725842112541,
+      -244.2590595851187,
+      -244.25783981623442
+    ],
+    "rejected": 0,
+    "first_three_s": [
+      1.51016602851,
+      1.34084508382,
+      1.4559610486
+    ],
+    "first_three_residuals": [
+      9,
+      8,
+      8
+    ],
+    "update_mean_s": 3.8179255115533337,
+    "stages_s": {
+      "setup": 0.14,
+      "fci_xform": 1.044,
+      "fci_rdm": 19.142,
+      "fock_q": 0.852,
+      "denom": 0.871,
+      "micro": 33.666,
+      "upd": 0.163,
+      "semi": 0.276
+    },
+    "device_micro_steps": 0,
+    "device_hessian_steps": 0
+  },
+  "gpu": {
+    "casscf_s": [
+      2.02,
+      2.03,
+      1.9,
+      1.9,
+      1.91
+    ],
+    "median_s": 1.91,
+    "below_2_s": 3,
+    "speedup": 30.727748691099478,
+    "runs": [
+      {
+        "casscf_s": 2.02,
+        "process_s": 2.64,
+        "rss_KiB": 683580,
+        "macros": 16,
+        "micros": 140,
+        "gradient_rms": 2.434124571874486e-10,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.103328889236,
+          0.0573301278055,
+          0.0584626235068
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09950375184415332,
+        "stages_s": {
+          "setup": 0.378,
+          "fci_xform": 0.168,
+          "fci_rdm": 0.493,
+          "fock_q": 0.043,
+          "denom": 0.053,
+          "micro": 0.742,
+          "upd": 0.012,
+          "semi": 0.02
+        },
+        "device_micro_steps": 110,
+        "device_hessian_steps": 140,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 27,
+          "peak_util_pct": 95.0,
+          "peak_power_W": 281.33,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 51.59,
+          "process_mean_power_W": 124.42
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 2.03,
+        "process_s": 2.64,
+        "rss_KiB": 685196,
+        "macros": 16,
+        "micros": 140,
+        "gradient_rms": 2.434124571874486e-10,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.101852154359,
+          0.0575810428709,
+          0.0584243759513
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09919023265439332,
+        "stages_s": {
+          "setup": 0.375,
+          "fci_xform": 0.181,
+          "fci_rdm": 0.492,
+          "fock_q": 0.042,
+          "denom": 0.053,
+          "micro": 0.74,
+          "upd": 0.012,
+          "semi": 0.02
+        },
+        "device_micro_steps": 110,
+        "device_hessian_steps": 140,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 27,
+          "peak_util_pct": 96.0,
+          "peak_power_W": 282.11,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 51.81,
+          "process_mean_power_W": 130.44
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.9,
+        "process_s": 2.55,
+        "rss_KiB": 685588,
+        "macros": 16,
+        "micros": 140,
+        "gradient_rms": 2.434124571874486e-10,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.0872590392828,
+          0.0521068833768,
+          0.0546129196882
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09662035368378001,
+        "stages_s": {
+          "setup": 0.298,
+          "fci_xform": 0.166,
+          "fci_rdm": 0.475,
+          "fock_q": 0.038,
+          "denom": 0.05,
+          "micro": 0.733,
+          "upd": 0.011,
+          "semi": 0.02
+        },
+        "device_micro_steps": 110,
+        "device_hessian_steps": 140,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 26,
+          "peak_util_pct": 96.0,
+          "peak_power_W": 283.95,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 58.88,
+          "process_mean_power_W": 221.98
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.9,
+        "process_s": 2.51,
+        "rss_KiB": 683244,
+        "macros": 16,
+        "micros": 140,
+        "gradient_rms": 2.434124571874486e-10,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.0882027838379,
+          0.0517785586417,
+          0.0546645186841
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09671073618032668,
+        "stages_s": {
+          "setup": 0.287,
+          "fci_xform": 0.17,
+          "fci_rdm": 0.475,
+          "fock_q": 0.038,
+          "denom": 0.051,
+          "micro": 0.734,
+          "upd": 0.011,
+          "semi": 0.022
+        },
+        "device_micro_steps": 110,
+        "device_hessian_steps": 140,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 25,
+          "peak_util_pct": 97.0,
+          "peak_power_W": 286.12,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 57.72,
+          "process_mean_power_W": 225.66
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.91,
+        "process_s": 2.55,
+        "rss_KiB": 688588,
+        "macros": 16,
+        "micros": 140,
+        "gradient_rms": 2.434124571874486e-10,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.0868836566806,
+          0.0520396512002,
+          0.0546114761382
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09665837573511334,
+        "stages_s": {
+          "setup": 0.301,
+          "fci_xform": 0.173,
+          "fci_rdm": 0.473,
+          "fock_q": 0.038,
+          "denom": 0.051,
+          "micro": 0.735,
+          "upd": 0.011,
+          "semi": 0.02
+        },
+        "device_micro_steps": 110,
+        "device_hessian_steps": 140,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 26,
+          "peak_util_pct": 97.0,
+          "peak_power_W": 285.83,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 56.58,
+          "process_mean_power_W": 224.58
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      }
+    ]
+  },
+  "adaptive": {
+    "casscf_s": [
+      1.8,
+      1.94,
+      1.81,
+      1.8,
+      1.81
+    ],
+    "median_s": 1.81,
+    "below_2_s": 5,
+    "speedup": 32.42541436464088,
+    "runs": [
+      {
+        "casscf_s": 1.8,
+        "process_s": 2.43,
+        "rss_KiB": 679980,
+        "macros": 16,
+        "micros": 139,
+        "gradient_rms": 2.454258541670837e-10,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.0905005093664,
+          0.0478578153998,
+          0.0480699241161
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09006548884020667,
+        "stages_s": {
+          "setup": 0.292,
+          "fci_xform": 0.166,
+          "fci_rdm": 0.395,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.717,
+          "upd": 0.011,
+          "semi": 0.021
+        },
+        "device_micro_steps": 97,
+        "device_hessian_steps": 139,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 25,
+          "peak_util_pct": 98.0,
+          "peak_power_W": 285.3,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 51.96,
+          "process_mean_power_W": 220.86
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.94,
+        "process_s": 2.56,
+        "rss_KiB": 681652,
+        "macros": 16,
+        "micros": 139,
+        "gradient_rms": 2.454258541670837e-10,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.103324711323,
+          0.0522558391094,
+          0.0521517656744
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09252198090158001,
+        "stages_s": {
+          "setup": 0.382,
+          "fci_xform": 0.179,
+          "fci_rdm": 0.411,
+          "fock_q": 0.042,
+          "denom": 0.053,
+          "micro": 0.723,
+          "upd": 0.012,
+          "semi": 0.021
+        },
+        "device_micro_steps": 97,
+        "device_hessian_steps": 139,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 26,
+          "peak_util_pct": 98.0,
+          "peak_power_W": 279.38,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 49.69,
+          "process_mean_power_W": 122.87
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.81,
+        "process_s": 2.42,
+        "rss_KiB": 684156,
+        "macros": 16,
+        "micros": 139,
+        "gradient_rms": 2.454258541670837e-10,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.0904274657369,
+          0.0478079356253,
+          0.0493164081126
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.09002142697575331,
+        "stages_s": {
+          "setup": 0.301,
+          "fci_xform": 0.17,
+          "fci_rdm": 0.392,
+          "fock_q": 0.04,
+          "denom": 0.051,
+          "micro": 0.715,
+          "upd": 0.011,
+          "semi": 0.02
+        },
+        "device_micro_steps": 97,
+        "device_hessian_steps": 139,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 24,
+          "peak_util_pct": 96.0,
+          "peak_power_W": 283.7,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 52.79,
+          "process_mean_power_W": 216.26
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.8,
+        "process_s": 2.44,
+        "rss_KiB": 679608,
+        "macros": 16,
+        "micros": 139,
+        "gradient_rms": 2.454258541670837e-10,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.0892702173442,
+          0.0476527474821,
+          0.0487016681582
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.08972291611134667,
+        "stages_s": {
+          "setup": 0.298,
+          "fci_xform": 0.167,
+          "fci_rdm": 0.392,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.714,
+          "upd": 0.011,
+          "semi": 0.021
+        },
+        "device_micro_steps": 97,
+        "device_hessian_steps": 139,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 25,
+          "peak_util_pct": 98.0,
+          "peak_power_W": 283.75,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 55.12,
+          "process_mean_power_W": 224.28
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.81,
+        "process_s": 2.43,
+        "rss_KiB": 679456,
+        "macros": 16,
+        "micros": 139,
+        "gradient_rms": 2.454258541670837e-10,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.35957412185414,
+          -244.35897802712356,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.0888211522251,
+          0.0480019133538,
+          0.0478304326534
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.08995100508136668,
+        "stages_s": {
+          "setup": 0.316,
+          "fci_xform": 0.155,
+          "fci_rdm": 0.393,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.716,
+          "upd": 0.011,
+          "semi": 0.021
+        },
+        "device_micro_steps": 97,
+        "device_hessian_steps": 139,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 24,
+          "peak_util_pct": 95.0,
+          "peak_power_W": 286.22,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 56.21,
+          "process_mean_power_W": 221.07
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      }
+    ]
+  },
+  "prod": {
+    "casscf_s": [
+      2.05,
+      1.96,
+      1.91,
+      1.9,
+      1.93
+    ],
+    "median_s": 1.93,
+    "below_2_s": 4,
+    "speedup": 30.409326424870468,
+    "runs": [
+      {
+        "casscf_s": 2.05,
+        "process_s": 2.7,
+        "rss_KiB": 686184,
+        "macros": 16,
+        "micros": 140,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "stages_s": {
+          "setup": 0.384,
+          "fci_xform": 0.183,
+          "fci_rdm": 0.494,
+          "fock_q": 0.042,
+          "denom": 0.054,
+          "micro": 0.741,
+          "upd": 0.012,
+          "semi": 0.021
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 27,
+          "peak_util_pct": 95.0,
+          "peak_power_W": 281.36,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 50.89,
+          "process_mean_power_W": 129.04
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.96,
+        "process_s": 2.58,
+        "rss_KiB": 683344,
+        "macros": 16,
+        "micros": 140,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "stages_s": {
+          "setup": 0.355,
+          "fci_xform": 0.167,
+          "fci_rdm": 0.475,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.735,
+          "upd": 0.011,
+          "semi": 0.02
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 26,
+          "peak_util_pct": 99.0,
+          "peak_power_W": 286.02,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 54.62,
+          "process_mean_power_W": 220.92
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.91,
+        "process_s": 2.51,
+        "rss_KiB": 686024,
+        "macros": 16,
+        "micros": 140,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "stages_s": {
+          "setup": 0.3,
+          "fci_xform": 0.169,
+          "fci_rdm": 0.477,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.735,
+          "upd": 0.011,
+          "semi": 0.021
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 25,
+          "peak_util_pct": 98.0,
+          "peak_power_W": 286.73,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 55.36,
+          "process_mean_power_W": 223.76
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.9,
+        "process_s": 2.51,
+        "rss_KiB": 688296,
+        "macros": 16,
+        "micros": 140,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "stages_s": {
+          "setup": 0.285,
+          "fci_xform": 0.168,
+          "fci_rdm": 0.477,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.736,
+          "upd": 0.011,
+          "semi": 0.021
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 25,
+          "peak_util_pct": 95.0,
+          "peak_power_W": 286.21,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 56.44,
+          "process_mean_power_W": 225.99
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.93,
+        "process_s": 2.56,
+        "rss_KiB": 683584,
+        "macros": 16,
+        "micros": 140,
+        "final_Eh": [
+          -244.68802120239977,
+          -244.46218539919414,
+          -244.4334099863102,
+          -244.42626497539703,
+          -244.41287505225986,
+          -244.40803938197553,
+          -244.389989237969,
+          -244.38322556286263
+        ],
+        "stages_s": {
+          "setup": 0.304,
+          "fci_xform": 0.171,
+          "fci_rdm": 0.477,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.737,
+          "upd": 0.011,
+          "semi": 0.025
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 26,
+          "peak_util_pct": 95.0,
+          "peak_power_W": 287.2,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 56.92,
+          "process_mean_power_W": 227.95
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.524736141320318e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.828848432225641e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      }
+    ]
+  },
+  "prod_adaptive": {
+    "casscf_s": [
+      1.92,
+      1.79,
+      1.79,
+      1.8,
+      1.79
+    ],
+    "median_s": 1.79,
+    "below_2_s": 5,
+    "speedup": 32.7877094972067,
+    "runs": [
+      {
+        "casscf_s": 1.92,
+        "process_s": 2.54,
+        "rss_KiB": 679980,
+        "macros": 16,
+        "micros": 139,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "stages_s": {
+          "setup": 0.38,
+          "fci_xform": 0.178,
+          "fci_rdm": 0.405,
+          "fock_q": 0.042,
+          "denom": 0.053,
+          "micro": 0.718,
+          "upd": 0.012,
+          "semi": 0.02
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 26,
+          "peak_util_pct": 96.0,
+          "peak_power_W": 284.38,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 49.27,
+          "process_mean_power_W": 124.95
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.79,
+        "process_s": 2.39,
+        "rss_KiB": 679708,
+        "macros": 16,
+        "micros": 139,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "stages_s": {
+          "setup": 0.282,
+          "fci_xform": 0.172,
+          "fci_rdm": 0.391,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.716,
+          "upd": 0.011,
+          "semi": 0.021
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 24,
+          "peak_util_pct": 98.0,
+          "peak_power_W": 286.77,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 53.58,
+          "process_mean_power_W": 222.93
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.79,
+        "process_s": 2.41,
+        "rss_KiB": 681260,
+        "macros": 16,
+        "micros": 139,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "stages_s": {
+          "setup": 0.286,
+          "fci_xform": 0.167,
+          "fci_rdm": 0.391,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.718,
+          "upd": 0.011,
+          "semi": 0.02
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 24,
+          "peak_util_pct": 97.0,
+          "peak_power_W": 287.58,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 54.33,
+          "process_mean_power_W": 224.29
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.8,
+        "process_s": 2.41,
+        "rss_KiB": 679296,
+        "macros": 16,
+        "micros": 139,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "stages_s": {
+          "setup": 0.29,
+          "fci_xform": 0.17,
+          "fci_rdm": 0.392,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.718,
+          "upd": 0.011,
+          "semi": 0.02
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 24,
+          "peak_util_pct": 95.0,
+          "peak_power_W": 286.48,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 55.29,
+          "process_mean_power_W": 226.28
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      },
+      {
+        "casscf_s": 1.79,
+        "process_s": 2.39,
+        "rss_KiB": 682020,
+        "macros": 16,
+        "micros": 139,
+        "final_Eh": [
+          -244.68802120240613,
+          -244.46218539920505,
+          -244.4334099863136,
+          -244.42626497539925,
+          -244.41287505226876,
+          -244.40803938198138,
+          -244.3899892379786,
+          -244.38322556286707
+        ],
+        "stages_s": {
+          "setup": 0.29,
+          "fci_xform": 0.164,
+          "fci_rdm": 0.392,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 0.718,
+          "upd": 0.011,
+          "semi": 0.021
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 176,
+            "davidson_images": 1018,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 31,
+            "schur_images": 2587,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 2353783147
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 139,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 42,
+          "resident_aughess": 97
+        },
+        "device_samples": {
+          "samples": 24,
+          "peak_util_pct": 97.0,
+          "peak_power_W": 288.7,
+          "peak_memory_MiB": 2719.0,
+          "process_mean_util_pct": 56.08,
+          "process_mean_power_W": 227.02
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 3.5640823625726625e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.504840944719035e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 27
+          }
+        },
+        "matrix": "csr",
+        "davidson_fallbacks": 0
+      }
+    ]
+  },
+  "prod_small": {
+    "casscf_s": [
+      2.62
+    ],
+    "median_s": 2.62,
+    "below_2_s": 0,
+    "speedup": 22.400763358778626,
+    "runs": [
+      {
+        "casscf_s": 2.62,
+        "process_s": 3.23,
+        "rss_KiB": 683188,
+        "macros": 16,
+        "micros": 140,
+        "final_Eh": [
+          -244.68802120239346,
+          -244.46218539918885,
+          -244.43340998630651,
+          -244.4262649753922,
+          -244.41287505225628,
+          -244.40803938197,
+          -244.3899892379643,
+          -244.3832255628575
+        ],
+        "stages_s": {
+          "setup": 0.241,
+          "fci_xform": 0.172,
+          "fci_rdm": 0.755,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 1.191,
+          "upd": 0.011,
+          "semi": 0.022
+        },
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 1144995259
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 32,
+          "peak_util_pct": 99.0,
+          "peak_power_W": 269.25,
+          "peak_memory_MiB": 1563.0,
+          "process_mean_util_pct": 65.06,
+          "process_mean_power_W": 210.67
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.993694346921984e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.666844688472338e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "implicit",
+        "davidson_fallbacks": 0
+      }
+    ]
+  },
+  "implicit": {
+    "casscf_s": [
+      2.62
+    ],
+    "median_s": 2.62,
+    "below_2_s": 0,
+    "speedup": 22.400763358778626,
+    "runs": [
+      {
+        "casscf_s": 2.62,
+        "process_s": 3.24,
+        "rss_KiB": 683592,
+        "macros": 16,
+        "micros": 140,
+        "gradient_rms": 2.434112054972856e-10,
+        "final_Eh": [
+          -244.68802120239346,
+          -244.46218539918885,
+          -244.43340998630651,
+          -244.4262649753922,
+          -244.41287505225628,
+          -244.40803938197,
+          -244.3899892379643,
+          -244.3832255628575
+        ],
+        "first_Eh": [
+          -244.64636565687573,
+          -244.38873104788695,
+          -244.36553709158977,
+          -244.3595741218541,
+          -244.35897802712353,
+          -244.27258421129,
+          -244.2590595851546,
+          -244.25783981627072
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.105618836358,
+          0.0645560622215,
+          0.0684402324259
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.14765571219224,
+        "stages_s": {
+          "setup": 0.243,
+          "fci_xform": 0.171,
+          "fci_rdm": 0.753,
+          "fock_q": 0.039,
+          "denom": 0.051,
+          "micro": 1.189,
+          "upd": 0.011,
+          "semi": 0.023
+        },
+        "device_micro_steps": 110,
+        "device_hessian_steps": 140,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 1144995259
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 33,
+          "peak_util_pct": 99.0,
+          "peak_power_W": 277.05,
+          "peak_memory_MiB": 1563.0,
+          "process_mean_util_pct": 65.76,
+          "process_mean_power_W": 213.13
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.993694346921984e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.666844688472338e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "implicit",
+        "davidson_fallbacks": 0
+      }
+    ]
+  },
+  "legacy": {
+    "casscf_s": [
+      4.21
+    ],
+    "median_s": 4.21,
+    "below_2_s": 0,
+    "speedup": 13.940617577197148,
+    "runs": [
+      {
+        "casscf_s": 4.21,
+        "process_s": 4.87,
+        "rss_KiB": 680156,
+        "macros": 16,
+        "micros": 140,
+        "gradient_rms": 2.4341352643965877e-10,
+        "final_Eh": [
+          -244.68802120238425,
+          -244.46218539918215,
+          -244.43340998629807,
+          -244.42626497538237,
+          -244.41287505224815,
+          -244.4080393819607,
+          -244.38998923795492,
+          -244.38322556285053
+        ],
+        "first_Eh": [
+          -244.64636565687576,
+          -244.38873104788703,
+          -244.36553709158983,
+          -244.3595741218541,
+          -244.35897802712353,
+          -244.2725842112899,
+          -244.25905958515455,
+          -244.25783981627075
+        ],
+        "rejected": 0,
+        "first_three_s": [
+          0.135260323063,
+          0.0950399413705,
+          0.112787829712
+        ],
+        "first_three_residuals": [
+          9,
+          8,
+          8
+        ],
+        "update_mean_s": 0.2501927640289,
+        "stages_s": {
+          "setup": 0.271,
+          "fci_xform": 0.172,
+          "fci_rdm": 1.765,
+          "fock_q": 0.04,
+          "denom": 0.051,
+          "micro": 1.707,
+          "upd": 0.011,
+          "semi": 0.027
+        },
+        "device_micro_steps": 110,
+        "device_hessian_steps": 140,
+        "coverage": {
+          "ci": {
+            "rows": 13860,
+            "states": 8,
+            "solves": 16,
+            "iterations": 214,
+            "davidson_images": 1308,
+            "model_audit_images": 152,
+            "rdm": 17,
+            "natural": 16,
+            "schur_calls": 32,
+            "schur_images": 2699,
+            "mo": 16,
+            "semi": 1,
+            "denominator": 15,
+            "transport": 16,
+            "peak_bytes": 1139695675
+          },
+          "df": {
+            "rotations": 16,
+            "core": 17,
+            "eri": 16,
+            "staged": 16,
+            "projections": 16,
+            "active": 16
+          },
+          "hessian": {
+            "steps": 140,
+            "updates": 15,
+            "uploads": 15,
+            "cache_bytes": 551616
+          },
+          "resident_trust_region": 30,
+          "resident_aughess": 110
+        },
+        "device_samples": {
+          "samples": 49,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 216.73,
+          "peak_memory_MiB": 1557.0,
+          "process_mean_util_pct": 76.12,
+          "process_mean_power_W": 193.61
+        },
+        "checks": {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 5.931610758125316e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.6838977141305804e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        "matrix": "implicit",
+        "davidson_fallbacks": 0
+      }
+    ]
+  }
+}

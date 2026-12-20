@@ -65,6 +65,7 @@ struct CasMicroScratch {
 //   6. Exact factored orbital-CI coupling tensors Q_coup and B_coup (12.2 MB on TPE)
 struct MacroDFCache {
   bool ready = false;
+  bool pairs_ready = false;
   int q = 0, n = 0, c = 0, a = 0, v = 0, o = 0;
 
   // Non-owning pointer to geometry-lifetime scratch (falls back to local_scratch_ if null)
@@ -74,8 +75,23 @@ struct MacroDFCache {
 
   // Non-owning pointer to L_C (q x c x n) from Fock<1>::half(), plus owned L_A (q x a x n)
   const double* LC = nullptr;
+  gpu::CasDF* resident = nullptr;
+  std::vector<double> host_lc;
+  void ensure_host_closed() {
+    if (!c || LC) return;
+    if (!resident) throw std::logic_error("Missing closed DF half transform");
+    host_lc.resize(size_t(q)*c*n);
+    resident->copy_closed(host_lc.data());
+    LC=host_lc.data();
+  }
   std::shared_ptr<const DFHalfDist> half_1j_hold;
-  std::vector<double> LA;       // (q, a, n)
+  std::vector<double> LA;       // (q, a, n), optional on GPU
+  void ensure_host_active() {
+    if (!a || !LA.empty()) return;
+    if (!resident) throw std::logic_error("Missing active DF half transform");
+    LA.resize(size_t(q)*a*n);
+    resident->copy_active(LA.data());
+  }
   std::vector<double> L_AA;     // (q, a, a)
   std::vector<double> L_AA_G;   // (q, a, a) = L_AA * rdm2_av
   std::vector<double> L_CC;     // (q, c, c)
@@ -118,17 +134,20 @@ struct MacroDFCache {
              bool need_pair_caches = true,
              bool need_s_qpp = true) {
     ready = false;
+    pairs_ready = false;
+    L_CC.clear(); L_CA.clear(); L_AC.clear();
     ci_factors_ready = false;
     c = nclosed; a = nact; v = nvirt; o = c + a;
     n = coeff.ndim();
     const int ldC = coeff.ndim();
     const auto df = geom.df();
-    q = static_cast<int>(df->block(0)->asize());
-    const double* B_raw = df->block(0)->data();
+    q = static_cast<int>(df->naux());
+    const double* B_raw = df->block().empty() ? nullptr : df->block(0)->data();
     const double* M_ptr = df->data2()->data();
 
     const double* C_ptr = c ? coeff.element_ptr(0, 0) : nullptr;
     const double* A_ptr = coeff.element_ptr(0, c);
+    resident = packed_df ? packed_df->device.get() : nullptr;
     half_1j_hold = half_1j;
     LC = (c > 0 && half_1j) ? half_1j->block(0)->data() : nullptr;
 
@@ -136,48 +155,71 @@ struct MacroDFCache {
     std::copy_n(rdm1_av->data(), a * a, rdm1.data());
     rdm2.assign(rdm2_av->data(), rdm2_av->data() + static_cast<size_t>(a) * a * a * a);
 
-    // 1. Build whitened LA(q, a, n) ONCE
-    LA.resize(static_cast<size_t>(q) * static_cast<size_t>(a) * static_cast<size_t>(n));
-    if (packed_df && packed_df->ready) {
-      packed_df->half_transform(A_ptr, ldC, a, cfg.df_aux_tile, LA.data());
-    } else {
-      // Apply M once to raw mo2e_1ext (q x a*n)
-      const double* BA_raw = mo2e_1ext_raw->block(0)->data();
-      dgemm_("N", "N", q, a * n, q, 1.0, M_ptr, q, BA_raw, q, 0.0, LA.data(), q);
-    }
-
-    // 2. L_AA(q, a, a) and L_AA_G(q, a, a)
+    // rotate_rdms rotates the raw B*A in the FCI Jop. For a narrow
+    // active space, whiten that smaller matrix and retain it alongside LC.
     const int qa = q * a;
     const int na2 = a * a;
-    L_AA.resize(static_cast<size_t>(q) * static_cast<size_t>(na2));
-    dgemm_("N", "N", qa, a, n, 1.0, LA.data(), qa, A_ptr, ldC, 0.0, L_AA.data(), qa);
+    L_AA.resize(size_t(q)*na2);
+    LA.clear();
+    const bool stage = resident && !half_1j && mo2e_1ext_raw && cfg.active_cache &&
+        cfg.denominator=="exact_batched" && cfg.hessian=="df_projected" &&
+        cfg.optimizer_model!="so_sci_lbfgs" && size_t(qa)<size_t(n)*n &&
+        resident->stage_active(mo2e_1ext_raw->block(0)->data(), M_ptr, A_ptr, L_AA.data());
+    if (!stage) {
+      if (resident && mo2e_1ext_raw)
+        resident->materialize_raw(mo2e_1ext_raw->block(0)->data());
+      LA.resize(size_t(qa)*n);
+      if (packed_df && packed_df->ready) {
+        packed_df->half_transform(A_ptr, ldC, a, cfg.df_aux_tile, LA.data());
+      } else {
+        const double* BA_raw = mo2e_1ext_raw->block(0)->data();
+        dgemm_("N", "N", q, a * n, q, 1.0, M_ptr, q, BA_raw, q, 0.0, LA.data(), q);
+      }
+      dgemm_("N", "N", qa, a, n, 1.0, LA.data(), qa, A_ptr, ldC, 0.0, L_AA.data(), qa);
+    }
     L_AA_G.resize(static_cast<size_t>(q) * static_cast<size_t>(na2));
-    dgemm_("N", "N", q, na2, na2, 1.0, L_AA.data(), q, rdm2.data(), na2, 0.0, L_AA_G.data(), q);
+    bool complete=false;
+    if (stage && ldC==n) {
+      afockao=std::make_shared<Matrix>(n,n);
+      qxr=std::make_shared<Matrix>(coeff.mdim(),a);
+      complete=resident->active_fock(rdm1.data(),L_AA_G.data(),afockao->data(),qxr->data(),
+                                     rdm2.data(),coeff.data(),coeff.mdim());
+    }
+    if (!complete)
+      dgemm_("N", "N", q, na2, na2, 1.0, L_AA.data(), q, rdm2.data(), na2, 0.0, L_AA_G.data(), q);
 
     // 3. Shared exact active Fock & Qvec directly from LA
-    if (cfg.active_cache) {
+    if (cfg.active_cache && !complete) {
       // Exact active Fock without sqrt(rdm1):
       //   afockao = J(A rdm1 A^T) - 0.5 * K(A rdm1 A^T)
       //   K(mu, nu) = sum_{Q, t, u} LA(Q, t, mu) * rdm1(t, u) * LA(Q, u, nu)
-      std::vector<double> L_Ag(static_cast<size_t>(q) * static_cast<size_t>(a) * static_cast<size_t>(n));
-      const int nt_ag = std::min(::bagel::thread_budget::worker_threads(), std::max(1, n));
-#ifdef _OPENMP
-      #pragma omp parallel num_threads(nt_ag) if (nt_ag > 1 && !omp_in_parallel() && n >= 8)
-#endif
-      {
-        LocalMKLSerialGuard guard(nt_ag > 1);
-#ifdef _OPENMP
-        #pragma omp for schedule(static)
-#endif
-        for (int mu = 0; mu < n; ++mu) {
-          dgemm_("N", "N", q, a, a, 1.0,
-                 LA.data() + static_cast<size_t>(mu) * qa, q,
-                 rdm1.data(), a,
-                 0.0, L_Ag.data() + static_cast<size_t>(mu) * qa, q);
-        }
-      }
       afockao = std::make_shared<Matrix>(n, n);
-      dgemm_("T", "N", n, n, qa, -0.5, LA.data(), qa, L_Ag.data(), qa, 0.0, afockao->data(), n);
+      Matrix Q_ao(n, a);
+      // No device operation between the half(A) above and this contraction.
+      // The J source below reuses the same scratch and must come after K and Q.
+      if (!packed_df || !packed_df->ready || !packed_df->device ||
+          !packed_df->device->active_fock(rdm1.data(), L_AA_G.data(), afockao->data(), Q_ao.data())) {
+        ensure_host_active();
+        std::vector<double> L_Ag(static_cast<size_t>(q) * static_cast<size_t>(a) * static_cast<size_t>(n));
+        const int nt_ag = std::min(::bagel::thread_budget::worker_threads(), std::max(1, n));
+#ifdef _OPENMP
+        #pragma omp parallel num_threads(nt_ag) if (nt_ag > 1 && !omp_in_parallel() && n >= 8)
+#endif
+        {
+          LocalMKLSerialGuard guard(nt_ag > 1);
+#ifdef _OPENMP
+          #pragma omp for schedule(static)
+#endif
+          for (int mu = 0; mu < n; ++mu) {
+            dgemm_("N", "N", q, a, a, 1.0,
+                   LA.data() + static_cast<size_t>(mu) * qa, q,
+                   rdm1.data(), a,
+                   0.0, L_Ag.data() + static_cast<size_t>(mu) * qa, q);
+          }
+        }
+        dgemm_("T", "N", n, n, qa, -0.5, LA.data(), qa, L_Ag.data(), qa, 0.0, afockao->data(), n);
+        dgemm_("T", "N", n, a, qa, 1.0, LA.data(), qa, L_AA_G.data(), qa, 0.0, Q_ao.data(), n);
+      }
       std::vector<double> rho_a(static_cast<size_t>(q), 0.0);
       dgemv_("N", q, na2, 1.0, L_AA.data(), q, rdm1.data(), 1, 0.0, rho_a.data(), 1);
       std::vector<double> Ja(static_cast<size_t>(n) * static_cast<size_t>(n));
@@ -192,8 +234,6 @@ struct MacroDFCache {
       afockao->symmetrize();
 
       // Qvec: Q_ao(mu, u) = sum_{Q,t} LA(Q, t, mu) * L_AA_G(Q, t, u), then qxr = U^T * Q_ao
-      Matrix Q_ao(n, a);
-      dgemm_("T", "N", n, a, qa, 1.0, LA.data(), qa, L_AA_G.data(), qa, 0.0, Q_ao.data(), n);
       qxr = std::make_shared<Matrix>(coeff % Q_ao);
     }
 
@@ -211,19 +251,35 @@ struct MacroDFCache {
 
   void build_pair_caches(const Geometry& geom, const Matrix& coeff,
                          const PackedWhitenedDF* packed_df = nullptr) {
-    if (c == 0 || !L_CC.empty()) return;
+    if (c == 0 || pairs_ready) return;
     const int ldC = coeff.ndim();
     const double* C_ptr = coeff.element_ptr(0, 0);
     const double* A_ptr = coeff.element_ptr(0, c);
     const double* M_ptr = geom.df()->data2()->data();
     const int qc = q * c;
     const int qa = q * a;
-    L_CC.resize(static_cast<size_t>(q) * static_cast<size_t>(c) * static_cast<size_t>(c));
-    dgemm_("N", "N", qc, c, n, 1.0, LC, qc, C_ptr, ldC, 0.0, L_CC.data(), qc);
-    L_CA.resize(static_cast<size_t>(q) * static_cast<size_t>(c) * static_cast<size_t>(a));
-    dgemm_("N", "N", qc, a, n, 1.0, LC, qc, A_ptr, ldC, 0.0, L_CA.data(), qc);
-    L_AC.resize(static_cast<size_t>(q) * static_cast<size_t>(a) * static_cast<size_t>(c));
-    dgemm_("N", "N", qa, c, n, 1.0, LA.data(), qa, C_ptr, ldC, 0.0, L_AC.data(), qa);
+    // The CUDA denominator can supply all three blocks in this macro step.
+    const bool from_diagonal = !L_CA.empty();  // CC may be device-only
+    if (!from_diagonal) {
+      ensure_host_closed();
+      L_CC.resize(size_t(qc)*c);
+      dgemm_("N", "N", qc, c, n, 1.0, LC, qc, C_ptr, ldC, 0.0, L_CC.data(), qc);
+      L_CA.resize(size_t(qc)*a);
+      dgemm_("N", "N", qc, a, n, 1.0, LC, qc, A_ptr, ldC, 0.0, L_CA.data(), qc);
+    }
+    if (L_AC.empty()) {
+      ensure_host_active();
+      L_AC.resize(size_t(qa)*c);
+      dgemm_("N", "N", qa, c, n, 1.0, LA.data(), qa, C_ptr, ldC, 0.0, L_AC.data(), qa);
+    }
+    // With resident L = M B, move M from the RHS to the trial half
+    // transform. The symmetric inverse square root is already in L.
+    if (packed_df && packed_df->device) {
+      packed_df->device->pairs(LC, LA.empty() ? nullptr : LA.data(), L_CC.empty() ? nullptr : L_CC.data(), L_CA.data(), L_AC.data(),
+                               rdm1.data(), rdm2.data(), L_AA_G.data(), from_diagonal);
+      pairs_ready = true;
+      return;
+    }
     std::vector<double> ML_CC(L_CC.size());
     dgemm_("N", "N", q, c * c, q, 1.0, M_ptr, q, L_CC.data(), q, 0.0, ML_CC.data(), q);
     std::vector<double> ML_CA(L_CA.size());
@@ -253,6 +309,7 @@ struct MacroDFCache {
       // ML_CA is already in exact (q * c) x a contiguous column-major layout!
       rhs_a_qc = std::move(ML_CA);
     }
+    pairs_ready = true;
   }
 
   void ensure_s_qpp(const Geometry& geom, const CasOptConfig& cfg,
@@ -260,7 +317,7 @@ struct MacroDFCache {
     if (!S_Qpp.empty() || a == 0) return;
     const int na2 = a * a;
     const auto df = geom.df();
-    const double* B_raw = df->block(0)->data();
+    const double* B_raw = df->block().empty() ? nullptr : df->block(0)->data();
     const double* M_ptr = df->data2()->data();
     S_Qpp.resize(static_cast<size_t>(n) * static_cast<size_t>(n) * static_cast<size_t>(na2));
     if (packed_df && packed_df->ready) {
@@ -276,6 +333,8 @@ struct MacroDFCache {
   // Verified to < 1.2e-15 against native CPCASSCF / derivative Hamiltonian!
   void build_ci_coupling_factors() {
     if (!ready || ci_factors_ready || a == 0) return;
+    ensure_host_closed();
+    ensure_host_active();
     const int na2 = a * a;
     // Q_coup(mu, l, j + a*i) = sum_Q LA(Q, l, mu) * L_AA(Q, j, i)
     // Store transposed as (a, n, a^2) first -> reorder to (n, a, a^2)? Actually:
@@ -499,6 +558,7 @@ struct MacroDFCache {
     (void)cfg;
     const size_t qo_sz = static_cast<size_t>(q) * static_cast<size_t>(o);
     double* HT_qon = CasMicroScratch::ensure(sc.ht_qno, qo_sz * static_cast<size_t>(n));
+    if (df.block().empty()) throw std::logic_error("Host exchange requested for a device-only DF tensor");
     const double* B_raw = df.block(0)->data();
     raw_half_transform_direct(B_raw, q, n, T_all.data(), n, o, HT_qon);
     const double th1 = prof ? now_sec() : 0.0;
@@ -525,6 +585,13 @@ struct MacroDFCache {
     add_projected_K_term1(Tc, Ta_g, Yc, Ya, prof);
   }
 
+  bool supports_device_hessian(const Matrix& coeff,const Matrix& cfock,
+                               const Matrix& afock,const Matrix& qxr) const {
+    return c>0 && v>0 && coeff.ndim()==n && coeff.mdim()==o+v &&
+           cfock.ndim()==o+v && cfock.mdim()==o+v && afock.ndim()==o+v && afock.mdim()==o+v &&
+           qxr.ndim()==o+v && qxr.mdim()==a;
+  }
+
   // Exact Kreplin-Knowles-Werner (2020) SO-SCI active 2e Hessian action (ZERO vc DF transform!):
   //   Retains exact active 2e Q' + Q'' (0.136 GFLOP/micro) AND active-active/closed-active 1e + Qvec terms,
   //   while omitting the expensive closed-virtual (vc) 2e response (handled by 1e Fock SCI + L-BFGS!).
@@ -542,10 +609,17 @@ struct MacroDFCache {
       const std::shared_ptr<const Matrix>& qxr_in,
       bool include_G_terms,
       ExchFn&& add_K_fn,
-      CasMacroProfile* prof = nullptr) const {
+      CasMacroProfile* prof = nullptr, gpu::CasDF* fused_jk = nullptr) const {
 
     auto sigma = trot->clone();
     const int nocc = c + a;
+    if (fused_jk && include_G_terms && supports_device_hessian(coeff,*cfock,*afock,*qxr_in)) {
+      const double start=prof ? now_sec() : 0.;
+      if (fused_jk->hessian(v,coeff.data(),cfock->data(),afock->data(),qxr_in->data(),trot->data(),sigma->data())) {
+        if (prof) prof->micro_exchange+=now_sec()-start;
+        return sigma;
+      }
+    }
 
     const auto va = trot->va_mat();
     const auto ca = c ? trot->ca_mat() : nullptr;
@@ -560,19 +634,29 @@ struct MacroDFCache {
     // 1. G(Lc) & G(La) terms via fused (Yc, Ya)
     if (include_G_terms && c > 0) {
       const Matrix Tc = vcoeff * *vc + acoeff * *ca->transpose();
-      const Matrix Ta_g = Ta * rdm1;
       Matrix Yc(n, c);
       Matrix Ya(n, a);
       const double tj0 = prof ? now_sec() : 0.0;
-      add_projected_J(Tc, Ta_g, Yc, Ya);
-      if (prof) prof->micro_coulomb += now_sec() - tj0;
-
-      add_K_fn(Tc, Ta_g, Yc, Ya);
+      if (fused_jk) {
+        // Ya already includes the final 1-RDM and one quarter of Q' + Q''.
+        fused_jk->response(Tc.data(), Ta.data(), Yc.data(), Ya.data());
+        if (prof) prof->micro_exchange += now_sec() - tj0;
+      } else {
+        const Matrix Ta_g = Ta * rdm1;
+        add_projected_J(Tc, Ta_g, Yc, Ya);
+        if (prof) prof->micro_coulomb += now_sec() - tj0;
+        add_K_fn(Tc, Ta_g, Yc, Ya);
+      }
 
       sigma->ax_plus_y_vc(16.0, vcoeff % Yc);
-      sigma->ax_plus_y_va(16.0, (vcoeff % Ya) * rdm1);
       sigma->ax_plus_y_ca(16.0, *(acoeff % Yc).transpose());
-      sigma->ax_plus_y_ca(-16.0, (ccoeff % Ya) * rdm1);
+      if (fused_jk) {
+        sigma->ax_plus_y_va(16.0, vcoeff % Ya);
+        sigma->ax_plus_y_ca(-16.0, ccoeff % Ya);
+      } else {
+        sigma->ax_plus_y_va(16.0, (vcoeff % Ya) * rdm1);
+        sigma->ax_plus_y_ca(-16.0, (ccoeff % Ya) * rdm1);
+      }
     }
 
     // 2. Qvec static terms (identical to native cassecond.cc:470-485)
@@ -594,7 +678,7 @@ struct MacroDFCache {
     }
 
     // 3. Exact cached Q' + Q'' active 2e response (0.136 GFLOP!)
-    {
+    if (!(fused_jk && include_G_terms && c > 0)) {
       Matrix Q_resp(n, a);
       eval_exact_Q_resp(Ta, Q_resp);
       sigma->ax_plus_y_va(4.0, vcoeff % Q_resp);

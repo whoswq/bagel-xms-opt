@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Included in ResidentCasDF when BAGEL_GEMMUL8 is enabled.
+// The two reductions have opposite invariant operands.  Keep complete
+// library encodings, including exponents, after project_cached's A buffer.
+// None of these encodings survive a change of the orbital pair data.
+struct ReductionTile {
+  int start, depth;
+  size_t off[2]{}, bytes[2]{};
+  unsigned parts=0; // 0 = library, 1 or 2 = integer K partitions
+  bool packed_rhs=false;
+};
+vector<ReductionTile> reduction_tiles;
+Buffer<unsigned char> reduction_extra;
+bool reduction_planned=false, reduction_ready[2]{};
+size_t reduction_kept[2]{}, reduction_hits[2]{};
+#ifdef BAGEL_CAS_LOAD_MMA
+oz2::reduction::streamed::Route streamed_reduction;
+#endif
+
+void invalidate_reduction() {
+  encoded_lo=false;
+  reduction_ready[0]=reduction_ready[1]=false;
+  for (auto& t:reduction_tiles) t.packed_rhs=false;
+}
+
+#ifdef BAGEL_CAS_REDUCE_FUSED
+// Probe a complete pair of products on one real tile. The first reuses A,
+// the second B. Both the reference and candidates form their own encodings
+// before timing, using only disposable scratch, never orbital caches.
+unsigned probe_reduction(const ReductionTile& t,const oz2::reduction::Layout& layout) {
+  const int k=t.depth, ld=q*o;
+  const bool split=k==65536 && n<=65535 && layout.valid(ops.work.count,2);
+  if (hw.bandwidth<=0 || hw.int8<=0 || ops.tmp.count<size_t(n)*o ||
+      (!split && layout.estimate(hw,n,o,true)>=layout.estimate(hw,n,o,false))) return 0;
+  const double alpha=-.25, zero=0., one=1.;
+  auto x=lo.p+t.start, y=rhs.p+t.start;
+  auto library=[&](bool reuse_a,bool reuse_b) {
+    auto a=ops.work.p, b=a+t.bytes[0];
+    gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,n,o,k,&alpha,x,ld,y,ld,
+        reuse_a || reuse_b ? &one : &zero,result.p,n,mods,true,b+t.bytes[1],a,b,
+        true,true,reuse_a,reuse_b);
+  };
+  Timer start,stop;
+  library(false,false);
+  start.record();
+  library(true,false);
+  library(false,true);
+  stop.record();
+  check(cudaEventSynchronize(stop.t));
+  const float regular=stop.since(start);
+  float best=regular;
+  unsigned selected=0;
+  for (unsigned parts=1;parts<=(split ? 2u : 1u);++parts) {
+    auto compact=[&](bool reuse_a,bool reuse_b) {
+      return oz2::reduction::product(blas.h,n,o,k,ld,alpha,x,y,reuse_a || reuse_b ? one : zero,
+          ops.tmp.p,ops.work.p,nullptr,nullptr,reuse_a,reuse_b,parts,ops.work.count);
+    };
+    if (!compact(false,false)) continue;
+    start.record();
+    if (!compact(true,false) || !compact(false,true)) continue;
+    stop.record();
+    int mismatch=0;
+    auto flag=reinterpret_cast<int*>(ops.work.p);
+    check(cudaMemsetAsync(flag,0,sizeof(int)));
+    oz2::reduction::compare<<<(n*o+255)/256,256>>>(result.p,ops.tmp.p,n*o,flag);
+    check(cudaGetLastError());
+    check(cudaMemcpy(&mismatch,flag,sizeof(int),cudaMemcpyDeviceToHost));
+    const float elapsed=stop.since(start);
+    if (!mismatch && elapsed>0 && elapsed<best) {
+      selected=parts;
+      best=elapsed;
+    }
+    planning_log << "  CUDA_CAS_REDUCE_PROBE depth=" << k << " library_ms=" << regular
+                 << " compact_ms=" << elapsed << " mismatch=" << mismatch
+                 << " parts=" << parts << " products=2" << std::endl;
+  }
+  return selected;
+}
+#endif
+
+void plan_reduction(size_t extra) {
+  if (reduction_planned || !width || !ozaki || mods!=13 || encoded_lo) return;
+  reduction_planned=true;
+  const double one=1., zero=0.;
+  const int qo=q*o;
+  const auto tile=plan::encoding_tile(n,o,std::min(65536,qo));
+  // Preserve tensor_gemm's accumulation order and tile boundaries.
+  if (n<32 || tile.rows!=n || tile.cols!=o || traffic.live>ops.limit) return;
+  auto sizes_lo=gemmul8::gemm<double>(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,qo,o,n,
+      &one,lo.p,qo,trial.p,n,&zero,projection(),qo,mods,true,nullptr,nullptr,nullptr,true,false);
+  auto align=[](size_t bytes){ return (bytes+255)&~size_t(255); };
+  const size_t head=align(size_t(sizes_lo.at(1)));
+  const size_t original=panel.count*sizeof(double);
+  if (!head || head>original) return;
+  const size_t budget=original+std::min(extra,ops.limit-traffic.live);
+  vector<ReductionTile> tiles;
+  for (int r=0;r<qo;) {
+    const int k=std::min(65536,qo-r);
+    auto sizes=gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,n,o,k,
+        &one,lo.p+r,qo,rhs.p+r,qo,&zero,result.p,n,mods,true,nullptr,nullptr,nullptr,true,true);
+    if (sizes.size()<3 || !sizes[0] || size_t(sizes[0])>ops.work.count) return;
+    tiles.push_back({r,k});
+    for (int side=0;side<2;++side) tiles.back().bytes[side]=align(size_t(sizes[1+side]));
+#ifdef BAGEL_CAS_REDUCE_FUSED
+    // At most two different shapes, the full tile and the short tail.
+    const oz2::reduction::Layout layout(n,o,k);
+    if (o<=65535 && layout.valid(ops.work.count) && size_t(sizes[0])+512<=ops.work.count &&
+        std::min(layout.bytes_a,layout.bytes_b)<=budget-head) {
+      auto& t=tiles.back();
+      t.parts=tiles.size()>1 && t.depth==tiles.front().depth
+              ? tiles.front().parts : probe_reduction(t,layout);
+      if (t.parts) {
+        t.bytes[0]=layout.bytes_a;
+        t.bytes[1]=layout.bytes_b;
+      }
+    }
+#endif
+    r+=k;
+  }
+  // Fit the large LO blocks first. The much smaller RHS and short tail
+  // can fill gaps. Do not free and reallocate the multi-GB panel for
+  // a partial block. Keep its address and its scratch capacity unchanged.
+  size_t used=head, spill=0, rhs_start[2]{};
+  for (int side : {0,1}) {
+    if (side) { rhs_start[0]=used; rhs_start[1]=spill; }
+    for (auto& t:tiles) {
+      const size_t bytes=t.bytes[side];
+      if (!bytes) continue;
+      if (bytes<=original-used) {
+        t.off[side]=used;
+        used+=bytes;
+      } else if (bytes<=budget-original-spill) {
+        t.off[side]=original+spill;
+        spill+=bytes;
+      } else continue;
+      ++reduction_kept[side];
+    }
+  }
+  if (used==head && !spill) return;
+#if defined(BAGEL_CAS_LOAD_MMA) && defined(BAGEL_CAS_REDUCE_FUSED)
+  // Reserve all ordinary tiles before adding fragment padding. Repack
+  // the RHS as a group so a small tail can move to the second arena.
+  if (o<=96 && qo%2==0 && reduction_kept[1]) {
+    auto packed=tiles;
+    const size_t need=oz2::reduction::streamed::Route::cache_bytes(o);
+    size_t remaining=budget-used-spill;
+    size_t left=rhs_start[0], extra_used=rhs_start[1];
+    bool fit=true;
+    for (auto& t:packed) {
+      if (!t.off[1]) continue;
+      auto& bytes=t.bytes[1];
+      if (t.parts==2 && t.depth==oz2::reduction::streamed::pitch &&
+          need>=bytes && need-bytes<=remaining) {
+        remaining-=need-bytes;
+        bytes=need;
+      }
+      if (bytes<=original-left) {
+        t.off[1]=left;
+        left+=bytes;
+      } else if (bytes<=budget-original-extra_used) {
+        t.off[1]=original+extra_used;
+        extra_used+=bytes;
+      } else { fit=false; break; }
+    }
+    if (fit && (extra_used==spill || try_cache(reduction_extra,extra_used))) {
+      tiles.swap(packed);
+      used=left;
+      spill=extra_used;
+    }
+  }
+#endif
+  if (!reduction_extra.p && !try_cache(reduction_extra,spill)) {
+    for (auto& t:tiles) for (int side : {0,1}) {
+      if (t.off[side]<original) continue;
+      t.off[side]=0;
+      --reduction_kept[side];
+    }
+    spill=0;
+  }
+  reduction_tiles.swap(tiles);
+  planning_log << "  CUDA_CAS_REDUCE tiles=" << reduction_tiles.size()
+               << " compact=" << bool(reduction_tiles.front().parts)
+               << " parts=" << reduction_tiles.front().parts
+               << " lo=" << reduction_kept[0] << " rhs=" << reduction_kept[1]
+               << " cached_bytes=" << used-head+spill << " extra_bytes="
+               << spill << std::endl;
+}
+
+bool reduce_cached(int rows,int cols,int depth,double alpha,const double* x,
+                   const double* y,double beta,double* dst) {
+  if (reduction_tiles.empty() || mods!=13 || rows!=n || cols!=o || depth!=q*o ||
+      dst!=result.p) return false;
+  const int side=(x==lo.p && y==permutation()) ? 0 : ((x==lx.p && y==rhs.p) ? 1 : -1);
+  if (side<0 || !reduction_kept[side]) return false;
+  const double one=1.;
+  for (auto& t:reduction_tiles) {
+    const size_t offset=t.off[side];
+    const bool ca=offset && !side, cb=offset && side;
+    const size_t boundary=panel.count*sizeof(double);
+    auto buf=offset<boundary ? reinterpret_cast<unsigned char*>(panel.p)+offset
+                             : reduction_extra.p+(offset-boundary);
+#ifdef BAGEL_CAS_REDUCE_FUSED
+    if (t.parts) {
+      const bool raw_rhs=cb && reduction_ready[1] && !t.packed_rhs;
+#ifdef BAGEL_CAS_LOAD_MMA
+      if (cb && t.parts==2 && t.depth==oz2::reduction::streamed::pitch &&
+          streamed_reduction.apply<Timer>(blas.h,hw.sm,n,o,depth,alpha,x+t.start,y+t.start,
+              t.start ? one : beta,dst,ops.work.p,ops.work.count,buf,reduction_ready[1],
+              ops.tmp.p,ops.tmp.count,planning_log,t.bytes[1],&t.packed_rhs)) continue;
+#endif
+      if (cb) t.packed_rhs=false;
+      if (oz2::reduction::product(blas.h,n,o,t.depth,depth,alpha,x+t.start,y+t.start,
+          t.start ? one : beta,dst,ops.work.p,ca ? buf : nullptr,cb ? buf : nullptr,
+          ca && reduction_ready[0],raw_rhs,t.parts,ops.work.count)) continue;
+      // An unsupported compact shape cannot reuse the shorter A encoding
+      // via the library. Recompute this tile without a cache.
+      t.parts=0;
+      t.off[0]=t.off[1]=0;
+      gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,n,o,t.depth,
+          &alpha,x+t.start,depth,y+t.start,depth,t.start ? &one : &beta,dst,rows,mods,true,ops.work.p);
+      continue;
+    }
+#endif
+    gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,n,o,t.depth,
+        &alpha,x+t.start,depth,y+t.start,depth,t.start ? &one : &beta,dst,rows,mods,true,
+        ops.work.p,ca ? buf : nullptr,cb ? buf : nullptr,ca,cb,
+        ca && reduction_ready[0],cb && reduction_ready[1]);
+  }
+  check(cudaGetLastError());
+  if (reduction_ready[side]) ++reduction_hits[side];
+  reduction_ready[side]=true;
+  return true;
+}

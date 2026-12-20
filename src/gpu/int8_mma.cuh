@@ -11,10 +11,10 @@ namespace imul {
 constexpr unsigned mods=13;
 constexpr int short_pitch=1024;
 struct Divisors {
-  uint4 table[mods];
-  Divisors() {
-    for (unsigned i=0;i<mods;++i) {
-      unsigned p=gm::common::table::moduli_int8[i];
+  uint4 table[mods]{};
+  explicit Divisors(int offset=0,int size=mods) {
+    for (int i=0;i<size;++i) {
+      unsigned p=gm::common::table::moduli_int8[i+offset];
       table[i]=make_uint4(p,unsigned((1ull<<32)/p),(0x80000000u/p)*p+p/2,p/2);
     }
   }
@@ -106,10 +106,18 @@ struct FinalOutput {
   const int* map=nullptr;
 };
 
+template<int Mods> struct ShortEncoder {
+  using Value=cas13::Mant;
+  __device__ static Value scale(double x,int shift) { return cas13::scaled(x,shift); }
+  __device__ static void store(char4* dst,Value* v) {
+    cas13::store<0,Mods>(dst,32*8,v[0],v[1],v[2],v[3]);
+  }
+};
+
 // Each CTA handles all moduli and occupied columns for M rows.
 // A screened AO pair maps to the auxiliary plane's shared zero entry.
 // CASSCF uses the full triangle, RHF uses the packed index map.
-template<int M,int N,bool Async,int Prefetch=0,bool Shared=false,int Strip=0,int Mods=13>
+template<int M,int N,bool Async,int Prefetch=0,bool Shared=false,int Strip=0,int Mods=13,class Encoder=ShortEncoder<Mods>>
 __global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__ tri,
                           const int16_t* __restrict__ shifts,const uint2* __restrict__ b,
                           std::conditional_t<Strip==0,unsigned*,FinalOutput> dst,
@@ -117,7 +125,7 @@ __global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__
                           int stride,int ld,imul::Divisors div) {
   // Double buffering makes one barrier per K chunk sufficient. XOR bit
   // two with bit five to spread fragment loads across shared banks.
-  static_assert(Mods==13 || (Mods==12 && Shared && Strip));
+  static_assert((Mods==9 && Shared && !Strip) || Mods==13 || (Mods==12 && Shared && Strip));
   static_assert(M==32 && N%8==0, "invalid IMMA tile");
   static_assert(!Shared || (Async && N%16==0 && Prefetch==N/8));
   __shared__ unsigned plane[2][Mods][M*8];
@@ -191,7 +199,7 @@ __global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__
       for (int j=0;j<Prefetch;++j) early[j]=__ldg(rhsbase+j*32);
     }
     if (t<M*8) {
-      cas13::Mant v[4];
+      typename Encoder::Value v[4];
       if constexpr (Async) {
         // Each thread owns its four slots. Wait for those loads only.
         // Start the next triangular gather before this tile's DP4As.
@@ -199,17 +207,17 @@ __global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__
         if constexpr (!Shared) asm volatile("cp.async.wait_group 0;" ::: "memory");
 #endif
 #pragma unroll
-        for (unsigned j=0;j<4;++j) v[j]=cas13::scaled(stage[j][t],shift);
+        for (unsigned j=0;j<4;++j) v[j]=Encoder::scale(stage[j][t],shift);
         if (k+32<pitch) fetch(first_y+k+32);
       } else {
 #pragma unroll
         for (unsigned j=0;j<4;++j) {
           const unsigned y=first_y+k+j;
           const unsigned index=y<mu ? lower+y : y*(y+1)/2+mu;
-          v[j]=active && y<n ? cas13::scaled(src[index],shift) : cas13::Mant{};
+          v[j]=active && y<n ? Encoder::scale(src[index],shift) : typename Encoder::Value{};
         }
       }
-      cas13::store<0,Mods>(reinterpret_cast<char4*>(&plane[slot][0][0])+(t ^ ((t&32)>>3)),M*8,v[0],v[1],v[2],v[3]);
+      Encoder::store(reinterpret_cast<char4*>(&plane[slot][0][0])+(t ^ ((t&32)>>3)),v);
     }
     __syncthreads();
     unsigned a[M/16][4];

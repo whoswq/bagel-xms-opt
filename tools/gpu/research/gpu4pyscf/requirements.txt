@@ -1,0 +1,15 @@
+cupy-cuda12x==13.6.0
+cutensor-cu12==2.3.1
+fastrlock==0.8.4
+geometric==1.1.1
+gpu4pyscf-cuda12x==1.9.4
+gpu4pyscf-libxc-cuda12x==0.9.0
+h5py==3.16.0
+networkx==3.7
+numpy==2.5.5
+nvidia-ml-py==13.620.70
+packaging==26.4
+pyscf==2.15.1
+scipy==1.18.1
+setuptools==84.2.1
+six==1.17.0

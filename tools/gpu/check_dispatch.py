@@ -1,7 +1,9 @@
 """Check RHF dispatch, CPU compatibility and invalid-input handling on built binaries."""
 import argparse
 import json
+import math
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -18,7 +20,15 @@ def run(binary, folder, mol, hf, error=None):
         if 'EXCEPTION RAISED' not in log or error not in log or 'RHF_RESULT' in log:
             raise RuntimeError(f'Expected {error!r}\n{log[-1200:]}')
         return
-    return parse(log, False, False)
+    row = parse(log, False, False)
+    if hf.get('compensated_df') and 'CPU RHF compensated DF reference' not in log:
+        raise RuntimeError('Missing compensated DF provider')
+    initial = re.findall(r'RHF_INITIAL energy=(\S+)', log)
+    if initial:
+        if len(initial) != 1 or not math.isfinite(float(initial[0])):
+            raise RuntimeError('Invalid initial RHF energy')
+        row['initial'] = float(initial[0])
+    return row
 
 
 def main():
@@ -46,16 +56,32 @@ def main():
                         or row['residual'] >= method['thresh']):
                     raise RuntimeError('CPU iteration history changed')
                 checks.append(check_energy(ref['energy'], row['energy']))
+            if df:
+                # Use the CPU path in the CUDA build so an older CPU
+                # compatibility binary can still serve as the baseline.
+                stable = run(cuda, folder, molecule, dict(method, compensated_df=True))
+                checks.append(check_energy(row['initial'], stable['initial']))
+                checks.append(check_energy(row['energy'], stable['energy']))
+            else:
+                run(cuda, folder, molecule, dict(method, compensated_df=True), 'CPU DF-RHF')
         run(cpu, folder, enabled, hf, 'CPU build')
         run(cuda, folder, mol, dict(hf, _gpu=dict(enabled=True)), '_gpu is reserved')
         run(cuda, folder, mol, dict(hf, gpu=dict(enabled=True)), 'molecule block')
         run(cuda, folder, enabled, dict(hf, df=False), 'DF-RHF')
+        run(cuda, folder, enabled, dict(hf, compensated_df=True), 'CPU reference only')
         run(cuda, folder, enabled, dict(hf, maxiter=0), 'positive maxiter')
         run(cuda, folder, enabled, dict(hf, maxiter=1), 'did not converge')
         run(cuda, folder, enabled, dict(hf, diis_size=0), 'diis_size')
         run(cuda, folder, enabled, dict(hf, charge=12), 'occupied space')
         for options, error in [
             (dict(pipeline=True, verify=True, ozaki2=True), 'gpu.pipeline'),
+            (dict(metric_inverse='spectral'), 'requires gpu.pipeline=true'),
+            (dict(pipeline=True, resident_scf=True, metric_inverse='fp64', adaptive_scf=True),
+             'Native FP64 gpu.pipeline'),
+            (dict(pipeline=True, resident_scf=True, metric_inverse='spectral'),
+             'Native FP64 gpu.pipeline'),
+            (dict(pipeline=True, resident_scf=False, metric_inverse='fp64'),
+             'Native FP64 gpu.pipeline'),
             (dict(resident_scf=True), 'gpu.resident_scf'),
             (dict(integrals=False, df_storage='direct'), 'Direct DF'),
             (dict(df_storage='typo'), 'df_storage'),

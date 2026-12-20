@@ -25,8 +25,10 @@
 
 #include <fstream>
 #include <src/scf/hf/fock.h>
+#include <src/casopt/profile.h>
 #include <src/ci/fci/native_csf/native_context.h>
 #include <src/multi/casscf/casscf.h>
+#include <src/multi/casscf/cuda/options.h>
 #include <src/multi/casscf/qvec.h>
 
 using namespace std;
@@ -34,7 +36,9 @@ using namespace bagel;
 
 
 CASSCF::CASSCF(shared_ptr<const PTree> idat, const shared_ptr<const Geometry> geom, const shared_ptr<const Reference> re)
-  : Method(idat, geom, re), hcore_(make_shared<Hcore>(geom, geom->hcoreinfo())) {
+  : Method(idat, geom, re), hcore_(re && re->geom()==geom && re->hcore() &&
+      (idat->get_child_optional("_gpu") || gpu::cas_option(*idat, "casscf_opt.gpu.enabled", false))
+      ? re->hcore() : make_shared<Hcore>(geom, geom->hcoreinfo())) {
 
   // check if RDMs are supplied externally
   external_rdm_ = idata_->get<string>("external_rdm", "");
@@ -48,11 +52,31 @@ CASSCF::CASSCF(shared_ptr<const PTree> idat, const shared_ptr<const Geometry> ge
     ref_ = nullptr;
 
   if (!ref_) {
+    const double start=casopt::now_sec();
     auto scf = make_shared<RHF>(idat, geom);
     scf->compute();
     ref_ = scf->conv_to_ref();
+    if (idat->get<bool>("casscf_opt.profile",false))
+      cout << "  CAS_REFERENCE_RHF seconds=" << (casopt::now_sec()-start) << endl;
   }
 
+  // Offload either standalone CASSecond or the CASPT2 reference.
+  // Leave RHF, the shared Geometry and the downstream SMITH input alone.
+  if (gpu::cas_option(*idat, "casscf_opt.gpu.enabled", false)) {
+#ifndef BAGEL_CUDA
+    throw runtime_error("casscf_opt.gpu requires a CUDA build");
+#else
+    auto opt=idat->get_child("casscf_opt")->get_child("gpu");
+    const auto algorithm=idat->get<string>("algorithm","");
+    const auto title=idat->get<string>("title","");
+    if (idat->get_child_optional("_gpu") || (title!="caspt2" && title!="casscf") ||
+        (!algorithm.empty() && algorithm!="second") || mpi__->size()!=1)
+      throw runtime_error("casscf_opt.gpu requires single-rank second-order CASSCF or CASPT2");
+    auto local=make_shared<PTree>(*idat);
+    local->add_child("_gpu",make_shared<PTree>(*opt));
+    idata_=local;
+#endif
+  }
   common_init();
 
 }
@@ -67,7 +91,7 @@ void CASSCF::common_init() {
     set<int> active_indices;
     // Subtracting one so that orbitals are input in 1-based format but are stored in C format (0-based)
     for (auto& i : *iactive) active_indices.insert(lexical_cast<int>(i->data()) - 1);
-    ref_ = ref_->set_active(active_indices, nele);
+    ref_ = ref_->set_active(active_indices, nele, ref_->geom()==geom_ && idata_->get_child_optional("_gpu"));
     cout << " " << endl;
     cout << "    ==== Active orbitals : ===== " << endl;
     for (auto& i : active_indices) cout << "         Orbital " << i+1 << endl;
@@ -156,11 +180,28 @@ void CASSCF::common_init() {
 
   // CASSCF methods should have FCI member. Inserting "ncore" and "norb" keyword for closed and total orbitals.
   muffle_ = make_shared<Muffle>("casscf.log");
+  // The CI constructor immediately forms the first core Fock matrix.
+  // In GPU CASSecond wait until its packed DF store is in scope.
+#ifdef BAGEL_CUDA
+  const string algorithm = idata_->get<string>("algorithm", "");
+  if (!idata_->get_child_optional("_gpu") || (!algorithm.empty() && algorithm != "second"))
+#endif
+    initialize_fci();
+  muffle_->unmute();
+
+  do_hyperfine_ = idata_->get<bool>("hyperfine", false);
+
+  cout <<  "  === CASSCF iteration (" + geom_->basisfile() + ") ===" << endl << endl;
+
+}
+
+
+void CASSCF::initialize_fci() {
   if (nact_) {
     auto idata = make_shared<PTree>(*idata_);
     idata->erase("active");
     if (fci_algorithm_->is_knowles()) {
-      if (csf_reference)
+      if (native_csf::requested(idata_))
         cout << "    * Using singlet CSF Davidson for the active-space CI." << endl;
       else
       cout << "    * Using serial Knowles-Handy algorithm in FCI." << endl;
@@ -175,14 +216,7 @@ void CASSCF::common_init() {
 #endif
     }
   }
-  muffle_->unmute();
-
-  do_hyperfine_ = idata_->get<bool>("hyperfine", false);
-
-  cout <<  "  === CASSCF iteration (" + geom_->basisfile() + ") ===" << endl << endl;
-
 }
-
 
 CASSCF::~CASSCF() {
 
@@ -315,8 +349,9 @@ shared_ptr<const Matrix> CASSCF::spin_density() const {
 
 shared_ptr<const Reference> CASSCF::conv_to_ref() const {
   const bool noci = !nact_ || external_rdm_ == "noref";
-  auto ref = noci ? make_shared<Reference>(geom_, coeff_, nclosed_, nact_, nvirt_, energy_)
-                  : make_shared<Reference>(geom_, coeff_, nclosed_, nact_, nvirt_, energy_,
+  auto core = ref_ && ref_->geom()==geom_ && idata_->get_child_optional("_gpu") ? ref_->hcore() : nullptr;
+  auto ref = noci ? make_shared<Reference>(geom_, core, coeff_, nclosed_, nact_, nvirt_, energy_)
+                  : make_shared<Reference>(geom_, core, coeff_, nclosed_, nact_, nvirt_, energy_,
                                            fci_->rdm1(), fci_->rdm2(), fci_->rdm1_av(), fci_->rdm2_av(), fci_->conv_to_ciwfn());
   ref->set_eig(eig_);
   ref->set_occup(occup_);

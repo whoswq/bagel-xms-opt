@@ -2,6 +2,7 @@
 // Strictly JSON-controlled via casopt::active_config() (zero getenv()).
 #pragma once
 #include <src/casopt/context.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
 #include <src/ci/fci/csf_rdm4.h>
 #include <src/ci/fci/mofile.h>
 #include <src/util/f77.h>
@@ -37,6 +38,10 @@ inline std::vector<double> hamiltonian_diagonal(const csf_rdm4::Table& table, co
   const double* h=jop.mo1e_ptr();
   const double* v=jop.mo2e_ptr();
   std::vector<double> result(rows);
+  if (auto* ci=gpu::active_ci()) {
+    ci->diagonal(result.data());
+    return result;
+  }
   const int wt = ::bagel::thread_budget::worker_threads();
 
   const auto& plan = table.diagonal_plan();

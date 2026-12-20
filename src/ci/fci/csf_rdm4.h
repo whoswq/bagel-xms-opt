@@ -226,6 +226,8 @@ public:
   size_t norb() const { return header_[0]; }
   size_t ndet() const { return header_[3]; }
   size_t ncsf() const { return header_[4]; }
+  const CSR& transform() const { return transform_; }
+  const CSR& expansion() const { return expansion_; }
   const CSR& excitations() const { return excitations_; }
   const DiagonalPlan& diagonal_plan() const {
     std::call_once(diag_plan_once_, [this]() { build_diagonal_plan_(); });

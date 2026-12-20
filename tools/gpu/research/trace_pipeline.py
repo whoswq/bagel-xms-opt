@@ -1,10 +1,65 @@
 """Measure warm DF contractions in a single-rank Nsight Systems CUDA SQLite export."""
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
 import sys
+
+
+def merged(intervals):
+    result = []
+    for a, b in sorted(intervals):
+        if result and result[-1][1] >= a:
+            result[-1] = result[-1][0], max(result[-1][1], b)
+        else:
+            result.append((a, b))
+    return result
+
+
+def casscf(path):
+    """Count device work within each NVTX range, excluding overlapping time once."""
+    uri = Path(path).resolve().as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        spans = list(db.execute("SELECT text,start,end FROM NVTX_EVENTS WHERE text LIKE 'cas/%'"))
+        kernels = list(db.execute(
+            "SELECT k.start,k.end,s.value FROM CUPTI_ACTIVITY_KIND_KERNEL k "
+            "JOIN StringIds s ON k.demangledName=s.id"))
+        copies = list(db.execute("SELECT start,end,copyKind,bytes FROM CUPTI_ACTIVITY_KIND_MEMCPY"))
+    ranges = {}
+    for label, a, b in spans:
+        if b is None or b <= a:
+            raise ValueError('incomplete NVTX range')
+        ranges.setdefault(label[4:], []).append((a, b))
+    if not kernels or len(ranges.get('solve', [])) != 1 or 'micro' not in ranges:
+        raise ValueError('expected an instrumented single CASSCF calculation')
+
+    def ms(intervals):
+        return round(sum(b-a for a, b in intervals)/1e6, 4)
+
+    result = {}
+    for label, windows in sorted(ranges.items()):
+        def clipped(events):
+            return merged((max(a, s), min(b, e)) for s, e in windows
+                          for a, b in events if a < e and b > s)
+        compute = clipped([(a, b) for a, b, _ in kernels])
+        dma = clipped([(a, b) for a, b, kind, _ in copies if kind in (1, 2)])
+        row = dict(count=len(windows), duration_ms=ms(windows), kernel_union_ms=ms(compute),
+                   host_copy_union_ms=ms(dma), overlap_ms=round(overlap(compute, dma)/1e6, 4))
+        if label in ('micro', 'denom'):
+            # Several distinct kernels share the short name "multiply".
+            groups = defaultdict(list)
+            for a, b, full in kernels:
+                name = full.split('<', 1)[0].split('(', 1)[0].split()[-1]
+                groups[name].append((a, b))
+            top = sorted(((k, ms(clipped(v))) for k, v in groups.items()), key=lambda x: -x[1])
+            row['top_kernel_union_ms'] = {k: v for k, v in top[:5] if v}
+        for key, kind in [('h2d', 1), ('d2h', 2), ('d2d', 8)]:
+            # Attribute a transfer's full payload to the range containing its start.
+            row[key+'_bytes'] = sum(size for a, _, k, size in copies if k == kind
+                                    and any(s <= a < e for s, e in windows))
+        result[label] = row
+    return result
 
 
 def overlap(first, second):
@@ -91,4 +146,8 @@ def analyze(path):
 
 
 if __name__ == '__main__':
-    print(json.dumps({p: analyze(p) for p in sys.argv[1:]}, indent=2))
+    if sys.argv[1:2] == ['--casscf']:
+        path, = sys.argv[2:]
+        print(json.dumps(casscf(path), indent=2))
+    else:
+        print(json.dumps({p: analyze(p) for p in sys.argv[1:]}, indent=2))

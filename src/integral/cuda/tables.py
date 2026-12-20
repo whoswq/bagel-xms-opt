@@ -3,7 +3,10 @@ from pathlib import Path
 import re
 
 integral = Path(__file__).resolve().parents[1]
-for n in range(1, 6):
+# (ff|g) requires six Rys roots. The two-center case uses a dummy s.
+ao_max, aux_max = 3, 4
+max_order = max(2*ao_max+aux_max, 2*aux_max)
+for n in range(1, max_order//2+2):
     src = (integral / f'rys/_eriroot_{n}.cc').read_text()
     for name in ('ax', 'aw', 'x', 'w'):
         match = re.search(r'constexpr double ' + name + r'\[\d+\]\s*=\s*\{([^}]+)\}', src)
@@ -35,8 +38,8 @@ def generate(a, b, c):
     # Factor separable spherical transformations one axis at a time. Only
     # intermediates needed by a nonzero coefficient enter the output graph.
     print(f'template<> struct Contract<{a},{b},{c}> {{')
-    print('  template<class X,class Y,class Z> __device__ static __forceinline__ void add('
-          'const X& x,const Y& y,const Z& z,double w,double* out) {')
+    print('  template<bool Slice,class X,class Y,class Z> __device__ static __forceinline__ void add('
+          'const X& x,const Y& y,const Z& z,double w,double* out,int component) {')
     dims = list(map(cart, (a, b, c)))
     cache = {}
 
@@ -59,18 +62,22 @@ def generate(a, b, c):
         return value
 
     projection_cache = list(map(projection, (a,b,c)))
-    for j in range(2*b+1):
-        for i in range(2*a+1):
+    # Separate spherical components only after choosing the kernel. No
+    # intermediate in the projection graph crosses an A-component boundary.
+    for i in range(2*a+1):
+        print(f'    if (!Slice || component == {i}) {{')
+        for j in range(2*b+1):
             for k in range(2*c+1):
                 value = build((i,j,k),3)
-                print(f'    out[{(j*(2*a+1)+i)*(2*c+1)+k}] += w*{value};')
+                index = (j*(2*a+1)+i)*(2*c+1)+k
+                print(f'      out[Slice ? {j*(2*c+1)+k} : {index}] += w*{value};')
+        print('    }')
     print('  }\n};')
 
 
-# AO through d, auxiliary through g. Two-center metric has a dummy s.
-cases = [(a,b,c) for a in range(3) for b in range(a+1) for c in range(5)]
-cases += [(a,0,c) for a in range(3,5) for c in range(5)]
+cases = [(a,b,c) for a in range(ao_max+1) for b in range(a+1) for c in range(aux_max+1)]
+cases += [(a,0,c) for a in range(ao_max+1,aux_max+1) for c in range(aux_max+1)]
 for abc in cases:
     generate(*abc)
 print('#define DISPATCH_ERI ' + ' '.join(f'LAUNCH({a},{b},{c})' for a,b,c in cases))
-print('#define DISPATCH_CORE ' + ' '.join(f'LAUNCH({a},{b})' for a,b,c in cases if a<=2 and c==0))
+print('#define DISPATCH_CORE ' + ' '.join(f'LAUNCH({a},{b})' for a,b,c in cases if a<=ao_max and c==0))

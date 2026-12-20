@@ -10,6 +10,8 @@ class Reference;
 namespace gpu {
 
 struct RHFOptions;
+// Starts only the CUDA primary context. No MPI or BAGEL calls on this worker.
+void initialize_device(int device);
 
 class RHFJob {
   std::unique_ptr<const RHFOptions> options_;

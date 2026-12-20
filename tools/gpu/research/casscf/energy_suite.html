@@ -1,0 +1,1604 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>单卡 RHF 与态平均 CASSCF 能量基准</title><style>
+:root{font-family:"Inter","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#213446;background:#f3f7fa;font-size:15px;line-height:1.75}
+*{box-sizing:border-box}body{margin:0}main,header,nav{max-width:1290px;margin:auto;padding:18px clamp(16px,4vw,52px)}
+header{padding-top:32px}header small{letter-spacing:.18em;color:#15716f;font-weight:bold}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.4;margin:.35em 0}
+h2{font-size:23px;margin:35px 0 12px;border-top:1px solid #cedbe4;padding-top:24px}
+h2,h3{scroll-margin-top:90px}h3{margin-top:30px}p,li{max-width:1050px}li{margin:.4em 0}
+a{color:#146f74;text-decoration-thickness:1px;text-underline-offset:3px}header a{text-decoration:none;display:inline-block;margin-right:20px}
+.sticky{position:sticky;top:0;z-index:2;background:#fff;box-shadow:0 2px 8px #24485d0d}nav{display:flex;gap:.6em;overflow:auto;padding-block:12px}
+button{cursor:pointer;padding:8px 16px;font:inherit;font-weight:600;font-size:14px;white-space:nowrap;border:1px solid #c3d5dc;border-radius:18px;background:white;color:#174055}
+button[aria-pressed=true],button:hover{background:#155c60;color:#fff;border-color:#155c60}
+.table,.chart{display:block;overflow:auto;margin:14px 0 18px;border:1px solid #d6e2e7;background:white;border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:10px 12px;text-align:right;white-space:nowrap}th{font-size:13px;background:#e0efee;color:#174a53}
+td{border-top:1px solid #e2eaef}tr>*:first-child{text-align:left;font-weight:600}
+td:first-child,th:first-child{position:sticky;left:0;background:#f5fafb}th:first-child{background:#e0efee}
+tr:hover td{background:#f1faf7}td.bad{font-weight:700;color:#ac402a;background:#fff1e8}
+td.good{color:#086854}.table:has(tr>td:nth-child(3):last-child) td{text-align:left;white-space:normal;min-width:155px;vertical-align:top}
+code{font-size:.93em;background:#e8eef3;border-radius:4px;overflow-wrap:anywhere;padding:1px 4px}
+.chart{padding:18px 20px}.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;margin:10px 0}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px}
+.barrow{display:grid;grid-template-columns:100px minmax(90px,1fr) 65px;gap:8px;font-size:13px;align-items:center;margin:10px 0}
+.track{display:flex;height:19px;border-radius:3px;overflow:hidden}.barrow b:last-child{text-align:right}
+[hidden]{display:none!important}small{color:#557184}@media print{.sticky,header a{display:none}.table{overflow:visible;break-inside:avoid}td,th{font-size:8px;padding:3px}}
+</style></head><body><header><small>DF-RHF / SA-CASSCF · 2026-12-20</small><h1 id="单卡-rhf-与态平均-casscf-能量基准">单卡 RHF 与态平均 CASSCF 能量基准</h1><a href="#端到端耗时">端到端耗时</a><a href="#体系输入与初态">体系、输入与初态</a><a href="#精度与轨道对照">精度与轨道对照</a><a href="#分步耗时">分步耗时</a><a href="#计算位置与数值精度">计算位置与数值精度</a><a href="#自适应调度的实际命中">自适应调度的实际命中</a><a href="#度量切换试验及优化顺序">度量切换试验及优化顺序</a><a href="#复查">复查</a></header><div class="sticky"><nav><button aria-pressed="true" data-target="">全部</button><button data-target="Oxazole SA8" aria-pressed="false">Oxazole SA8</button><button data-target="Stilbene SA5" aria-pressed="false">Stilbene SA5</button><button data-target="Stilbene SA2" aria-pressed="false">Stilbene SA2</button><button data-target="TPE 6-31G" aria-pressed="false">TPE 6-31G</button><button data-target="TPE aug-DZ" aria-pressed="false">TPE aug-DZ</button></nav></div><main>
+<p>2026-12-20。GPU 为 <strong>1 张 NVIDIA GeForce RTX 3090，24 GiB</strong>，驱动 535.309.01。CPU 为 <strong>Intel Xeon Silver 4310 @ 2.10 GHz</strong>，单路 12 个物理核，两端均只用其中 8 个物理核（0–7）。单进程、单 MPI rank，OpenMP 和 MKL 各设 8 线程。</p>
+<p>每个作业从分子输入开始，经过 RHF、完整的二阶 CASSCF 迭代、半正则化和 CI 复核后结束。只计算能量。README 中 Oxazole 的三行、trans-Stilbene SA5 的两行分别共用同一套参考态设置，合并后共五套。XMS-CASPT2、核梯度、NAC 和跃迁偶极矩均未执行，不能拿原表的 E 或 E+F 时间直接相除。</p>
+<p><a href="energy_suite.csv">正式运行 CSV</a> · <a href="energy_suite.json">逐态能量、输入和诊断 JSON</a></p>
+<h2 id="端到端耗时">端到端耗时</h2>
+<p>单位为秒。CPU 每套取一次实测值，包括两套超过 200 s 的 TPE，GPU 每套独立启动三次，逐列取中位数。模块取 BAGEL 的 METHOD，进程取 GNU time。进程包含分子初始化、启动和退出等时间。CPU 在 MOLECULE 阶段做大量 DF 准备，GPU 将这部分计入 HF，跨后端应优先比较进程。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">CPU 进程</th>
+<th style="text-align: right;">GPU 三次进程</th>
+<th style="text-align: right;">GPU 进程</th>
+<th style="text-align: right;">进程加速</th>
+<th style="text-align: right;">GPU RHF</th>
+<th style="text-align: right;">GPU CAS</th>
+<th style="text-align: right;">RHF + CAS</th>
+<th style="text-align: right;">CAS 加速</th>
+<th style="text-align: right;">超限 / 检查</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">60.88</td>
+<td style="text-align: right;">2.64、2.84、2.63</td>
+<td style="text-align: right;">2.64</td>
+<td style="text-align: right;">23.06×</td>
+<td style="text-align: right;">0.66</td>
+<td style="text-align: right;">1.50</td>
+<td style="text-align: right;">2.16</td>
+<td style="text-align: right;">39.40×</td>
+<td style="text-align: right;">0 / 111</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">176.86</td>
+<td style="text-align: right;">4.41、4.56、4.37</td>
+<td style="text-align: right;">4.41</td>
+<td style="text-align: right;">40.10×</td>
+<td style="text-align: right;">1.65</td>
+<td style="text-align: right;">2.27</td>
+<td style="text-align: right;">3.92</td>
+<td style="text-align: right;">63.56×</td>
+<td style="text-align: right;">0 / 48</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">194.10</td>
+<td style="text-align: right;">3.78、3.94、3.81</td>
+<td style="text-align: right;">3.81</td>
+<td style="text-align: right;">50.94×</td>
+<td style="text-align: right;">1.28</td>
+<td style="text-align: right;">1.98</td>
+<td style="text-align: right;">3.26</td>
+<td style="text-align: right;">56.14×</td>
+<td style="text-align: right;">0 / 12</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">349.93</td>
+<td style="text-align: right;">13.71、13.71、13.80</td>
+<td style="text-align: right;">13.71</td>
+<td style="text-align: right;">25.52×</td>
+<td style="text-align: right;">4.94</td>
+<td style="text-align: right;">8.29</td>
+<td style="text-align: right;">13.23</td>
+<td style="text-align: right;">30.43×</td>
+<td style="text-align: right;">12 / 12</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">1537.60</td>
+<td style="text-align: right;">52.80、52.97、53.04</td>
+<td style="text-align: right;">52.97</td>
+<td style="text-align: right;">29.03×</td>
+<td style="text-align: right;">21.73</td>
+<td style="text-align: right;">30.12</td>
+<td style="text-align: right;">51.91</td>
+<td style="text-align: right;">35.05×</td>
+<td style="text-align: right;">12 / 12</td>
+</tr>
+</tbody>
+</table></div><section class="chart"><strong>单卡进程时间分配</strong><div class="legend"><span><i style="background:#14716e"></i>RHF</span><span><i style="background:#71b1a4"></i>CAS 微迭代</span><span><i style="background:#5e6dba"></i>CAS 积分变换</span><span><i style="background:#c38741"></i>CAS 其余</span><span><i style="background:#aab8c5"></i>进程其余</span></div><div class="barrow" data-label="Oxazole SA8"><b>Oxazole SA8</b><div class="track"><span aria-label="RHF  0.660 s · 25.0%" style="background:#14716e;width:25.0%" title="RHF  0.660 s · 25.0%"></span><span aria-label="CAS 微迭代  0.542 s · 20.5%" style="background:#71b1a4;width:20.53030303030303%" title="CAS 微迭代  0.542 s · 20.5%"></span><span aria-label="CAS 积分变换  0.149 s · 5.6%" style="background:#5e6dba;width:5.643939393939393%" title="CAS 积分变换  0.149 s · 5.6%"></span><span aria-label="CAS 其余  0.809 s · 30.6%" style="background:#c38741;width:30.64393939393939%" title="CAS 其余  0.809 s · 30.6%"></span><span aria-label="进程其余  0.480 s · 18.2%" style="background:#aab8c5;width:18.18181818181818%" title="进程其余  0.480 s · 18.2%"></span></div><b>2.64 s</b></div><div class="barrow" data-label="Stilbene SA5"><b>Stilbene SA5</b><div class="track"><span aria-label="RHF  1.650 s · 37.4%" style="background:#14716e;width:37.414965986394556%" title="RHF  1.650 s · 37.4%"></span><span aria-label="CAS 微迭代  0.892 s · 20.2%" style="background:#71b1a4;width:20.226757369614514%" title="CAS 微迭代  0.892 s · 20.2%"></span><span aria-label="CAS 积分变换  0.235 s · 5.3%" style="background:#5e6dba;width:5.328798185941043%" title="CAS 积分变换  0.235 s · 5.3%"></span><span aria-label="CAS 其余  1.143 s · 25.9%" style="background:#c38741;width:25.91836734693878%" title="CAS 其余  1.143 s · 25.9%"></span><span aria-label="进程其余  0.490 s · 11.1%" style="background:#aab8c5;width:11.111111111111116%" title="进程其余  0.490 s · 11.1%"></span></div><b>4.41 s</b></div><div class="barrow" data-label="Stilbene SA2"><b>Stilbene SA2</b><div class="track"><span aria-label="RHF  1.280 s · 33.6%" style="background:#14716e;width:33.59580052493438%" title="RHF  1.280 s · 33.6%"></span><span aria-label="CAS 微迭代  0.758 s · 19.9%" style="background:#71b1a4;width:19.89501312335958%" title="CAS 微迭代  0.758 s · 19.9%"></span><span aria-label="CAS 积分变换  0.551 s · 14.5%" style="background:#5e6dba;width:14.461942257217848%" title="CAS 积分变换  0.551 s · 14.5%"></span><span aria-label="CAS 其余  0.671 s · 17.6%" style="background:#c38741;width:17.611548556430446%" title="CAS 其余  0.671 s · 17.6%"></span><span aria-label="进程其余  0.550 s · 14.4%" style="background:#aab8c5;width:14.43569553805775%" title="进程其余  0.550 s · 14.4%"></span></div><b>3.81 s</b></div><div class="barrow" data-label="TPE 6-31G"><b>TPE 6-31G</b><div class="track"><span aria-label="RHF  4.930 s · 36.0%" style="background:#14716e;width:35.95915390226112%" title="RHF  4.930 s · 36.0%"></span><span aria-label="CAS 微迭代  5.030 s · 36.7%" style="background:#71b1a4;width:36.688548504741064%" title="CAS 微迭代  5.030 s · 36.7%"></span><span aria-label="CAS 积分变换  0.673 s · 4.9%" style="background:#5e6dba;width:4.908825674690008%" title="CAS 积分变换  0.673 s · 4.9%"></span><span aria-label="CAS 其余  2.587 s · 18.9%" style="background:#c38741;width:18.86943836615608%" title="CAS 其余  2.587 s · 18.9%"></span><span aria-label="进程其余  0.490 s · 3.6%" style="background:#aab8c5;width:3.5740335521517284%" title="进程其余  0.490 s · 3.6%"></span></div><b>13.71 s</b></div><div class="barrow" data-label="TPE aug-DZ"><b>TPE aug-DZ</b><div class="track"><span aria-label="RHF  21.730 s · 41.0%" style="background:#14716e;width:41.023220690957146%" title="RHF  21.730 s · 41.0%"></span><span aria-label="CAS 微迭代  18.263 s · 34.5%" style="background:#71b1a4;width:34.47800641872759%" title="CAS 微迭代  18.263 s · 34.5%"></span><span aria-label="CAS 积分变换  5.831 s · 11.0%" style="background:#5e6dba;width:11.008117802529734%" title="CAS 积分变换  5.831 s · 11.0%"></span><span aria-label="CAS 其余  6.086 s · 11.5%" style="background:#c38741;width:11.489522371153479%" title="CAS 其余  6.086 s · 11.5%"></span><span aria-label="进程其余  1.060 s · 2.0%" style="background:#aab8c5;width:2.0011327166320534%" title="进程其余  1.060 s · 2.0%"></span></div><b>52.97 s</b></div><small>取每套进程耗时居中的一次。横条按各自总墙钟归一化，悬停可见秒数和占比。</small></section>
+<p>主表衡量各自从 RHF 出发的完整运行。<a href="#同一份-casscf-初始轨道">固定 CPU 轨道的对照</a>单独列出。超限行仅供性能诊断。加速按对应阶段的 CPU 时间除以 GPU 时间。分项和总和分别取中位数，四舍五入后未必相加一致。</p>
+<h2 id="体系输入与初态">体系、输入与初态</h2>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">态平均</th>
+<th style="text-align: right;">CAS(电子,轨道)</th>
+<th style="text-align: right;">轨道基组</th>
+<th style="text-align: right;">DF 基组</th>
+<th style="text-align: right;">AO / 辅助</th>
+<th style="text-align: right;">CSF</th>
+<th style="text-align: right;">闭壳 / 虚轨道</th>
+<th style="text-align: right;">RHF 步</th>
+<th style="text-align: right;">宏步 / 微步</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">SA8</td>
+<td style="text-align: right;">(12,10)</td>
+<td style="text-align: right;">aug-cc-pvdz</td>
+<td style="text-align: right;">aug-cc-pvdz-jkfit</td>
+<td style="text-align: right;">142 / 526</td>
+<td style="text-align: right;">13,860</td>
+<td style="text-align: right;">12 / 120</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">16 / 140</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">SA5</td>
+<td style="text-align: right;">(10,10)</td>
+<td style="text-align: right;">cc-pvdz</td>
+<td style="text-align: right;">cc-pvdz-jkfit</td>
+<td style="text-align: right;">256 / 1256</td>
+<td style="text-align: right;">19,404</td>
+<td style="text-align: right;">43 / 203</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">12 / 105</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">SA2</td>
+<td style="text-align: right;">(6,6)</td>
+<td style="text-align: right;">cc-pvtz</td>
+<td style="text-align: right;">cc-pvtz-jkfit</td>
+<td style="text-align: right;">588 / 1466</td>
+<td style="text-align: right;">175</td>
+<td style="text-align: right;">45 / 537</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">7 / 84</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">SA2</td>
+<td style="text-align: right;">(8,8)</td>
+<td style="text-align: right;">6-31g</td>
+<td style="text-align: right;">cc-pvdz-jkfit</td>
+<td style="text-align: right;">274 / 2280</td>
+<td style="text-align: right;">1,764</td>
+<td style="text-align: right;">84 / 182</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">22 / 274</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">SA2</td>
+<td style="text-align: right;">(8,8)</td>
+<td style="text-align: right;">aug-cc-pvdz</td>
+<td style="text-align: right;">aug-cc-pvdz-jkfit</td>
+<td style="text-align: right;">778 / 2876</td>
+<td style="text-align: right;">1,764</td>
+<td style="text-align: right;">84 / 686</td>
+<td style="text-align: right;">23</td>
+<td style="text-align: right;">14 / 190</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Oxazole 使用<a href="../../../../examples/xms_opt/02_large_cas_efn_native_csf.json">仓库示例</a>的坐标及电子结构设置。两套 trans-Stilbene 采用<a href="full_inputs.py">重建的反式构型</a>，两套 TPE 采用<a href="../../inputs.py">合成单体</a>。已逐项核对坐标。后四套缺少 README 原始输入，不能确认与原表轨道、构型和迭代数完全相同。下文 TPE aug-DZ 指 aug-cc-pVDZ。</li>
+<li>TPE 6-31G 使用默认活性窗口。TPE aug-DZ 沿用此前指定的 80、86、87、88、104、109、111、112 号轨道，从 1 开始编号。两者的迭代数不能当成只改了基组的对照。</li>
+<li>全部使用单重态 CSF、等权态平均、二阶轨道优化、<code>adaptive_micro=on</code>、<code>adaptive_fci_thresh=off</code>、<code>gpu.adaptive_precision=true</code>、<code>memory_fraction=0.95</code>。RHF 残差门限对两套 TPE 为 10⁻¹⁰，其他为 10⁻⁸。CASSCF 轨道梯度 RMS 门限均为 10⁻⁸，宏步上限 300。迭代步数包括最后判断收敛的宏步。</li>
+<li>两端用相同的原子密度初猜流程分别收敛 RHF。独立计算会得到略有不同的系数。为隔离这一因素，下面另做了逐字节相同的轨道对照。</li>
+<li>两套 Stilbene 复用<a href="archive/stilbene_energy.md">SA5</a> 和 <a href="archive/stilbene_tz_resident.md">SA2</a> 已有的同输入 8 核 CSF 参考。其余三套本次重算，CPU 计时含额外保存 RHF 存档（各 0.00–0.01 s）。CPU 诊断程序会输出逐步能量和初始轨道。节点有其他负载，未独占整机。</li>
+</ul>
+<h2 id="精度与轨道对照">精度与轨道对照</h2>
+<p>按照<a href="../../README.md#accuracy-criteria">项目验收标准</a>，收敛后逐项检查 RHF 总能量、所有态及全部两两能隙，绝对误差门限 10⁻¹⁰ Eh。先分别在每个后端求能隙再做差。下表各列取三次中最差值。每套三次正式作业报告的 RHF 和各态能量分别相同。正式运行共 195 项，<code>failed=24</code>，<code>abs_fallback=0</code>。能量门限和迭代残差门限分开判断。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">RHF 误差 / Eh</th>
+<th style="text-align: right;">态能量误差 / Eh</th>
+<th style="text-align: right;">能隙误差 / Eh</th>
+<th style="text-align: right;">RHF 超限</th>
+<th style="text-align: right;">态超限</th>
+<th style="text-align: right;">能隙超限</th>
+<th style="text-align: right;">轨道 RMS</th>
+<th style="text-align: right;">末次 CI RMS</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">5.68e-13</td>
+<td style="text-align: right;">4.38e-11</td>
+<td style="text-align: right;">5.17e-11</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2.36e-10</td>
+<td style="text-align: right;">3.06e-10</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">8.05e-11</td>
+<td style="text-align: right;">7.33e-11</td>
+<td style="text-align: right;">8.19e-12</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">4.09e-10</td>
+<td style="text-align: right;">4.54e-10</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">5.18e-11</td>
+<td style="text-align: right;">3.37e-11</td>
+<td style="text-align: right;">9.89e-12</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1.42e-10</td>
+<td style="text-align: right;">1.48e-14</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">8.83e-10</td>
+<td style="text-align: right;">7.75e-08</td>
+<td style="text-align: right;">1.55e-07</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2.56e-10</td>
+<td style="text-align: right;">4.98e-10</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">1.51e-07</td>
+<td style="text-align: right;">7.53e-08</td>
+<td style="text-align: right;">3.30e-08</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">1.49e-10</td>
+<td style="text-align: right;">2.77e-10</td>
+</tr>
+</tbody>
+</table></div>
+<p>下表选取<strong>进程墙钟居中那一次</strong>的实际能量，单位 Eh。SA 均值为所有态的算术平均，仅作汇总。逐态原值见 CSV 和 JSON。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">运行</th>
+<th style="text-align: right;">CPU SA 均值</th>
+<th style="text-align: right;">GPU SA 均值</th>
+<th style="text-align: right;">GPU RHF</th>
+<th style="text-align: right;">GPU E₀</th>
+<th style="text-align: right;">GPU E₁</th>
+<th style="text-align: right;">GPU E₁ − E₀</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">ox-gpu-1</td>
+<td style="text-align: right;">-244.450501349811</td>
+<td style="text-align: right;">-244.450501349787</td>
+<td style="text-align: right;">-244.646181108308</td>
+<td style="text-align: right;">-244.688021202392</td>
+<td style="text-align: right;">-244.462185399160</td>
+<td style="text-align: right;">0.225835803232</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">dz-gpu-1</td>
+<td style="text-align: right;">-537.096047586396</td>
+<td style="text-align: right;">-537.096047586466</td>
+<td style="text-align: right;">-537.170001417141</td>
+<td style="text-align: right;">-537.273055030404</td>
+<td style="text-align: right;">-537.061161324164</td>
+<td style="text-align: right;">0.211893706239</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">tz-gpu-3</td>
+<td style="text-align: right;">-537.234914119702</td>
+<td style="text-align: right;">-537.234914119731</td>
+<td style="text-align: right;">-537.299520451035</td>
+<td style="text-align: right;">-537.332006107022</td>
+<td style="text-align: right;">-537.137822132439</td>
+<td style="text-align: right;">0.194183974584</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">t6-gpu-2</td>
+<td style="text-align: right;">-995.800031776031</td>
+<td style="text-align: right;">-995.800031775910</td>
+<td style="text-align: right;">-995.850104897520</td>
+<td style="text-align: right;">-995.913494366876</td>
+<td style="text-align: right;">-995.686569184945</td>
+<td style="text-align: right;">0.226925181932</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">ta-gpu-2</td>
+<td style="text-align: right;">-996.251143380166</td>
+<td style="text-align: right;">-996.251143438935</td>
+<td style="text-align: right;">-996.300336546942</td>
+<td style="text-align: right;">-996.354674257399</td>
+<td style="text-align: right;">-996.147612620471</td>
+<td style="text-align: right;">0.207061636928</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="各态能量和有符号偏差">各态能量和有符号偏差</h3>
+<p>这里同样取进程耗时居中的实际运行。ΔE 为 GPU 减 CPU，均用 Eh，末列给出三次独立运行的最大绝对误差。SA 均值仅作参考，不再计入验收项。各对能隙及所有重复见<a href="energy_differences.csv">逐项差值 CSV</a>。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">量</th>
+<th style="text-align: right;">CPU / Eh</th>
+<th style="text-align: right;">GPU / Eh</th>
+<th style="text-align: right;">ΔE / Eh</th>
+<th style="text-align: right;">最大绝对误差 / Eh</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">RHF</td>
+<td style="text-align: right;">-244.6461811083082</td>
+<td style="text-align: right;">-244.6461811083077</td>
+<td style="text-align: right;">+5.684e-13</td>
+<td style="text-align: right;">5.68e-13</td>
+</tr>
+<tr class="even" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">SA</td>
+<td style="text-align: right;">-244.4505013498107</td>
+<td style="text-align: right;">-244.4505013497871</td>
+<td style="text-align: right;">+2.356e-11</td>
+<td style="text-align: right;">2.36e-11</td>
+</tr>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E0</td>
+<td style="text-align: right;">-244.6880212023967</td>
+<td style="text-align: right;">-244.6880212023921</td>
+<td style="text-align: right;">+4.661e-12</td>
+<td style="text-align: right;">4.66e-12</td>
+</tr>
+<tr class="even" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E1</td>
+<td style="text-align: right;">-244.4621853992002</td>
+<td style="text-align: right;">-244.4621853991604</td>
+<td style="text-align: right;">+3.982e-11</td>
+<td style="text-align: right;">3.98e-11</td>
+</tr>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E2</td>
+<td style="text-align: right;">-244.4334099863335</td>
+<td style="text-align: right;">-244.4334099862897</td>
+<td style="text-align: right;">+4.380e-11</td>
+<td style="text-align: right;">4.38e-11</td>
+</tr>
+<tr class="even" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E3</td>
+<td style="text-align: right;">-244.4262649753965</td>
+<td style="text-align: right;">-244.4262649754044</td>
+<td style="text-align: right;">-7.930e-12</td>
+<td style="text-align: right;">7.93e-12</td>
+</tr>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E4</td>
+<td style="text-align: right;">-244.4128750522639</td>
+<td style="text-align: right;">-244.4128750522482</td>
+<td style="text-align: right;">+1.566e-11</td>
+<td style="text-align: right;">1.57e-11</td>
+</tr>
+<tr class="even" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E5</td>
+<td style="text-align: right;">-244.4080393819851</td>
+<td style="text-align: right;">-244.4080393819509</td>
+<td style="text-align: right;">+3.419e-11</td>
+<td style="text-align: right;">3.42e-11</td>
+</tr>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E6</td>
+<td style="text-align: right;">-244.3899892380142</td>
+<td style="text-align: right;">-244.3899892379875</td>
+<td style="text-align: right;">+2.672e-11</td>
+<td style="text-align: right;">2.67e-11</td>
+</tr>
+<tr class="even" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">E7</td>
+<td style="text-align: right;">-244.3832255628953</td>
+<td style="text-align: right;">-244.3832255628635</td>
+<td style="text-align: right;">+3.178e-11</td>
+<td style="text-align: right;">3.18e-11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">RHF</td>
+<td style="text-align: right;">-537.1700014172217</td>
+<td style="text-align: right;">-537.1700014171412</td>
+<td style="text-align: right;">+8.049e-11</td>
+<td style="text-align: right;">8.05e-11</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">SA</td>
+<td style="text-align: right;">-537.0960475863956</td>
+<td style="text-align: right;">-537.0960475864656</td>
+<td style="text-align: right;">-7.003e-11</td>
+<td style="text-align: right;">7.00e-11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">E0</td>
+<td style="text-align: right;">-537.2730550303372</td>
+<td style="text-align: right;">-537.2730550304036</td>
+<td style="text-align: right;">-6.639e-11</td>
+<td style="text-align: right;">6.64e-11</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">E1</td>
+<td style="text-align: right;">-537.0611613240917</td>
+<td style="text-align: right;">-537.0611613241642</td>
+<td style="text-align: right;">-7.253e-11</td>
+<td style="text-align: right;">7.25e-11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">E2</td>
+<td style="text-align: right;">-537.0603403136890</td>
+<td style="text-align: right;">-537.0603403137619</td>
+<td style="text-align: right;">-7.287e-11</td>
+<td style="text-align: right;">7.29e-11</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">E3</td>
+<td style="text-align: right;">-537.0436786421332</td>
+<td style="text-align: right;">-537.0436786421983</td>
+<td style="text-align: right;">-6.514e-11</td>
+<td style="text-align: right;">6.51e-11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">E4</td>
+<td style="text-align: right;">-537.0420026217266</td>
+<td style="text-align: right;">-537.0420026218000</td>
+<td style="text-align: right;">-7.333e-11</td>
+<td style="text-align: right;">7.33e-11</td>
+</tr>
+<tr class="even" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">RHF</td>
+<td style="text-align: right;">-537.2995204509831</td>
+<td style="text-align: right;">-537.2995204510349</td>
+<td style="text-align: right;">-5.184e-11</td>
+<td style="text-align: right;">5.18e-11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">SA</td>
+<td style="text-align: right;">-537.2349141197019</td>
+<td style="text-align: right;">-537.2349141197305</td>
+<td style="text-align: right;">-2.865e-11</td>
+<td style="text-align: right;">2.86e-11</td>
+</tr>
+<tr class="even" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">E0</td>
+<td style="text-align: right;">-537.3320061069987</td>
+<td style="text-align: right;">-537.3320061070225</td>
+<td style="text-align: right;">-2.376e-11</td>
+<td style="text-align: right;">2.38e-11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">E1</td>
+<td style="text-align: right;">-537.1378221324049</td>
+<td style="text-align: right;">-537.1378221324386</td>
+<td style="text-align: right;">-3.365e-11</td>
+<td style="text-align: right;">3.37e-11</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">RHF</td>
+<td style="text-align: right;">-995.8501048984031</td>
+<td style="text-align: right;">-995.8501048975199</td>
+<td style="text-align: right;">+8.831e-10</td>
+<td style="text-align: right;">8.83e-10</td>
+</tr>
+<tr class="odd" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">SA</td>
+<td style="text-align: right;">-995.8000317760310</td>
+<td style="text-align: right;">-995.8000317759105</td>
+<td style="text-align: right;">+1.205e-10</td>
+<td style="text-align: right;">1.21e-10</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">E0</td>
+<td style="text-align: right;">-995.9134944444210</td>
+<td style="text-align: right;">-995.9134943668763</td>
+<td style="text-align: right;">+7.754e-08</td>
+<td style="text-align: right;">7.75e-08</td>
+</tr>
+<tr class="odd" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">E1</td>
+<td style="text-align: right;">-995.6865691076410</td>
+<td style="text-align: right;">-995.6865691849447</td>
+<td style="text-align: right;">-7.730e-08</td>
+<td style="text-align: right;">7.73e-08</td>
+</tr>
+<tr class="even" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">RHF</td>
+<td style="text-align: right;">-996.3003363959951</td>
+<td style="text-align: right;">-996.3003365469417</td>
+<td style="text-align: right;">-1.509e-07</td>
+<td style="text-align: right;">1.51e-07</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">SA</td>
+<td style="text-align: right;">-996.2511433801660</td>
+<td style="text-align: right;">-996.2511434389351</td>
+<td style="text-align: right;">-5.877e-08</td>
+<td style="text-align: right;">5.88e-08</td>
+</tr>
+<tr class="even" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">E0</td>
+<td style="text-align: right;">-996.3546741821154</td>
+<td style="text-align: right;">-996.3546742573990</td>
+<td style="text-align: right;">-7.528e-08</td>
+<td style="text-align: right;">7.53e-08</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">E1</td>
+<td style="text-align: right;">-996.1476125782165</td>
+<td style="text-align: right;">-996.1476126204711</td>
+<td style="text-align: right;">-4.225e-08</td>
+<td style="text-align: right;">4.23e-08</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="同一份-casscf-初始轨道">同一份 CASSCF 初始轨道</h3>
+<p>每套各一次。保留 GPU 产生的积分和 DF 缓存，在首次 CASCI 之前同时把参考态和轨道优化器的系数换成 CPU 的系数。读回后核对 SHA-256。另对有存档的三套加载同一 CPU RHF 存档走 GPU CASSCF，这条路径还改变了积分准备和数据交接。误差单位为 Eh。两种对照都只检查态和能隙，未混入正式计时。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">系数 SHA-256 前缀</th>
+<th style="text-align: right;">固定系数宏步</th>
+<th style="text-align: right;">固定系数 Δ态</th>
+<th style="text-align: right;">固定系数 Δ隙</th>
+<th style="text-align: right;">超限 / 检查</th>
+<th style="text-align: right;">读档宏步</th>
+<th style="text-align: right;">读档 Δ态</th>
+<th style="text-align: right;">读档 Δ隙</th>
+<th style="text-align: right;">超限 / 检查</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">081e2e3ae25d</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">3.48e-11</td>
+<td style="text-align: right;">5.44e-11</td>
+<td style="text-align: right;">0 / 36</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">4.31e-11</td>
+<td style="text-align: right;">7.13e-11</td>
+<td style="text-align: right;">0 / 36</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">00313ae24d67</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">7.65e-11</td>
+<td style="text-align: right;">8.98e-12</td>
+<td style="text-align: right;">0 / 15</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">6f775e2e291b</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">3.04e-11</td>
+<td style="text-align: right;">6.25e-12</td>
+<td style="text-align: right;">0 / 3</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">8681fe00ff56</td>
+<td style="text-align: right;">19</td>
+<td style="text-align: right;">6.82e-08</td>
+<td style="text-align: right;">1.36e-07</td>
+<td style="text-align: right;">3 / 3</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">7.57e-08</td>
+<td style="text-align: right;">1.51e-07</td>
+<td style="text-align: right;">3 / 3</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">0d4c79a9742f</td>
+<td style="text-align: right;">74</td>
+<td style="text-align: right;">4.17e-03</td>
+<td style="text-align: right;">6.14e-03</td>
+<td style="text-align: right;">3 / 3</td>
+<td style="text-align: right;">74</td>
+<td style="text-align: right;">4.17e-03</td>
+<td style="text-align: right;">6.14e-03</td>
+<td style="text-align: right;">3 / 3</td>
+</tr>
+</tbody>
+</table></div>
+<p>用相同系数启动时，CASSCF 模块每条路径测一次。GPU 固定系数列仍使用 GPU 端建立的积分，计时含诊断程序读写轨道。CPU 采用前面的同一份参考，未重跑。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">CPU CAS s</th>
+<th style="text-align: right;">GPU 固定系数 CAS s</th>
+<th style="text-align: right;">CAS 用时比</th>
+<th style="text-align: right;">固定系数宏 / 微步</th>
+<th style="text-align: right;">GPU 读档 CAS s</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">59.10</td>
+<td style="text-align: right;">1.50</td>
+<td style="text-align: right;">39.40×</td>
+<td style="text-align: right;">16 / 140</td>
+<td style="text-align: right;">1.79</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">144.28</td>
+<td style="text-align: right;">2.29</td>
+<td style="text-align: right;">63.00×</td>
+<td style="text-align: right;">12 / 105</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">111.16</td>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">55.58×</td>
+<td style="text-align: right;">7 / 84</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">252.25</td>
+<td style="text-align: right;">6.48</td>
+<td style="text-align: right;">38.93×</td>
+<td style="text-align: right;">19 / 244</td>
+<td style="text-align: right;">8.15</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">1055.57</td>
+<td style="text-align: right;">273.96</td>
+<td style="text-align: right;">3.85×</td>
+<td style="text-align: right;">74 / 971</td>
+<td style="text-align: right;">273.63</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>TPE aug-DZ 对初态和数值路径敏感。</strong> GPU 自己的 RHF 轨道产生 14 个宏步。改用 CPU 的初始系数，两种 GPU 对照都用了 74 步，和 CPU 的终态能量已有10⁻³ Eh 量级差异。仅匹配初始轨道没有消除分歧。不能将 14 步的速度当作同初态、同终态下的加速。固定系数时的耗时比同样只描述两条实际轨迹。TPE 6-31G 两态偏差一正一负，平均能量会掩盖较大的能隙误差。</p>
+<h3 id="迭代轨迹">迭代轨迹</h3>
+<p>下表为同步诊断运行和 8 核 CPU 在相同宏步编号上的最大偏差，按索引配对，未作波函数跟踪。排除末步，记录任一项超过相对 10⁻¹⁰ 或绝对 10⁻¹² Eh 两者较宽门限的步数。轨道迭代独立演进，轨迹超限只提示差异，不累计进最终验收。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">可比宏步</th>
+<th style="text-align: right;">中途最大 Δ态 / Eh</th>
+<th style="text-align: right;">提示步</th>
+<th style="text-align: right;">中途最大 Δ隙 / Eh</th>
+<th style="text-align: right;">提示步</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">8.88e-08</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1.54e-07</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">5.90e-08</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1.04e-07</td>
+<td style="text-align: right;">11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">2.73e-07</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">3.45e-08</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">1.97e-02</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">1.14e-02</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">7.81e-03</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">4.21e-03</td>
+<td style="text-align: right;">13</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="分步耗时">分步耗时</h2>
+<p>下列秒数包含各段的主机控制、数据传输和必要的等待。正式程序没有在每个内核后同步。单列的诊断用 <a href="energy_stages.py">energy_stages.py</a> 在阶段边界等待 GPU 完成，能拆开异步调用，代价是改变了部分重叠。它们来自独立运行，不能再加到正式计时中。</p>
+<h3 id="8-核-cpu">8 核 CPU</h3>
+<p>CPU 的 DF 积分和度量主要在分子初始化中完成。Fock、DIIS 和对角化是 RHF 迭代内的子项。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">分子</th>
+<th style="text-align: right;">RHF</th>
+<th style="text-align: right;">其中 Fock</th>
+<th style="text-align: right;">DIIS</th>
+<th style="text-align: right;">对角化</th>
+<th style="text-align: right;">CAS</th>
+<th style="text-align: right;">宏 / 微步</th>
+<th style="text-align: right;">CI + RDM</th>
+<th style="text-align: right;">分母</th>
+<th style="text-align: right;">微迭代</th>
+<th style="text-align: right;">轨道更新</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">0.23</td>
+<td style="text-align: right;">1.16</td>
+<td style="text-align: right;">0.66</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0.16</td>
+<td style="text-align: right;">59.10</td>
+<td style="text-align: right;">16 / 140</td>
+<td style="text-align: right;">23.676</td>
+<td style="text-align: right;">0.468</td>
+<td style="text-align: right;">31.299</td>
+<td style="text-align: right;">0.215</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">2.13</td>
+<td style="text-align: right;">30.02</td>
+<td style="text-align: right;">25.97</td>
+<td style="text-align: right;">0.14</td>
+<td style="text-align: right;">0.83</td>
+<td style="text-align: right;">144.28</td>
+<td style="text-align: right;">12 / 105</td>
+<td style="text-align: right;">20.529</td>
+<td style="text-align: right;">6.850</td>
+<td style="text-align: right;">93.767</td>
+<td style="text-align: right;">0.540</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">3.01</td>
+<td style="text-align: right;">79.21</td>
+<td style="text-align: right;">67.46</td>
+<td style="text-align: right;">0.22</td>
+<td style="text-align: right;">2.14</td>
+<td style="text-align: right;">111.16</td>
+<td style="text-align: right;">7 / 84</td>
+<td style="text-align: right;">0.146</td>
+<td style="text-align: right;">9.584</td>
+<td style="text-align: right;">56.625</td>
+<td style="text-align: right;">1.150</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">4.47</td>
+<td style="text-align: right;">92.72</td>
+<td style="text-align: right;">84.89</td>
+<td style="text-align: right;">0.06</td>
+<td style="text-align: right;">0.86</td>
+<td style="text-align: right;">252.25</td>
+<td style="text-align: right;">18 / 221</td>
+<td style="text-align: right;">0.987</td>
+<td style="text-align: right;">12.999</td>
+<td style="text-align: right;">187.509</td>
+<td style="text-align: right;">0.781</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">11.45</td>
+<td style="text-align: right;">469.08</td>
+<td style="text-align: right;">429.32</td>
+<td style="text-align: right;">0.76</td>
+<td style="text-align: right;">6.62</td>
+<td style="text-align: right;">1055.57</td>
+<td style="text-align: right;">14 / 181</td>
+<td style="text-align: right;">2.016</td>
+<td style="text-align: right;">136.784</td>
+<td style="text-align: right;">656.146</td>
+<td style="text-align: right;">4.226</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="单卡作业的-rhf">单卡作业的 RHF</h3>
+<p>正式程序计时。S、T、V 是重叠、动能和核吸引积分。三中心准备包括白化、布局整理及可能的主机交接。预取可以与度量处理重叠。AO 正交化和初猜 J/K 已计入启动。迭代 J/K 从第一次正式密度评估累计到收敛复核。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">S、T、V</th>
+<th style="text-align: right;">DF 度量位置</th>
+<th style="text-align: right;">度量</th>
+<th style="text-align: right;">三中心准备</th>
+<th style="text-align: right;">启动</th>
+<th style="text-align: right;">其中 AO 正交化</th>
+<th style="text-align: right;">初猜 J/K</th>
+<th style="text-align: right;">迭代 J/K</th>
+<th style="text-align: right;">RHF</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">0.02</td>
+<td style="text-align: right;">CPU</td>
+<td style="text-align: right;">0.16</td>
+<td style="text-align: right;">0.03</td>
+<td style="text-align: right;">0.29</td>
+<td style="text-align: right;">0.005</td>
+<td style="text-align: right;">0.226</td>
+<td style="text-align: right;">0.032</td>
+<td style="text-align: right;">0.66</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">0.03</td>
+<td style="text-align: right;">CPU</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.19</td>
+<td style="text-align: right;">0.32</td>
+<td style="text-align: right;">0.008</td>
+<td style="text-align: right;">0.267</td>
+<td style="text-align: right;">0.083</td>
+<td style="text-align: right;">1.65</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">0.05</td>
+<td style="text-align: right;">CUDA</td>
+<td style="text-align: right;">0.14</td>
+<td style="text-align: right;">0.32</td>
+<td style="text-align: right;">0.14</td>
+<td style="text-align: right;">0.022</td>
+<td style="text-align: right;">0.053</td>
+<td style="text-align: right;">0.284</td>
+<td style="text-align: right;">1.28</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">0.03</td>
+<td style="text-align: right;">CPU</td>
+<td style="text-align: right;">3.17</td>
+<td style="text-align: right;">0.66</td>
+<td style="text-align: right;">0.42</td>
+<td style="text-align: right;">0.009</td>
+<td style="text-align: right;">0.363</td>
+<td style="text-align: right;">0.329</td>
+<td style="text-align: right;">4.94</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">0.06</td>
+<td style="text-align: right;">CPU</td>
+<td style="text-align: right;">5.81</td>
+<td style="text-align: right;">12.37</td>
+<td style="text-align: right;">0.43</td>
+<td style="text-align: right;">0.031</td>
+<td style="text-align: right;">0.303</td>
+<td style="text-align: right;">2.274</td>
+<td style="text-align: right;">21.73</td>
+</tr>
+</tbody>
+</table></div>
+<p>同步诊断只覆盖 RHF 迭代。Fock 包括 J/K 和残差矩阵，汇总包括能量、RMS 和标量回传。旋转包括 Fock 变换、对角化、轨道与密度更新。评估次数含精度复核，可能多于 RHF 步数。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">评估次数</th>
+<th style="text-align: right;">Fock</th>
+<th style="text-align: right;">汇总</th>
+<th style="text-align: right;">DIIS</th>
+<th style="text-align: right;">轨道旋转</th>
+<th style="text-align: right;">保存历史</th>
+<th style="text-align: right;">迭代 H2D / D2H 字节</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">0.03309</td>
+<td style="text-align: right;">0.00119</td>
+<td style="text-align: right;">0.00637</td>
+<td style="text-align: right;">0.11426</td>
+<td style="text-align: right;">0.00001</td>
+<td style="text-align: right;">0 / 596</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">0.08279</td>
+<td style="text-align: right;">0.00105</td>
+<td style="text-align: right;">0.00647</td>
+<td style="text-align: right;">0.14805</td>
+<td style="text-align: right;">0.00001</td>
+<td style="text-align: right;">0 / 556</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">0.28603</td>
+<td style="text-align: right;">0.00129</td>
+<td style="text-align: right;">0.00728</td>
+<td style="text-align: right;">0.28517</td>
+<td style="text-align: right;">0.00001</td>
+<td style="text-align: right;">0 / 496</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">23</td>
+<td style="text-align: right;">0.32521</td>
+<td style="text-align: right;">0.00162</td>
+<td style="text-align: right;">0.00878</td>
+<td style="text-align: right;">0.26938</td>
+<td style="text-align: right;">0.00002</td>
+<td style="text-align: right;">0 / 804</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">24</td>
+<td style="text-align: right;">2.27301</td>
+<td style="text-align: right;">0.00237</td>
+<td style="text-align: right;">0.00933</td>
+<td style="text-align: right;">0.71162</td>
+<td style="text-align: right;">0.00002</td>
+<td style="text-align: right;">0 / 844</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="单卡作业的-casscf">单卡作业的 CASSCF</h3>
+<p>正式程序 CASOPT_PROF 中位数。变换含首次 CI 初始化与后续的活性积分更新。CI 一栏含 RDM 和自然轨道。响应准备对应 metric，主要含微迭代前的中间量及 Schur 准备，与 RHF 的 DF 度量是两个阶段。分项未覆盖全部控制、分配、打印和退出开销。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">初始化</th>
+<th style="text-align: right;">积分变换</th>
+<th style="text-align: right;">CI 等</th>
+<th style="text-align: right;">Fock 与 Q</th>
+<th style="text-align: right;">响应准备</th>
+<th style="text-align: right;">分母</th>
+<th style="text-align: right;">微迭代</th>
+<th style="text-align: right;">轨道更新</th>
+<th style="text-align: right;">半正则化</th>
+<th style="text-align: right;">CAS</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">0.077</td>
+<td style="text-align: right;">0.149</td>
+<td style="text-align: right;">0.460</td>
+<td style="text-align: right;">0.036</td>
+<td style="text-align: right;">0.056</td>
+<td style="text-align: right;">0.051</td>
+<td style="text-align: right;">0.542</td>
+<td style="text-align: right;">0.011</td>
+<td style="text-align: right;">0.020</td>
+<td style="text-align: right;">1.50</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">0.131</td>
+<td style="text-align: right;">0.235</td>
+<td style="text-align: right;">0.493</td>
+<td style="text-align: right;">0.068</td>
+<td style="text-align: right;">0.065</td>
+<td style="text-align: right;">0.133</td>
+<td style="text-align: right;">0.892</td>
+<td style="text-align: right;">0.017</td>
+<td style="text-align: right;">0.032</td>
+<td style="text-align: right;">2.27</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">0.021</td>
+<td style="text-align: right;">0.556</td>
+<td style="text-align: right;">0.069</td>
+<td style="text-align: right;">0.118</td>
+<td style="text-align: right;">0.012</td>
+<td style="text-align: right;">0.154</td>
+<td style="text-align: right;">0.757</td>
+<td style="text-align: right;">0.021</td>
+<td style="text-align: right;">0.076</td>
+<td style="text-align: right;">1.98</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">0.043</td>
+<td style="text-align: right;">0.677</td>
+<td style="text-align: right;">0.112</td>
+<td style="text-align: right;">0.205</td>
+<td style="text-align: right;">0.111</td>
+<td style="text-align: right;">0.824</td>
+<td style="text-align: right;">5.058</td>
+<td style="text-align: right;">0.937</td>
+<td style="text-align: right;">0.040</td>
+<td style="text-align: right;">8.29</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">1.184</td>
+<td style="text-align: right;">5.801</td>
+<td style="text-align: right;">0.323</td>
+<td style="text-align: right;">0.724</td>
+<td style="text-align: right;">0.111</td>
+<td style="text-align: right;">2.355</td>
+<td style="text-align: right;">18.210</td>
+<td style="text-align: right;">0.070</td>
+<td style="text-align: right;">0.274</td>
+<td style="text-align: right;">30.12</td>
+</tr>
+</tbody>
+</table></div>
+<p>同步诊断进一步拆开 CI 和微迭代。CI 求解包含 Davidson 或全谱求解及残差校验。HVP 是轨道 Hessian 对试探向量的作用。Schur 是耦合 CI 修正，AH 是增广 Hessian 或信赖域残差计算。诊断值只覆盖主宏步，半正则化内的末次复核单独计入收尾。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">宏 / 微步</th>
+<th style="text-align: right;">CI 求解</th>
+<th style="text-align: right;">RDM</th>
+<th style="text-align: right;">自然轨道</th>
+<th style="text-align: right;">HVP</th>
+<th style="text-align: right;">Schur</th>
+<th style="text-align: right;">AH 残差</th>
+<th style="text-align: right;">HVP 毫秒/步</th>
+<th style="text-align: right;">GPU / CPU Fock 投影</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">16 / 140</td>
+<td style="text-align: right;">0.3555</td>
+<td style="text-align: right;">0.0614</td>
+<td style="text-align: right;">0.0466</td>
+<td style="text-align: right;">0.2455</td>
+<td style="text-align: right;">0.2625</td>
+<td style="text-align: right;">0.0394</td>
+<td style="text-align: right;">1.75</td>
+<td style="text-align: right;">16 / 0</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">12 / 105</td>
+<td style="text-align: right;">0.4143</td>
+<td style="text-align: right;">0.0465</td>
+<td style="text-align: right;">0.0347</td>
+<td style="text-align: right;">0.3727</td>
+<td style="text-align: right;">0.4888</td>
+<td style="text-align: right;">0.0372</td>
+<td style="text-align: right;">3.55</td>
+<td style="text-align: right;">12 / 0</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">7 / 84</td>
+<td style="text-align: right;">0.0489</td>
+<td style="text-align: right;">0.0041</td>
+<td style="text-align: right;">0.0167</td>
+<td style="text-align: right;">0.6303</td>
+<td style="text-align: right;">0.0664</td>
+<td style="text-align: right;">0.0620</td>
+<td style="text-align: right;">7.50</td>
+<td style="text-align: right;">7 / 0</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">22 / 274</td>
+<td style="text-align: right;">0.0692</td>
+<td style="text-align: right;">0.0060</td>
+<td style="text-align: right;">0.0354</td>
+<td style="text-align: right;">4.6539</td>
+<td style="text-align: right;">0.3016</td>
+<td style="text-align: right;">0.1420</td>
+<td style="text-align: right;">16.99</td>
+<td style="text-align: right;">22 / 0</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">14 / 190</td>
+<td style="text-align: right;">0.0583</td>
+<td style="text-align: right;">0.0065</td>
+<td style="text-align: right;">0.2597</td>
+<td style="text-align: right;">17.4899</td>
+<td style="text-align: right;">0.5811</td>
+<td style="text-align: right;">0.2074</td>
+<td style="text-align: right;">92.05</td>
+<td style="text-align: right;">14 / 0</td>
+</tr>
+</tbody>
+</table></div>
+<p>按每次作业的微迭代累计墙钟除以实际微步数，再对 GPU 取中位数。每一步可能包含不同数量的 Schur 工作，不能把这列当作单个 GPU 内核的速度。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">CPU 微步</th>
+<th style="text-align: right;">GPU 微步</th>
+<th style="text-align: right;">CPU ms/步</th>
+<th style="text-align: right;">GPU ms/步</th>
+<th style="text-align: right;">单步加速</th>
+<th style="text-align: right;">微迭代占 GPU CAS</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">140</td>
+<td style="text-align: right;">140</td>
+<td style="text-align: right;">223.56</td>
+<td style="text-align: right;">3.87</td>
+<td style="text-align: right;">57.75×</td>
+<td style="text-align: right;">36.13%</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">105</td>
+<td style="text-align: right;">105</td>
+<td style="text-align: right;">893.02</td>
+<td style="text-align: right;">8.50</td>
+<td style="text-align: right;">105.12×</td>
+<td style="text-align: right;">39.30%</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">84</td>
+<td style="text-align: right;">84</td>
+<td style="text-align: right;">674.11</td>
+<td style="text-align: right;">9.01</td>
+<td style="text-align: right;">74.80×</td>
+<td style="text-align: right;">38.23%</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">221</td>
+<td style="text-align: right;">274</td>
+<td style="text-align: right;">848.46</td>
+<td style="text-align: right;">18.46</td>
+<td style="text-align: right;">45.96×</td>
+<td style="text-align: right;">61.01%</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">181</td>
+<td style="text-align: right;">190</td>
+<td style="text-align: right;">3625.12</td>
+<td style="text-align: right;">95.84</td>
+<td style="text-align: right;">37.82×</td>
+<td style="text-align: right;">60.46%</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="计算位置与数值精度">计算位置与数值精度</h2>
+<p>这里的 GPU 表示主要矩阵或张量计算在卡上。CPU 仍负责调用顺序、控制收敛、部分缓存、参考对象和数据交接。耗时表中同一步可以同时涉及两个处理器，不能由模块时间算出精确的 CPU 占比。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>计算</th>
+<th>位置与精度</th>
+<th>选择和复核</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="原子密度、S/T/V、AO 正交化">
+<td>原子密度、S/T/V、AO 正交化</td>
+<td>CPU 生成原子初猜，GPU 上计算一电子积分、FP64 重叠矩阵特征分解和正交化</td>
+<td>线性相关按输入门限截断。保留的 AO 秩会影响后续路径</td>
+</tr>
+<tr class="even" data-label="DF 度量与白化">
+<td>DF 度量与白化</td>
+<td>四套使用 CPU 的参考二中心度量及 FP64 逆平方根，GPU FP64 白化。Stilbene SA2 使用 GPU FP64 度量和 Ozaki II 18 模白化</td>
+<td>这项分流来自输入。三中心积分在 GPU 计算，显存规划决定数据驻留和拆分</td>
+</tr>
+<tr class="odd" data-label="J/K、DIIS、能量与残差">
+<td>J/K、DIIS、能量与残差</td>
+<td>GPU 计算 J/K，交换收缩采用 Ozaki II 12 模。DIIS 的 Gram 矩阵、LU 解、能量和残差使用 FP64</td>
+<td>CPU 参考度量组收敛时用 14 模重新验算交换，SA2 保持 12 模。五套历史均在卡上</td>
+</tr>
+<tr class="even" data-label="RHF 轨道更新">
+<td>RHF 轨道更新</td>
+<td>GPU FP64 对角化。早期允许 FP32 特征求解，随后在 FP64 下正交化和检查。大矩阵变换可用 18 模</td>
+<td>根据工作区、谱间隔、正交性、残差和能量变化判断是否接受，接近收敛恢复 FP64 对角化</td>
+</tr>
+<tr class="odd" data-label="宏步积分和轨道梯度">
+<td>宏步积分和轨道梯度</td>
+<td>GPU 对 DF 张量作半变换、Fock 和 Q 收缩、投影。CPU 准备缓存、管理对象，处理必要的回传</td>
+<td>主路径按实测选 FP64 或 Ozaki II 18 模。部分微步收缩可用 13 模</td>
+</tr>
+<tr class="even" data-label="CI、RDM、自然轨道">
+<td>CI、RDM、自然轨道</td>
+<td>GPU 执行主要矩阵作用、子空间运算、RDM 与旋转，CPU 读取 CSF 表、建索引并控制流程</td>
+<td>显式稀疏矩阵可缓存 FP32 非对角元。对角元、投影和最终残差复核保留 FP64。小空间可用全谱</td>
+</tr>
+<tr class="odd" data-label="预条件器与 HVP">
+<td>预条件器与 HVP</td>
+<td>GPU 收缩。分母的部分源项、虚轨道投影和试探乘法可用 FP32，保留原精度数据。CPU 仍参与分母组装和检查</td>
+<td>依据梯度进展、分母稳定性、设备实测速率和剩余显存。拒绝后继续用高精度路径</td>
+</tr>
+<tr class="even" data-label="Schur 与 AH">
+<td>Schur 与 AH</td>
+<td>GPU 求 CI 响应与轨道子问题。Schur 的部分矩阵作用可用 FP32，投影、点积、递推和残差重算用 FP64</td>
+<td>按空间大小选择谱解、CG 和分块预条件器。CPU 控制阶段切换、步长接受与失败回退</td>
+</tr>
+<tr class="odd" data-label="轨道更新和收尾">
+<td>轨道更新和收尾</td>
+<td>GPU FP64 低秩指数更新，尺寸或步长等条件不满足时回 CPU。GPU 执行半正则化和 CI 校验</td>
+<td>系数矩阵仍可在宏步边界双向传输，CPU 生成最终参考态</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ozaki II 使用多个模数做 INT8 矩阵乘法再重构，模数是该算法的参数。FP32 是另一种用于中间试算的浮点精度。日志中的 <code>final=fp64</code> 对应 RHF 最终轨道对角化，不能据此把全流程归为原生双精度。以上精度不代表逐元素无误差。</p>
+<h2 id="自适应调度的实际命中">自适应调度的实际命中</h2>
+<p>以下是正式三次的计数范围。HVP 命中数表示采用 FP32 试探收缩的微步，虚轨道列是两类分母投影采用 FP32 的宏步。右侧两列记录实际在设备执行的两类微步和轨道更新。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">RHF FP32 接受 / 试算</th>
+<th style="text-align: right;">轨道乘法模数</th>
+<th style="text-align: right;">FP32 HVP / 微步</th>
+<th style="text-align: right;">虚闭 / 虚活</th>
+<th style="text-align: right;">驻留 AH / 信赖域</th>
+<th style="text-align: right;">GPU 更新 / 轨道步</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">4 / 4</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0 / 140</td>
+<td style="text-align: right;">0 / 0</td>
+<td style="text-align: right;">110 / 30</td>
+<td style="text-align: right;">15 / 15</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">3 / 3</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">97 / 105</td>
+<td style="text-align: right;">10 / 10</td>
+<td style="text-align: right;">66 / 39</td>
+<td style="text-align: right;">11 / 11</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">3 / 3</td>
+<td style="text-align: right;">18</td>
+<td style="text-align: right;">84 / 84</td>
+<td style="text-align: right;">6 / 6</td>
+<td style="text-align: right;">38 / 46</td>
+<td style="text-align: right;">6 / 6</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">0 / 1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">191 / 274</td>
+<td style="text-align: right;">15 / 15</td>
+<td style="text-align: right;">219 / 55</td>
+<td style="text-align: right;">0 / 21</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">3 / 3</td>
+<td style="text-align: right;">18</td>
+<td style="text-align: right;">0 / 190</td>
+<td style="text-align: right;">10 / 10</td>
+<td style="text-align: right;">122 / 68</td>
+<td style="text-align: right;">13 / 13</td>
+</tr>
+</tbody>
+</table></div>
+<p>轨道乘法模数 0 代表原生 FP64。Davidson 计数按矩阵作用的向量数，Schur 按调用计。每次调用可以涉及多个态。分块阶数 0 表示没有启用分块预条件器。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">Davidson 步</th>
+<th style="text-align: right;">全谱次数</th>
+<th style="text-align: right;">混合 Davidson / 总向量</th>
+<th style="text-align: right;">混合 Schur / 总调用</th>
+<th style="text-align: right;">谱响应</th>
+<th style="text-align: right;">块阶数</th>
+<th style="text-align: right;">批 CG 步</th>
+<th style="text-align: right;">截断 / 重试</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">214</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">414 / 1309</td>
+<td style="text-align: right;">32 / 32</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">384</td>
+<td style="text-align: right;">318</td>
+<td style="text-align: right;">0 / 0</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">237</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">482 / 986</td>
+<td style="text-align: right;">41 / 41</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">416</td>
+<td style="text-align: right;">641</td>
+<td style="text-align: right;">0 / 0</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0 / 0</td>
+<td style="text-align: right;">0 / 48</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0 / 0</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">261</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">261 / 447</td>
+<td style="text-align: right;">57 / 57</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">632</td>
+<td style="text-align: right;">0 / 0</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0 / 280</td>
+<td style="text-align: right;">0 / 70</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">644</td>
+<td style="text-align: right;">0 / 0</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../../../../src/multi/casscf/cuda/plan.h">DF 调度</a>用 AO、辅助基、占据与活性轨道、CSF 数和根数估算任务大小。硬件实测包括带宽、FP64 与 FP32 吞吐、INT8 吞吐和启动延迟。<a href="../../../../src/multi/casscf/cuda/ci/plan.h">CI 调度</a>另看非零元数、L2、工作区及剩余显存。<a href="archive/adaptive_ci.md">数值保护</a>和<a href="archive/schur_block.md">分块 Schur</a>会单独评估能否使用混合精度。上述机制已接入，仍有一部分选择依赖开关或固定的算法适用条件。没有按分子名或显卡型号挑选路径。</p>
+<h3 id="显存功耗和交接">显存、功耗和交接</h3>
+<p>整卡每 100 ms 采样一次。峰值取三次的最大采样，平均值取各进程样本均值的中位数，包含启动和退出。短作业可能漏峰或读到上个采样窗的负载。利用率代表采样窗内有内核运行的时间比例，不能推算算力占用或 CPU 时间。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">显存峰值 GiB</th>
+<th style="text-align: right;">主存峰值 GiB</th>
+<th style="text-align: right;">平均 W</th>
+<th style="text-align: right;">峰值 W</th>
+<th style="text-align: right;">GPU 平均利用率</th>
+<th style="text-align: right;">复用白化 DF</th>
+<th style="text-align: right;">CAS 原始 DF 溢出 GiB</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">2.80</td>
+<td style="text-align: right;">0.74</td>
+<td style="text-align: right;">206.75</td>
+<td style="text-align: right;">280.35</td>
+<td style="text-align: right;">52.11%</td>
+<td style="text-align: right;">是</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">6.00</td>
+<td style="text-align: right;">0.78</td>
+<td style="text-align: right;">232.97</td>
+<td style="text-align: right;">318.89</td>
+<td style="text-align: right;">58.85%</td>
+<td style="text-align: right;">是</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="odd" data-label="Stilbene SA2">
+<td>Stilbene SA2</td>
+<td style="text-align: right;">12.82</td>
+<td style="text-align: right;">0.73</td>
+<td style="text-align: right;">249.22</td>
+<td style="text-align: right;">314.69</td>
+<td style="text-align: right;">69.18%</td>
+<td style="text-align: right;">是</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">7.79</td>
+<td style="text-align: right;">0.78</td>
+<td style="text-align: right;">250.49</td>
+<td style="text-align: right;">337.55</td>
+<td style="text-align: right;">59.71%</td>
+<td style="text-align: right;">是</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="odd" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">22.80</td>
+<td style="text-align: right;">17.09</td>
+<td style="text-align: right;">260.42</td>
+<td style="text-align: right;">350.61</td>
+<td style="text-align: right;">75.74%</td>
+<td style="text-align: right;">否</td>
+<td style="text-align: right;">3.02</td>
+</tr>
+</tbody>
+</table></div>
+<p>四套作业从 RHF 把原始和白化 DF 缓冲交给 CASSCF。TPE aug-DZ 的 RHF 白化面仍可驻留，但两阶段所需的张量不能同时完整驻留。它先向主存导出 13.93 GB 展开的原始 DF，首轮导出用时 1.33 s，已计在三中心准备内。进入 CAS 后，压缩三角原始张量中约 3.73 GB 留在显存、3.24 GB 留在主存。此处 GB 按十进制，表中 GiB 按二进制。全量 FP32 试探缓存约需 9.63 GB，还要满足<a href="../../../../src/multi/casscf/cuda/df/trial_methods.cuh">不占用超过剩余预算一半</a>的保护条件。因此部分宏步虽然允许试算，实际 FP32 HVP 命中为零。</p>
+<p>RHF 迭代期间五套 H2D 全为零，D2H 都不到 1 KiB，主要是能量、残差和状态。这个计数范围不包括初始化、收敛后导出、DF 交接和 CASSCF。显存占用随形状变化。Oxazole 的矩阵规模小，单纯提高显存占用对这类问题没有明确收益。</p>
+<h2 id="度量切换试验及优化顺序">度量切换试验及优化顺序</h2>
+<p>对四个原用 CPU 参考度量的输入单独做一次同机对照。仅在诊断构建中把二中心度量及逆平方根改由 GPU FP64 计算，保留 FP64 白化和 12 模交换、14 模末步复核。生产代码中这几个选项有联动，直接改 JSON 可能同步改变其他精度。改用 GPU 度量还会改变三中心预取的先后顺序。下表只表示单次观测，不能作为默认切换依据。</p>
+<div class="table"><table>
+<thead>
+<tr class="header">
+<th>体系</th>
+<th style="text-align: right;">度量 s</th>
+<th style="text-align: right;">RHF s</th>
+<th style="text-align: right;">进程 s</th>
+<th style="text-align: right;">对照宏 / 微步</th>
+<th style="text-align: right;">ΔRHF / Eh</th>
+<th style="text-align: right;">最大 Δ态 / Eh</th>
+<th style="text-align: right;">最大 Δ隙 / Eh</th>
+<th style="text-align: right;">超限 / 检查</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd" data-label="Oxazole SA8">
+<td>Oxazole SA8</td>
+<td style="text-align: right;">0.16 → 0.07</td>
+<td style="text-align: right;">0.66 → 0.58</td>
+<td style="text-align: right;">2.64 → 2.55</td>
+<td style="text-align: right;">16 / 140</td>
+<td style="text-align: right;">7.26e-11</td>
+<td style="text-align: right;">1.08e-10</td>
+<td style="text-align: right;">5.91e-11</td>
+<td style="text-align: right;">3 / 37</td>
+</tr>
+<tr class="even" data-label="Stilbene SA5">
+<td>Stilbene SA5</td>
+<td style="text-align: right;">0.84 → 0.11</td>
+<td style="text-align: right;">1.65 → 0.90</td>
+<td style="text-align: right;">4.41 → 3.62</td>
+<td style="text-align: right;">12 / 105</td>
+<td style="text-align: right;">9.70e-10</td>
+<td style="text-align: right;">8.22e-10</td>
+<td style="text-align: right;">9.66e-12</td>
+<td style="text-align: right;">6 / 16</td>
+</tr>
+<tr class="odd" data-label="TPE 6-31G">
+<td>TPE 6-31G</td>
+<td style="text-align: right;">3.17 → 0.26</td>
+<td style="text-align: right;">4.94 → 1.93</td>
+<td style="text-align: right;">13.71 → 9.88</td>
+<td style="text-align: right;">20 / 259</td>
+<td style="text-align: right;">4.66e-09</td>
+<td style="text-align: right;">3.92e-08</td>
+<td style="text-align: right;">6.77e-08</td>
+<td style="text-align: right;">4 / 4</td>
+</tr>
+<tr class="even" data-label="TPE aug-DZ">
+<td>TPE aug-DZ</td>
+<td style="text-align: right;">5.81 → 0.41</td>
+<td style="text-align: right;">21.73 → 16.77</td>
+<td style="text-align: right;">52.97 → 365.19</td>
+<td style="text-align: right;">85 / 1207</td>
+<td style="text-align: right;">3.40e-07</td>
+<td style="text-align: right;">4.17e-03</td>
+<td style="text-align: right;">6.14e-03</td>
+<td style="text-align: right;">4 / 4</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="优先优化的部分">优先优化的部分</h3>
+<ol>
+<li><strong>TPE aug-DZ 先看微迭代和 DF 交接。</strong> 正式微迭代 18.210 s，占 CASSCF 的 60.5%。同步诊断中 HVP 用 17.490 s。第一轮前 24 次抽样中，预热后均值 90.37 ms，半变换约 59.71 ms。下一步可按实时显存余量分块缓存 FP32 半变换和试探工作区，并比较分批重算与主存流式读取。三中心及准备另用 12.37 s，需把白化、数据布局、交接分别计时后再改。</li>
+<li><strong>不能仅按求逆耗时决定是否切换到 GPU。</strong> TPE aug-DZ 两条路径的 RHF 都是 23 步，GPU 度量处理节省 5.40 s，但 CASSCF 从 14 宏步、190 微步变成 85 宏步、1,207 微步，CASSCF 由 30.12 s 增至 347.34 s。两态最终能量为 −996.358840470985 和 −996.145636567543 Eh，能隙相对 CPU 差约 0.00614 Eh。两条路径没有到达相同的数值解。这个试验说明相同的宏步门限并不能保证相同的轨道优化轨迹，尚未做波函数重叠或态跟踪，无法据此判定历史 83 步记录的原因。</li>
+<li><strong>TPE 6-31G 先补齐轨道更新。</strong> 虚轨道数 182，闭壳和活性轨道合计 92，触发 <code>v &lt;= 2*o</code> 的 CPU 回退。21 次更新累计 0.937 s，含步长和历史维护。可增加 GPU 稠密旋转候选，由实际尺寸和计时决定。另有 4.654 s 花在 HVP 上。度量切换试验中的 9.88 s 同时受宏步变化影响。</li>
+<li><strong>Oxazole 和 Stilbene SA5 主要看 CI 及 Schur。</strong> 同步诊断中两项合计分别为 0.618 s 和 0.903 s。可优先减少小矩阵求解时的同步，合并多根向量操作。Stilbene SA2 已走全谱 CI，进一步加速更值得从 HVP 和积分变换入手。五套单卡作业的 DIIS 均不足 0.010 s，继续优化它的收益有限。</li>
+</ol>
+<p>以上是后续优化建议。本轮仅作测量与对照，没有启用新的生产调度策略。</p>
+<h2 id="复查">复查</h2>
+<p>集群测量目录为 <code>/home/cbwang/bagel-opt-gpu/energy-suite-1220</code>。每个目录内有 <code>input.json</code>、<code>run.log</code> 和 <code>time.txt</code>，GPU 另有 <code>device.csv</code>。正式程序为同一集群根目录下的 <code>stilbene-sa2-tz-energy-1219/sk3/link</code>，SHA-256 为 <code>07c7099d345fe8b1fa4f4f1a8bddf0230f9195c318ec195a6f6f9ecd0843fda2</code>。诊断使用同一组核心对象，另行链接 <a href="short_probe.py">short_probe.py</a> 和 <a href="energy_stages.py">energy_stages.py</a> 生成的指定源文件。没有修改生产求解器。</p>
+<ul>
+<li><code>ox/dz/tz/t6/ta</code> 分别对应表中五行。后缀 <code>-gpu-1/2/3</code> 是正式作业，<code>-cpu-1</code> 是 8 核参考。<code>-gpu-diag</code> 用 b20detail，<code>-gpu-restore</code> 用 b20restore，<code>match-gpu-1</code> 用 b20probe，<code>inv-gpu-1</code> 用 b20metric。CPU 参考程序输出精度高于普通迭代表。原有两份 CPU 日志分别来自 <code>stilbene-sa5-energy-1219/fullcpu1</code> 和 <code>stilbene-sa2-tz-energy-1219/r5-cpucsf</code>。</li>
+<li>从仓库根目录运行 <code>python3 -B tools/gpu/research/casscf/energy_suite.py /home/cbwang/bagel-opt-gpu/energy-suite-1220</code> 可重新导出 CSV 和 JSON。汇总会核对几何及方法参数、收敛、初始轨道哈希、GPU 后端、残差、能量和能隙。所有超限值会保留在数据中。</li>
+<li>关键代码见 <a href="../../../../src/scf/hf/cuda/job.cc">RHF 配置</a>、<a href="../../../../src/scf/hf/cuda/resident.cu">驻留迭代</a>、<a href="../../../../src/df/cuda/df_jk.cu">DF 交接</a>、<a href="../../../../src/multi/casscf/cassecond.cc">CASSCF 主循环</a>、<a href="../../../../src/multi/casscf/cuda/df/trial_methods.cuh">试探精度</a>和<a href="../../../../src/multi/casscf/cuda/orbital/hessian.cuh">轨道更新</a>。</li>
+</ul>
+</main>
+<script>
+const buttons=[...document.querySelectorAll('button')], names=buttons.slice(1).map(b=>b.dataset.target);
+for (const btn of buttons) btn.onclick=()=>{
+  for (const b of buttons) b.setAttribute("aria-pressed",b===btn);
+  for (const row of document.querySelectorAll('[data-label]')) {
+    const name=row.dataset.label;
+    row.hidden=Boolean(btn.dataset.target && names.includes(name) && name!==btn.dataset.target);
+  }
+  for (const t of document.querySelectorAll('.table'))t.hidden=!t.querySelector('tbody tr:not([hidden])');
+};
+for (const table of document.querySelectorAll("table")) {
+ const h=[...table.querySelectorAll('th')].map(a=>a.textContent);
+ table.querySelectorAll('tbody tr').forEach(row=>[...row.cells].forEach((td,i)=>{
+  if(h[i].includes("超限"))td.classList.add(parseInt(td.innerText)>0?'bad':'good');
+ }));
+}
+</script></body></html>

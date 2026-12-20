@@ -185,7 +185,7 @@ void Fock<DF>::fock_two_electron_part_with_coeff(const MatView ocoeff, const boo
   shared_ptr<const DFDist> df = geom_->df();
 
   // Fast exact path using geometry-lifetime PackedWhitenedDF (eliminates 237.7 GF apply_J per macro!)
-  if (scale_exchange != 0.0 && rhf && mpi__->size() == 1 && df && df->block().size() == 1) {
+  if (scale_exchange != 0.0 && rhf && mpi__->size() == 1 && df && df->block().size() <= 1) {
     const casopt::PackedWhitenedDF* pdf = casopt::active_packed_df();
     if (pdf && pdf->ready && pdf->owner_df == df.get()) {
       const Matrix oc(ocoeff);
@@ -194,18 +194,28 @@ void Fock<DF>::fock_two_electron_part_with_coeff(const MatView ocoeff, const boo
       const int q = pdf->q;
       if (n == pdf->n && nocc > 0) {
         const auto& cfg = casopt::active_config();
-        auto src_blk = df->block(0);
+        // Only this denominator consumes the closed half directly on GPU.
+        const bool resident = cfg.active_cache && cfg.denominator=="exact_batched" &&
+            cfg.hessian=="df_projected" && cfg.optimizer_model!="so_sci_lbfgs";
+        if (pdf->device && (!store_half_ || resident) &&
+            pdf->device->build_fock(oc.data(), nocc, -scale_exchange, 2.*scale_coulomb,
+                                    this->data(), store_half_)) return;
+        auto src_blk = df->block().empty() ? nullptr : df->block(0);
+        const auto dist = src_blk ? src_blk->adist_now() : make_shared<const StaticDist>(q, 1);
         auto half = make_shared<DFHalfDist>(df, nocc);
-        auto blk = make_shared<DFBlock>(src_blk->adist_now(), src_blk->adist_now(),
+        auto blk = make_shared<DFBlock>(dist, dist,
                                         q, nocc, n,
-                                        static_cast<int>(src_blk->astart()), 0, 0,
-                                        src_blk->averaged());
+                                        src_blk ? static_cast<int>(src_blk->astart()) : 0, 0, 0,
+                                        src_blk && src_blk->averaged());
         pdf->half_transform(oc.data(), n, nocc, cfg.df_aux_tile, blk->data());
         half->add_block(blk);
 
         // Exchange: -scale_exchange * L_C^T * L_C
         const int qocc = q * nocc;
-        dgemm_("T", "N", n, n, qocc, -1.0 * scale_exchange, blk->data(), qocc, blk->data(), qocc, 1.0, this->data(), n);
+        if (pdf->device)
+          pdf->device->gram(nocc, -scale_exchange, this->data());
+        else
+          dgemm_("T", "N", n, n, qocc, -scale_exchange, blk->data(), qocc, blk->data(), qocc, 1.0, this->data(), n);
 
         // Coulomb (RHF): 2 * scale_coulomb * sum_Q L_tri(Q, mu, nu) * [sum_{i,alpha} L_C(Q, i, alpha) * oc(alpha, i)]
         if (scale_coulomb != 0.0) {

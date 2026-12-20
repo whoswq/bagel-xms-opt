@@ -4,6 +4,7 @@
 #pragma once
 
 #include <src/ci/fci/dvec.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
 #include <src/util/math/matrix.h>
 #include <src/util/parallel/thread_budget.h>
 
@@ -26,6 +27,29 @@ inline bool rotate_dvec_active(Dvec& dvec, const Matrix& u_mat) {
   const int n = det->norb();
   if (n <= 0 || dvec.ij() == 0) return true;
   if (static_cast<int>(u_mat.ndim()) != n || static_cast<int>(u_mat.mdim()) != n) return false;
+
+  // All (p,q) maps have equal length for a complete string space.
+  // Real singlets use the same ordering in both spin sectors.
+  if (auto* ci=gpu::active_ci(); ci && n==ci->active_size() && det->lena()==det->lenb()
+      && det->nelea()==det->neleb()) {
+    if (!ci->transport_ready()) {
+      std::vector<uint32_t> bits(det->lena());
+      for (size_t i=0;i<bits.size();++i) bits[i]=static_cast<uint32_t>(det->string_bits_a(i).to_ulong());
+      std::vector<gpu::CiPair> pairs;
+      const auto count=det->phia(0,1).size();
+      for (int p=0;p<n-1;++p)
+        for (int q=n-1;q>p;--q) {
+          const auto& list=det->phia(p,q);
+          if (list.size()!=count) return false;
+          for (const auto& t:list)
+            pairs.push_back({int(t.source),int(t.target),int(t.sign)});
+        }
+      ci->prepare_transport(bits.size(),bits.data(),pairs.size(),pairs.data());
+    }
+    std::vector<double*> ptrs(dvec.ij());
+    for (size_t i=0;i<ptrs.size();++i) ptrs[i]=dvec.data(i)->data();
+    return ci->transport(ptrs.data(),ptrs.size(),det->lena(),u_mat.data());
+  }
 
   // Verify orthogonality of U and fast-path near-identity matrices.
   double max_id_err = 0.0;

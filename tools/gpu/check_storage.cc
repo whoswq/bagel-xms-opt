@@ -13,6 +13,22 @@ void must_throw(F fn) {
 }
 
 int main() {
+  const double benign[] = {1., -.1, -.1, 1.};
+  const double amplified[] = {3000., -2999., -2999., 3000.};
+  const double invalid[] = {std::numeric_limits<double>::quiet_NaN()};
+  assert(!sensitive_whitener(whitening_roundoff(benign, 2)));
+  assert(sensitive_whitener(whitening_roundoff(amplified, 2)));
+  must_throw([&] { whitening_roundoff(invalid, 1); });
+  Basis ao;
+  ao.shells.push_back({{}, 1., 3, 1593, 0, 1});
+  ao.shells.push_back({{}, 1., 0, 1600, 1, 1});
+  const size_t row = 1600 * 1601 / 2 - 1593 * 1594 / 2;
+  assert(largest_shell_row(ao) == row);
+  const size_t pairs = 1601 * 1602 / 2;
+  assert(integral_panel(pairs, row, row-1, 0, 100) == row);
+  assert(integral_panel(pairs, row, 2*row, 2*100*sizeof(double), 100) == row+1);
+  assert(integral_panel(pairs, row, row+1, 4000, 100) == row+1);
+  must_throw([&] { integral_panel(row-1, row, row, 0, 100); });
   for (auto mode : {Storage::Auto, Storage::Dense, Storage::Packed, Storage::Stream, Storage::Direct})
     assert(parse_storage(storage_name(mode)) == mode);
   must_throw([] { parse_storage("typo"); });

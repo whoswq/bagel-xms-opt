@@ -1,6 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included inside bagel::gpu::rhf, only for the GEMMul8 backend.
 namespace oz2 {
+// Fused post-scaling and layout conversion. The input is U^T B in
+// column-major order. The output stores consecutive AO pairs per mode.
+__global__ void store_spectral(const double* projected, const double* weights, double* out, int q, int cols,
+                               double* triangle_out, const int* selected) {
+  __shared__ double tile[32][33];
+  const int x = threadIdx.x, row = blockIdx.x*32, col = blockIdx.y*32;
+  for (int y = threadIdx.y; y < 32; y += blockDim.y)
+    if (row+x < q && col+y < cols) {
+      const double v = projected[row+x + size_t(col+y)*q] * weights[row+x];
+      tile[y][x] = v;
+      // This panel has already been gathered. Its AO pairs occur exactly
+      // once, so the CAS copy can overwrite their original columns.
+      if (triangle_out) triangle_out[row+x + size_t(selected[col+y])*q] = v;
+    }
+  __syncthreads();
+  for (int y = threadIdx.y; y < 32; y += blockDim.y)
+    if (row+y < q && col+x < cols)
+      out[col+x + size_t(row+y)*cols] = tile[x][y];
+}
+
 #ifdef BAGEL_RHF_IMMA
 namespace fused = bagel::gpu::oz2::rhf_half;
 #endif
@@ -148,13 +168,16 @@ struct Stage {
 };
 
 struct Pipeline {
+  bool retain = false;
+  bool native_whitening = false, native_exchange = false;
+  int integral_cols = 0;
   int n = 0, q = 0, stride = 0, active = 0, resident = 0, width = 0, cached = 0, rank = 0;
   size_t code_bytes = 0;
   int pitch = 0, fused_cols = 0;
   Buffer<int16_t> exponents;
   bool scaled = false, planned_fused = false;
   Buffer<int> map, ij;
-  Buffer<> packed, dense, half, folded, sc;
+  Buffer<> packed, dense, half, folded, sc, weights;
   Buffer<unsigned char> codes;
   vector<double> host;
   bool registered = false;
@@ -186,7 +209,7 @@ struct Pipeline {
     const size_t nn = size_t(n) * n, plane = size_t(stride) * 8;
     const size_t fixed = traffic.live - raw + nn * 8 * 10 + (nn + stride) * sizeof(int);
     if (fixed + scratch >= limit) throw runtime_error("Insufficient pipeline workspace");
-    bw.measure(std::min({size_t(8) << 20, (limit - traffic.live) / 4, cfg.host_budget / 4}));
+    bool measured = false;
     // Compare feasible widths. Model a double-buffered steady state with
     // separate CPU, DMA and device resources. A narrower ring frees planes
     // but increases read/modify/write traffic for the packed J accumulator.
@@ -207,7 +230,13 @@ struct Pipeline {
       // A complete transpose tile amortizes GEMM launch costs. Try narrower
       // streaming slabs only when the larger candidates did not fit.
       if (width && w < 32) continue;
-      if (cfg.storage == Storage::Packed || !bw.host || limit - fixed - scf < 2 * w * plane) continue;
+      if (cfg.storage == Storage::Packed || limit - fixed - scf < 2 * w * plane) continue;
+      // A resident plan needs neither a pinned staging buffer nor PCIe probes.
+      if (!measured) {
+        bw.measure(std::min({size_t(8) << 20, (limit - traffic.live) / 4, cfg.host_budget / 4}));
+        measured = true;
+      }
+      if (!bw.host) continue;
       size_t capacity = std::min(left / plane, (limit - fixed - scf) / plane - 2 * w);
       int r = cfg.storage == Storage::Stream ? 0 : int(std::min(capacity, size_t(q)) / w) * w;
       if (size_t(q - r + 2 * w) * plane > cfg.host_budget) continue;
@@ -224,6 +253,16 @@ struct Pipeline {
       }
     }
     if (!width) throw runtime_error("DF pipeline exceeds GPU/host budget; use FP64 direct");
+    // Fill only slack left after selecting the resident planes. Aim for
+    // enough independent columns to feed a warp per pair concurrently.
+    size_t free, total;
+    int grid, block, warp;
+    check(cudaMemGetInfo(&free, &total));
+    check(cudaDeviceGetAttribute(&warp, cudaDevAttrWarpSize, cfg.device));
+    check(cudaOccupancyMaxPotentialBlockSize(&grid, &block, gather));
+    const size_t spare = limit - fixed - raw - scratch - size_t(resident) * plane;
+    const size_t target_cols = size_t(grid) * block / warp;
+    integral_cols = integral_panel(triangle(n), integral_cols, target_cols, std::min(free, spare), q);
     packed.resize(size_t(resident) * stride);
     if (resident) check(cudaMemset(packed.p, 0, packed.count * 8));
     host.resize(size_t(q - resident) * stride);
@@ -239,7 +278,8 @@ struct Pipeline {
     std::ostringstream msg;
     msg << "  CUDA_PIPELINE pairs=" << active << " triangle=" << triangle(n) << " resident=" << resident
         << " registered=" << int(registered) << " spill_bytes=" << host.size() * 8
-        << " host_budget=" << cfg.host_budget << " tile=" << width << " device_GBs=" << bw.device / 1e9
+        << " host_budget=" << cfg.host_budget << " tile=" << width << " integral_cols=" << integral_cols
+        << " device_GBs=" << bw.device / 1e9
         << " host_GBs=" << bw.host / 1e9 << " h2d_GBs=" << bw.link / 1e9;
     plan_report = msg.str();
   }
@@ -284,9 +324,9 @@ struct Pipeline {
     if (!active) throw runtime_error("Empty DF tensor");
     stride = active + 1;
     std::replace(index.begin(), index.end(), -1, active);
-    const int tile = std::min<size_t>(pairs, std::max(8192, 5 * n));
-    size_t scratch = size_t(tile) * q * 8 * 2 + size_t(q) * q * 24 + (size_t(96) << 20);
-    plan(cfg, limit, prefetched ? pairs * q * 8 : 0, scratch + cols.size() * sizeof(int));
+    integral_cols = largest_shell_row(ao);
+    size_t scratch = size_t(integral_cols) * q * 8 * 2 + size_t(q) * q * 24 + (size_t(96) << 20);
+    plan(cfg, limit, prefetched && !retain ? pairs * q * 8 : 0, scratch + cols.size() * sizeof(int));
     map.upload(index);
     ij.upload(unique);
   }
@@ -327,7 +367,7 @@ struct Pipeline {
     // storage. In that case prepare() generates each panel on demand.
     if (!resident || (resident < q && !registered)) return;
     staged = true;
-    const int tile = std::min<size_t>(triangle(n), std::max(8192, 5 * n));
+    const int tile = integral_cols;
     Blas local;
     check(cublasCreate(&local.h));
     Buffer<> in(size_t(tile) * q), raw(in.count);
@@ -350,8 +390,7 @@ struct Pipeline {
     if (!active) initialize(cfg, ao, aux, dev, ops.limit, raw.p);
     std::cout << plan_report << std::endl;
     if (profile) std::cout << "  CUDA_PREFETCH inplace=" << staged << std::endl;
-    const int pairs = triangle(n);
-    const int tile = std::min(pairs, std::max(8192, 5 * n));
+    const int tile = integral_cols;
     Buffer<> in(size_t(tile) * q), white(in.count);
     Buffer<int> selected;
     if (!staged) selected.upload(cols);
@@ -380,16 +419,40 @@ struct Pipeline {
         size = read_panel(ao, aux, dev, shell, first, tile, selected.p, white.p, in.p);
         if (!size) continue;
       }
-      ops.whiten(h, false, q, size, metric.p, in.p, white.p, &saved_metric);
       const double one = 1., zero = 0.;
-      check(cublasDgeam(h, CUBLAS_OP_T, CUBLAS_OP_T, size, q, &one, white.p, q, &zero, white.p, q, in.p, size));
+      if (native_whitening) {
+        check(cublasDgemm(h, CUBLAS_OP_N, CUBLAS_OP_N, q, size, q, &one, metric.p, q,
+                          in.p, q, &zero, white.p, q));
+      } else {
+        ops.whiten(h, false, q, size, metric.p, in.p, white.p, &saved_metric,
+                   cfg.adaptive_reference || weights.p);
+      }
+      if (weights.p) {
+        store_spectral<<<dim3((q+31)/32, (size+31)/32), dim3(32,8)>>>(
+            white.p, weights.p, in.p, q, size, retain ? raw.p : nullptr,
+            retain ? selected.p + first : nullptr);
+        check(cudaGetLastError());
+      } else {
+        check(cublasDgeam(h, CUBLAS_OP_T, CUBLAS_OP_T, size, q, &one, white.p, q, &zero, white.p, q, in.p, size));
+      }
       store_panel(first, size, in.p);
       first += size;
     }
     vector<int>().swap(keep);
     vector<int>().swap(cols);
-    raw.clear();
-    metric.clear();
+    if (weights.p && retain) {
+      // Screened pairs were identically zero and remain zero. Recycle
+      // the projection storage only after the last panel has consumed it.
+      metric.clear();
+      if (profile)
+        std::cout << "  CUDA_CAS_SPECTRAL representation=whitened metric=identity moduli=" << ops.w
+                  << " pairs=" << active << std::endl;
+    }
+    weights.clear();
+    if (!retain) {
+      raw.clear();
+      metric.clear();
+    }
     ops.work.clear();
     coulomb.init();
     check(cublasCreate(&jblas.h));
@@ -430,7 +493,7 @@ struct Pipeline {
       ops.work.clear();
       ops.tmp.clear();
       half.clear();
-      size_t elements, scratch, rhs = 0;
+      size_t elements, scratch = 0, rhs = 0;
       planned_fused = try_fused;
       fused_cols = 0;
 #ifdef BAGEL_RHF_IMMA
@@ -444,6 +507,16 @@ struct Pipeline {
       }
 #endif
       for (;;) {
+        elements = size_t(width) * n * occ;
+        if (native_exchange) {
+          const size_t buffers = 2 * elements + width * nn + stride;
+          if (traffic.live + sizeof(double) * buffers <= ops.limit) break;
+          if (width == 1) throw runtime_error("Insufficient FP64 slab workspace");
+          do {
+            --width;
+          } while (resident < q && resident % width);
+          continue;
+        }
         auto sizes = transform(width, nullptr, nullptr, false);
         // Cache only complete, fixed-shape A panels. Never reuse the B
         // encoding, which changes with each occupied subspace.
@@ -456,7 +529,6 @@ struct Pipeline {
                                                    width * occ, &zero, k, n, ops.k, ops.fast, nullptr)
                                  .at(0));
         scratch = std::max(rhs ? rhs : size_t(sizes.at(0)) + (pitch ? 256 : 0), gram);
-        elements = size_t(width) * n * occ;
         if (!code_bytes || !scratch) throw runtime_error("Invalid pipeline workspace query");
         const size_t buffers = (rhs ? 1 : 2) * elements + (pitch || rhs ? 1 : width) * nn + stride;
         if (traffic.live + scratch + rhs + sizeof(double) * buffers <= ops.limit) break;
@@ -471,7 +543,8 @@ struct Pipeline {
       half.resize(elements);
       folded.resize(stride);
       ops.work.resize(scratch);
-      cached = !rhs && scale == 1. ? int(std::min<size_t>(q / width, (ops.limit - traffic.live) / code_bytes)) : 0;
+      cached = !native_exchange && !rhs && scale == 1.
+                 ? int(std::min<size_t>(q / width, (ops.limit - traffic.live) / code_bytes)) : 0;
       codes.resize(rhs ? rhs : size_t(cached) * code_bytes);
       rank = occ;
       if (profile)
@@ -561,11 +634,19 @@ struct Pipeline {
 #endif
         if (!reuse) inflate<<<dim3((n + 31) / 32, (n + 31) / 32, rows), dim3(32, 8)>>>(a, stride, map.p, n, dense.p);
         if (slot) slot->consumed.record();
-        transform(rows, scratch, cache, reuse);
+        if (native_exchange) {
+          check(cublasDgemm(h, CUBLAS_OP_T, CUBLAS_OP_N, n*rows, occ, n, &one, dense.p, n,
+                            c, n, &zero, ops.tmp.p, n*rows));
+        } else {
+          transform(rows, scratch, cache, reuse);
+        }
         transpose_blocks<<<dim3((n + 31) / 32, (rows + 31) / 32, occ), dim3(32, 8)>>>(ops.tmp.p, half.p, n, rows, rows);
         check(cudaGetLastError());
       }
-      if (!(ops.fast && ops.k == 12 &&
+      if (native_exchange)
+        check(cublasDsyrk(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, rows*occ, &scale, half.p, rows*occ,
+                          step ? &one : &zero, k, n));
+      else if (!(ops.fast && ops.k == 12 &&
             bagel::gpu::rhf_gram::run(h, n, rows * occ, half.p, k, scale, step != 0, ops.work.p, ops.work.count)))
         ops.gram(h, n, rows * occ, half.p, k, scale, step != 0);
     }

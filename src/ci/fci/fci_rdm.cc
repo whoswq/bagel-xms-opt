@@ -32,6 +32,7 @@
 #include <omp.h>
 #endif
 #include <src/ci/fci/fci.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
 #include <src/smith/smith_opt_config.h>
 #include <src/util/parallel/thread_budget.h>
 #include <src/ci/fci/ci_deriv_pairs.h>
@@ -256,6 +257,28 @@ void FCI::compute_rdm12() {
     const bool have_csf_roots = csf_roots_ && csf_roots_->ndim() == rows && csf_roots_->mdim() == nstate_;
     vector<shared_ptr<RDM<1>>> ones(static_cast<size_t>(nstate_));
     vector<shared_ptr<RDM<2>>> twos(static_cast<size_t>(nstate_));
+    if (have_csf_roots && gpu::active_ci()) {
+      vector<double*> one(nstate_), two(nstate_);
+      for (int i=0; i<nstate_; ++i) {
+        ones[i]=make_shared<RDM<1>>(norb_);
+        twos[i]=make_shared<RDM<2>>(norb_);
+        one[i]=ones[i]->data();
+        two[i]=twos[i]->data();
+      }
+      gpu::active_ci()->rdm(csf_roots_->data(),weight_.data(),one.data(),two.data(),
+                             nstate_>1 ? rdm1_av_->data() : nullptr,
+                             nstate_>1 ? rdm2_av_->data() : nullptr);
+      for (int i=0; i<nstate_; ++i) {
+        rdm1_->emplace(i,i,ones[i]);
+        rdm2_->emplace(i,i,twos[i]);
+      }
+      if (nstate_==1) {
+        rdm1_av_=rdm1_->at(0,0);
+        rdm2_av_=rdm2_->at(0,0);
+      }
+      cc_->set_det(det_);
+      return;
+    }
     const int total_p = ::bagel::thread_budget::total_threads();
     const size_t bytes_per_state = std::max<size_t>(1, rows * p * sizeof(double));
     const int l3_cap = std::max(1, static_cast<int>((28ULL * 1024 * 1024) / bytes_per_state));

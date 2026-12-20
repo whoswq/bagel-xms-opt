@@ -24,6 +24,8 @@
 
 
 #include <iomanip>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <src/ci/fci/knowles.h>
 #include <src/ci/fci/mofile.h>
@@ -33,22 +35,33 @@
 using namespace std;
 using namespace bagel;
 
+namespace {
+// The CSF solver uses the diagonal in the spin-adapted basis. Only a
+// subsequent determinant-space consumer (e.g. a gradient) may need this
+// second diagonal. Its lifetime and invalidation follow the MO integrals.
+struct CSFJop final : Jop {
+  using Jop::Jop;
+  once_flag built;
+  shared_ptr<const Civec> determinant_diagonal;
+};
+
 //
 // averaged diagonal elements as defined in Knowles & Handy (1989) Compt. Phys. Comm.
 //
-void KnowlesHandy::const_denom() {
+shared_ptr<Civec> make_kh_denom(const MOFile& integrals, const int norb_,
+                               const shared_ptr<const Determinants>& det) {
   vector<double> jop, kop, fk;
   jop.resize(norb_*norb_);
   kop.resize(norb_*norb_);
   fk.resize(norb_);
   for (int i = 0; i != norb_; ++i) {
     for (int j = 0; j <= i; ++j) {
-      jop[i*norb_+j] = jop[j*norb_+i] = 0.5*jop_->mo2e_kh(j, j, i, i);
+      jop[i*norb_+j] = jop[j*norb_+i] = 0.5*integrals.mo2e_kh(j, j, i, i);
     }
   }
   for (int i = 0; i != norb_; ++i) {
     for (int j = 0; j <= i; ++j) {
-      kop[i*norb_+j] = kop[j*norb_+i] = 0.5*jop_->mo2e_kh(j, i, j, i);
+      kop[i*norb_+j] = kop[j*norb_+i] = 0.5*integrals.mo2e_kh(j, i, j, i);
     }
   }
   for (int i = 0; i != norb_; ++i) {
@@ -58,13 +71,13 @@ void KnowlesHandy::const_denom() {
     }
   }
 
-  denom_ = make_shared<Civec>(det());
-  const int nspin = det()->nspin();
+  auto result = make_shared<Civec>(det);
+  const int nspin = det->nspin();
   const int nspin2 = nspin*nspin;
 
-  double* iter = denom_->data();
-  for (auto& ia : det()->string_bits_a()) {
-    for (auto& ib : det()->string_bits_b()) {
+  double* iter = result->data();
+  for (auto& ia : det->string_bits_a()) {
+    for (auto& ib : det->string_bits_b()) {
       const int nopen = (ia^ib).count();
       const double F = (nopen >> 1) ? (static_cast<double>(nspin2 - nopen)/(nopen*(nopen-1))) : 0.0;
       *iter = 0.0;
@@ -80,11 +93,26 @@ void KnowlesHandy::const_denom() {
           const int addj = niab * (nja + njb);
           *iter += jop[j+norb_*i] * 2.0 * addj - kop[j+norb_*i] * (F*Ni*Nj + addj);
         }
-        *iter += (jop_->mo1e(i,i) + fk[i]) * niab - kop[i+norb_*i] * 0.5 * (Ni - niab*niab);
+        *iter += (integrals.mo1e(i,i) + fk[i]) * niab - kop[i+norb_*i] * 0.5 * (Ni - niab*niab);
       }
       ++iter;
     }
   }
+  return result;
+}
+} // namespace
+
+void KnowlesHandy::const_denom() {
+  denom_ = make_kh_denom(*jop_, norb_, det_);
+}
+
+shared_ptr<const Civec> KnowlesHandy::denom() const {
+  const auto current = dynamic_pointer_cast<CSFJop>(atomic_load(&jop_));
+  if (!current) return denom_;
+  call_once(current->built, [&] {
+    current->determinant_diagonal = make_kh_denom(*current, norb_, det_);
+  });
+  return current->determinant_diagonal;
 }
 
 void KnowlesHandy::update(shared_ptr<const Matrix> c) {
@@ -92,10 +120,16 @@ void KnowlesHandy::update(shared_ptr<const Matrix> c) {
   // now jop_->mo1e() and jop_->mo2e() contains one and two body part of Hamiltonian
   Timer timer;
   coeff_ = c;
-  jop_ = make_shared<Jop>(ref_, ncore_, ncore_+norb_, coeff_, store_half_ints_, "KH");
+  const bool csf = idata_ && idata_->get<string>("ci_basis", "default") == "csf";
+  if (csf) {
+    shared_ptr<MOFile> current = make_shared<CSFJop>(ref_, ncore_, ncore_+norb_, coeff_, store_half_ints_, "KH");
+    atomic_store(&jop_, std::move(current));
+  } else {
+    jop_ = make_shared<Jop>(ref_, ncore_, ncore_+norb_, coeff_, store_half_ints_, "KH");
+  }
 
   // right now full basis is used.
   cout << "    * Integral transformation done. Elapsed time: " << setprecision(2) << timer.tick() << endl << endl;
 
-  const_denom();
+  if (!csf) const_denom();
 }

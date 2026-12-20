@@ -6,10 +6,10 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from benchmark import check_energy, parse
+from benchmark import ENERGY_ATOL_EH, check_energy, check_step_energy, parse, scf_retries
 
 
-def summarize(path, reference, threshold=1e-12, rtol=1e-12):
+def summarize(path, reference, threshold=1e-12, rtol=None):
     log = path.read_text()
     row = parse(log, True, False)
     # Temporary research buffers are not included in the production memory counter.
@@ -26,7 +26,8 @@ def summarize(path, reference, threshold=1e-12, rtol=1e-12):
     if production:
         row['gemmul8'] = production[1]
         row['int8_steps'] = log.count('CUDA_JK seconds=')
-        if row['int8_steps'] != row['iterations'] + 1:
+        row['scf_retries'] = scf_retries(log)
+        if row['int8_steps'] != row['iterations'] + row['scf_retries'] + 1:
             raise ValueError('incomplete Ozaki II TPE run or missing profile')
         row['moduli'] = list(map(int, production.groups()[1:]))
         row['peak_df_bytes'] = tracked
@@ -70,7 +71,9 @@ def summarize(path, reference, threshold=1e-12, rtol=1e-12):
             key: value if key in ('source', 'method') else int(value) if key in ('n', 'removed') else float(value)
             for key, value in fields.items()
         }
-    result = check_energy(reference,row['energy'],rtol)
+    result = check_energy(reference, row['energy'])
+    if rtol is not None:
+        row['relative_diagnostic'] = check_step_energy(reference, row['energy'], rtol)
     row['energy_error'] = result['error']
     row['relative_energy_error'] = result['error'] / max(abs(reference), abs(row['energy']), sys.float_info.min)
     row['abs_fallback'] += result['abs_fallback']
@@ -83,7 +86,8 @@ def main():
     p.add_argument('cpu_log',type=Path)
     p.add_argument('logs',type=Path,nargs='+')
     p.add_argument('--threshold', type=float, default=1e-12, choices=(1e-11, 1e-12))
-    p.add_argument('--energy-rtol', type=float, choices=(1e-12, 1e-10), default=1e-12)
+    p.add_argument('--energy-rtol', type=float, choices=(1e-12, 1e-10),
+                   help='also report the historical relative diagnostic, independent of acceptance')
     args = p.parse_args()
     cpu_log = args.cpu_log.read_text()
     ref = parse(cpu_log,False,False)
@@ -96,7 +100,8 @@ def main():
         except (ValueError,TypeError) as exc:
             results[path.name] = dict(failed=1,abs_fallback=0,reason=str(exc))
     summary = dict(cpu_energy=ref['energy'], cpu_residual=ref['residual'],
-                   cpu_iterations=ref['iterations'], threshold=args.threshold, energy_rtol=args.energy_rtol, runs=results)
+                   cpu_iterations=ref['iterations'], threshold=args.threshold, energy_atol_Eh=ENERGY_ATOL_EH,
+                   diagnostic_rtol=args.energy_rtol, runs=results)
     print(json.dumps(summary, indent=2))
     return int(any(r['failed'] for r in results.values()))
 

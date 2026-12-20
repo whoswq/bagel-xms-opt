@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/scf/hf/cuda/job.h>
+#include <src/scf/hf/cuda/resident.h>
 #include <src/scf/hf/cuda/options.h>
 #include <src/wfn/geometry.h>
 #include <src/util/string_util.h>
@@ -33,6 +34,8 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
       hf->get<bool>("restart", false) || hf->get<bool>("_gradient", false) || !option(opt, "fock", true))
     throw runtime_error("CUDA requires a molecular spherical DF-RHF single point with a fitting basis and GPU Fock");
 
+  if (option(*hf, "compensated_df", false))
+    throw runtime_error("hf.compensated_df selects the CPU reference only");
   integrals = option(opt, "integrals", true);
   verify = option(opt, "verify", false);
   reference_metric = option(opt, "reference_metric", false);
@@ -45,8 +48,10 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     metric_inverse = MetricInverse::Ozaki2Gemm;
   else if (inverse == "projected_cholesky")
     metric_inverse = MetricInverse::ProjectedCholesky;
+  else if (inverse == "spectral")
+    metric_inverse = MetricInverse::Spectral;
   else if (inverse != "cpu")
-    throw runtime_error("gpu.metric_inverse must be cpu, fp64, ozaki2, ozaki2_gemm or projected_cholesky");
+    throw runtime_error("gpu.metric_inverse must be cpu, fp64, ozaki2, ozaki2_gemm, projected_cholesky or spectral");
   if (!integrals && metric_inverse != MetricInverse::CPU)
     throw runtime_error("GPU metric inversion requires gpu.integrals=true");
   auto& cfg = df;
@@ -55,9 +60,21 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   cfg.storage = parse_storage(option(opt, "df_storage", string("auto")));
   cfg.ozaki2 = option(opt, "ozaki2", false);
   cfg.pipeline = option(opt, "pipeline", false);
-  if (metric_inverse == MetricInverse::ProjectedCholesky && !cfg.pipeline)
-    throw runtime_error("gpu.metric_inverse=projected_cholesky requires gpu.pipeline=true");
-  resident_scf = option(opt, "resident_scf", false);
+  if (left_whitener_only(metric_inverse) && !cfg.pipeline)
+    throw runtime_error("gpu.metric_inverse=" + inverse + " requires gpu.pipeline=true");
+  const bool atomic = mol->get<string>("molden_file", "").empty();
+  adaptive_scf = option(opt, "adaptive_scf", option(opt, "adaptive_precision", false));
+  resident_scf = option(opt, "resident_scf", cfg.pipeline && atomic &&
+                        (blocks.size() == 3 || adaptive_scf) && resident_scf_available());
+  if (resident_scf && blocks.size() == 3 && !reference_metric && !opt.get_child_optional("metric_inverse"))
+    metric_inverse = MetricInverse::FP64;
+  // Preserve the reference projector through whitening. Whitening error
+  // persists across every SCF step and cannot be fixed by DIIS.
+  cfg.adaptive_reference = adaptive_scf && resident_scf && reference_metric &&
+                           metric_inverse == MetricInverse::CPU;
+  cfg.metric_moduli = option(opt, "ozaki2_metric_moduli", 18);
+  if (cfg.metric_moduli < 12 || cfg.metric_moduli > 20)
+    throw runtime_error("gpu.ozaki2_metric_moduli must be between 12 and 20");
   cfg.exchange_moduli = option(opt, "ozaki2_exchange_moduli", 14);
   cfg.profile = option(opt, "profile", false);
   if (cfg.device < 0 || !(cfg.fraction > 0 && cfg.fraction <= 1))
@@ -65,12 +82,14 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   const bool packed = cfg.storage == Storage::Packed || cfg.storage == Storage::Stream;
   if (!integrals && cfg.storage == Storage::Direct)
     throw runtime_error("Direct DF needs GPU integrals");
-  if (cfg.pipeline && (!cfg.ozaki2 || !integrals || verify || (!packed && cfg.storage != Storage::Auto)))
-    throw runtime_error("gpu.pipeline requires Ozaki II, CUDA integrals, auto/packed/stream storage and verify=false");
+  if (cfg.pipeline && (!integrals || verify || (!packed && cfg.storage != Storage::Auto)))
+    throw runtime_error("gpu.pipeline requires CUDA integrals, auto/packed/stream storage and verify=false");
+  if (cfg.pipeline && !cfg.ozaki2 && (!resident_scf || adaptive_scf || metric_inverse != MetricInverse::FP64))
+    throw runtime_error("Native FP64 gpu.pipeline requires resident_scf=true, adaptive_scf=false and metric_inverse=fp64");
   if (cfg.ozaki2 && !cfg.pipeline && cfg.storage != Storage::Auto && cfg.storage != Storage::Dense)
     throw runtime_error("gpu.ozaki2 requires dense DF storage");
-  if (resident_scf && (!cfg.pipeline || blocks.size() != 2 || !mol->get<string>("molden_file", "").empty()))
-    throw runtime_error("gpu.resident_scf requires the standalone RHF pipeline and atomic guess");
+  if (resident_scf && (!cfg.pipeline || !atomic))
+    throw runtime_error("gpu.resident_scf requires the RHF pipeline and atomic guess");
 
   if (!integrals || verify) host = HostDF::Immediate;
   if (blocks.size() == 3) {
@@ -79,6 +98,22 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
         || !cas->get<bool>("casscf_opt.enabled", false) || !cas->get<bool>("df", true))
       throw runtime_error("CUDA after HF requires DF-CASSCF with casscf_opt enabled");
     host = HostDF::Immediate;
+    // Spectral reuse changes the auxiliary representation for all CAS
+    // transforms. Opt into it explicitly to preserve legacy trajectories.
+    if (cfg.pipeline && option(opt, "reuse_cas_df", metric_inverse != MetricInverse::Spectral) &&
+        metric_inverse != MetricInverse::ProjectedCholesky &&
+        cas->get<string>("casscf_opt.df_store", "packed_whitened") == "packed_whitened" &&
+        cas->get<string>("casscf_opt.hessian", "df_projected") == "df_projected" &&
+        cas->get<string>("casscf_opt.denominator", "exact_batched") == "exact_batched" &&
+        cas->get<bool>("casscf_opt.active_cache", true) &&
+        cas->get<string>("casscf_opt.optimizer_model", "auto") != "so_sci_lbfgs" &&
+        cas->get<string>("external_rdm", "").empty() &&
+        cas->get<string>("optimizer", "trah") == "trah" &&
+        cas->get<string>("algorithm", "second") == "second" && atomic) {
+      cas_closed = cas->get<int>("nclosed", -1);
+      cas_active = cas->get<int>("nact", 0);
+      if (cas_closed != 0 && cas_active > 0) host = HostDF::Overlap;
+    }
 #ifdef _OPENMP
     if (option(opt, "overlap_cas_df", true) && cfg.pipeline && mol->get<string>("molden_file", "").empty()
         && resources__->max_num_threads() > 1)
@@ -95,7 +130,5 @@ shared_ptr<const Geometry> gpu::RHFJob::geometry(shared_ptr<const PTree> input) 
   auto geom = make_shared<Geometry>(input, setup, budget);
   if (geom->magnetism() || !geom->spherical() || !geom->naux() || !geom->nbasis())
     throw runtime_error("CUDA DF-RHF requires nonmagnetic spherical primary and fitting bases");
-  if (options_->host == HostDF::Overlap && geom->naux() > budget / sizeof(double) / geom->nbasis() / geom->nbasis())
-    throw runtime_error("Insufficient host memory for the deferred DF tensor");
   return geom;
 }

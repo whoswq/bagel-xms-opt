@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <src/multi/casscf/cuda/ci/ci.h>
+#include <src/multi/casscf/cuda/ci/spin.h>
+#include <src/multi/casscf/cuda/ci/plan.h>
+#include <src/multi/casscf/cuda/ci/tuning.h>
+#ifdef BAGEL_CI_DIAGNOSTICS
+#include "ci_diagnostics.h"
+#endif
+#include <src/multi/casscf/cuda/ci/denominator.h>
+#include <src/multi/casscf/cuda/ci/schur.h>
+#include <src/multi/casscf/cuda/ci/trust_region.h>
+#include <src/casopt/projected_rfo.h>
+#include <src/util/cuda/runtime.cuh>
+#include <algorithm>
+#include <array>
+#include <cfloat>
+#include <chrono>
+#include <climits>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+#if defined(BAGEL_CUSOLVER) && __has_include(<cusolverDn.h>)
+#include <cusolverDn.h>
+#define BAGEL_CAS_SOLVER 1
+#endif
+
+namespace bagel { namespace gpu {
+#include "trust_region.cuh"
+#include "spin.cuh"
+#ifdef BAGEL_CAS_SOLVER
+#include "sigma.cuh"
+// Shared by the batched RDM/Schur contractions and Davidson panels.
+// Each block returns one tensor error relative to max(1, ||ref||, ||test||).
+namespace ci_probe {
+__global__ void errors(int length,const double* ref,const double* test,double* out) {
+  const int which=blockIdx.x,t=threadIdx.x;
+  ref+=size_t(which)*length;
+  test+=size_t(which)*length;
+  double a=0.,b=0.,d=0.;
+  for (int i=t;i<length;i+=blockDim.x) {
+    const double x=ref[i],y=test[i];
+    a+=x*x; b+=y*y; d+=(x-y)*(x-y);
+  }
+  __shared__ double3 partial[256];
+  partial[t]=make_double3(a,b,d);
+  __syncthreads();
+  for (int stride=128;stride;stride/=2) {
+    if (t<stride) {
+      partial[t].x+=partial[t+stride].x;
+      partial[t].y+=partial[t+stride].y;
+      partial[t].z+=partial[t+stride].z;
+    }
+    __syncthreads();
+  }
+  if (!t) {
+    const auto v=partial[0];
+    out[which]=isfinite(v.x) && isfinite(v.y) && isfinite(v.z)
+        ? sqrt(v.z/fmax(1.,fmax(v.x,v.y))) : INFINITY;
+  }
+}
+
+struct SampleEvent {
+  cudaEvent_t event{};
+  SampleEvent() { check(cudaEventCreate(&event)); }
+  SampleEvent(const SampleEvent&)=delete;
+  SampleEvent& operator=(const SampleEvent&)=delete;
+  ~SampleEvent() { cudaEventDestroy(event); }
+  void record() { check(cudaEventRecord(event)); }
+  double us(const SampleEvent& start) const {
+    float ms=0;
+    check(cudaEventElapsedTime(&ms,start.event,event));
+    return 1000.*ms;
+  }
+};
+
+} // namespace ci_probe
+
+#include "gram.cuh"
+#include "davidson.cuh"
+#include "schur.cuh"
+#include "denominator.cuh"
+
+namespace ci_rdm {
+// Pack the spatial Knowles-Handy operators, using the same ordering
+// and one-electron trace correction as MOFile::compress_and_set.
+__global__ void pack_mo(int n,const double* h,const double* eri,double* hp,double* vp) {
+  const int p=n*(n+1)/2,x=blockIdx.x*blockDim.x+threadIdx.x;
+  if (x>=p*p) return;
+  const int ij=x/p,kl=x%p;
+  int i=0,k=0;
+  while ((i+1)*(i+2)/2<=ij) ++i;
+  while ((k+1)*(k+2)/2<=kl) ++k;
+  const int j=ij-i*(i+1)/2,l=kl-k*(k+1)/2;
+  vp[x]=eri[l+k*n+(j+i*n)*n*n];
+  if (!kl) {
+    double value=h[j+i*n];
+    for (int t=0;t<n;++t) value-=.5*eri[t+i*n+(t+j*n)*n*n];
+    hp[ij]=value;
+  }
+}
+__global__ void holes(int n,double* rdm) {
+  const int x=blockIdx.x*blockDim.x+threadIdx.x;
+  if (x<n*n) rdm[x]=(x%(n+1) ? 0. : 2.)-rdm[x];
+}
+__global__ void fock_block(int d,int b,int start,const double* fc,const double* fa,double* block) {
+  const int x=blockIdx.x*blockDim.x+threadIdx.x;
+  if (x<b*b) {
+    const int i=start+x%b+d*(start+x/b);
+    block[x]=fc[i]+fa[i];
+  }
+}
+__global__ void active_occupations(int n,const double* u,const double* rdm,double* occupation) {
+  const int i=threadIdx.x;
+  if (i>=n) return;
+  double value=0.;
+  for (int j=0;j<n;++j) {
+    double tmp=0.;
+    for (int k=0;k<n;++k) tmp+=u[i+n*k]*rdm[k+n*j];
+    value+=tmp*u[i+n*j];
+  }
+  occupation[i]=value;
+}
+
+__global__ void multiply(int rows,int n,const uint64_t* off,const uint32_t* col,
+                         const double* val,const double* x,double* y) {
+  const int i=blockIdx.x*blockDim.x+threadIdx.x;
+  if (i>=rows) return;
+  const size_t base=size_t(blockIdx.y)*n;
+  double sum=0.;
+  for (auto k=off[i];k<off[i+1];++k) sum+=val[k]*x[base+col[k]];
+  y[i+size_t(blockIdx.y)*rows]=sum;
+}
+
+struct Map {
+  Buffer<uint64_t> off;
+  Buffer<uint32_t> col;
+  Buffer<double> val;
+  void upload(int rows,CiCsr src) {
+    off.upload(src.offsets,size_t(rows)+1);
+    col.upload(src.columns,src.nnz);
+    val.upload(src.values,src.nnz);
+  }
+  void apply(int states,int n,const double* x,double* y) const {
+    const int rows=int(off.count-1);
+    multiply<<<dim3((rows+127)/128,states),128>>>(rows,n,off.p,col.p,val.p,x,y);
+  }
+};
+
+__global__ void assemble(int n,const double* gram,const double* one,double* two) {
+  const int x=blockIdx.x*blockDim.x+threadIdx.x,p=n*n;
+  if (x>=p*p) return;
+  const int i=x%n,j=x/n%n,k=x/p%n,l=x/p/n;
+  const int base=blockIdx.y*p*p;
+  two[base+x]=gram[base+j+i*n+(k+l*n)*p]-(j==k ? one[blockIdx.y*p+i+l*n] : 0.);
+}
+
+__global__ void average(int count,int states,const double* weight,double* values) {
+  const int i=blockIdx.x*blockDim.x+threadIdx.x;
+  if (i>=count) return;
+  double x=0.;
+  for (int s=0;s<states;++s) x+=weight[s]*values[i+count*s];
+  values[i+count*states]=x;
+}
+
+__global__ void rotate_axis(int n,int stride,int count,const double* u,const double* input,double* output) {
+  const int i=blockIdx.x*blockDim.x+threadIdx.x;
+  if (i>=count) return;
+  const int j=i/stride%n;
+  double x=0.;
+  for (int k=0;k<n;++k) x+=u[k+n*j]*input[i+(k-j)*stride];
+  output[i]=x;
+}
+
+// One warp factors the small orthogonal matrix. All determinant columns
+// reuse the same rotations and orbital sign mask, without host-side QR.
+__global__ void factor(int n,double* r,double2* rotations,uint32_t* neg,int* valid) {
+  const int col=threadIdx.x;
+  bool ok=true,identity=true;
+  for (int j=0;j<n && col<n;++j) {
+    double dot=0.;
+    for (int i=0;i<n;++i) dot+=r[i+col*n]*r[i+j*n];
+    const double target=double(col==j);
+    ok=ok && fabs(dot-target)<=1.e-8;
+    identity=identity && fabs(r[col+j*n]-target)<=1.e-15;
+  }
+  if (!__all_sync(0xffffffff,ok)) { if (!col) *valid=-1; return; }
+  if (__all_sync(0xffffffff,identity)) { if (!col) *valid=0; return; }
+  int k=0;
+  for (int p=0;p<n-1;++p)
+    for (int q=n-1;q>p;--q,++k) {
+      double c=1.,s=0.;
+      if (col==0) {
+        const double x=r[p+p*n],y=r[q+p*n];
+        if (fabs(y)>1.e-15) {
+          const double length=hypot(x,y);
+          c=x/length;
+          s=y/length;
+        }
+        rotations[k]=make_double2(c,s);
+      }
+      c=__shfl_sync(0xffffffff,c,0);
+      s=__shfl_sync(0xffffffff,s,0);
+      if (col>=p && col<n) {
+        const double x=r[p+col*n],y=r[q+col*n];
+        r[p+col*n]=c*x+s*y;
+        r[q+col*n]=col==p ? 0. : c*y-s*x;
+      }
+      __syncwarp();
+    }
+  if (col<n)
+    for (int i=0;i<n;++i) ok=ok && fabs(fabs(r[i+n*col])-double(i==col))<=1.e-8;
+  const auto mask=__ballot_sync(0xffffffff,col<n && r[col+n*col]<0.);
+  const bool good=__all_sync(0xffffffff,ok);
+  if (!col) { *valid=good?1:-1; *neg=mask; }
+}
+
+__global__ void givens(int len,int count,bool beta,const CiPair* pairs,const double2* rot,double* vectors) {
+  const double c=rot->x, s=rot->y;
+  if (s==0.) return;
+  const int k=blockIdx.x*blockDim.x+threadIdx.x;
+  if (k>=len*count) return;
+  const auto pair=pairs[k/len];
+  const int pitch=beta?1:len;
+  double* x=vectors+size_t(blockIdx.y)*len*len+(k%len)*(beta?len:1);
+  const double a=x[pair.i*pitch], b=x[pair.j*pitch], t=pair.sign*s;
+  x[pair.i*pitch]=c*a+t*b;
+  x[pair.j*pitch]=c*b-t*a;
+}
+__global__ void phase(int len,int count,const uint32_t* bits,const uint32_t* neg,double* vectors) {
+  const int k=blockIdx.x*blockDim.x+threadIdx.x;
+  if (k<count && (__popc((bits[k%len]^bits[k/len%len]) & *neg)&1)) vectors[k]=-vectors[k];
+}
+
+// Copy a Dvec (a list of independently allocated state columns) via a
+// single reusable device buffer. No CPU BLAS or sparse operations.
+template<class T>
+void upload_columns(Buffer<double>& buf,T ptrs,int rows,int count) {
+  buf.resize(size_t(rows)*count);
+  for (int i=0;i<count;++i)
+    check(cudaMemcpy(buf.p+size_t(i)*rows,ptrs[i],rows*sizeof(double),cudaMemcpyHostToDevice));
+  device_traffic().h2d+=size_t(count)*rows*sizeof(double);
+}
+void download_columns(const Buffer<double>& buf,double* const* ptrs,int rows,int count) {
+  for (int i=0;i<count;++i)
+    check(cudaMemcpy(ptrs[i],buf.p+size_t(i)*rows,rows*sizeof(double),cudaMemcpyDeviceToHost));
+  device_traffic().d2h+=size_t(count)*rows*sizeof(double);
+}
+} // namespace ci_rdm
+
+struct DeviceCI final : CasCI {
+  int n,rows,ndet,states;
+  const size_t spectrum_budget;
+  const plan::CiPlan ci_plan;
+  Blas blas;
+  CasCiSigma sigma;
+  CasCiGram gram;
+  ci_dav::State dav;
+  std::unique_ptr<CasCISchurImpl> response;
+  std::unique_ptr<CasCIDenomImpl> denom_impl;
+  ci_rdm::Map first,to_csf,to_det;
+  Buffer<double> csf,det,d,product,ordered,one,two,tmp,weights,u,orb,out;
+  Buffer<CiPair> pairs;
+  Buffer<uint32_t> bits,negative;
+  Buffer<double2> rotations;
+  Buffer<int> valid;
+  int pair_count=0;
+  size_t solves=0,iterations=0,images=0,audits=0,rdms=0,transports=0,natural_count=0,mo_count=0,semi_count=0;
+  size_t direct_solves=0;
+  DeviceCI(int a,int m,int det_count,int roots,const uint32_t* off,const uint32_t* col,
+           const double* val,CiCsr ex,CiCsr compress_map,CiCsr expand_map,size_t budget,const plan::CiPlan& config)
+    : n(a),rows(m),ndet(det_count),states(roots),spectrum_budget(budget),ci_plan(config) {
+    check(cublasCreate(&blas.h));
+    denom_impl.reset(new CasCIDenomImpl(blas.h));
+    dav.hardware=config.device;
+    gram.hardware=config.device;
+    sigma.setup(m,n*(n+1)/2,states,off,col,val,budget,config);
+    if (config.adaptive_davidson && sigma.matrix.allow_trial) dav.trial_op=&sigma.matrix;
+    first.upload(rows*n*n,ex);
+    to_csf.upload(rows,compress_map);
+    to_det.upload(ndet,expand_map);
+    csf.resize(size_t(rows)*states);
+    det.resize(size_t(ndet)*states);
+    d.resize(rows);
+    response.reset(new CasCISchurImpl(sigma,blas.h,config));
+  }
+  ~DeviceCI() override {
+    if (ci_plan.adaptive_davidson || ci_plan.adaptive_schur)
+      std::cout << "  CUDA_CI_PRECISION dav_trials=" << dav.trials
+                << " dav_images=" << dav.trial_images << " dav_checks=" << dav.checks
+                << " schur_trials=" << response->trials << " trial_images=" << response->trial_images
+                << " checks=" << response->checks << " retries=" << response->retries
+                << " truncated=" << response->truncated
+                << " block_order=" << response->order << " block_calls=" << response->block_calls
+                << " cg_steps=" << response->cg_steps
+                << " cache_bytes=" << sigma.matrix.trial.count << std::endl;
+    std::cout << "  CUDA_CI rows=" << rows << " states=" << states << " solves=" << solves
+              << " iterations=" << iterations << " davidson_images=" << images
+              << " model_audit_images=" << audits << " rdm=" << rdms << " natural=" << natural_count
+              << " schur_calls=" << response->calls << " schur_images=" << response->products
+              << " mo=" << mo_count << " semi=" << semi_count
+              << " denominator=" << denom_impl->calls << " transport=" << transports << " peak_bytes=" << device_traffic().peak
+              << " dense_solves=" << direct_solves << " spectral_schur=" << response->spectral_calls << std::endl;
+  }
+  CasCIDenom& denom() override { return *denom_impl; }
+  CasCISchur& schur() override { return *response; }
+  void integrals(const double* h,const double* v) override {
+    response->spectrum_valid=false;
+    sigma.integrals(h,v);
+  }
+  bool direct_roots(size_t ncsf,size_t det_count,int nroots,int subspace,double tol,
+                    double* vectors,double* energies,double& rms,double& audit_sec) override {
+    if (ncsf!=size_t(rows) || det_count!=size_t(ndet) || states!=nroots ||
+        sigma.matrix.nnz || !ci_plan.prefer_spectrum(rows,states,subspace,sigma.columns.count,spectrum_budget))
+      return false;
+    if (!dav.solver) ci_dav::State::require(cusolverDnCreate(&dav.solver));
+    int required=0;
+    ci_dav::State::require(cusolverDnDsyevd_bufferSize(dav.solver,CUSOLVER_EIG_MODE_VECTOR,
+                             CUBLAS_FILL_MODE_LOWER,rows,nullptr,rows,nullptr,&required));
+    const size_t cells=size_t(rows)*rows,block=size_t(rows)*states;
+    const size_t need=cells+rows+required+block;
+    size_t free,total;
+    check(cudaMemGetInfo(&free,&total));
+    if (required<=0 || need>std::min(free,spectrum_budget)/sizeof(double)) return false;
+    auto& q=response->eigenvectors;
+    auto& lambda=response->spectrum;
+    q.resize(cells);
+    lambda.resize(rows);
+    dav.work.resize(required);
+    dav.status.resize(1);
+    dav.rms.resize(states);
+    dav.active.resize(states);
+    product.resize(block);
+    ci_schur::assemble_dense<<<rows,128>>>(rows,sigma.pairs,sigma.horizontal(),sigma.h.p,sigma.v.p,q.p);
+    check(cudaGetLastError());
+    ci_dav::State::require(cusolverDnDsyevd(dav.solver,CUSOLVER_EIG_MODE_VECTOR,CUBLAS_FILL_MODE_LOWER,
+                            rows,q.p,rows,lambda.p,dav.work.p,required,&dav.status.p->info));
+    ci_dav::Status status;
+    dav.status.download(&status,1);
+    if (status.info) return false;
+    // Check the eigenvectors with a fresh, independent implicit sigma
+    // before accepting the roots or using the complementary eigenspace.
+    const auto start=Clock::now();
+    sigma.apply(blas.h,states,q.p,product.p);
+    ci_dav::residuals<<<states,256>>>(q.p,product.p,lambda.p,nullptr,rows,double(ndet),
+                                      dav.rms.p,nullptr,nullptr);
+    ci_dav::select_trials<<<1,1>>>(states,tol,dav.rms.p,nullptr,dav.active.p,dav.status.p);
+    const auto result=dav.read_status();
+    if (result.active) return false;
+    rms=result.max_rms;
+    audit_sec=std::chrono::duration<double>(Clock::now()-start).count();
+    q.download(vectors,block);
+    lambda.download(energies,states);
+    if (rows>states) {
+      check(cudaMemcpy(&response->first_external,lambda.p+states,sizeof(double),cudaMemcpyDeviceToHost));
+      device_traffic().d2h+=sizeof(double);
+    }
+    response->spectrum_valid=true;
+    ++direct_solves;
+    ++solves;
+    audits+=states;
+    return true;
+  }
+  void diagonal(double* dst) override {
+    sigma.diagonal(d.p);
+    d.download(dst,rows);
+  }
+  void apply_host(int count,const double* in,double* dst) override {
+    const size_t size=size_t(rows)*count;
+    csf.upload(in,size);
+    product.resize(size);
+    sigma.apply(blas.h,count,csf.p,product.p);
+    product.download(dst,size);
+    audits+=count;
+  }
+  bool davidson(int roots,int limit,int subspace,size_t det_count,double tol,
+                const double* diag,const double* guess,double* vectors,double* energies,
+                double& rms,double& audit_sec,int& it,size_t& calls) override {
+    const auto apply=[&](const double* in,double* dst,int count) { sigma.apply(blas.h,count,in,dst); };
+    const bool ok=dav.solve(blas.h,rows,apply,roots,limit,subspace,det_count,tol,diag,
+                            guess,vectors,energies,rms,audit_sec,it,calls);
+    if (ok) { ++solves; iterations+=it; images+=calls; audits+=roots; }
+    return ok;
+  }
+
+  bool compress(const double* const* input,double* roots,bool normalized) override {
+    ci_rdm::upload_columns(det,input,ndet,states);
+    to_csf.apply(states,ndet,det.p,csf.p);
+    for (int s=0;s<states;++s) {
+      double sq;
+      double* x=csf.p+size_t(s)*rows;
+      check(cublasDdot(blas.h,rows,x,1,x,1,&sq));
+      if (!std::isfinite(sq) || (normalized ? std::abs(sq-1.)>1.e-8 : sq<.25)) return false;
+    }
+    csf.download(roots,size_t(states)*rows);
+    return true;
+  }
+  void expand(const double* roots,double* const* output) override {
+    csf.upload(roots,size_t(states)*rows);
+    to_det.apply(states,rows,csf.p,det.p);
+    ci_rdm::download_columns(det,output,ndet,states);
+  }
+  bool transport_ready() const override { return bits.count!=0; }
+  void prepare_transport(int len,const uint32_t* strings,int npair,const CiPair* map) override {
+    const int nr=n*(n-1)/2;
+    if (size_t(len)*len!=size_t(ndet) || npair%nr) throw runtime_error("CUDA CI transport dimensions");
+    bits.upload(strings,len);
+    if (npair) pairs.upload(map,npair);
+    pair_count=npair/nr;
+    rotations.resize(nr);
+    valid.resize(1);
+    negative.resize(1);
+  }
+  bool transport(double* const* vectors,int nstates,int len,const double* rotation) override {
+    if (nstates!=states || len!=int(bits.count)) return false;
+    u.upload(rotation,n*n);
+    ci_rdm::factor<<<1,32>>>(n,u.p,rotations.p,negative.p,valid.p);
+    int status;
+    valid.download(&status,1);
+    if (status<=0) return status==0;
+    ci_rdm::upload_columns(det,vectors,ndet,states);
+    if (pair_count) for (int spin=0;spin<2;++spin)
+      for (int k=0;k<n*(n-1)/2;++k)
+        ci_rdm::givens<<<dim3((len*pair_count+127)/128,states),128>>>(
+          len,pair_count,spin!=0,pairs.p+size_t(k)*pair_count,rotations.p+k,det.p);
+    ci_rdm::phase<<<(ndet*states+127)/128,128>>>(len,ndet*states,bits.p,negative.p,det.p);
+    ci_rdm::download_columns(det,vectors,ndet,states);
+    ++transports;
+    return true;
+  }
+  void step_stats(int length,const double* step,double& norm,double& largest) override {
+    tmp.upload(step,length);
+    int index=0;
+    check(cublasDnrm2(blas.h,length,tmp.p,1,&norm));
+    check(cublasIdamax(blas.h,length,tmp.p,1,&index));
+    largest=index ? std::abs(step[index-1]) : 0.;
+  }
+  void audit(const double* roots,double* overlap,double* energies,double* rms) override {
+    const double alpha=1.,zero=0.;
+    csf.upload(roots,size_t(states)*rows);
+    tmp.resize(states*states);
+    product.resize(size_t(states)*rows);
+    dav.values.resize(states);
+    dav.rms.resize(states);
+    check(cublasDgemm(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,states,states,rows,&alpha,csf.p,rows,csf.p,rows,
+                      &zero,tmp.p,states));
+    tmp.download(overlap,states*states);
+    sigma.apply(blas.h,states,csf.p,product.p);
+    check(cublasDgemmStridedBatched(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,1,1,rows,&alpha,csf.p,rows,rows,
+                                    product.p,rows,rows,&zero,dav.values.p,1,1,states));
+    ci_dav::residuals<<<states,256>>>(csf.p,product.p,dav.values.p,nullptr,rows,ndet,dav.rms.p,nullptr,nullptr);
+    dav.values.download(energies,states);
+    dav.rms.download(rms,states);
+    audits+=states;
+  }
+
+  void rdm(const double* roots,const double* weight,double* const* h1,double* const* h2,
+           double* avg1,double* avg2) override {
+    const int p=n*n;
+    const size_t stride=size_t(rows)*p;
+    ordered.resize(stride*states);
+    one.resize(p*(states+1));
+    two.resize(p*p*(states+1));
+    tmp.resize(p*p*(states+1));
+    csf.upload(roots,size_t(rows)*states);
+    first.apply(states,rows,csf.p,ordered.p);
+    const double alpha=1.,zero=0.;
+    check(cublasDgemmStridedBatched(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,p,1,rows,&alpha,
+        ordered.p,rows,stride,csf.p,rows,rows,&zero,one.p,p,p,states));
+    gram.apply(blas.h,p,p,rows,ordered.p,stride,ordered.p,stride,tmp.p,states);
+    ci_rdm::assemble<<<dim3((p*p+127)/128,states),128>>>(n,tmp.p,one.p,two.p);
+    if (states>1) {
+      weights.upload(weight,states);
+      ci_rdm::average<<<(p+127)/128,128>>>(p,states,weights.p,one.p);
+      ci_rdm::average<<<(p*p+127)/128,128>>>(p*p,states,weights.p,two.p);
+    }
+    ci_rdm::download_columns(one,h1,p,states);
+    ci_rdm::download_columns(two,h2,p*p,states);
+    if (states>1) {
+      check(cudaMemcpy(avg1,one.p+p*states,p*sizeof(double),cudaMemcpyDeviceToHost));
+      check(cudaMemcpy(avg2,two.p+p*p*states,p*p*sizeof(double),cudaMemcpyDeviceToHost));
+      device_traffic().d2h+=(p+p*p)*sizeof(double);
+    }
+    ++rdms;
+  }
+
+  void rotate(int count,const double* trans,double* const* h1,double* const* h2) override {
+    u.upload(trans,n*n);
+    auto rotate_tensor=[&](int rank,int size,Buffer<double>& buf,double* const* host) {
+      const int extent=size*count;
+      ci_rdm::upload_columns(buf,host,size,count);
+      tmp.resize(extent);
+      for (int j=0,stride=1;j<rank;++j,stride*=n)
+        ci_rdm::rotate_axis<<<(extent+127)/128,128>>>(n,stride,extent,u.p,
+            j%2?tmp.p:buf.p,j%2?buf.p:tmp.p);
+      ci_rdm::download_columns(buf,host,size,count);
+    };
+    rotate_tensor(2,n*n,one,h1);
+    rotate_tensor(4,n*n*n*n,two,h2);
+  }
+
+  int active_size() const override { return n; }
+  void core_mo(int nao,const double* active,const double* core,double* h) override {
+    const double alpha=1.,zero=0.;
+    orb.upload(active,size_t(nao)*n);
+    tmp.upload(core,size_t(nao)*nao);
+    out.resize(size_t(nao)*n);
+    u.resize(n*n);
+    check(cublasDgemm(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,n,nao,nao,&alpha,orb.p,nao,tmp.p,nao,&zero,out.p,n));
+    check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,n,n,nao,&alpha,out.p,n,orb.p,nao,&zero,u.p,n));
+    u.download(h,n*n);
+  }
+  void pack_mo(const double* h,const double* eri,double* hp,double* vp) override {
+    const int p=n*(n+1)/2;
+    one.upload(h,n*n);
+    two.upload(eri,n*n*n*n);
+    u.resize(p);
+    tmp.resize(p*p);
+    ci_rdm::pack_mo<<<(p*p+127)/128,128>>>(n,one.p,two.p,u.p,tmp.p);
+    u.download(hp,p);
+    tmp.download(vp,p*p);
+    ++mo_count;
+  }
+
+  // At convergence the MO Fock blocks already exist for this very
+  // density. Diagonalize each block separately, retaining the active
+  // rotation for the final CI audit and the occupations for Reference.
+  void semicanonical(int nao,int c,int v,const double* coeff,const double* fc,const double* fa,
+                     const double* rdm,double* rotated,double* eig,double* occup,double* trans) override {
+    const int m=c+n+v;
+    const double alpha=1.,zero=0.;
+    one.upload(fc,size_t(m)*m);
+    two.upload(fa,size_t(m)*m);
+    orb.upload(coeff,size_t(nao)*m);
+    out.resize(size_t(nao)*m);
+    tmp.upload(rdm,n*n);
+    std::fill_n(eig,m,0.);
+    std::fill_n(occup,c,2.);
+    std::fill_n(occup+c+n,v,0.);
+    auto block=[&](int start,int b) {
+      if (!b) return;
+      u.resize(size_t(b)*b);
+      ci_rdm::fock_block<<<(b*b+127)/128,128>>>(m,b,start,one.p,two.p,u.p);
+      diagonalize(b);
+      dav.values.download(eig+start,b);
+      const size_t off=size_t(start)*nao;
+      check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,nao,b,b,&alpha,orb.p+off,nao,u.p,b,
+                        &zero,out.p+off,nao));
+    };
+    block(0,c);
+    if (trans) {
+      block(c,n);
+      u.download(trans,n*n);
+      d.resize(n);
+      ci_rdm::active_occupations<<<1,32>>>(n,u.p,tmp.p,d.p);
+      d.download(occup+c,n);
+    } else {
+      check(cudaMemcpyAsync(out.p+size_t(c)*nao,orb.p+size_t(c)*nao,
+                            size_t(nao)*n*sizeof(double),cudaMemcpyDeviceToDevice));
+      for (int i=0;i<n;++i) occup[c+i]=rdm[(n+1)*i];
+    }
+    block(c+n,v);
+    out.download(rotated,size_t(nao)*m);
+    ++semi_count;
+  }
+  void diagonalize(int b) {
+    if (!dav.solver) ci_dav::State::require(cusolverDnCreate(&dav.solver));
+    dav.values.resize(b);
+    dav.status.resize(1);
+    dav.diagonalize(u.p,b);
+    dav.read_status();
+  }
+  void natural(const double* rdm,double* trans,double* occ,int nao,const double* old,double* active) override {
+    u.upload(rdm,n*n);
+    ci_rdm::holes<<<(n*n+127)/128,128>>>(n,u.p);
+    diagonalize(n);
+    orb.upload(old,nao*n);
+    out.resize(nao*n);
+    const double alpha=1.,zero=0.;
+    check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,nao,n,n,&alpha,orb.p,nao,u.p,n,&zero,out.p,nao));
+    u.download(trans,n*n);
+    dav.values.download(occ,n);
+    out.download(active,nao*n);
+    ++natural_count;
+  }
+};
+#endif
+
+std::unique_ptr<CasCI> make_cas_ci(int n,int rows,int ndet,int states,double fraction,
+                                  const uint32_t* offsets,const uint32_t* columns,const double* values,
+                                  CiCsr ex,CiCsr compress,CiCsr expand,const plan::CiPlan& config) {
+#ifdef BAGEL_CAS_SOLVER
+  // Budget all roots, Davidson and recycled Schur workspaces in addition to DF.
+  if (!(fraction>0. && fraction<=1.) || !offsets || !columns || !values ||
+      n<2 || n>32 || rows<states || states<1 || states>32 || ndet<rows ||
+      size_t(rows)*n*n*states>size_t(INT_MAX) || size_t(ndet)*states>size_t(INT_MAX)) return {};
+  size_t free=0,total=0;
+  check(cudaMemGetInfo(&free,&total));
+  const size_t est=(size_t(128)<<20)+size_t(rows)*states*(n*n*64+2048)
+      +size_t(ndet)*states*16+size_t(24)*offsets[size_t(rows)*n*(n+1)/2]
+      +16*(ex.nnz+compress.nnz+expand.nnz);
+  const size_t cap=size_t(total*fraction);
+  if (est>free || est>cap || device_traffic().live>cap-est) return {};
+  return std::unique_ptr<CasCI>(new DeviceCI(n,rows,ndet,states,offsets,columns,values,ex,compress,expand,
+      config.matrix_budget(std::min(free-est,cap-est-device_traffic().live)),config));
+#else
+  return {};
+#endif
+}
+
+} }

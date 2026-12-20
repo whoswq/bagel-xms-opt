@@ -24,6 +24,7 @@
 
 
 #include <src/ci/fci/fci_base.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
 
 using namespace std;
 using namespace bagel;
@@ -38,6 +39,17 @@ void FCI_base::rotate_rdms(shared_ptr<const Matrix> trans) {
 
 
 void FCI_base::update_rdms(shared_ptr<const Matrix> coeff) {
+  if (auto* ci=gpu::active_ci()) {
+    std::vector<double*> one,two;
+    for (auto& i : *rdm1_) one.push_back(i.second->data());
+    for (auto& i : *rdm2_) two.push_back(i.second->data());
+    if (one.size()!=1) one.push_back(rdm1_av_->data());
+    if (two.size()!=1) two.push_back(rdm2_av_->data());
+    if (one.size()==two.size()) {
+      ci->rotate(one.size(),coeff->data(),one.data(),two.data());
+      return;
+    }
+  }
   for (auto& i : *rdm1_)
     i.second->transform(coeff);
   for (auto& i : *rdm2_)

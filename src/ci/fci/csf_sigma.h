@@ -320,6 +320,10 @@ public:
 
   size_t rows() const { return rows_; }
   size_t pairs() const { return pairs_; }
+  // Immutable pair-major S_A table. Device consumers require 32-bit offsets.
+  const uint32_t* offsets32() const { return use_offsets32_ ? sym_offsets32_.data() : nullptr; }
+  const uint32_t* columns() const { return sym_columns_.data(); }
+  const double* values() const { return sym_values_.data(); }
 
   // B is a column-major rows x pairs matrix. The reference-state B may
   // be retained across changes in Htilde. A changing trial may reuse B

@@ -6,6 +6,7 @@
 #include <src/scf/hf/rhf.h>
 #include <src/scf/hf/rhf_backend.h>
 #include <src/df/deferred_df.h>
+#include <src/df/cuda/resident_df.h>
 #include <src/mat1e/kinetic.h>
 #include <src/mat1e/nai.h>
 #include <cmath>
@@ -69,6 +70,7 @@ class CudaRHF final : public RHF, private RHFBackend {
   unique_ptr<DFBackend> backend_;
   unique_ptr<ResidentSCF> resident_;
   unique_ptr<DeferredDF> deferred_;
+  shared_ptr<Matrix> cas_metric_;
   bool verify_, pipeline_;
   vector<double> work_;
   vector<int> iwork_;
@@ -98,10 +100,18 @@ class CudaRHF final : public RHF, private RHFBackend {
  public:
   CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, shared_ptr<const Reference> ref,
           const RHFOptions& options) : CudaRHF(hf, geom, ref, options, startup(geom, options)) {}
+  shared_ptr<const Reference> conv_to_ref() const override {
+    auto out = make_shared<Reference>(geom_, hcore_, coeff(), nocc(), 0,
+                                      coeff_->mdim()-nocc(), vector<double>{energy_});
+    out->set_eig(eig_);
+    return out;
+  }
   void compute() override {
-    if (resident_) return compute_resident();
-    compute_impl(this);
+    if (resident_) compute_resident();
+    else compute_impl(this);
     if (deferred_) deferred_->finish();
+    if (cas_metric_)
+      DeferredDF::publish(*geom_, make_shared<ResidentDF>(backend_->release_cas(), std::move(cas_metric_)));
   }
 };
 
@@ -114,7 +124,7 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
     throw runtime_error("CUDA supports real DF-RHF single points only");
   if (max_iter_ < 1 || diis_size_ < 1 || !(thresh_scf_ > 0 && isfinite(thresh_scf_)))
     throw runtime_error("CUDA RHF requires positive maxiter, diis_size and SCF threshold");
-  if (nocc_ <= 0 || nocc_ > tildex_->mdim() || (coeff_ && nocc_ > coeff_->mdim()))
+  if (nocc_ <= 0 || nocc_ > (tildex_ ? tildex_->mdim() : geom->nbasis()) || (coeff_ && nocc_ > coeff_->mdim()))
     throw runtime_error("Invalid occupied space for CUDA RHF");
   // Include the still-unallocated host DF in the pipeline spill budget.
   const size_t n = geom->nbasis(), q = geom->naux();
@@ -132,15 +142,28 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
     backend_ = make_df_backend(cfg, ao, aux);
   }
   if (options.resident_scf) {
-    if (coeff_ || deferred_ || overlap_df) throw logic_error("Unexpected reference or deferred DF in resident RHF");
-    resident_ = make_resident_scf(*backend_, n, tildex_->mdim(), nocc_, min(diis_size_, max_iter_));
+    if (coeff_) throw logic_error("Unexpected reference in resident RHF");
+    resident_ = make_resident_scf(*backend_, n, n, nocc_, min(diis_size_, max_iter_),
+                                   options.adaptive_scf, cfg.ozaki2);
+  } else if (options.adaptive_scf) {
+    cout << "  CUDA_SCF_PRECISION trials=0 reason=nonresident" << endl;
   }
   const bool device_metric = options.metric_inverse != MetricInverse::CPU;
   if (pipeline_ && !device_metric) backend_->prefetch();
   auto df = geom->df();
-  if (overlap_df) deferred_.reset(new DeferredDF(*geom));
+  // Delay host allocation until both the raw and whitened storage plans
+  // are known. An otherwise unnecessary task queue can be very large.
+  auto can_reuse = [&] {
+    return overlap_df && options.cas_active > 0 &&
+           backend_->retain_for_cas(options.cas_closed == -1 ? geom->num_count_ncore_only()/2 : options.cas_closed,
+                                    options.cas_active);
+  };
+  auto defer = [&](shared_ptr<Matrix> inverse) {
+    if (reserved > thread_budget::available_extra_worker_bytes(0, 0))
+      throw runtime_error("Insufficient host memory for deferred CASSCF integrals");
+    deferred_.reset(new DeferredDF(*geom, std::move(inverse)));
+  };
   auto cpu_metric = [&]() -> shared_ptr<const Matrix> {
-    if (deferred_) return deferred_->metric();
     if (df) return df->data2();
     if (initial.raw_metric) return initial.raw_metric->inverse_half(geom->overlap_thresh());
     return ReferenceMetric(*geom, true).data2();
@@ -188,28 +211,64 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
       m = metric;
   }
   if ((!integrals || verify_) && !df) throw logic_error("Missing CPU reference DF");
+  if (overlap_df) {
+    shared_ptr<Matrix> metric = const_pointer_cast<Matrix>(m);
+    if (device_metric && !left_whitener_only(options.metric_inverse)) {
+      metric = make_shared<Matrix>(q, q);
+      backend_->download_metric(metric->data());
+      metric->localize();
+    }
+    if (can_reuse()) {
+      if (options.metric_inverse == MetricInverse::Spectral) {
+        // The device triangle now represents W B. All CAS consumers,
+        // including the independent active-space check, must use (W B, I).
+        metric = make_shared<Matrix>(q, q);
+        metric->unit();
+      }
+      cas_metric_ = std::move(metric);
+    } else {
+      if (options.cas_active > 0 && options.metric_inverse == MetricInverse::Spectral)
+        cout << "  CUDA spectral CAS reuse unavailable, using separate host DF" << endl;
+      defer(std::move(metric));
+    }
+  }
   auto prepare = [&] {
     const double* inverse = device_metric ? nullptr : (integrals ? m->data() : df->data2()->data());
     backend_->prepare(inverse, integrals ? nullptr : df->block(0)->data(),
                       integrals && verify_ ? df->block(0)->data() : nullptr);
   };
-  if (deferred_) deferred_->run(prepare);
-  else prepare();
+  if (deferred_) {
+    if (backend_->has_raw_triangle())
+      deferred_->try_import([&](double* raw) { return backend_->export_raw(raw); });
+    deferred_->run(prepare);
+  } else prepare();
   t.tick_print("CUDA 3-index and preparation");
 }
 
 void CudaRHF::compute_resident() {
   Timer timer;
-  resident_->initialize(AtomicDensities(geom_).data(), tildex_->data(), hcore_->data(), overlap_->data());
+  // AtomicDensities itself uses the BAGEL thread resource pool. Complete
+  // it before the remaining workers start deferred three-center tasks.
+  AtomicDensities guess(geom_);
+  int nmo = 0;
+  auto launch = [&] {
+    nmo = resident_->initialize(guess.data(), thresh_overlap_, hcore_->data(), overlap_->data());
+  };
+  if (deferred_) deferred_->run(launch);
+  else launch();
   timer.tick_print("CUDA SCF startup");
   cout << indent << "=== RHF iteration (" << geom_->basisfile() << ") ===" << endl << endl;
   for (int iter = 0; iter < max_iter_; ++iter) {
-    const auto step = resident_->evaluate(geom_->nuclear_repulsion(), thresh_scf_);
+    SCFStep step;
+    auto evaluate = [&] { step = resident_->evaluate(geom_->nuclear_repulsion(), thresh_scf_); };
+    if (deferred_) deferred_->run(evaluate);
+    else evaluate();
     energy_ = step.energy;
+    if (iter == 0) report_initial();
     cout << indent << setw(5) << iter << setw(20) << fixed << setprecision(8) << energy_ << "   "
          << setw(17) << step.residual << setw(15) << setprecision(2) << timer.tick() << endl;
     if (step.converged) {
-      Matrix orbitals(geom_->nbasis(), tildex_->mdim());
+      Matrix orbitals(geom_->nbasis(), nmo);
       auto density = make_shared<Matrix>(geom_->nbasis(), geom_->nbasis());
       resident_->download(orbitals.data(), eig().data(), density->data());
       coeff_ = make_shared<const Coeff>(std::move(orbitals));
@@ -218,7 +277,10 @@ void CudaRHF::compute_resident() {
       finish_rhf(density);
       return;
     }
-    if (iter + 1 < max_iter_) resident_->advance(lshift_);
+    if (iter + 1 < max_iter_) {
+      if (deferred_) deferred_->run([&] { resident_->advance(lshift_); });
+      else resident_->advance(lshift_);
+    }
   }
   throw runtime_error("Accelerated RHF did not converge");
 }
@@ -239,7 +301,9 @@ CudaRHF::Startup CudaRHF::startup(const shared_ptr<const Geometry>& geom, const 
   auto overlap = make_shared<Overlap>(geom, AllocateOnly{});
   auto core = make_shared<Hcore>(geom, AllocateOnly{});
   Matrix v(ao.n, ao.n);
-  auto compute = [&] { one_electron(options.df.device, ao, atoms, overlap->data(), core->data(), v.data()); };
+  auto compute = [&] {
+    one_electron(options.df.device, ao, atoms, overlap->data(), core->data(), v.data(), options.df.profile);
+  };
   unique_ptr<ReferenceMetric> metric;
   // For smaller fitting bases the two-center work rarely covers the cost
   // of starting a separate CUDA worker.
@@ -269,7 +333,7 @@ CudaRHF::Startup CudaRHF::startup(const shared_ptr<const Geometry>& geom, const 
     early = make_df_backend(cfg, ao, aux);
     early->inverse_metric(metric->data2()->data(), options.metric_inverse, geom->overlap_thresh(), true);
   }
-  return {{overlap, core}, std::move(metric), std::move(early)};
+  return {{overlap, core, options.resident_scf}, std::move(metric), std::move(early)};
 }
 
 // Keep BAGEL's original eigensolver for the ill-conditioned fitting metric.

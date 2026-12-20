@@ -1,0 +1,922 @@
+{
+  "initial_sha256": "081e2e3ae25d6eb7b9ef2e25cacf3726a1f2ba0d256c75c41864f8f9e3ec4223",
+  "cpu": {
+    "wall_s": 125.21,
+    "user_s": 718.42,
+    "system_s": 48.86,
+    "rss_KiB": 7710032,
+    "molecule_s": 0.29,
+    "forces_s": 124.33,
+    "energy_s": 72.0601123124361,
+    "derivatives_s": 52.224522065371275,
+    "rhf_s": 1.826517,
+    "casscf_reference_s": 58.863482999999995,
+    "xms_after_ref_s": 11.370112312436106,
+    "startup_teardown_s": 0.6353656221926087,
+    "timers_s": {
+      "3-index ints prep": [
+        0.0
+      ],
+      "3-index ints": [
+        0.05
+      ],
+      "2-index ints": [
+        0.0
+      ],
+      "computing inverse": [
+        0.22
+      ],
+      "Overlap matrix": [
+        0.0
+      ],
+      "Hcore matrix": [
+        0.02
+      ],
+      "Overlap orthog": [
+        0.01
+      ],
+      "SCF startup": [
+        0.31
+      ],
+      "Reference calculation": [
+        60.69
+      ],
+      "MO integral evaluation": [
+        0.49
+      ],
+      "RDM + denominator evaluation": [
+        5.63
+      ],
+      "CASPT2 energy evaluation": [
+        4.77
+      ],
+      "CASPT2 lambda equation": [
+        3.96,
+        3.48
+      ],
+      "Correlated density matrix evaluation": [
+        1.25,
+        1.25
+      ],
+      "CI derivative evaluation   (state-parallel 8x1, 8 states)": [
+        1.6,
+        1.64
+      ],
+      "dshift": [
+        0.66,
+        0.65
+      ],
+      "Fused direct4 + CI derivative contraction": [
+        7.24,
+        5.99
+      ],
+      "T1 norm evaluation": [
+        0.06,
+        0.04
+      ],
+      "Postprocessing SMITH": [
+        0.28,
+        0.25
+      ],
+      "Yrs evaluation": [
+        0.42
+      ],
+      "Yrs non-Lagrangian terms": [
+        0.01
+      ],
+      "Z-CASSCF object construction": [
+        0.0
+      ],
+      "Z-CASSCF solution": [
+        18.76
+      ],
+      "Effective densities": [
+        1.26
+      ],
+      "Gradient integral contraction": [
+        0.6
+      ]
+    },
+    "macros": 16,
+    "micros": 140,
+    "gradient_rms": 2.434193643702813e-10,
+    "update_intervals_s": [
+      1.50264330022,
+      1.30182379112,
+      1.4411170315,
+      1.57795890793,
+      1.6299619209,
+      1.7409643922,
+      1.68596574105,
+      1.77097523957,
+      1.84195904806,
+      1.97097687982,
+      2.11396967247,
+      4.87194607221,
+      6.75752535462,
+      13.8642122429,
+      13.3940537069
+    ],
+    "first_Eh": [
+      -244.6463656568392,
+      -244.3887310478505,
+      -244.36553709155334,
+      -244.35957412181781,
+      -244.35897802708735,
+      -244.2725842112541,
+      -244.2590595851187,
+      -244.25783981623442
+    ],
+    "rejected": 0,
+    "first_three_s": [
+      1.50264330022,
+      1.30182379112,
+      1.4411170315
+    ],
+    "first_three_residuals": [
+      9,
+      8,
+      8
+    ],
+    "update_mean_s": 3.831070220098,
+    "cas_stages_s": {
+      "setup": 0.131,
+      "fci_xform": 1.156,
+      "fci_rdm": 19.202,
+      "fock_q": 0.845,
+      "metric": 0.426,
+      "denom": 0.831,
+      "micro": 33.703,
+      "upd": 0.171,
+      "total": 58.459,
+      "semi": 0.284
+    },
+    "casscf_Eh": [
+      -244.68802120239673,
+      -244.46218539920022,
+      -244.43340998633354,
+      -244.4262649753965,
+      -244.4128750522639,
+      -244.4080393819851,
+      -244.38998923801424,
+      -244.38322556289532
+    ],
+    "xms_Eh": [
+      -245.42203220528285,
+      -245.1867571224543,
+      -245.17935909853782,
+      -245.1745980946348,
+      -245.15501698574406,
+      -245.1333135787695,
+      -245.11504783679658,
+      -245.10970505183758
+    ],
+    "vectors": {
+      "force": [
+        -0.05557446280355599,
+        -0.040310440673225756,
+        -0.006889941424086388,
+        0.13085439457292303,
+        -0.08278073157879628,
+        0.023991523119098357,
+        -0.059667804508309,
+        0.12914638931246536,
+        -0.018713178566561517,
+        0.04061281173114306,
+        0.054514093568842625,
+        0.002546635140696002,
+        0.022884610435159658,
+        -0.03546958148358814,
+        -0.003449157848579243,
+        -0.051382422327053145,
+        -0.0015621532476730593,
+        0.00045445293916752255,
+        -0.0016309407262549147,
+        -0.009913003600495074,
+        0.0012306118990136755,
+        -0.02609618637294897,
+        -0.013624572299026583,
+        0.0008290547412502236
+      ],
+      "nacme": [
+        -0.07686881337974452,
+        0.12348775023672279,
+        0.05913874582197531,
+        0.11240159742890563,
+        -0.1265419197541953,
+        0.09062253943080098,
+        -0.19089234701952923,
+        0.05889337710366406,
+        0.0256318928137439,
+        0.17163168623328573,
+        0.09908675439246982,
+        -0.09886189357914693,
+        0.03211084874866445,
+        -0.1307064600573702,
+        -0.11851302659631213,
+        -0.009520666301530646,
+        -0.0018161871983705302,
+        -0.015858955691164394,
+        -0.0012360183390429389,
+        -0.00029115006208103584,
+        -0.004749162687088063,
+        0.0011845958996490812,
+        -0.003770148048510181,
+        0.004688658460458803
+      ]
+    },
+    "z_iterations": [
+      47,
+      47
+    ],
+    "gpu": null,
+    "monitor": null
+  },
+  "gpu": {
+    "wall_s": 70.49,
+    "user_s": 339.7,
+    "system_s": 30.4,
+    "rss_KiB": 8040392,
+    "molecule_s": 0.28,
+    "forces_s": 69.55,
+    "energy_s": 18.103871077299118,
+    "derivatives_s": 51.40262386389077,
+    "rhf_s": 1.880013,
+    "casscf_reference_s": 4.589987,
+    "xms_after_ref_s": 11.63387107729912,
+    "startup_teardown_s": 0.7035050588101086,
+    "timers_s": {
+      "3-index ints prep": [
+        0.0
+      ],
+      "3-index ints": [
+        0.05
+      ],
+      "2-index ints": [
+        0.0
+      ],
+      "computing inverse": [
+        0.21
+      ],
+      "Overlap matrix": [
+        0.0
+      ],
+      "Hcore matrix": [
+        0.01
+      ],
+      "Overlap orthog": [
+        0.01
+      ],
+      "SCF startup": [
+        0.33
+      ],
+      "Reference calculation": [
+        6.47
+      ],
+      "MO integral evaluation": [
+        0.52
+      ],
+      "RDM + denominator evaluation": [
+        5.71
+      ],
+      "CASPT2 energy evaluation": [
+        4.93
+      ],
+      "CASPT2 lambda equation": [
+        3.88,
+        3.49
+      ],
+      "Correlated density matrix evaluation": [
+        1.26,
+        1.26
+      ],
+      "CI derivative evaluation   (state-parallel 8x1, 8 states)": [
+        1.6,
+        1.61
+      ],
+      "dshift": [
+        0.66,
+        0.66
+      ],
+      "Fused direct4 + CI derivative contraction": [
+        7.01,
+        6.06
+      ],
+      "T1 norm evaluation": [
+        0.06,
+        0.04
+      ],
+      "Postprocessing SMITH": [
+        0.27,
+        0.26
+      ],
+      "Yrs evaluation": [
+        0.41
+      ],
+      "Yrs non-Lagrangian terms": [
+        0.01
+      ],
+      "Z-CASSCF object construction": [
+        0.0
+      ],
+      "Z-CASSCF solution": [
+        18.2
+      ],
+      "Effective densities": [
+        1.24
+      ],
+      "Gradient integral contraction": [
+        0.59
+      ]
+    },
+    "macros": 16,
+    "micros": 140,
+    "gradient_rms": 2.4341230277413987e-10,
+    "update_intervals_s": [
+      0.153907973319,
+      0.103155581281,
+      0.1229738947,
+      0.143701484427,
+      0.150650186464,
+      0.133929144591,
+      0.15264919214,
+      0.156618542969,
+      0.16189295426,
+      0.173138594255,
+      0.179175188765,
+      0.346337249503,
+      0.428141431883,
+      0.769014867023,
+      0.733770946041
+    ],
+    "first_Eh": [
+      -244.6463656568759,
+      -244.388731047887,
+      -244.36553709158986,
+      -244.3595741218541,
+      -244.35897802712353,
+      -244.27258421129005,
+      -244.25905958515466,
+      -244.2578398162708
+    ],
+    "rejected": 0,
+    "first_three_s": [
+      0.153907973319,
+      0.103155581281,
+      0.1229738947
+    ],
+    "first_three_residuals": [
+      9,
+      8,
+      8
+    ],
+    "update_mean_s": 0.2606038154414,
+    "cas_stages_s": {
+      "setup": 0.243,
+      "fci_xform": 0.472,
+      "fci_rdm": 1.785,
+      "fock_q": 0.04,
+      "metric": 0.017,
+      "denom": 0.052,
+      "micro": 1.71,
+      "upd": 0.011,
+      "total": 4.486,
+      "semi": 0.069
+    },
+    "casscf_Eh": [
+      -244.68802120238578,
+      -244.46218539918232,
+      -244.43340998629864,
+      -244.42626497538444,
+      -244.41287505224827,
+      -244.40803938196305,
+      -244.38998923795674,
+      -244.38322556285078
+    ],
+    "xms_Eh": [
+      -245.42203220527207,
+      -245.18675712244882,
+      -245.17935909852665,
+      -245.17459809462184,
+      -245.15501698572396,
+      -245.1333135787464,
+      -245.11504783677267,
+      -245.10970505181055
+    ],
+    "vectors": {
+      "force": [
+        -0.05557446276243688,
+        -0.04031044059095912,
+        -0.006889941323196425,
+        0.13085439451497471,
+        -0.08278073154568544,
+        0.02399152307298369,
+        -0.05966780444604591,
+        0.12914638926484479,
+        -0.018713178642346673,
+        0.04061281160077712,
+        0.054514093689563836,
+        0.002546635451290108,
+        0.022884610483046686,
+        -0.035469581750442236,
+        -0.0034491582263151965,
+        -0.05138242230439927,
+        -0.0015621532349786582,
+        0.0004544529908113368,
+        -0.001630940622992627,
+        -0.009913003614557159,
+        0.001230611862967232,
+        -0.026096186461843196,
+        -0.013624572219307574,
+        0.0008290548138204512
+      ],
+      "nacme": [
+        -0.07686881339869213,
+        0.12348774998803877,
+        0.059138745740579125,
+        0.11240159722446899,
+        -0.12654191980304116,
+        0.09062253950127815,
+        -0.1908923468348694,
+        0.05889337747276845,
+        0.025631893158400833,
+        0.17163168598935263,
+        0.09908675369261163,
+        -0.09886189488887102,
+        0.0321108489545898,
+        -0.13070645921074975,
+        -0.11851302589551208,
+        -0.009520666278988704,
+        -0.001816187221470998,
+        -0.015858955684648905,
+        -0.0012360183440128297,
+        -0.00029115006489970156,
+        -0.004749162192422039,
+        0.0011845958909627332,
+        -0.003770148203221147,
+        0.0046886582857110564
+      ]
+    },
+    "z_iterations": [
+      47,
+      47
+    ],
+    "gpu": {
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1308,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 2699,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 1139695675
+      },
+      "df": {
+        "rotations": 16,
+        "core": 17,
+        "eri": 16,
+        "staged": 16,
+        "projections": 16,
+        "active": 16
+      },
+      "hessian": {
+        "steps": 140,
+        "updates": 15,
+        "uploads": 15,
+        "cache_bytes": 551616
+      },
+      "resident_trust_region": 30,
+      "resident_aughess": 110
+    },
+    "monitor": {
+      "samples": 700,
+      "peak_util_pct": 100.0,
+      "peak_power_W": 202.22,
+      "peak_memory_MiB": 1557.0,
+      "process_mean_util_pct": 5.32,
+      "process_mean_power_W": 64.2
+    }
+  },
+  "speedup": 1.7762803234501348,
+  "accuracy": {
+    "first": {
+      "states": {
+        "count": 8,
+        "max_error_Eh": 3.6692426874651574e-11,
+        "worst": [
+          0
+        ],
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "gaps": {
+        "count": 28,
+        "max_error_Eh": 7.389644451905042e-13,
+        "worst": [
+          0,
+          5
+        ],
+        "abs_fallback": 22,
+        "failed": 0
+      }
+    },
+    "casscf": {
+      "states": {
+        "count": 8,
+        "max_error_Eh": 5.749711817770731e-11,
+        "worst": [
+          6
+        ],
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "gaps": {
+        "count": 28,
+        "max_error_Eh": 4.6554760047001764e-11,
+        "worst": [
+          0,
+          6
+        ],
+        "abs_fallback": 0,
+        "failed": 28
+      }
+    },
+    "xms": {
+      "states": {
+        "count": 8,
+        "max_error_Eh": 2.702904566831421e-11,
+        "worst": [
+          7
+        ],
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "gaps": {
+        "count": 28,
+        "max_error_Eh": 2.1543655748246238e-11,
+        "worst": [
+          1,
+          7
+        ],
+        "abs_fallback": 2,
+        "failed": 26
+      }
+    },
+    "force": {
+      "errors": [
+        1.3651873650085823e-10,
+        8.112273260318593e-11,
+        1.090311905748474e-10,
+        3.5782340308498944e-10,
+        4.649609938137856e-10,
+        5.780510003535993e-11,
+        1.1027324412067784e-10,
+        1.397273833296521e-10
+      ],
+      "max_error": 4.649609938137856e-10,
+      "worst_atom_1based": 5,
+      "failed": 8,
+      "abs_fallback": 0
+    },
+    "nacme": {
+      "errors": [
+        2.623510832875962e-10,
+        2.2169187518952966e-10,
+        5.37704113106816e-10,
+        1.5048860537538208e-09,
+        1.1181646305107993e-09,
+        3.2927532159385296e-11,
+        4.946990198858551e-10,
+        2.335545130177541e-10
+      ],
+      "max_error": 1.5048860537538208e-09,
+      "worst_atom_1based": 4,
+      "failed": 8,
+      "abs_fallback": 0
+    }
+  },
+  "source": "examples/xms_opt/02_large_cas_efn_native_csf.json",
+  "standalone": {
+    "cpu": {
+      "times_s": [
+        59.37,
+        59.51
+      ],
+      "median_s": 59.44,
+      "median_stages_s": {
+        "setup": 0.1385,
+        "fci_xform": 1.1720000000000002,
+        "fci_rdm": 19.246499999999997,
+        "fock_q": 0.8614999999999999,
+        "denom": 0.8825000000000001,
+        "micro": 34.111999999999995,
+        "upd": 0.1605,
+        "semi": 0.2845
+      },
+      "median_update_s": 3.866136412635333,
+      "energy_checks": [
+        {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 0.0,
+            "worst": [
+              0
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 0.0,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 0.0,
+            "worst": [
+              0
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 0.0,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        }
+      ],
+      "monitors": []
+    },
+    "before": {
+      "times_s": [
+        52.01,
+        52.07
+      ],
+      "median_s": 52.04,
+      "median_stages_s": {
+        "setup": 0.243,
+        "fci_xform": 0.508,
+        "fci_rdm": 19.4975,
+        "fock_q": 0.2225,
+        "denom": 0.146,
+        "micro": 29.0105,
+        "upd": 0.01,
+        "semi": 0.1945
+      },
+      "median_update_s": 3.3716860068322667,
+      "energy_checks": [
+        {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.766320671478752e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.757794158649631e-11,
+            "worst": [
+              3,
+              6
+            ],
+            "abs_fallback": 1,
+            "failed": 27
+          }
+        },
+        {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 4.766320671478752e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.757794158649631e-11,
+            "worst": [
+              3,
+              6
+            ],
+            "abs_fallback": 1,
+            "failed": 27
+          }
+        }
+      ],
+      "monitors": [
+        {
+          "samples": 524,
+          "peak_util_pct": 21.0,
+          "peak_power_W": 125.62,
+          "peak_memory_MiB": 1013.0,
+          "process_mean_util_pct": 0.92,
+          "process_mean_power_W": 120.22
+        },
+        {
+          "samples": 525,
+          "peak_util_pct": 21.0,
+          "peak_power_W": 126.35,
+          "peak_memory_MiB": 1013.0,
+          "process_mean_util_pct": 0.89,
+          "process_mean_power_W": 120.89
+        }
+      ]
+    },
+    "final": {
+      "times_s": [
+        4.64,
+        4.59,
+        4.6
+      ],
+      "median_s": 4.6,
+      "median_stages_s": {
+        "setup": 0.259,
+        "fci_xform": 0.474,
+        "fci_rdm": 1.781,
+        "fock_q": 0.04,
+        "denom": 0.051,
+        "micro": 1.707,
+        "upd": 0.011,
+        "semi": 0.069
+      },
+      "median_update_s": 0.2597658673921333,
+      "energy_checks": [
+        {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 5.749711817770731e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.6554760047001764e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 5.749711817770731e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.6554760047001764e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        },
+        {
+          "states": {
+            "count": 8,
+            "max_error_Eh": 5.749711817770731e-11,
+            "worst": [
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 28,
+            "max_error_Eh": 4.6554760047001764e-11,
+            "worst": [
+              0,
+              6
+            ],
+            "abs_fallback": 0,
+            "failed": 28
+          }
+        }
+      ],
+      "monitors": [
+        {
+          "samples": 53,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 202.69,
+          "peak_memory_MiB": 1557.0,
+          "process_mean_util_pct": 68.91,
+          "process_mean_power_W": 147.28
+        },
+        {
+          "samples": 53,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 203.96,
+          "peak_memory_MiB": 1557.0,
+          "process_mean_util_pct": 69.68,
+          "process_mean_power_W": 184.1
+        },
+        {
+          "samples": 53,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 205.65,
+          "peak_memory_MiB": 1557.0,
+          "process_mean_util_pct": 69.0,
+          "process_mean_power_W": 185.78
+        }
+      ]
+    }
+  },
+  "production": {
+    "wall_s": 70.97,
+    "rss_KiB": 8026172,
+    "forces_s": 70.06,
+    "reference_s": 6.36,
+    "monitor": {
+      "samples": 705,
+      "peak_util_pct": 100.0,
+      "peak_power_W": 202.91,
+      "peak_memory_MiB": 1557.0,
+      "process_mean_util_pct": 5.19,
+      "process_mean_power_W": 63.0
+    }
+  },
+  "one_host_thread": {
+    "casscf_s": 4.45,
+    "monitor": {
+      "samples": 51,
+      "peak_util_pct": 100.0,
+      "peak_power_W": 205.71,
+      "peak_memory_MiB": 1557.0,
+      "process_mean_util_pct": 70.06,
+      "process_mean_power_W": 186.94
+    },
+    "coverage": {
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1308,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 2699,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 1139695675
+      },
+      "df": {
+        "rotations": 16,
+        "core": 17,
+        "eri": 16,
+        "staged": 16,
+        "projections": 16,
+        "active": 16
+      },
+      "hessian": {
+        "steps": 140,
+        "updates": 15,
+        "uploads": 15,
+        "cache_bytes": 551616
+      },
+      "resident_trust_region": 30,
+      "resident_aughess": 110
+    }
+  }
+}

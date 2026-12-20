@@ -20,9 +20,9 @@ using LocalFit = DFDist_ints<ERIBatch>;
 class PendingFit final : public LocalFit {
  public:
   using LocalFit::Tasks;
-  PendingFit(const Geometry& geom, Tasks& tasks)
+  PendingFit(const Geometry& geom, Tasks& tasks, std::shared_ptr<Matrix> inverse)
       : LocalFit(geom.nbasis(), geom.naux(), geom.atoms(), geom.aux_atoms(),
-                 geom.overlap_thresh(), true, 0., false, nullptr, false, &tasks) {}
+                 geom.overlap_thresh(), true, 0., false, std::move(inverse), false, &tasks) {}
 };
 }
 
@@ -34,12 +34,34 @@ class DeferredDF final : private detail::PendingFit::Tasks {
   std::atomic<size_t> next{0};
 
  public:
-  explicit DeferredDF(const Geometry& geom)
-      : geom_(geom), fit_(std::make_shared<detail::PendingFit>(geom, static_cast<detail::PendingFit::Tasks&>(*this))) {}
+  static void publish(const Geometry& geom, std::shared_ptr<DFDist> fit) {
+    if (geom.df_ || !fit) throw std::logic_error("Invalid device DF handoff");
+    geom.df_ = std::move(fit);
+  }
+
+  explicit DeferredDF(const Geometry& geom, std::shared_ptr<Matrix> inverse = nullptr)
+      : geom_(geom), fit_(std::make_shared<detail::PendingFit>(geom, static_cast<detail::PendingFit::Tasks&>(*this), std::move(inverse))) {}
 
   std::shared_ptr<const Matrix> metric() const {
     if (!fit_) throw std::logic_error("Deferred DF is no longer active");
     return fit_->data2();
+  }
+
+  // Only before the first worker starts. Cancel the queue only after the
+  // complete raw tensor has been copied, including its symmetric half.
+  void try_import(const std::function<bool(double*)>& fill) {
+    if (!fit_ || next.load() || task_.empty()) throw std::logic_error("Invalid deferred DF import");
+    auto block = fit_->block(0);
+    double* data = block->data();
+    // Fault in the uninitialized DF storage on all workers. Otherwise the
+    // first pageable device transfer serializes page allocation on one core.
+    const size_t cols = size_t(geom_.nbasis()) * geom_.nbasis();
+    const size_t q = geom_.naux();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(thread_budget::worker_threads())
+#endif
+    for (size_t i = 0; i < cols; ++i) std::fill_n(data + i * q, q, 0.);
+    if (fill(data)) task_.clear();
   }
 
   // Each claimed range is complete at the team barrier. An empty primary

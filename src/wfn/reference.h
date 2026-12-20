@@ -97,6 +97,17 @@ class Reference : public std::enable_shared_from_this<Reference> {
               std::shared_ptr<const RDM<2>> rdm2_av = nullptr,
               std::shared_ptr<const CIWfn> ci = nullptr);
 
+    // Reuse an immutable AO Hamiltonian only for the same geometry.
+    Reference(std::shared_ptr<const Geometry> g, std::shared_ptr<const Hcore> core,
+              std::shared_ptr<const Coeff> c,
+              const int nclo, const int nact, const int nvirt,
+              const std::vector<double> en = {},
+              std::shared_ptr<const VecRDM<1>> rdm1 = std::make_shared<VecRDM<1>>(),
+              std::shared_ptr<const VecRDM<2>> rdm2 = std::make_shared<VecRDM<2>>(),
+              std::shared_ptr<const RDM<1>> rdm1_av = nullptr,
+              std::shared_ptr<const RDM<2>> rdm2_av = nullptr,
+              std::shared_ptr<const CIWfn> ci = nullptr);
+
     // copy construct with optionally updating coeff
     Reference(const Reference& o, std::shared_ptr<const Coeff> c = nullptr) :
       Reference(o.geom(), c ? c : o.coeff(), o.nclosed(), o.nact(), o.nvirt(), o.energy(), o.rdm1(), o.rdm2(), o.rdm1_av(), o.rdm2_av(), o.ciwfn()) { }
@@ -132,6 +143,7 @@ class Reference : public std::enable_shared_from_this<Reference> {
     int noccB() const { return noccB_; }
 
     std::shared_ptr<Reference> set_active(std::set<int> active_indices, const int nele) const;
+    std::shared_ptr<Reference> set_active(std::set<int> active_indices, int nele, bool reuse_core) const;
     std::shared_ptr<Reference> set_ractive(std::set<int> ras1, std::set<int> ras2, std::set<int> ras3) const;
 
     // used in SA-CASSCF

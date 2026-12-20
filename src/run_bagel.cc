@@ -28,6 +28,7 @@
 #include <src/global.h>
 #ifdef BAGEL_CUDA
 #include <src/scf/hf/cuda/job.h>
+#include <future>
 #endif
 #include <src/pt2/mp2/mp2grad.h>
 #include <src/grad/force.h>
@@ -52,18 +53,40 @@ namespace bagel { namespace impl {
 } }
 
 
-void bagel::run_bagel_from_input(const string& input) {
+namespace {
+template<class Input>
+void run_input(Input& input) {
+#ifdef BAGEL_CUDA
+  // PTree parsing is rank-local. A CUDA context can initialize independently
+  // of MPI startup. MPI stays on the main thread, including on worker errors.
+  shared_ptr<const PTree> idata = make_shared<const PTree>(input);
+  future<void> context;
+  if (auto blocks = idata->get_child_optional("bagel")) {
+    if (blocks->size() == 3) {
+      auto molecule = *blocks->begin();
+      const int device = molecule->get<int>("gpu.device",0);
+      if (molecule->get<bool>("gpu.enabled",false) && molecule->get<bool>("gpu.pipeline",false) && device>=0)
+        context = async(launch::async | launch::deferred,gpu::initialize_device,device);
+    }
+  }
+  static_variables();
+  if (context.valid()) context.get();
+#else
   static_variables();
   auto idata = make_shared<const PTree>(input);
+#endif
   impl::run_bagel_(idata);
+}
+}
+
+void bagel::run_bagel_from_input(const string& input) {
+  run_input(input);
 }
 
 
 void bagel::run_bagel_from_json(const string& input) {
-  static_variables();
   stringstream ss; ss << input;
-  auto idata = make_shared<const PTree>(ss);
-  impl::run_bagel_(idata);
+  run_input(ss);
 }
 
 
@@ -79,6 +102,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
   auto keys = idata->get_child("bagel");
 #ifdef BAGEL_CUDA
   unique_ptr<gpu::RHFJob> gpu_job;
+  shared_ptr<const PTree> gpu_options;
 #endif
   for (auto& item : *keys) {
     if (item->get_child_optional("_gpu"))
@@ -89,7 +113,8 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
 #else
     if (to_lower(item->get<string>("title", "")) != "molecule")
       throw runtime_error("Enable CUDA in the molecule block");
-    gpu_job.reset(new gpu::RHFJob(*keys, *item->get_child("gpu")));
+    gpu_options = item->get_child("gpu");
+    gpu_job.reset(new gpu::RHFJob(*keys, *gpu_options));
 #endif
   }
   bool dodf = true;
@@ -364,7 +389,15 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
       dyson->write_molden();
     } else {
       // otherwise, they are considered single point energy calculation
-      tie(ignore, cur_ref) = get_energy(title, itree, cur_geom, cur_ref);
+      auto method = itree;
+#ifdef BAGEL_CUDA
+      if (gpu_options) {
+        auto copy = make_shared<PTree>(*itree);
+        copy->add_child("_gpu", make_shared<PTree>(*gpu_options));
+        method = copy;
+      }
+#endif
+      tie(ignore, cur_ref) = get_energy(title, method, cur_geom, cur_ref);
     }
   };
 

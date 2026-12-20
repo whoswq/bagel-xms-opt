@@ -2,6 +2,7 @@
 #pragma once
 #include <src/ci/fci/native_csf/native_solver.h>
 #include <src/ci/fci/csf_sigma.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
 #include <src/util/math/davidson.h>
 #include <iomanip>
 #include <numeric>
@@ -45,12 +46,22 @@ inline DirectAuditResult try_direct_root_audit(
   if (static_cast<size_t>(states) > rows || guess->ndim() != rows || guess->mdim() != static_cast<size_t>(states))
     return res;
 
-  // 1. Check exact root orthonormality: max|C^T C - I| < 1e-10
+  // Device audit returns only the small Gram matrix and one energy
+  // and residual norm per state. Keep acceptance checks identical.
+  auto* ci = gpu::active_ci();
   Matrix ovl(states, states, true);
-  dgemm_("T", "N", states, states, static_cast<int>(rows), 1.0,
-         guess->data(), static_cast<int>(rows),
-         guess->data(), static_cast<int>(rows),
-         0.0, ovl.data(), states);
+  std::vector<double> energies(states), residuals(states);
+  if (ci) {
+    const auto t0=std::chrono::steady_clock::now();
+    ci->integrals(jop.mo1e_ptr(),jop.mo2e_ptr());
+    ci->audit(guess->data(),ovl.data(),energies.data(),residuals.data());
+    res.sigma_sec=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+    res.sigma_calls=states;
+  } else {
+    dgemm_("T", "N", states, states, static_cast<int>(rows), 1.0,
+           guess->data(), static_cast<int>(rows), guess->data(), static_cast<int>(rows),
+           0.0, ovl.data(), states);
+  }
   double max_orth = 0.0;
   for (int j = 0; j < states; ++j) {
     for (int i = 0; i < states; ++i) {
@@ -63,53 +74,54 @@ inline DirectAuditResult try_direct_root_audit(
   res.max_orth_err = max_orth;
   if (max_orth > 1.0e-10) return res;
 
-  // 2. Single exact H' * C pass
-  auto op = csf_sigma::cached_operator(table);
-  const bool use_batch = casopt::active_config().csf_sigma_batch;
-  const bool use_team = !use_batch && casopt::active_config().csf_sigma_team;
-  std::vector<std::vector<double>> root_imgs(static_cast<size_t>(states), std::vector<double>(rows, 0.0));
-  const auto t0 = std::chrono::steady_clock::now();
-  if (use_team || (use_batch && states > 1)) {
-    std::vector<const double*> root_ptrs(static_cast<size_t>(states));
-    std::vector<double*> img_ptrs(static_cast<size_t>(states));
-    for (int s = 0; s < states; ++s) {
-      root_ptrs[static_cast<size_t>(s)] = guess->element_ptr(0, s);
-      img_ptrs[static_cast<size_t>(s)] = root_imgs[static_cast<size_t>(s)].data();
-    }
-    if (use_batch) {
-      csf_sigma::BatchScratch batch_scratch;
-      op->apply_batch(jop, root_ptrs, img_ptrs, batch_scratch);
+  if (!ci) {
+    auto op=csf_sigma::cached_operator(table);
+    const bool use_batch = casopt::active_config().csf_sigma_batch;
+    const bool use_team = !use_batch && casopt::active_config().csf_sigma_team;
+    Matrix root_imgs(rows, states, true);
+    const auto t0 = std::chrono::steady_clock::now();
+    if (use_team || (use_batch && states > 1)) {
+      std::vector<const double*> root_ptrs(static_cast<size_t>(states));
+      std::vector<double*> img_ptrs(static_cast<size_t>(states));
+      for (int s = 0; s < states; ++s) {
+        root_ptrs[static_cast<size_t>(s)] = guess->element_ptr(0, s);
+        img_ptrs[static_cast<size_t>(s)] = root_imgs.element_ptr(0, s);
+      }
+      if (use_batch) {
+        csf_sigma::BatchScratch batch_scratch;
+        op->apply_batch(jop, root_ptrs, img_ptrs, batch_scratch);
+      } else {
+        std::vector<csf_sigma::BatchScratch> team_scratch;
+        op->apply_team_batch(jop, root_ptrs, img_ptrs, 64, &team_scratch);
+      }
     } else {
-      std::vector<csf_sigma::BatchScratch> team_scratch;
-      op->apply_team_batch(jop, root_ptrs, img_ptrs, 64, &team_scratch);
+      std::vector<double> c(rows), pairs, work, image;
+      for (int s = 0; s < states; ++s) {
+        std::copy_n(guess->element_ptr(0, s), rows, c.data());
+        op->prepare(c, pairs);
+        op->apply(pairs, jop, work, image);
+        std::copy_n(image.data(), rows, root_imgs.element_ptr(0, s));
+      }
     }
-  } else {
-    std::vector<double> c(rows), pairs, work, image;
-    for (int s = 0; s < states; ++s) {
-      std::copy_n(guess->element_ptr(0, s), rows, c.data());
-      op->prepare(c, pairs);
-      op->apply(pairs, jop, work, image);
-      std::copy_n(image.data(), rows, root_imgs[static_cast<size_t>(s)].data());
+    res.sigma_sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    res.sigma_calls = static_cast<size_t>(states);
+
+    for (int s=0;s<states;++s) {
+      const double* vec=guess->element_ptr(0,s);
+      const double* img=root_imgs.element_ptr(0,s);
+      energies[s]=ddot_(static_cast<int>(rows),vec,1,img,1);
+      double sq=0.;
+      for (size_t i=0;i<rows;++i) {
+        const double r=img[i]-energies[s]*vec[i];
+        sq+=r*r;
+      }
+      residuals[s]=std::sqrt(sq*(1./double(table->ndet())));
     }
   }
-  res.sigma_sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-  res.sigma_calls = static_cast<size_t>(states);
-
-  // 3. Rayleigh quotients, exact determinant-RMS residuals, root ordering & energy invariance
-  std::vector<double> energies(static_cast<size_t>(states), 0.0);
-  double max_rms = 0.0;
-  const double inv_ndet = 1.0 / static_cast<double>(table->ndet());
-  for (int s = 0; s < states; ++s) {
-    const double* vec = guess->element_ptr(0, s);
-    const double* img = root_imgs[static_cast<size_t>(s)].data();
-    const double e_act = ddot_(static_cast<int>(rows), vec, 1, img, 1);
+  double max_rms=0.;
+  for (int s=0;s<states;++s) {
+    const double e_act=energies[s],rms=residuals[s];
     if (!std::isfinite(e_act)) return res;
-    double sq = 0.0;
-    for (size_t i = 0; i < rows; ++i) {
-      const double r = img[i] - e_act * vec[i];
-      sq += r * r;
-    }
-    const double rms = std::sqrt(sq * inv_ndet);
     if (!std::isfinite(rms) || rms >= tolerance) return res;
     if (rms > max_rms) max_rms = rms;
     energies[static_cast<size_t>(s)] = e_act + core;
@@ -147,7 +159,23 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
     throw std::invalid_argument("invalid native CSF Davidson parameters");
   if (previous && (previous->ndim()!=rows || previous->mdim()!=states))
     throw std::invalid_argument("incompatible CSF reference guess dimensions");
-  auto op = csf_sigma::cached_operator(table);
+  auto* ci = gpu::active_ci();
+  ReferenceRoots device_roots;
+  if (ci) {
+    ci->integrals(jop.mo1e_ptr(),jop.mo2e_ptr());
+    auto& direct=device_roots;
+    direct.coefficients=std::make_shared<Matrix>(rows,states,true);
+    direct.energies.resize(states);
+    if (ci->direct_roots(rows,table->ndet(),states,subspace,tolerance,direct.coefficients->data(),
+                         direct.energies.data(),direct.audit_max_rms,direct.audit_sigma_sec)) {
+      for (auto& energy:direct.energies) energy+=core;
+      direct.audit_sigma_calls=states;
+      std::printf("NATIVE_CSF_FCI_DONE roots=%d iterations=0 true_max_rms=%.16e threshold=%.16e\n",
+                  states,direct.audit_max_rms,tolerance);
+      return direct;
+    }
+  }
+  auto op = ci ? nullptr : csf_sigma::cached_operator(table);
   const bool use_batch = casopt::active_config().csf_sigma_batch;
   const bool use_team = !use_batch && casopt::active_config().csf_sigma_team;
   std::vector<double> c(rows), pairs, work, image;
@@ -161,9 +189,7 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
     op->apply(pairs,jop,work,image);
   };
   std::vector<std::shared_ptr<const Matrix>> trials(states),images(states);
-  if (previous) {
-    for (int s=0; s<states; ++s) trials[s]=previous->get_submatrix(0,s,rows,1);
-  } else {
+  if (!previous) {
     // Diagonalise the selected low-diagonal CSF model. Add a deterministic,
     // full-space component to seed other spatial symmetries on cold starts.
     const size_t m=std::min(rows,std::max<size_t>(states+8,std::max(states,nguess)));
@@ -173,7 +199,16 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
       return diagonal[a]==diagonal[b] ? a<b : diagonal[a]<diagonal[b];
     });
     Matrix model(m,m,true);
-    if (use_team || (use_batch && m > 1)) {
+    if (ci) {
+      // Keep the same low-diagonal model and seeded initial guesses as on CPU.
+      Matrix unit(rows,m,true), sigma(rows,m,true);
+      for (size_t j=0; j<m; ++j) unit.element(order[j],j)=1.;
+      ci->apply_host(static_cast<int>(m),unit.data(),sigma.data());
+      dav_sigma_calls += m;
+      for (size_t j=0; j<m; ++j)
+        for (size_t i=0; i<m; ++i)
+          model.element(i,j)=sigma.element(order[i],j);
+    } else if (use_team || (use_batch && m > 1)) {
       std::vector<std::vector<double>> unit_vecs(m, std::vector<double>(rows, 0.0));
       std::vector<std::vector<double>> unit_imgs(m, std::vector<double>(rows, 0.0));
       std::vector<const double*> t_ptrs(m);
@@ -214,10 +249,31 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
       trials[s]=guess;
     }
   }
-  DavidsonDiag<Matrix> davidson(states,subspace);
   std::cout<<"NATIVE_CSF_FCI rows="<<rows<<" states="<<states<<" guess="
            <<(previous ? "previous_reference" : "csf_model")<<std::endl;
   std::cout<<"  === FCI iteration ==="<<std::endl<<std::endl;
+  if (ci) {
+    auto& ret=device_roots;
+    int iterations=0;
+    if (!previous)
+      for (int s=0; s<states; ++s)
+        std::copy_n(trials[s]->data(),rows,ret.coefficients->element_ptr(0,s));
+    const double* guess=previous ? previous->data() : ret.coefficients->data();
+    if (ci->davidson(states,maxiter,subspace,table->ndet(),tolerance,diagonal.data(),guess,
+                      ret.coefficients->data(),ret.energies.data(),ret.audit_max_rms,
+                      ret.audit_sigma_sec,iterations,ret.davidson_sigma_calls)) {
+      for (double& e:ret.energies) e+=core;
+      ret.davidson_sigma_calls+=dav_sigma_calls;
+      ret.audit_sigma_calls=static_cast<size_t>(states);
+      std::printf("NATIVE_CSF_FCI_DONE roots=%d iterations=%d true_max_rms=%.16e threshold=%.16e\n",
+                  states,iterations,ret.audit_max_rms,tolerance);
+      return ret;
+    }
+    op=csf_sigma::cached_operator(table);
+  }
+  if (previous)
+    for (int s=0; s<states; ++s) trials[s]=previous->get_submatrix(0,s,rows,1);
+  DavidsonDiag<Matrix> davidson(states,subspace);
   for (int iter=0; iter<maxiter; ++iter) {
     const auto start=std::chrono::steady_clock::now();
     if (use_batch || use_team) {

@@ -1,4 +1,19 @@
-# 单卡基准与精度核查
+# 单卡电子结构计算的精度和收敛研究
+
+两项研究都使用项目生成的 TPE 单体，轨道基组为 aug-cc-pVDZ，辅助基组为 aug-cc-pVDZ-JKFIT。未核实它与早期 README 的几何构型是否相同。两份报告分别讨论数值算法和多态优化，各自列出实验条件、判断依据和未解决的问题。
+
+| 研究 | 关键对照 | 主要结果 | 数据与复核 |
+|---|---|---|---|
+| [DF-RHF 的相消误差与 Ozaki II](rhf_precision.md) | 固定白化乘积的两个输入，以 binary128 点积核对 CPU、GPU 和整数分解算法 | 18 模 Ozaki II 在 93 个非零样本列上都比两种原生 FP64 更准。独立谱白化使补偿 CPU 与 GPU 收敛能量相差 6.821×10⁻¹² Eh | [逐列误差](precision/columns.csv) · [RHF 对照](precision/rhf_controls.json) · [复核程序](precision/audit_rhf.py) |
+| [SA-CASSCF 的分支与活性空间](casscf/research.md) | 分别改变 RHF 初态、白化、平均态数和活性轨道，以多电子重叠配对 | 同一 GPU 上固定积分，两个相近初态的第一激发能差从 SA2 的 0.006142 Eh 降至 SA3 的 2.49×10⁻¹¹ Eh。扩大活性空间后激发态成分发生改变 | [24 次运行](casscf/data/README.md) · [轨迹与重叠](casscf/sa3/overlap.html) · [后续方案](casscf/research.md#下一步怎样检验-tpe-的活性空间和平均态数) |
+
+## 怎样使用这些结果
+
+- 评价数值算法时，先用[高精度点积](precision/README.md)核对算子，再看[第 0 步](rhf_initial.md)、[固定对称逆平方根](rhf_whitening.md)和[独立谱白化](metric_spectral.md)。[原生 FP64](rhf_native_fp64.json)提供性能和复现基线。
+- 比较 CASSCF 时，[ABCD 对照](casscf/abcd/README.md)分离起始轨道和白化的影响。[对称性与曲率](casscf/stability/README.md)检验解的等价性和局部稳定性。[活性空间研究](casscf/sa3/README.md)追踪态成分。TPE 适合的活性空间和平均态数仍需研究。
+- 复现计时时，先查[计算范围](casscf/README.md)。[五套体系能量基准](casscf/energy_suite.md)记录早期程序的表现。[CUDA 开发说明](../../../src/multi/casscf/cuda/README.md)和[运行指南](../README.md)对应整理后的实现。
+
+下文保留早期 RHF 优化的配置和计时。各组 SCF 阈值、导出内容和度量算法有差别，不能跨表直接计算加速比。
 
 ## RHF 优化经验
 
@@ -8,9 +23,9 @@
 - **只复用不变的数据。** 白化时跨面板复用度量编码，每轮只编码一次轨道系数，DIIS 只更新最新残差对应的内积。[实测](rhf_fusion.json)中程序跟踪的显存峰值从 18.07 降至 14.27 GiB。
 - **分开测首次调用、预热和完整 RHF。** [Ozaki II 重构](metric_inverse.md)预热后很快，首次求逆仍以 FP64 较快。[投影 Cholesky](metric_subspace.md)只求被截断的子空间，另一组交错复测中整次 RHF 从 7.513 降至 6.472 s。
 
-**精度边界。** 融合优化与原 GPU 实现的 16 组能量对照均通过，`failed=0`、`abs_fallback=0`。[原 GPU 与 CPU 参考的差异](rhf_ozaki2.md)仍未解决。四种 GPU 度量求解选项相对 CPU 求逆也都未通过 TPE 能量验收，仅用于实验。
+**历史精度边界。** 融合优化与原 GPU 实现的 16 组能量对照均通过，`failed=0`、`abs_fallback=0`。[原 GPU 与 CPU 参考的差异](rhf_ozaki2.md)及当时四种 GPU 度量求解选项相对 CPU 求逆的超限记录均予保留。
 
-[构建指南](../README.md)说明单卡 DF-RHF 的启用方式。请将生成的输入、二进制、日志、轨迹和 SQLite 文件放在源码树外的独立目录。项目内仅保存复算工具、必要的测试和汇总结果。
+[CASSCF 研究目录](casscf/README.md)收录五套体系的完整能量基准、诊断程序和历史测量。[SA2-CASSCF 短程基准](casscf/archive/tpe_short.md)按宏迭代对齐能量、能隙与耗时。[实测数据](casscf/archive/assessment.json)中的 `scheduling_and_encoding` 记录了优化前、仅改编码、同时改编码和主机调度的交叉对照。[构建指南](../README.md)说明 DF-RHF 和 DF-CASSCF 的启用方式。请将生成的输入、二进制、日志、轨迹和 SQLite 文件放在源码树外的独立目录。项目内仅保存复算工具、必要的测试和汇总结果。
 
 ## RHF 回归检查
 
@@ -45,7 +60,7 @@
 
 ## RHF 已知数值差异
 
-**2026-12-19 阶段结论**　水二聚体的 Fock 矩阵差异和 TPE 单体的总能量差异暂不影响本轮 RHF 重构收尾，现阶段不再追查。保留原有 `1e-12` 验收标准和实测结果，两项对照各为 `abs_fallback=0`、`failed=1`。
+**2026-12-19 回归记录。** 当时按原有的 `1e-12` 规则核对水二聚体的 Fock 矩阵和 TPE 单体的总能量，两项对照各为 `abs_fallback=0`、`failed=1`。以下保留原始结果。后续 [RHF 研究](rhf_precision.md)改用独立高精度参照分析白化误差，单独列出当前收敛能量验收结果。
 
 ### 水二聚体的 Fock 矩阵
 
@@ -78,4 +93,5 @@ GPU 三中心积分筛选现使用 [CPU 实现](../../../src/integral/rys/eribat
 
 - [build.sh](build.sh) 默认从已完成的 CUDA 构建生成 [CPU 预白化驱动](packed_cpu.cc)。[analyze.py](analyze.py) 核查 RHF 日志和内存预算。[time_gpu.py](time_gpu.py) 采样进程墙钟时间和整卡显存。
 - 本次测试使用 GEMMul8 3.5.7 的独立副本。先执行 `python3 tools/gpu/research/compact_gemmul8.py "$GEMMUL8_ROOT" "$PWD/gram512" --gram-block 512`，再按构建指南用新目录编译库和 BAGEL。该脚本核验版本，只适用于已测试的 double、INT8、fast 组合。标准 GEMMul8 仍可使用，性能可能不同。
-- [trace_pipeline.py](trace_pipeline.py) 读取 RHF 流水线的 Nsight Systems SQLite 数据。
+- [GPU4PySCF 对照](gpu4pyscf/README.md)采用独立程序及相同几何。[frozen_energy.py](frozen_energy.py) 可用 PySCF 顺序的固定轨道核查度量投影。该对照仅覆盖 RHF。
+- [trace_pipeline.py](trace_pipeline.py) 默认读取 RHF 流水线的 Nsight Systems SQLite 数据。传入 `--casscf` 可解析带 NVTX 标记的轨道求解器。

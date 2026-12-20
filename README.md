@@ -69,9 +69,25 @@ Full scaling curves (`2–32 cores`), stage-by-stage breakdowns, and NAMD trajec
 
 ## Build Instructions
 
-See the [single-GPU DF-RHF guide](tools/gpu/README.md) for CUDA builds, supported inputs and [accuracy checks](tools/gpu/research/README.md).
+The [Oxazole CASSCF energy benchmark](tools/gpu/research/casscf/archive/oxazole_energy.md) measures full convergence from the same saved RHF orbitals and compares the automatic GPU schedule with an eight-core CPU run.
 
-The [single-GPU RHF optimization notes](tools/gpu/research/README.md) show how fused Ozaki II kernels reduced TPE monomer runtime from 9.38 to 7.47 s on one RTX 3090. CPU metric inversion remains the default. The experimental GPU solvers missed the TPE energy tolerance.
+The [Oxazole SA8 benchmark](tools/gpu/research/casscf/archive/oxazole.md) compares eight CPU cores with a single GPU for the CASSCF reference and reports full XMS-CASPT2 energy, gradient and NAC timings.
+
+See the [single-GPU DF-RHF and DF-CASSCF guide](tools/gpu/README.md) for CUDA builds and supported inputs. The [five-case CASSCF energy benchmark](tools/gpu/research/casscf/energy_suite.md) compares a single GPU with eight CPU cores, including RHF. The [CASSCF research index](tools/gpu/research/casscf/README.md) links the operator checks, input generators and earlier measurements.
+
+The [single-GPU RHF optimization notes](tools/gpu/research/README.md) show how fused Ozaki II kernels reduced TPE monomer runtime from 9.38 to 7.47 s on one RTX 3090. Standalone RHF defaults to CPU metric inversion.
+
+### Evaluating numerical accuracy beyond native FP64
+
+The [DF-RHF study](tools/gpu/research/rhf_precision.md) uses independent references to test when low-precision hardware can improve accuracy. On a project-generated TPE geometry with aug-cc-pVDZ / aug-cc-pVDZ-JKFIT, 18-modulus Ozaki II on INT8 units gave smaller whitening errors than native CPU and GPU FP64 for [all 93 nonzero sampled columns](tools/gpu/research/precision/columns.csv) against binary128 dot products. The choice of modulus count matters. A native FP64 run is a useful performance baseline, but agreement with it alone cannot establish numerical accuracy.
+
+Across independent RHF runs, the CPU–GPU energy difference was 3.396e−7 Eh for native FP64 and 6.821e−12 Eh for compensated CPU and [high-modulus GPU spectral whitening](tools/gpu/research/metric_spectral.md). The latter difference measures reproducibility with a second implementation. The [RHF checks](tools/gpu/research/precision/audit_rhf.py) preserve the remaining discrepancies.
+
+### CASSCF convergence, state averaging and the active space
+
+The [separate CASSCF study](tools/gpu/research/casscf/research.md) compares initial orbitals, whitening, state averaging and active orbitals on the same geometry. With fixed integrals on one GPU, switching between two close RHF starts changed the first excitation energy by 0.006142 Eh in SA2-CAS(8,8) and 2.49e−11 Eh in SA3-CAS(8,8). More distant starts led to additional SA3 solutions. Enlarging the space to CAS(10,10) changed the character of the excited states. The number of averaged states and the active space for TPE remain open questions.
+
+The [archived data](tools/gpu/research/casscf/data/README.md) distinguish fixed-work timings from independent runs including RHF. See the [CUDA module guide](src/multi/casscf/cuda/README.md) for scheduling, numerical safeguards and tests.
 
 ### Prerequisites
 - C++11 compiler with OpenMP 4.5+ (tested on GCC 8.5, GCC 10.2, and GCC 13.3)

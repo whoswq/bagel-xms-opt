@@ -9,6 +9,8 @@
 #include <src/ci/fci/fci_base.h>
 #include <src/ci/fci/native_csf/native_context.h>
 #include <src/ci/fci/native_csf/native_solver.h>
+#include <src/multi/casscf/cuda/ci/ci.h>
+#include <src/multi/casscf/cuda/ci/schur.h>
 #include <src/multi/casscf/rotfile.h>
 #include <src/util/f77.h>
 #include <src/util/math/matrix.h>
@@ -75,6 +77,7 @@ struct CsfRelaxedCISchur {
   mutable size_t total_cg_sigma_calls = 0;
   double last_sigma_sec = 0.0;
   mutable std::vector<csf_sigma::BatchScratch> cg_team_scratch;
+  gpu::CasCISchur* device = nullptr;
 
   void project_sa(double* v) const {
     const int n = static_cast<int>(ncsf);
@@ -143,8 +146,10 @@ struct CsfRelaxedCISchur {
              const std::shared_ptr<const Geometry>& geom,
              const std::shared_ptr<const PTree>& idata,
              const int nstate_in,
-             const CasOptConfig& cfg) {
+             const CasOptConfig& cfg,
+             const bool device_only = false) {
     ready = false;
+    device = nullptr;
     singular_detected = false;
     r_sub = 0;
     Q_sub.clear();
@@ -208,6 +213,24 @@ struct CsfRelaxedCISchur {
     // verify exact determinant-RMS eigen-residual ||H c^(s) - E_s c^(s)||_2 / sqrt(ndet).
     const double res_limit = std::max(1.0e-6, 100.0 * fci->thresh());
     const bool reuse_audit = have_cached_roots && fci->csf_audit_valid_for(jop.get(), res_limit);
+    // Reuse the exact H and verified roots from this macro's Davidson solve.
+    // Missing/stale roots still take the independent CPU audit below.
+    if (auto* ci = gpu::active_ci()) {
+      const double start = now_sec();
+      if (reuse_audit && std::isfinite(fci->last_csf_audit_max_rms()) &&
+          fci->last_csf_audit_max_rms() <= res_limit &&
+          ci->schur().begin(static_cast<int>(ncsf), nstate, a, max_recycle,
+                            cached_roots->data(), E_state_act.data(), weights.data(),
+                            krylov_maxiter, krylov_rtol, gap_floor)) {
+        device = &ci->schur();
+        last_sigma_sec = fci->last_csf_sigma_sec() > 0.0 ? fci->last_csf_sigma_sec() : now_sec()-start;
+        ready = true;
+        return true;
+      }
+    }
+    // A small space still has an exact dense determinant fallback. Give
+    // it priority over constructing a host Krylov basis.
+    if (device_only) return false;
     std::vector<double> max_res_s(static_cast<size_t>(nstate), 0.0);
     const int total_p = ::bagel::thread_budget::total_threads();
     const size_t bytes_per_state = std::max<size_t>(1, (reuse_audit ? 8 : 16) * ncsf * static_cast<size_t>(npair));
@@ -287,6 +310,26 @@ struct CsfRelaxedCISchur {
     return true;
   }
 
+  void build_coupling(MacroDFCache& cache) const {
+    if (!device) {
+      cache.build_ci_coupling_factors();
+      return;
+    }
+    if (!cache.resident || !cache.pairs_ready)
+      throw std::logic_error("CUDA CSF Schur needs the current DF pair cache");
+    device->factors(cache.q, cache.n, cache.c, cache.v, cache.resident->resident_pairs(),
+                    cache.L_AA.data(), cache.L_CA.data());
+  }
+
+  bool add_gpu_schur(const double* trial,const Matrix& coeff,const Matrix& cfock,
+                     const Matrix& u_nat,double* image,bool device_vectors) const {
+    if (!ready || !device || singular_detected) return false;
+    ++total_schur_calls;
+    singular_detected = !device->add(trial, coeff.data(), cfock.data(), u_nat.data(),
+                                     image, total_cg_iters, total_cg_sigma_calls, device_vectors);
+    return !singular_detected;
+  }
+
   // Add exact matrix-free NativeCSF CI Schur complement contribution:
   //   sigma_out += -2 * sum_s w_s * X_s^T [Pi_s (H_CI - E_s) Pi_s]^{-1} X_s * trot
   // Returns true if exact Schur contribution was applied; false if a near-singular
@@ -298,6 +341,7 @@ struct CsfRelaxedCISchur {
       const MacroDFCache& cache,
       const Matrix& u_nat,
       RotFile& sigma_out) const {
+    if (device) return add_gpu_schur(trot.data(),coeff,cfock,u_nat,sigma_out.data(),false);
     if (!ready || !cache.ci_factors_ready || singular_detected) return false;
     ++total_schur_calls;
 

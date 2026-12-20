@@ -41,7 +41,16 @@ Reference::Reference(shared_ptr<const Geometry> g, shared_ptr<const Coeff> c,
                      shared_ptr<const VecRDM<1>> _rdm1, shared_ptr<const VecRDM<2>> _rdm2,
                      shared_ptr<const RDM<1>> _rdm1_av, shared_ptr<const RDM<2>> _rdm2_av,
                      shared_ptr<const CIWfn> ci)
- : geom_(g), noccA_(0), noccB_(0), energy_(en), hcore_(make_shared<Hcore>(geom_,geom_->hcoreinfo())), nclosed_(_nclosed), nact_(_nact), nvirt_(_nvirt), nstate_(1), is_skelton_(false), ciwfn_(ci), rdm1_(_rdm1), rdm2_(_rdm2),
+ : Reference(g, nullptr, c, _nclosed, _nact, _nvirt, en, _rdm1, _rdm2, _rdm1_av, _rdm2_av, ci) { }
+
+Reference::Reference(shared_ptr<const Geometry> g, shared_ptr<const Hcore> core,
+                     shared_ptr<const Coeff> c,
+                     const int _nclosed, const int _nact, const int _nvirt,
+                     const vector<double> en,
+                     shared_ptr<const VecRDM<1>> _rdm1, shared_ptr<const VecRDM<2>> _rdm2,
+                     shared_ptr<const RDM<1>> _rdm1_av, shared_ptr<const RDM<2>> _rdm2_av,
+                     shared_ptr<const CIWfn> ci)
+ : geom_(g), noccA_(0), noccB_(0), energy_(en), hcore_(core ? core : make_shared<Hcore>(geom_,geom_->hcoreinfo())), nclosed_(_nclosed), nact_(_nact), nvirt_(_nvirt), nstate_(1), is_skelton_(false), ciwfn_(ci), rdm1_(_rdm1), rdm2_(_rdm2),
    rdm1_av_(_rdm1_av), rdm2_av_(_rdm2_av) {
 
   // we need to make sure that all the quantities are consistent in every MPI process
@@ -314,6 +323,10 @@ void Reference::set_coeff_AB(const shared_ptr<const Coeff> a, const shared_ptr<c
 
 // This function currently assumes it is being called on a Reference object with no defined active space
 shared_ptr<Reference> Reference::set_active(set<int> active_indices, const int nele) const {
+  return set_active(std::move(active_indices), nele, false);
+}
+
+shared_ptr<Reference> Reference::set_active(set<int> active_indices, int nele, bool reuse_core) const {
   if (!coeff_) throw logic_error("Reference::set_active is not implemented for relativistic cases");
   const int naobasis = geom_->nbasis();
   const int nmobasis = coeff_->mdim();
@@ -342,7 +355,8 @@ shared_ptr<Reference> Reference::set_active(set<int> active_indices, const int n
     else cp(i, ivirt);
   }
 
-  return make_shared<Reference>(geom_, make_shared<const Coeff>(*tmp_coeff), nclosed, nactive, nvirt);
+  return make_shared<Reference>(geom_, reuse_core ? hcore_ : nullptr, make_shared<const Coeff>(*tmp_coeff),
+                                nclosed, nactive, nvirt);
 }
 
 // This function currently assumes it is being called on a Reference object with no defined active space

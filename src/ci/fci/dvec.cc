@@ -24,6 +24,11 @@
 
 #include <stdexcept>
 #include <src/ci/fci/dvec.h>
+#ifdef BAGEL_CUDA
+#include <climits>
+#include <src/multi/casscf/cuda/ci/ci.h>
+#include <src/multi/casscf/cuda/ci/spin.h>
+#endif
 
 using namespace std;
 using namespace bagel;
@@ -175,26 +180,73 @@ void Dvector<DataType>::rotate(std::shared_ptr<const Matrix> msrot) {
 }
 
 
+namespace {
+template <typename T>
+vector<double> device_spins(const Dvector<T>&) { return {}; }
+
+#ifdef BAGEL_CUDA
+vector<double> device_spins(const Dvec& vec) {
+  auto* ci=gpu::active_ci();
+  const auto det=vec.det();
+  if (!ci || !det || det->norb()!=ci->active_size() || det->norb()<=0 ||
+      !vec.ij() || vec.ij()>65535 || vec.ij()!=vec.dvec().size()) return {};
+  const size_t na=det->lena(),nb=det->lenb(),n=det->norb();
+  if (!na || !nb || na>INT_MAX/nb || max(na,nb)>INT_MAX/(n*n) ||
+      na!=vec.lena() || nb!=vec.lenb()) return {};
+  // Dvector normally owns consecutive columns. Its public column handles
+  // may have been replaced, so verify the view before a single bulk copy.
+  for (size_t s=0;s<vec.ij();++s)
+    if (vec.data(s)->det()!=det || vec.data(s)->data()!=vec.data()+s*na*nb) return {};
+
+  vector<int> maps((na+nb)*n*n,0);
+  auto fill=[](const vector<DetMap>& list,size_t len,int* table) {
+    for (const auto& t:list) {
+      if (t.source>=len || t.target>=len || table[t.target] ||
+          (t.sign!=1 && t.sign!=-1)) return false;
+      table[t.target]=t.sign*int(t.source+1);
+    }
+    return true;
+  };
+  for (size_t i=0;i<n;++i)
+    for (size_t j=0;j<n;++j) {
+      const size_t p=i*n+j;
+      if (!fill(det->phia(i,j),na,maps.data()+p*na) ||
+          !fill(det->phib(j,i),nb,maps.data()+n*n*na+p*nb)) return {};
+    }
+  const double sz=.5*det->nspin();
+  vector<double> result(vec.ij());
+  gpu::ci_spin_expectations(na,nb,n*n,vec.ij(),sz*sz+sz+det->neleb(),
+                            maps.data(),vec.data(),result.data());
+  return result;
+}
+#endif
+}
+
 template <typename DataType>
 void Dvector<DataType>::print(const double thresh) const {
+  const auto spins=device_spins(*this);
   int j = 0;
   for (auto& iter : dvec_) {
-    cout << endl << "     * ci vector, state " << setw(3) << j++;
+    cout << endl << "     * ci vector, state " << setw(3) << j;
     if (is_same<DataType, double>::value)
-      cout << ", <S^2> = " << setw(6) << setprecision(4) << iter->spin_expectation();
+      cout << ", <S^2> = " << setw(6) << setprecision(4) << (spins.empty() ? iter->spin_expectation() : spins[j]);
     cout << endl;
     iter->print(thresh);
+    ++j;
   }
 }
 
 template <typename DataType>
 void Dvector<DataType>::print(const bool sort) const {
+  const auto spins=device_spins(*this);
   int j = 0;
   for (auto& iter : dvec_) {
-    std::cout << std::endl << "     * ci vector, state " << std::setw(3) << j++;
-    if (typeid(DataType) == typeid(double)) std::cout << ", <S^2> = " << std::setw(6) << std::setprecision(4) << iter->spin_expectation();
+    std::cout << std::endl << "     * ci vector, state " << std::setw(3) << j;
+    if (is_same<DataType, double>::value)
+      cout << ", <S^2> = " << setw(6) << setprecision(4) << (spins.empty() ? iter->spin_expectation() : spins[j]);
     std::cout << std::endl;
     iter->print(0.0, false);
+    ++j;
   }
 }
 

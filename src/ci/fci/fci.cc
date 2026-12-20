@@ -340,36 +340,42 @@ bool FCI::try_accept_rotated_roots(const vector<double>& prev_energies, const do
   const int st_inner = std::max(1, total_p / st_teams);
 
   auto guess = make_shared<Matrix>(nrows, nstate_, true);
-  std::vector<uint8_t> ok_state(static_cast<size_t>(nstate_), 1);
-  auto compress_one = [&](const int s) {
-    double* col = guess->element_ptr(0, s);
-    table->compress(next_guess_->data(s)->data(), col);
-    double sq = 0.0;
-    for (size_t i = 0; i < nrows; ++i) sq += col[i] * col[i];
-    if (!std::isfinite(sq) || std::abs(sq - 1.0) > 1.0e-8) ok_state[static_cast<size_t>(s)] = 0;
-  };
-  if (st_teams > 1) {
-    ::bagel::thread_budget::ScopedNestedBudget nested(st_teams, st_inner);
-    ::bagel::thread_budget::ParallelExceptionSlot exc;
-#ifdef _OPENMP
-    #pragma omp parallel num_threads(st_teams) proc_bind(spread)
-#endif
-    {
-      ::bagel::thread_budget::ScopedWorkerBudget wb(st_inner);
-#ifdef _OPENMP
-      #pragma omp for schedule(static)
-#endif
-      for (int s = 0; s < nstate_; ++s) {
-        if (exc.has_exception()) continue;
-        exc.run([&]() { compress_one(s); });
-      }
-    }
-    exc.rethrow_if_any();
+  if (auto* ci=gpu::active_ci()) {
+    vector<const double*> ptrs(nstate_);
+    for (int i=0;i<nstate_;++i) ptrs[i]=next_guess_->data(i)->data();
+    if (!ci->compress(ptrs.data(),guess->data(),true)) return false;
   } else {
-    for (int s = 0; s < nstate_; ++s) compress_one(s);
+    std::vector<uint8_t> ok_state(static_cast<size_t>(nstate_), 1);
+    auto compress_one = [&](const int s) {
+      double* col = guess->element_ptr(0, s);
+      table->compress(next_guess_->data(s)->data(), col);
+      double sq = 0.0;
+      for (size_t i = 0; i < nrows; ++i) sq += col[i] * col[i];
+      if (!std::isfinite(sq) || std::abs(sq - 1.0) > 1.0e-8) ok_state[static_cast<size_t>(s)] = 0;
+    };
+    if (st_teams > 1) {
+      ::bagel::thread_budget::ScopedNestedBudget nested(st_teams, st_inner);
+      ::bagel::thread_budget::ParallelExceptionSlot exc;
+#ifdef _OPENMP
+      #pragma omp parallel num_threads(st_teams) proc_bind(spread)
+#endif
+      {
+        ::bagel::thread_budget::ScopedWorkerBudget wb(st_inner);
+#ifdef _OPENMP
+        #pragma omp for schedule(static)
+#endif
+        for (int s = 0; s < nstate_; ++s) {
+          if (exc.has_exception()) continue;
+          exc.run([&]() { compress_one(s); });
+        }
+      }
+      exc.rethrow_if_any();
+    } else {
+      for (int s = 0; s < nstate_; ++s) compress_one(s);
+    }
+    for (int s = 0; s < nstate_; ++s)
+      if (!ok_state[static_cast<size_t>(s)]) return false;
   }
-  for (int s = 0; s < nstate_; ++s)
-    if (!ok_state[static_cast<size_t>(s)]) return false;
 
   const double core = geom_->nuclear_repulsion() + jop_->core_energy();
   const auto audit = native_csf::try_direct_root_audit(
@@ -442,6 +448,11 @@ void FCI::compute() {
     const int st_inner = std::max(1, total_p / st_teams);
 
     auto compress_dvec_par = [&](const Dvec& src, Matrix& dst) -> bool {
+      if (auto* ci=gpu::active_ci()) {
+        vector<const double*> ptrs(nstate_);
+        for (int i=0;i<nstate_;++i) ptrs[i]=src.data(i)->data();
+        return ci->compress(ptrs.data(),dst.data(),false);
+      }
       const size_t nrows = table->ncsf();
       std::vector<uint8_t> ok_state(static_cast<size_t>(nstate_), 1);
       auto do_one = [&](const int s) {
@@ -502,7 +513,11 @@ void FCI::compute() {
     last_dav_sigma_calls_ = roots.davidson_sigma_calls;
     last_audit_sigma_calls_ = roots.audit_sigma_calls;
     cc_=make_shared<Dvec>(det_,nstate_);
-    if (st_teams > 1) {
+    if (auto* ci=gpu::active_ci()) {
+      vector<double*> ptrs(nstate_);
+      for (int i=0;i<nstate_;++i) ptrs[i]=cc_->data(i)->data();
+      ci->expand(roots.coefficients->data(),ptrs.data());
+    } else if (st_teams > 1) {
       ::bagel::thread_budget::ScopedNestedBudget nested(st_teams, st_inner);
       ::bagel::thread_budget::ParallelExceptionSlot exc;
 #ifdef _OPENMP

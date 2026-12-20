@@ -1,0 +1,1075 @@
+{
+  "location": "/home/cbwang/bagel-opt-gpu/stilbene-sa5-energy-1219",
+  "geometry_source": "synthetic trans-stilbene",
+  "device": "1 x GeForce RTX 3090",
+  "cpu": "Intel Xeon Silver 4310, cores 0-7",
+  "mpi_ranks": 1,
+  "threads": 8,
+  "sha256": {
+    "cas10-10.bgcsf": "f14782b87ab0e952fb4f672b16aa11956b3e8bebc98337c0672e70ca710feb56",
+    "v4": "a413ae00e15187331629a1464804318f5b60098353d07ab55eff1b77cf59025e",
+    "officialv4": "704d16fa31b555a7d5a293c1fb96158522f38ba0b91cd19e4c5a6d8aead703bc"
+  },
+  "gpu_input": {
+    "bagel": [
+      {
+        "title": "molecule",
+        "basis": "cc-pvdz",
+        "df_basis": "cc-pvdz-jkfit",
+        "angstrom": true,
+        "geometry": [
+          {
+            "atom": "C",
+            "xyz": [
+              0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              1.21,
+              -0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.8025,
+              3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.345,
+              4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4385780964,
+              3.6756553998,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.9202499491,
+              4.6013373372,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              0.7410780964,
+              2.4675499615,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.3197500509,
+              2.4535943359,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4075,
+              1.2773874706,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.7714219036,
+              1.2953304179,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.2897500509,
+              0.3696484805,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              3.4689219036,
+              2.5034358562,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              4.5297500509,
+              2.5173914819,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -1.21,
+              0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.8025,
+              -3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.345,
+              -4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4267225593,
+              -3.6825001973,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.8991734388,
+              -4.6135058662,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.7292225593,
+              -2.4743947591,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.3408265612,
+              -2.4657628648,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4075,
+              -1.2773874706,
+              -0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.7832774407,
+              -1.2884856204,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.3108265612,
+              -0.3574799516,
+              0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -3.4807774407,
+              -2.4965910587,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -4.5508265612,
+              -2.5052229529,
+              0.4098086844
+            ]
+          }
+        ],
+        "gpu": {
+          "enabled": true,
+          "device": 0,
+          "profile": true,
+          "verify": false,
+          "integrals": true,
+          "df_storage": "auto",
+          "ozaki2": true,
+          "reference_metric": true,
+          "pipeline": true,
+          "ozaki2_exchange_moduli": 12,
+          "memory_fraction": 0.95
+        }
+      },
+      {
+        "nstate": 5,
+        "nclosed": 43,
+        "nact": 10,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true
+        },
+        "ci_basis": "csf",
+        "csf_table": "cas10-10.bgcsf",
+        "title": "hf",
+        "report_scf": true
+      },
+      {
+        "nstate": 5,
+        "nclosed": 43,
+        "nact": 10,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true,
+          "profile": true
+        },
+        "ci_basis": "csf",
+        "csf_table": "cas10-10.bgcsf",
+        "title": "casscf"
+      }
+    ]
+  },
+  "cpu_input": {
+    "bagel": [
+      {
+        "title": "molecule",
+        "basis": "cc-pvdz",
+        "df_basis": "cc-pvdz-jkfit",
+        "angstrom": true,
+        "geometry": [
+          {
+            "atom": "C",
+            "xyz": [
+              0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              1.21,
+              -0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.8025,
+              3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.345,
+              4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4385780964,
+              3.6756553998,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.9202499491,
+              4.6013373372,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              0.7410780964,
+              2.4675499615,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.3197500509,
+              2.4535943359,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4075,
+              1.2773874706,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.7714219036,
+              1.2953304179,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.2897500509,
+              0.3696484805,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              3.4689219036,
+              2.5034358562,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              4.5297500509,
+              2.5173914819,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -1.21,
+              0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.8025,
+              -3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.345,
+              -4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4267225593,
+              -3.6825001973,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.8991734388,
+              -4.6135058662,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.7292225593,
+              -2.4743947591,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.3408265612,
+              -2.4657628648,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4075,
+              -1.2773874706,
+              -0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.7832774407,
+              -1.2884856204,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.3108265612,
+              -0.3574799516,
+              0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -3.4807774407,
+              -2.4965910587,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -4.5508265612,
+              -2.5052229529,
+              0.4098086844
+            ]
+          }
+        ]
+      },
+      {
+        "nstate": 5,
+        "nclosed": 43,
+        "nact": 10,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true
+        },
+        "ci_basis": "csf",
+        "csf_table": "cas10-10.bgcsf",
+        "title": "hf",
+        "report_scf": true
+      },
+      {
+        "nstate": 5,
+        "nclosed": 43,
+        "nact": 10,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true,
+          "profile": true
+        },
+        "ci_basis": "csf",
+        "csf_table": "cas10-10.bgcsf",
+        "title": "casscf",
+        "probe_initial": true
+      }
+    ]
+  },
+  "gpu_runs": [
+    {
+      "folder": "fullgpu1",
+      "process_s": 6.17,
+      "method_s": {
+        "MOLECULE": 0.02,
+        "HF": 2.47,
+        "CASSCF": 3.17
+      },
+      "rhf_casscf_s": 5.64,
+      "methods_s": 5.66,
+      "rss_KiB": 1431656,
+      "rhf_Eh": -537.1700014170873,
+      "rhf_residual": 4.496940249926083e-09,
+      "rhf_steps": 15,
+      "macros": 12,
+      "micros": 105,
+      "ci_steps": [
+        28,
+        21,
+        20,
+        19,
+        20,
+        21,
+        21,
+        19,
+        18,
+        24,
+        19,
+        8,
+        0
+      ],
+      "stages_s": {
+        "setup": 0.197,
+        "fci_xform": 0.398,
+        "fci_rdm": 0.572,
+        "fock_q": 0.087,
+        "metric": 0.026,
+        "denom": 0.194,
+        "micro": 1.353,
+        "upd": 0.017,
+        "semi": 0.049
+      },
+      "final_Eh": [
+        -537.2730550303775,
+        -537.0611613241316,
+        -537.0603403137303,
+        -537.0436786421767,
+        -537.0420026217694
+      ],
+      "device": {
+        "samples": 62,
+        "peak_util_pct": 99.0,
+        "peak_power_W": 320.84,
+        "peak_memory_MiB": 5429.0,
+        "process_mean_util_pct": 46.82,
+        "process_mean_power_W": 181.34
+      },
+      "ci": {
+        "rows": 19404,
+        "states": 5,
+        "solves": 12,
+        "iterations": 238,
+        "davidson_images": 988,
+        "model_audit_images": 78,
+        "rdm": 13,
+        "natural": 12,
+        "schur_calls": 41,
+        "schur_images": 2870,
+        "mo": 12,
+        "semi": 1,
+        "denominator": 11,
+        "transport": 12,
+        "peak_bytes": 5005065553
+      },
+      "metric_s": 0.89,
+      "host_df_wait_s": 0.12693,
+      "plans": [
+        "CUDA_CSF_MATRIX nnz=24620540 contributions=159839936 ao=256 aux=1256 budget=20347769443",
+        "CUDA_CI_PLAN rows=19404 roots=5 capacity=105 solver=incremental gram=split rotation=fused gram_us=95.232 split_us=17.248 rotate_us=21.504 fused_us=9.216 gram_error=3.48e-16 rotation_error=7.21e-17",
+        "CUDA_CI_GRAM m=100 n=100 k=19404 batch=5 self=1 splits=9 selected=tiled blas_us=13364.224 tiled_us=2363.392 error=5.71e-15",
+        "CUDA_CI_GRAM m=55 n=55 k=19404 batch=5 self=0 splits=13 selected=tiled blas_us=5974.816 tiled_us=1163.264 error=5.12e-15"
+      ]
+    },
+    {
+      "folder": "fullgpu2",
+      "process_s": 6.13,
+      "method_s": {
+        "MOLECULE": 0.02,
+        "HF": 2.41,
+        "CASSCF": 3.17
+      },
+      "rhf_casscf_s": 5.58,
+      "methods_s": 5.6,
+      "rss_KiB": 1428836,
+      "rhf_Eh": -537.1700014170873,
+      "rhf_residual": 4.496940249926083e-09,
+      "rhf_steps": 15,
+      "macros": 12,
+      "micros": 105,
+      "ci_steps": [
+        28,
+        21,
+        20,
+        19,
+        20,
+        21,
+        21,
+        19,
+        18,
+        24,
+        19,
+        8,
+        0
+      ],
+      "stages_s": {
+        "setup": 0.195,
+        "fci_xform": 0.401,
+        "fci_rdm": 0.566,
+        "fock_q": 0.087,
+        "metric": 0.027,
+        "denom": 0.195,
+        "micro": 1.355,
+        "upd": 0.017,
+        "semi": 0.049
+      },
+      "final_Eh": [
+        -537.2730550303775,
+        -537.0611613241316,
+        -537.0603403137303,
+        -537.0436786421767,
+        -537.0420026217694
+      ],
+      "device": {
+        "samples": 61,
+        "peak_util_pct": 99.0,
+        "peak_power_W": 320.83,
+        "peak_memory_MiB": 5429.0,
+        "process_mean_util_pct": 47.02,
+        "process_mean_power_W": 215.12
+      },
+      "ci": {
+        "rows": 19404,
+        "states": 5,
+        "solves": 12,
+        "iterations": 238,
+        "davidson_images": 988,
+        "model_audit_images": 78,
+        "rdm": 13,
+        "natural": 12,
+        "schur_calls": 41,
+        "schur_images": 2870,
+        "mo": 12,
+        "semi": 1,
+        "denominator": 11,
+        "transport": 12,
+        "peak_bytes": 5005065553
+      },
+      "metric_s": 0.87,
+      "host_df_wait_s": 0.124816,
+      "plans": [
+        "CUDA_CSF_MATRIX nnz=24620540 contributions=159839936 ao=256 aux=1256 budget=20347769443",
+        "CUDA_CI_PLAN rows=19404 roots=5 capacity=105 solver=incremental gram=split rotation=fused gram_us=95.232 split_us=16.384 rotate_us=19.456 fused_us=10.240 gram_error=3.48e-16 rotation_error=7.21e-17",
+        "CUDA_CI_GRAM m=100 n=100 k=19404 batch=5 self=1 splits=9 selected=tiled blas_us=12081.120 tiled_us=2120.704 error=5.71e-15",
+        "CUDA_CI_GRAM m=55 n=55 k=19404 batch=5 self=0 splits=13 selected=tiled blas_us=5972.992 tiled_us=1155.072 error=5.12e-15"
+      ]
+    },
+    {
+      "folder": "fullgpu3",
+      "process_s": 6.11,
+      "method_s": {
+        "MOLECULE": 0.02,
+        "HF": 2.43,
+        "CASSCF": 3.16
+      },
+      "rhf_casscf_s": 5.59,
+      "methods_s": 5.61,
+      "rss_KiB": 1429236,
+      "rhf_Eh": -537.1700014170873,
+      "rhf_residual": 4.496940249926083e-09,
+      "rhf_steps": 15,
+      "macros": 12,
+      "micros": 105,
+      "ci_steps": [
+        28,
+        21,
+        20,
+        19,
+        20,
+        21,
+        21,
+        19,
+        18,
+        24,
+        19,
+        8,
+        0
+      ],
+      "stages_s": {
+        "setup": 0.2,
+        "fci_xform": 0.393,
+        "fci_rdm": 0.567,
+        "fock_q": 0.087,
+        "metric": 0.027,
+        "denom": 0.192,
+        "micro": 1.36,
+        "upd": 0.017,
+        "semi": 0.048
+      },
+      "final_Eh": [
+        -537.2730550303775,
+        -537.0611613241316,
+        -537.0603403137303,
+        -537.0436786421767,
+        -537.0420026217694
+      ],
+      "device": {
+        "samples": 61,
+        "peak_util_pct": 99.0,
+        "peak_power_W": 320.06,
+        "peak_memory_MiB": 5429.0,
+        "process_mean_util_pct": 47.39,
+        "process_mean_power_W": 217.63
+      },
+      "ci": {
+        "rows": 19404,
+        "states": 5,
+        "solves": 12,
+        "iterations": 238,
+        "davidson_images": 988,
+        "model_audit_images": 78,
+        "rdm": 13,
+        "natural": 12,
+        "schur_calls": 41,
+        "schur_images": 2870,
+        "mo": 12,
+        "semi": 1,
+        "denominator": 11,
+        "transport": 12,
+        "peak_bytes": 5005065553
+      },
+      "metric_s": 0.87,
+      "host_df_wait_s": 0.107811,
+      "plans": [
+        "CUDA_CSF_MATRIX nnz=24620540 contributions=159839936 ao=256 aux=1256 budget=20347769443",
+        "CUDA_CI_PLAN rows=19404 roots=5 capacity=105 solver=incremental gram=split rotation=fused gram_us=94.208 split_us=17.152 rotate_us=20.736 fused_us=9.984 gram_error=3.48e-16 rotation_error=7.21e-17",
+        "CUDA_CI_GRAM m=100 n=100 k=19404 batch=5 self=1 splits=9 selected=tiled blas_us=11940.736 tiled_us=2067.456 error=5.71e-15",
+        "CUDA_CI_GRAM m=55 n=55 k=19404 batch=5 self=0 splits=13 selected=tiled blas_us=6022.144 tiled_us=1161.216 error=5.12e-15"
+      ]
+    }
+  ],
+  "gpu_medians": {
+    "process_s": 6.13,
+    "rhf_casscf_s": 5.59,
+    "methods_s": 5.61,
+    "rss_KiB": 1429236,
+    "metric_s": 0.87,
+    "host_df_wait_s": 0.124816,
+    "method_s": {
+      "MOLECULE": 0.02,
+      "HF": 2.43,
+      "CASSCF": 3.17
+    },
+    "stages_s": {
+      "setup": 0.197,
+      "fci_xform": 0.398,
+      "fci_rdm": 0.567,
+      "fock_q": 0.087,
+      "metric": 0.027,
+      "denom": 0.194,
+      "micro": 1.355,
+      "upd": 0.017,
+      "semi": 0.049
+    }
+  },
+  "gpu_peak": {
+    "peak_memory_MiB": 5429.0,
+    "peak_power_W": 320.84,
+    "peak_util_pct": 99.0
+  },
+  "gpu_diagnostic": {
+    "folder": "checkgpu1",
+    "process_s": 6.12,
+    "method_s": {
+      "MOLECULE": 0.02,
+      "HF": 2.44,
+      "CASSCF": 3.17
+    },
+    "rhf_casscf_s": 5.61,
+    "methods_s": 5.63,
+    "rss_KiB": 1428396,
+    "rhf_Eh": -537.1700014170873,
+    "rhf_residual": 4.496940249926083e-09,
+    "rhf_steps": 15,
+    "macros": 12,
+    "micros": 105,
+    "ci_steps": [
+      28,
+      21,
+      20,
+      19,
+      20,
+      21,
+      21,
+      19,
+      18,
+      24,
+      19,
+      8,
+      0
+    ],
+    "stages_s": {
+      "setup": 0.195,
+      "fci_xform": 0.402,
+      "fci_rdm": 0.569,
+      "fock_q": 0.088,
+      "metric": 0.026,
+      "denom": 0.193,
+      "micro": 1.359,
+      "upd": 0.017,
+      "semi": 0.047
+    },
+    "final_Eh": [
+      -537.2730550303775,
+      -537.0611613241316,
+      -537.0603403137303,
+      -537.0436786421767,
+      -537.0420026217694
+    ],
+    "device": {
+      "samples": 61,
+      "peak_util_pct": 99.0,
+      "peak_power_W": 320.62,
+      "peak_memory_MiB": 5429.0,
+      "process_mean_util_pct": 47.33,
+      "process_mean_power_W": 218.16
+    },
+    "ci": {
+      "rows": 19404,
+      "states": 5,
+      "solves": 12,
+      "iterations": 238,
+      "davidson_images": 988,
+      "model_audit_images": 78,
+      "rdm": 13,
+      "natural": 12,
+      "schur_calls": 41,
+      "schur_images": 2870,
+      "mo": 12,
+      "semi": 1,
+      "denominator": 11,
+      "transport": 12,
+      "peak_bytes": 5005065553
+    },
+    "metric_s": 0.88,
+    "host_df_wait_s": 0.118264,
+    "plans": [
+      "CUDA_CSF_MATRIX nnz=24620540 contributions=159839936 ao=256 aux=1256 budget=20347769443",
+      "CUDA_CI_PLAN rows=19404 roots=5 capacity=105 solver=incremental gram=split rotation=fused gram_us=94.272 split_us=16.384 rotate_us=19.680 fused_us=10.240 gram_error=3.48e-16 rotation_error=7.21e-17",
+      "CUDA_CI_GRAM m=100 n=100 k=19404 batch=5 self=1 splits=9 selected=tiled blas_us=11942.816 tiled_us=2082.816 error=5.71e-15",
+      "CUDA_CI_GRAM m=55 n=55 k=19404 batch=5 self=0 splits=13 selected=tiled blas_us=6022.144 tiled_us=1163.264 error=5.12e-15"
+    ],
+    "initial_sha256": "740842623cbf4c3dd241e22ff307210fce13f4a49505a9195f2474eebbecd4f5",
+    "rms": 2.91706136628772e-10,
+    "first_Eh": [
+      -537.2310404832505,
+      -537.0230133110218,
+      -537.0021313160511,
+      -537.0012858239,
+      -536.9693498332374
+    ],
+    "rejected": 0,
+    "first_three_s": [
+      0.244632137939,
+      0.148213032633,
+      0.143461927772
+    ],
+    "first_three_residuals": [
+      9,
+      8,
+      8
+    ],
+    "update_mean_s": 0.2390170549465454,
+    "macro_update_s": [
+      0.244632137939,
+      0.148213032633,
+      0.143461927772,
+      0.141301017255,
+      0.136014344171,
+      0.134225104004,
+      0.134900556877,
+      0.132430259138,
+      0.466908628121,
+      0.488434180617,
+      0.458666415885
+    ]
+  },
+  "cpu_diagnostic": {
+    "folder": "fullcpu1",
+    "process_s": 176.86,
+    "method_s": {
+      "MOLECULE": 2.13,
+      "HF": 30.02,
+      "CASSCF": 144.28
+    },
+    "rhf_casscf_s": 174.3,
+    "methods_s": 176.43,
+    "rss_KiB": 1992200,
+    "rhf_Eh": -537.1700014172217,
+    "rhf_residual": 4.496928817851511e-09,
+    "rhf_steps": 15,
+    "macros": 12,
+    "micros": 105,
+    "ci_steps": [
+      28,
+      21,
+      20,
+      19,
+      20,
+      21,
+      21,
+      19,
+      18,
+      24,
+      19,
+      8,
+      0
+    ],
+    "stages_s": {
+      "setup": 1.928,
+      "fci_xform": 8.197,
+      "fci_rdm": 20.529,
+      "fock_q": 3.643,
+      "metric": 3.129,
+      "denom": 6.85,
+      "micro": 93.767,
+      "upd": 0.54,
+      "semi": 1.255
+    },
+    "initial_sha256": "00313ae24d67ff0c48a23965adbcfe2d969891cae41c4d4745977a5cecfb5057",
+    "final_Eh": [
+      -537.2730550303372,
+      -537.0611613240917,
+      -537.060340313689,
+      -537.0436786421332,
+      -537.0420026217266
+    ],
+    "rms": 2.917191457563569e-10,
+    "first_Eh": [
+      -537.2310404833978,
+      -537.0230133111684,
+      -537.0021313161988,
+      -537.001285824047,
+      -536.9693498333837
+    ],
+    "rejected": 0,
+    "first_three_s": [
+      8.11528920382,
+      7.52642307244,
+      7.61713141762
+    ],
+    "first_three_residuals": [
+      9,
+      8,
+      8
+    ],
+    "update_mean_s": 12.49901189248818,
+    "macro_update_s": [
+      8.11528920382,
+      7.52642307244,
+      7.61713141762,
+      7.87588809058,
+      7.52275763452,
+      7.70732364431,
+      7.67043925636,
+      7.40502990782,
+      24.7406313326,
+      26.4654497076,
+      24.8427675497
+    ]
+  },
+  "checks": {
+    "first_Eh": {
+      "states": {
+        "count": 5,
+        "max_error_Eh": 1.4767920220037922e-10,
+        "worst": [
+          2
+        ],
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "gaps": {
+        "count": 10,
+        "max_error_Eh": 1.3642420526593924e-12,
+        "worst": [
+          2,
+          4
+        ],
+        "abs_fallback": 7,
+        "failed": 3
+      }
+    },
+    "final_Eh": {
+      "states": {
+        "count": 5,
+        "max_error_Eh": 4.354205884737894e-11,
+        "worst": [
+          3
+        ],
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "gaps": {
+        "count": 10,
+        "max_error_Eh": 3.637978807091713e-12,
+        "worst": [
+          1,
+          3
+        ],
+        "abs_fallback": 2,
+        "failed": 8
+      }
+    },
+    "hf": {
+      "error": 1.3437784218695015e-10,
+      "abs_fallback": 0,
+      "failed": 0
+    },
+    "state_deltas_Eh": [
+      -4.0245140553452075e-11,
+      -3.9904080040287226e-11,
+      -4.126832209294662e-11,
+      -4.354205884737894e-11,
+      -4.274625098332763e-11
+    ]
+  },
+  "speedup": {
+    "process_s": 28.851549755301797,
+    "rhf_casscf_s": 31.180679785330952,
+    "methods_s": 31.449197860962567,
+    "HF": 12.353909465020575,
+    "CASSCF": 45.51419558359622
+  }
+}

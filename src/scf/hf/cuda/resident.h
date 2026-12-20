@@ -17,15 +17,18 @@ struct SCFStep {
 class ResidentSCF {
  public:
   virtual ~ResidentSCF() = default;
-  virtual void initialize(const double* atomic_density, const double* orthogonalizer,
+  virtual int initialize(const double* atomic_density, double overlap_threshold,
                           const double* core, const double* overlap) = 0;
   virtual SCFStep evaluate(double nuclear, double threshold) = 0;
   virtual void advance(double level_shift) = 0;
   virtual void download(double* coefficients, double* eigenvalues, double* density) = 0;
 };
 
+bool resident_scf_available();
+
 // Reserve SCF storage before the DF planner allocates resident planes.
-std::unique_ptr<ResidentSCF> make_resident_scf(DFBackend&, int nao, int nmo, int nocc, int history);
+std::unique_ptr<ResidentSCF> make_resident_scf(DFBackend&, int nao, int nmo, int nocc, int history,
+                                               bool adaptive, bool allow_ozaki);
 
 }  // namespace gpu
 }  // namespace bagel

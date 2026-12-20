@@ -1,4 +1,4 @@
-"""Write deterministic synthetic TPE geometries for DF-RHF performance tests."""
+"""Generate portable DF-RHF and CASSCF energy fixtures for one GPU."""
 from math import cos, sin, pi, sqrt, dist
 from pathlib import Path
 import argparse
@@ -33,6 +33,20 @@ def make(n):
     assert min(dist(a['xyz'],b['xyz']) for i,a in enumerate(atoms) for b in atoms[:i]) > 1.
     return dict(title='molecule', basis='aug-cc-pvdz', df_basis='aug-cc-pvdz-jkfit',
                 angstrom=True, geometry=atoms)
+
+
+def tpe_casscf_cases(molecule, hf, cas):
+    """The four atomic-start controls. Keep all fixture choices out of the solver."""
+    gpu = dict(molecule['gpu'], reference_metric=False, metric_inverse='spectral',
+               reuse_cas_df=True, ozaki2_metric_moduli=20, cumulative_recovery=True,
+               adaptive_precision=True)
+    for nact, added, table in [(8, [], 'cas8.bgcsf'), (10, [83, 113], 'cas10-10.bgcsf')]:
+        active = sorted(cas['active'] + added)
+        for states in (2, 3):
+            method = dict(cas, nstate=states, nact=nact, nclosed=88-nact//2, active=active,
+                          csf_table=table, maxiter=300, maxiter_fci=100)
+            blocks = [dict(molecule, gpu=gpu), dict(hf, thresh=1.e-10), method]
+            yield f'tpe1-sa{states}-cas{nact}.json', dict(bagel=blocks)
 
 
 if __name__ == '__main__':
@@ -74,3 +88,17 @@ if __name__ == '__main__':
                 resident = dict(mol, gpu=dict(mol['gpu'], resident_scf=True))
                 (args.directory/f'tpe{n}-resident.json').write_text(
                     json.dumps(dict(bagel=[resident, hf]), indent=2)+'\n')
+            if mode == 'pipeline' and n == 1:
+                # Fixed MO indices for this synthetic monomer only (BAGEL starts at 1).
+                cas = dict(title='casscf', nstate=2, nact=8, nclosed=84, nspin=0, charge=0,
+                           active=[80, 86, 87, 88, 104, 109, 111, 112],
+                           ci_basis='csf', csf_table='cas8.bgcsf', thresh=1.e-8, maxiter=100,
+                           casscf_opt=dict(enabled=True, profile=True))
+                (args.directory/'tpe1-casscf.json').write_text(
+                    json.dumps(dict(bagel=[mol, hf, cas]), indent=2)+'\n')
+                short = dict(cas, maxiter=3, conv_ignore=True, maxiter_fci=100)
+                cached = dict(mol, gpu=dict(mol['gpu'], memory_fraction=.95))
+                (args.directory/'tpe1-casscf-iter.json').write_text(
+                    json.dumps(dict(bagel=[cached, hf, short]), indent=2)+'\n')
+                for name, data in tpe_casscf_cases(cached, hf, cas):
+                    (args.directory / name).write_text(json.dumps(data, indent=2)+'\n')

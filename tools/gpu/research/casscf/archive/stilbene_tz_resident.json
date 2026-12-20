@@ -1,0 +1,3691 @@
+{
+  "location": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219",
+  "geometry_source": "synthetic trans-stilbene",
+  "sha256": {
+    "r7/link": "7caa56198232f01647b81ef96c68c24a067f2e4de98b7689a92c78f12446d2ba",
+    "r7/probe": "82bf87084dde8e8839a8ea6af13c9e86de7edc44c3d621eb89b2d3273a465431",
+    "cas6.bgcsf": "0438adac6c2bc2335da8f80f4708d26ade1bf5b6e5d4b28904a9199a84c8fa80",
+    "r5/probe": "7f6d6b59ae0972ff5c711532e6c2b8d5dd81059aff7e3ccab0f6f7e166fb5a98",
+    "r6/probe": "da850b5e84a6cb019f1defdf42f6af6fb7546b79c2ceb1f15f6932499c235362",
+    "r7-mixrun7/input.json": "f8d8fec7e2d157de4468f965c7f506ca60fe0e03e15e9eadae8815bb8f67eda6"
+  },
+  "hardware": {
+    "device": "1 x GeForce RTX 3090",
+    "cpu": "Intel Xeon Silver 4310",
+    "cores": "0-7",
+    "mpi_ranks": 1,
+    "threads": 8
+  },
+  "gpu_input": {
+    "bagel": [
+      {
+        "title": "molecule",
+        "basis": "cc-pvtz",
+        "df_basis": "cc-pvtz-jkfit",
+        "angstrom": true,
+        "geometry": [
+          {
+            "atom": "C",
+            "xyz": [
+              0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              1.21,
+              -0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.8025,
+              3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.345,
+              4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4385780964,
+              3.6756553998,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.9202499491,
+              4.6013373372,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              0.7410780964,
+              2.4675499615,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.3197500509,
+              2.4535943359,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4075,
+              1.2773874706,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.7714219036,
+              1.2953304179,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.2897500509,
+              0.3696484805,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              3.4689219036,
+              2.5034358562,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              4.5297500509,
+              2.5173914819,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -1.21,
+              0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.8025,
+              -3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.345,
+              -4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4267225593,
+              -3.6825001973,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.8991734388,
+              -4.6135058662,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.7292225593,
+              -2.4743947591,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.3408265612,
+              -2.4657628648,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4075,
+              -1.2773874706,
+              -0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.7832774407,
+              -1.2884856204,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.3108265612,
+              -0.3574799516,
+              0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -3.4807774407,
+              -2.4965910587,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -4.5508265612,
+              -2.5052229529,
+              0.4098086844
+            ]
+          }
+        ],
+        "gpu": {
+          "enabled": true,
+          "device": 0,
+          "profile": true,
+          "verify": false,
+          "integrals": true,
+          "df_storage": "auto",
+          "ozaki2": true,
+          "reference_metric": false,
+          "pipeline": true,
+          "ozaki2_exchange_moduli": 12,
+          "memory_fraction": 0.95,
+          "metric_inverse": "fp64",
+          "resident_scf": true,
+          "ozaki2_metric_moduli": 18,
+          "trial_fp32": true
+        }
+      },
+      {
+        "nstate": 2,
+        "nclosed": 45,
+        "nact": 6,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true
+        },
+        "title": "hf",
+        "report_scf": true,
+        "ci_basis": "csf",
+        "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf"
+      },
+      {
+        "nstate": 2,
+        "nclosed": 45,
+        "nact": 6,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true,
+          "profile": true
+        },
+        "title": "casscf",
+        "ci_basis": "csf",
+        "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf"
+      }
+    ]
+  },
+  "cpu_input": {
+    "bagel": [
+      {
+        "title": "molecule",
+        "basis": "cc-pvtz",
+        "df_basis": "cc-pvtz-jkfit",
+        "angstrom": true,
+        "geometry": [
+          {
+            "atom": "C",
+            "xyz": [
+              0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              1.21,
+              -0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.8025,
+              3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.345,
+              4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4385780964,
+              3.6756553998,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.9202499491,
+              4.6013373372,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              0.7410780964,
+              2.4675499615,
+              0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.3197500509,
+              2.4535943359,
+              0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              1.4075,
+              1.2773874706,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              2.7714219036,
+              1.2953304179,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              3.2897500509,
+              0.3696484805,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              3.4689219036,
+              2.5034358562,
+              -0.2922671577
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              4.5297500509,
+              2.5173914819,
+              -0.5195860582
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.67,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -1.21,
+              0.94,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.8025,
+              -3.6935983471,
+              0.0
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.345,
+              -4.6332359102,
+              0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4267225593,
+              -3.6825001973,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -0.8991734388,
+              -4.6135058662,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -0.7292225593,
+              -2.4743947591,
+              -0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              0.3408265612,
+              -2.4657628648,
+              -0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -1.4075,
+              -1.2773874706,
+              -0.0
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -2.7832774407,
+              -1.2884856204,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -3.3108265612,
+              -0.3574799516,
+              0.4098086844
+            ]
+          },
+          {
+            "atom": "C",
+            "xyz": [
+              -3.4807774407,
+              -2.4965910587,
+              0.230517385
+            ]
+          },
+          {
+            "atom": "H",
+            "xyz": [
+              -4.5508265612,
+              -2.5052229529,
+              0.4098086844
+            ]
+          }
+        ]
+      },
+      {
+        "nstate": 2,
+        "nclosed": 45,
+        "nact": 6,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true
+        },
+        "title": "hf",
+        "report_scf": true,
+        "ci_basis": "csf",
+        "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf"
+      },
+      {
+        "nstate": 2,
+        "nclosed": 45,
+        "nact": 6,
+        "nspin": 0,
+        "charge": 0,
+        "thresh": 1e-08,
+        "maxiter": 300,
+        "casscf_opt": {
+          "enabled": true,
+          "profile": true
+        },
+        "title": "casscf",
+        "probe_initial": true,
+        "ci_basis": "csf",
+        "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf"
+      }
+    ]
+  },
+  "cpu": {
+    "folder": "r5-cpucsf",
+    "process_s": 194.1,
+    "rss_KiB": 7612300,
+    "module_s": {
+      "MOLECULE": 3.01,
+      "HF": 79.21,
+      "CASSCF": 111.16
+    },
+    "hf_cas_s": 190.37,
+    "rhf_Eh": -537.2995204509831,
+    "residual": 9.74819461011982e-09,
+    "iterations": [
+      14,
+      7,
+      84
+    ],
+    "stages_s": {
+      "setup": 12.985,
+      "fci_xform": 14.211,
+      "fci_rdm": 0.146,
+      "fock_q": 5.461,
+      "metric": 1.746,
+      "denom": 9.584,
+      "micro": 56.625,
+      "upd": 1.15,
+      "semi": 3.287
+    },
+    "initial_sha256": "6f775e2e291bf76eb5bd3ddf7406f38c663746c0c6e05051b9f358476c5ab6d1",
+    "rms": 1.289181338166883e-10,
+    "final_Eh": [
+      -537.3320061069987,
+      -537.137822132405
+    ],
+    "steps_Eh": [
+      [
+        -537.3196805960608,
+        -537.1131167979466
+      ],
+      [
+        -537.3271452316436,
+        -537.1289197582167
+      ],
+      [
+        -537.3303456854271,
+        -537.1360226582457
+      ],
+      [
+        -537.3318885959026,
+        -537.137622295248
+      ],
+      [
+        -537.3319917042613,
+        -537.13782768776
+      ],
+      [
+        -537.3320057196615,
+        -537.137822518432
+      ],
+      [
+        -537.3320061069987,
+        -537.137822132405
+      ]
+    ],
+    "updates_s": [
+      13.8323617522,
+      11.3276348226,
+      14.0407826565,
+      14.8132655025,
+      16.8057617024,
+      15.3217643574
+    ]
+  },
+  "mixed": {
+    "median": {
+      "process_s": 3.91,
+      "hf_cas_s": 3.35,
+      "metric_s": 0.117787,
+      "preparation_s": 0.33,
+      "module_s": {
+        "MOLECULE": 0.03,
+        "HF": 1.27,
+        "CASSCF": 2.08
+      },
+      "stages_s": {
+        "setup": 0.021,
+        "fci_xform": 0.567,
+        "fci_rdm": 0.07,
+        "fock_q": 0.12,
+        "metric": 0.012,
+        "denom": 0.243,
+        "micro": 0.754,
+        "upd": 0.022,
+        "semi": 0.075
+      },
+      "substeps_s": {
+        "K": 0.626,
+        "ah": 0.118,
+        "src": 0.072,
+        "vc": 0.117,
+        "act": 0.05
+      }
+    },
+    "peak": {
+      "peak_power_W": 314.92,
+      "peak_memory_MiB": 13129.0,
+      "peak_util_pct": 100.0
+    },
+    "runs": [
+      {
+        "folder": "r7-mixrun3",
+        "process_s": 4.08,
+        "rss_KiB": 757020,
+        "module_s": {
+          "MOLECULE": 0.03,
+          "HF": 1.35,
+          "CASSCF": 2.16
+        },
+        "hf_cas_s": 3.51,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.023,
+          "fci_xform": 0.614,
+          "fci_rdm": 0.073,
+          "fock_q": 0.121,
+          "metric": 0.013,
+          "denom": 0.258,
+          "micro": 0.753,
+          "upd": 0.023,
+          "semi": 0.073
+        },
+        "final_Eh": [
+          -537.3320061070281,
+          -537.1378221324342
+        ],
+        "monitor": {
+          "samples": 41,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 311.28,
+          "peak_memory_MiB": 13129.0,
+          "process_mean_util_pct": 66.83,
+          "process_mean_power_W": 210.29
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.139405,
+        "preparation_s": 0.37,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 12198749437,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          },
+          "CUDA_CAS_TRIAL": {
+            "fp32": 84,
+            "preconditioners": 6,
+            "cache_bytes": 3601181568
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 2.9331204132176936e-11,
+            "worst": [
+              0
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 1.1368683772161603e-13,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "substeps_s": {
+          "K": 0.625,
+          "ah": 0.117,
+          "src": 0.085,
+          "vc": 0.118,
+          "act": 0.05
+        }
+      },
+      {
+        "folder": "r7-mixrun4",
+        "process_s": 3.98,
+        "rss_KiB": 754600,
+        "module_s": {
+          "MOLECULE": 0.03,
+          "HF": 1.35,
+          "CASSCF": 2.11
+        },
+        "hf_cas_s": 3.46,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.023,
+          "fci_xform": 0.572,
+          "fci_rdm": 0.073,
+          "fock_q": 0.121,
+          "metric": 0.013,
+          "denom": 0.257,
+          "micro": 0.754,
+          "upd": 0.023,
+          "semi": 0.075
+        },
+        "final_Eh": [
+          -537.3320061070281,
+          -537.1378221324342
+        ],
+        "monitor": {
+          "samples": 40,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 310.5,
+          "peak_memory_MiB": 13129.0,
+          "process_mean_util_pct": 71.67,
+          "process_mean_power_W": 254.43
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.130553,
+        "preparation_s": 0.36,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 12198749437,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          },
+          "CUDA_CAS_TRIAL": {
+            "fp32": 84,
+            "preconditioners": 6,
+            "cache_bytes": 3601181568
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 2.9331204132176936e-11,
+            "worst": [
+              0
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 1.1368683772161603e-13,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "substeps_s": {
+          "K": 0.625,
+          "ah": 0.118,
+          "src": 0.084,
+          "vc": 0.118,
+          "act": 0.051
+        }
+      },
+      {
+        "folder": "r7-mixrun5",
+        "process_s": 3.84,
+        "rss_KiB": 759552,
+        "module_s": {
+          "MOLECULE": 0.03,
+          "HF": 1.26,
+          "CASSCF": 2.05
+        },
+        "hf_cas_s": 3.31,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.02,
+          "fci_xform": 0.554,
+          "fci_rdm": 0.069,
+          "fock_q": 0.118,
+          "metric": 0.012,
+          "denom": 0.239,
+          "micro": 0.752,
+          "upd": 0.021,
+          "semi": 0.073
+        },
+        "final_Eh": [
+          -537.3320061070281,
+          -537.1378221324342
+        ],
+        "monitor": {
+          "samples": 39,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 314.92,
+          "peak_memory_MiB": 13129.0,
+          "process_mean_util_pct": 75.62,
+          "process_mean_power_W": 260.78
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.11669,
+        "preparation_s": 0.33,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 12198749437,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          },
+          "CUDA_CAS_TRIAL": {
+            "fp32": 84,
+            "preconditioners": 6,
+            "cache_bytes": 3601181568
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 2.9331204132176936e-11,
+            "worst": [
+              0
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 1.1368683772161603e-13,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "substeps_s": {
+          "K": 0.626,
+          "ah": 0.118,
+          "src": 0.069,
+          "vc": 0.117,
+          "act": 0.05
+        }
+      },
+      {
+        "folder": "r7-mixrun6",
+        "process_s": 3.87,
+        "rss_KiB": 756468,
+        "module_s": {
+          "MOLECULE": 0.02,
+          "HF": 1.26,
+          "CASSCF": 2.08
+        },
+        "hf_cas_s": 3.34,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.021,
+          "fci_xform": 0.565,
+          "fci_rdm": 0.07,
+          "fock_q": 0.119,
+          "metric": 0.012,
+          "denom": 0.243,
+          "micro": 0.758,
+          "upd": 0.022,
+          "semi": 0.075
+        },
+        "final_Eh": [
+          -537.3320061070281,
+          -537.1378221324342
+        ],
+        "monitor": {
+          "samples": 39,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 313.41,
+          "peak_memory_MiB": 13129.0,
+          "process_mean_util_pct": 71.36,
+          "process_mean_power_W": 250.62
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.117787,
+        "preparation_s": 0.33,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 12198749437,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          },
+          "CUDA_CAS_TRIAL": {
+            "fp32": 84,
+            "preconditioners": 6,
+            "cache_bytes": 3601181568
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 2.9331204132176936e-11,
+            "worst": [
+              0
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 1.1368683772161603e-13,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "substeps_s": {
+          "K": 0.63,
+          "ah": 0.119,
+          "src": 0.072,
+          "vc": 0.117,
+          "act": 0.049
+        }
+      },
+      {
+        "folder": "r7-mixrun7",
+        "process_s": 3.91,
+        "rss_KiB": 754656,
+        "module_s": {
+          "MOLECULE": 0.03,
+          "HF": 1.27,
+          "CASSCF": 2.08
+        },
+        "hf_cas_s": 3.35,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.02,
+          "fci_xform": 0.567,
+          "fci_rdm": 0.069,
+          "fock_q": 0.12,
+          "metric": 0.012,
+          "denom": 0.241,
+          "micro": 0.757,
+          "upd": 0.021,
+          "semi": 0.076
+        },
+        "final_Eh": [
+          -537.3320061070281,
+          -537.1378221324342
+        ],
+        "monitor": {
+          "samples": 39,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 312.5,
+          "peak_memory_MiB": 13129.0,
+          "process_mean_util_pct": 74.56,
+          "process_mean_power_W": 262.01
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.117335,
+        "preparation_s": 0.33,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 12198749437,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          },
+          "CUDA_CAS_TRIAL": {
+            "fp32": 84,
+            "preconditioners": 6,
+            "cache_bytes": 3601181568
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 2.9331204132176936e-11,
+            "worst": [
+              0
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 1.1368683772161603e-13,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "substeps_s": {
+          "K": 0.629,
+          "ah": 0.119,
+          "src": 0.07,
+          "vc": 0.117,
+          "act": 0.049
+        }
+      }
+    ],
+    "diagnostic": {
+      "folder": "r7-mixdiag1",
+      "process_s": 4.42,
+      "rss_KiB": 754328,
+      "module_s": {
+        "MOLECULE": 0.03,
+        "HF": 1.45,
+        "CASSCF": 2.38
+      },
+      "hf_cas_s": 3.83,
+      "rhf_Eh": -537.2995204510347,
+      "residual": 9.748176173878793e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 0.03,
+        "fci_xform": 0.688,
+        "fci_rdm": 0.081,
+        "fock_q": 0.135,
+        "metric": 0.017,
+        "denom": 0.287,
+        "micro": 0.807,
+        "upd": 0.029,
+        "semi": 0.077
+      },
+      "final_Eh": [
+        -537.3320061070281,
+        -537.1378221324342
+      ],
+      "monitor": {
+        "samples": 44,
+        "peak_util_pct": 98.0,
+        "peak_power_W": 306.89,
+        "peak_memory_MiB": 13129.0,
+        "process_mean_util_pct": 65.52,
+        "process_mean_power_W": 246.15
+      },
+      "metric": "cuda method=fp64 moduli=0",
+      "metric_s": 0.161287,
+      "preparation_s": 0.38,
+      "devices": {
+        "CUDA_SCF_TRANSFERS": {
+          "iteration_h2d": 0,
+          "iteration_d2h": 484,
+          "diis_mapped_read_bytes": 0,
+          "diis_mapped_write_bytes": 0
+        },
+        "CUDA_HANDOFF": {
+          "raw_bytes": 2030890848,
+          "reuse_whitened": 1,
+          "raw_host_bytes": 0
+        },
+        "CUDA_CAS_DEFERRED": {
+          "writes": 13,
+          "downloads": 1,
+          "saved_bytes": 496516608
+        },
+        "CUDA_CI": {
+          "rows": 175,
+          "states": 2,
+          "solves": 7,
+          "iterations": 0,
+          "davidson_images": 0,
+          "model_audit_images": 16,
+          "rdm": 8,
+          "natural": 7,
+          "schur_calls": 48,
+          "schur_images": 0,
+          "mo": 7,
+          "semi": 1,
+          "denominator": 6,
+          "transport": 7,
+          "peak_bytes": 12198749437,
+          "dense_solves": 7,
+          "spectral_schur": 48
+        },
+        "CUDA_CAS_HESSIAN": {
+          "steps": 84,
+          "updates": 6,
+          "uploads": 6,
+          "cache_bytes": 8797104
+        },
+        "CUDA_CAS_TRIAL": {
+          "fp32": 84,
+          "preconditioners": 6,
+          "cache_bytes": 3601181568
+        }
+      },
+      "active_eri_error": 2.03553e-16,
+      "reference": "r5-cpucsf",
+      "checks": {
+        "rhf": {
+          "error": 5.161382432561368e-11,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "count": 2,
+          "max_error_Eh": 2.9331204132176936e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 1.1368683772161603e-13,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "initial_sha256": "0ac1e694dcf44ae01b62454f20aa43d507dcd86ed482b283cb2edf699c4b699d",
+      "rms": 1.4186908333956298e-10,
+      "steps_Eh": [
+        [
+          -537.3196805960907,
+          -537.1131167979764
+        ],
+        [
+          -537.3271452392169,
+          -537.1289197682702
+        ],
+        [
+          -537.3303456617531,
+          -537.1360226492787
+        ],
+        [
+          -537.3318885935379,
+          -537.1376222985948
+        ],
+        [
+          -537.3319917022767,
+          -537.1378276892219
+        ],
+        [
+          -537.332005719511,
+          -537.1378225186386
+        ],
+        [
+          -537.3320061070281,
+          -537.1378221324342
+        ]
+      ],
+      "updates_s": [
+        0.364753659815,
+        0.204998224974,
+        0.241309339181,
+        0.288929076865,
+        0.320481551811,
+        0.30177795887
+      ],
+      "macro_states": {
+        "count": 14,
+        "abs_fallback": 0,
+        "failed": 8,
+        "max_error_Eh": [
+          2.9899638320785016e-11,
+          1.0053440746560227e-08,
+          2.36740334003116e-08,
+          3.3468268156866543e-09,
+          1.984631126106251e-09,
+          2.0656898414017633e-10,
+          2.9331204132176936e-11
+        ]
+      },
+      "macro_gaps": {
+        "count": 7,
+        "abs_fallback": 0,
+        "failed": 5,
+        "max_error_Eh": [
+          1.1368683772161603e-13,
+          2.4801920517347753e-09,
+          1.4707097761856858e-08,
+          5.711513040296268e-09,
+          3.4465301723685116e-09,
+          3.5709035728359595e-10,
+          1.1368683772161603e-13
+        ]
+      },
+      "substeps_s": {
+        "K": 0.657,
+        "ah": 0.135,
+        "src": 0.105,
+        "vc": 0.12,
+        "act": 0.055
+      }
+    }
+  },
+  "standard": {
+    "median": {
+      "process_s": 4.84,
+      "hf_cas_s": 4.32,
+      "metric_s": 0.117421,
+      "preparation_s": 0.33,
+      "module_s": {
+        "MOLECULE": 0.03,
+        "HF": 1.27,
+        "CASSCF": 3.05
+      },
+      "stages_s": {
+        "setup": 0.02,
+        "fci_xform": 0.519,
+        "fci_rdm": 0.069,
+        "fock_q": 0.118,
+        "metric": 0.012,
+        "denom": 0.361,
+        "micro": 1.658,
+        "upd": 0.022,
+        "semi": 0.074
+      },
+      "substeps_s": {
+        "K": 1.526,
+        "ah": 0.123,
+        "src": 0.191,
+        "vc": 0.116,
+        "act": 0.05
+      }
+    },
+    "peak": {
+      "peak_power_W": 342.31,
+      "peak_memory_MiB": 10539.0,
+      "peak_util_pct": 100.0
+    },
+    "runs": [
+      {
+        "folder": "r7-fastrun2",
+        "process_s": 4.87,
+        "rss_KiB": 718872,
+        "module_s": {
+          "MOLECULE": 0.03,
+          "HF": 1.27,
+          "CASSCF": 3.07
+        },
+        "hf_cas_s": 4.34,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.02,
+          "fci_xform": 0.553,
+          "fci_rdm": 0.069,
+          "fock_q": 0.119,
+          "metric": 0.012,
+          "denom": 0.361,
+          "micro": 1.653,
+          "upd": 0.022,
+          "semi": 0.074
+        },
+        "final_Eh": [
+          -537.3320061070265,
+          -537.1378221324364
+        ],
+        "monitor": {
+          "samples": 49,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 342.31,
+          "peak_memory_MiB": 10539.0,
+          "process_mean_util_pct": 80.47,
+          "process_mean_power_W": 281.72
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.119226,
+        "preparation_s": 0.33,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 9806818061,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 3.149125404888764e-11,
+            "worst": [
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 3.751665644813329e-12,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 1
+          }
+        },
+        "substeps_s": {
+          "K": 1.521,
+          "ah": 0.123,
+          "src": 0.19,
+          "vc": 0.116,
+          "act": 0.05
+        }
+      },
+      {
+        "folder": "r7-fastrun3",
+        "process_s": 4.83,
+        "rss_KiB": 714592,
+        "module_s": {
+          "MOLECULE": 0.03,
+          "HF": 1.25,
+          "CASSCF": 3.03
+        },
+        "hf_cas_s": 4.28,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.02,
+          "fci_xform": 0.51,
+          "fci_rdm": 0.069,
+          "fock_q": 0.118,
+          "metric": 0.012,
+          "denom": 0.361,
+          "micro": 1.658,
+          "upd": 0.022,
+          "semi": 0.075
+        },
+        "final_Eh": [
+          -537.3320061070265,
+          -537.1378221324364
+        ],
+        "monitor": {
+          "samples": 48,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 339.75,
+          "peak_memory_MiB": 10539.0,
+          "process_mean_util_pct": 80.67,
+          "process_mean_power_W": 286.99
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.117421,
+        "preparation_s": 0.33,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 9806818061,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 3.149125404888764e-11,
+            "worst": [
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 3.751665644813329e-12,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 1
+          }
+        },
+        "substeps_s": {
+          "K": 1.526,
+          "ah": 0.123,
+          "src": 0.191,
+          "vc": 0.117,
+          "act": 0.049
+        }
+      },
+      {
+        "folder": "r7-fastrun4",
+        "process_s": 4.84,
+        "rss_KiB": 720820,
+        "module_s": {
+          "MOLECULE": 0.03,
+          "HF": 1.27,
+          "CASSCF": 3.05
+        },
+        "hf_cas_s": 4.32,
+        "rhf_Eh": -537.2995204510347,
+        "residual": 9.748176173878793e-09,
+        "iterations": [
+          14,
+          7,
+          84
+        ],
+        "stages_s": {
+          "setup": 0.022,
+          "fci_xform": 0.519,
+          "fci_rdm": 0.069,
+          "fock_q": 0.118,
+          "metric": 0.012,
+          "denom": 0.362,
+          "micro": 1.66,
+          "upd": 0.022,
+          "semi": 0.074
+        },
+        "final_Eh": [
+          -537.3320061070265,
+          -537.1378221324364
+        ],
+        "monitor": {
+          "samples": 49,
+          "peak_util_pct": 100.0,
+          "peak_power_W": 341.14,
+          "peak_memory_MiB": 10539.0,
+          "process_mean_util_pct": 82.02,
+          "process_mean_power_W": 287.44
+        },
+        "metric": "cuda method=fp64 moduli=0",
+        "metric_s": 0.116512,
+        "preparation_s": 0.33,
+        "devices": {
+          "CUDA_SCF_TRANSFERS": {
+            "iteration_h2d": 0,
+            "iteration_d2h": 484,
+            "diis_mapped_read_bytes": 0,
+            "diis_mapped_write_bytes": 0
+          },
+          "CUDA_HANDOFF": {
+            "raw_bytes": 2030890848,
+            "reuse_whitened": 1,
+            "raw_host_bytes": 0
+          },
+          "CUDA_CAS_DEFERRED": {
+            "writes": 13,
+            "downloads": 1,
+            "saved_bytes": 496516608
+          },
+          "CUDA_CI": {
+            "rows": 175,
+            "states": 2,
+            "solves": 7,
+            "iterations": 0,
+            "davidson_images": 0,
+            "model_audit_images": 16,
+            "rdm": 8,
+            "natural": 7,
+            "schur_calls": 48,
+            "schur_images": 0,
+            "mo": 7,
+            "semi": 1,
+            "denominator": 6,
+            "transport": 7,
+            "peak_bytes": 9806818061,
+            "dense_solves": 7,
+            "spectral_schur": 48
+          },
+          "CUDA_CAS_HESSIAN": {
+            "steps": 84,
+            "updates": 6,
+            "uploads": 6,
+            "cache_bytes": 8797104
+          }
+        },
+        "active_eri_error": 2.03553e-16,
+        "reference": "r5-cpucsf",
+        "checks": {
+          "rhf": {
+            "error": 5.161382432561368e-11,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "states": {
+            "count": 2,
+            "max_error_Eh": 3.149125404888764e-11,
+            "worst": [
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "gaps": {
+            "count": 1,
+            "max_error_Eh": 3.751665644813329e-12,
+            "worst": [
+              0,
+              1
+            ],
+            "abs_fallback": 0,
+            "failed": 1
+          }
+        },
+        "substeps_s": {
+          "K": 1.527,
+          "ah": 0.124,
+          "src": 0.191,
+          "vc": 0.116,
+          "act": 0.05
+        }
+      }
+    ],
+    "diagnostic": {
+      "folder": "r4-fastdiag1",
+      "process_s": 4.92,
+      "rss_KiB": 722560,
+      "module_s": {
+        "MOLECULE": 0.02,
+        "HF": 1.32,
+        "CASSCF": 3.08
+      },
+      "hf_cas_s": 4.4,
+      "rhf_Eh": -537.2995204510347,
+      "residual": 9.748176173878793e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 0.02,
+        "fci_xform": 0.557,
+        "fci_rdm": 0.069,
+        "fock_q": 0.118,
+        "metric": 0.012,
+        "denom": 0.361,
+        "micro": 1.657,
+        "upd": 0.022,
+        "semi": 0.074
+      },
+      "final_Eh": [
+        -537.3320061070265,
+        -537.1378221324364
+      ],
+      "monitor": {
+        "samples": 49,
+        "peak_util_pct": 100.0,
+        "peak_power_W": 343.65,
+        "peak_memory_MiB": 10539.0,
+        "process_mean_util_pct": 77.31,
+        "process_mean_power_W": 272.94
+      },
+      "metric": "cuda method=fp64 moduli=0",
+      "metric_s": 0.115451,
+      "preparation_s": 0.32,
+      "devices": {
+        "CUDA_SCF_TRANSFERS": {
+          "iteration_h2d": 0,
+          "iteration_d2h": 484,
+          "diis_mapped_read_bytes": 0,
+          "diis_mapped_write_bytes": 0
+        },
+        "CUDA_HANDOFF": {
+          "raw_bytes": 2030890848,
+          "reuse_whitened": 1,
+          "raw_host_bytes": 0
+        },
+        "CUDA_CAS_DEFERRED": {
+          "writes": 13,
+          "downloads": 1,
+          "saved_bytes": 496516608
+        },
+        "CUDA_CI": {
+          "rows": 175,
+          "states": 2,
+          "solves": 7,
+          "iterations": 0,
+          "davidson_images": 0,
+          "model_audit_images": 16,
+          "rdm": 8,
+          "natural": 7,
+          "schur_calls": 48,
+          "schur_images": 0,
+          "mo": 7,
+          "semi": 1,
+          "denominator": 6,
+          "transport": 7,
+          "peak_bytes": 9806818061,
+          "dense_solves": 7,
+          "spectral_schur": 48
+        },
+        "CUDA_CAS_HESSIAN": {
+          "steps": 84,
+          "updates": 6,
+          "uploads": 6,
+          "cache_bytes": 8797104
+        }
+      },
+      "active_eri_error": 2.03553e-16,
+      "reference": "r5-cpucsf",
+      "checks": {
+        "rhf": {
+          "error": 5.161382432561368e-11,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "count": 2,
+          "max_error_Eh": 3.149125404888764e-11,
+          "worst": [
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 3.751665644813329e-12,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 1
+        }
+      },
+      "initial_sha256": "0ac1e694dcf44ae01b62454f20aa43d507dcd86ed482b283cb2edf699c4b699d",
+      "rms": 1.325123416589367e-10,
+      "steps_Eh": [
+        [
+          -537.3196805960907,
+          -537.1131167979764
+        ],
+        [
+          -537.3271452336917,
+          -537.1289197628403
+        ],
+        [
+          -537.3303456704123,
+          -537.1360226437743
+        ],
+        [
+          -537.3318885946946,
+          -537.1376222942611
+        ],
+        [
+          -537.3319917042382,
+          -537.137827687712
+        ],
+        [
+          -537.3320057196753,
+          -537.1378225184746
+        ],
+        [
+          -537.3320061070265,
+          -537.1378221324364
+        ]
+      ],
+      "updates_s": [
+        0.500233424827,
+        0.312155395746,
+        0.369010938331,
+        0.44469451718,
+        0.503013234586,
+        0.461085030809
+      ],
+      "macro_states": {
+        "count": 14,
+        "abs_fallback": 0,
+        "failed": 6,
+        "max_error_Eh": [
+          2.9899638320785016e-11,
+          4.623530003300402e-09,
+          1.5014848031569272e-08,
+          1.2079226507921703e-09,
+          4.7975845518521965e-11,
+          4.263256414560601e-11,
+          3.149125404888764e-11
+        ]
+      },
+      "macro_gaps": {
+        "count": 7,
+        "abs_fallback": 0,
+        "failed": 6,
+        "max_error_Eh": [
+          1.1368683772161603e-13,
+          2.5754616217454895e-09,
+          5.434230843093246e-10,
+          2.2100721253082156e-10,
+          2.489741746103391e-11,
+          2.887645678129047e-11,
+          3.751665644813329e-12
+        ]
+      },
+      "substeps_s": {
+        "K": 1.524,
+        "ah": 0.124,
+        "src": 0.191,
+        "vc": 0.116,
+        "act": 0.049
+      }
+    }
+  },
+  "tight_ci": {
+    "gpu_input": {
+      "bagel": [
+        {
+          "title": "molecule",
+          "basis": "cc-pvtz",
+          "df_basis": "cc-pvtz-jkfit",
+          "angstrom": true,
+          "geometry": [
+            {
+              "atom": "C",
+              "xyz": [
+                0.67,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                1.21,
+                -0.94,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                2.8025,
+                3.6935983471,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                3.345,
+                4.6332359102,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                1.4385780964,
+                3.6756553998,
+                0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                0.9202499491,
+                4.6013373372,
+                0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                0.7410780964,
+                2.4675499615,
+                0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -0.3197500509,
+                2.4535943359,
+                0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                1.4075,
+                1.2773874706,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                2.7714219036,
+                1.2953304179,
+                -0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                3.2897500509,
+                0.3696484805,
+                -0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                3.4689219036,
+                2.5034358562,
+                -0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                4.5297500509,
+                2.5173914819,
+                -0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -0.67,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -1.21,
+                0.94,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -2.8025,
+                -3.6935983471,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -3.345,
+                -4.6332359102,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -1.4267225593,
+                -3.6825001973,
+                -0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -0.8991734388,
+                -4.6135058662,
+                -0.4098086844
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -0.7292225593,
+                -2.4743947591,
+                -0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                0.3408265612,
+                -2.4657628648,
+                -0.4098086844
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -1.4075,
+                -1.2773874706,
+                -0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -2.7832774407,
+                -1.2884856204,
+                0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -3.3108265612,
+                -0.3574799516,
+                0.4098086844
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -3.4807774407,
+                -2.4965910587,
+                0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -4.5508265612,
+                -2.5052229529,
+                0.4098086844
+              ]
+            }
+          ],
+          "gpu": {
+            "enabled": true,
+            "device": 0,
+            "profile": true,
+            "verify": false,
+            "integrals": true,
+            "df_storage": "auto",
+            "ozaki2": true,
+            "reference_metric": false,
+            "pipeline": true,
+            "ozaki2_exchange_moduli": 12,
+            "memory_fraction": 0.95,
+            "metric_inverse": "fp64",
+            "resident_scf": true,
+            "ozaki2_metric_moduli": 18
+          }
+        },
+        {
+          "nstate": 2,
+          "nclosed": 45,
+          "nact": 6,
+          "nspin": 0,
+          "charge": 0,
+          "thresh": 1e-08,
+          "maxiter": 300,
+          "casscf_opt": {
+            "enabled": true
+          },
+          "title": "hf",
+          "report_scf": true,
+          "ci_basis": "csf",
+          "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf"
+        },
+        {
+          "nstate": 2,
+          "nclosed": 45,
+          "nact": 6,
+          "nspin": 0,
+          "charge": 0,
+          "thresh": 1e-08,
+          "maxiter": 300,
+          "casscf_opt": {
+            "enabled": true,
+            "profile": true
+          },
+          "title": "casscf",
+          "probe_initial": true,
+          "ci_basis": "csf",
+          "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf",
+          "thresh_fci": 1e-12
+        }
+      ]
+    },
+    "cpu_input": {
+      "bagel": [
+        {
+          "title": "molecule",
+          "basis": "cc-pvtz",
+          "df_basis": "cc-pvtz-jkfit",
+          "angstrom": true,
+          "geometry": [
+            {
+              "atom": "C",
+              "xyz": [
+                0.67,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                1.21,
+                -0.94,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                2.8025,
+                3.6935983471,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                3.345,
+                4.6332359102,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                1.4385780964,
+                3.6756553998,
+                0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                0.9202499491,
+                4.6013373372,
+                0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                0.7410780964,
+                2.4675499615,
+                0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -0.3197500509,
+                2.4535943359,
+                0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                1.4075,
+                1.2773874706,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                2.7714219036,
+                1.2953304179,
+                -0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                3.2897500509,
+                0.3696484805,
+                -0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                3.4689219036,
+                2.5034358562,
+                -0.2922671577
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                4.5297500509,
+                2.5173914819,
+                -0.5195860582
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -0.67,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -1.21,
+                0.94,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -2.8025,
+                -3.6935983471,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -3.345,
+                -4.6332359102,
+                0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -1.4267225593,
+                -3.6825001973,
+                -0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -0.8991734388,
+                -4.6135058662,
+                -0.4098086844
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -0.7292225593,
+                -2.4743947591,
+                -0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                0.3408265612,
+                -2.4657628648,
+                -0.4098086844
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -1.4075,
+                -1.2773874706,
+                -0.0
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -2.7832774407,
+                -1.2884856204,
+                0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -3.3108265612,
+                -0.3574799516,
+                0.4098086844
+              ]
+            },
+            {
+              "atom": "C",
+              "xyz": [
+                -3.4807774407,
+                -2.4965910587,
+                0.230517385
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                -4.5508265612,
+                -2.5052229529,
+                0.4098086844
+              ]
+            }
+          ]
+        },
+        {
+          "nstate": 2,
+          "nclosed": 45,
+          "nact": 6,
+          "nspin": 0,
+          "charge": 0,
+          "thresh": 1e-08,
+          "maxiter": 300,
+          "casscf_opt": {
+            "enabled": true
+          },
+          "title": "hf",
+          "report_scf": true,
+          "ci_basis": "csf",
+          "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf"
+        },
+        {
+          "nstate": 2,
+          "nclosed": 45,
+          "nact": 6,
+          "nspin": 0,
+          "charge": 0,
+          "thresh": 1e-08,
+          "maxiter": 300,
+          "casscf_opt": {
+            "enabled": true,
+            "profile": true
+          },
+          "title": "casscf",
+          "probe_initial": true,
+          "ci_basis": "csf",
+          "csf_table": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219/cas6.bgcsf",
+          "thresh_fci": 1e-12
+        }
+      ]
+    },
+    "gpu": {
+      "folder": "r7-tightdiag2",
+      "process_s": 4.91,
+      "rss_KiB": 720504,
+      "module_s": {
+        "MOLECULE": 0.03,
+        "HF": 1.27,
+        "CASSCF": 3.09
+      },
+      "hf_cas_s": 4.36,
+      "rhf_Eh": -537.2995204510347,
+      "residual": 9.748176173878793e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 0.021,
+        "fci_xform": 0.566,
+        "fci_rdm": 0.069,
+        "fock_q": 0.119,
+        "metric": 0.012,
+        "denom": 0.36,
+        "micro": 1.656,
+        "upd": 0.022,
+        "semi": 0.076
+      },
+      "final_Eh": [
+        -537.3320061070265,
+        -537.1378221324364
+      ],
+      "monitor": {
+        "samples": 49,
+        "peak_util_pct": 100.0,
+        "peak_power_W": 343.55,
+        "peak_memory_MiB": 10539.0,
+        "process_mean_util_pct": 79.51,
+        "process_mean_power_W": 284.63
+      },
+      "metric": "cuda method=fp64 moduli=0",
+      "metric_s": 0.117732,
+      "preparation_s": 0.33,
+      "devices": {
+        "CUDA_SCF_TRANSFERS": {
+          "iteration_h2d": 0,
+          "iteration_d2h": 484,
+          "diis_mapped_read_bytes": 0,
+          "diis_mapped_write_bytes": 0
+        },
+        "CUDA_HANDOFF": {
+          "raw_bytes": 2030890848,
+          "reuse_whitened": 1,
+          "raw_host_bytes": 0
+        },
+        "CUDA_CAS_DEFERRED": {
+          "writes": 13,
+          "downloads": 1,
+          "saved_bytes": 496516608
+        },
+        "CUDA_CI": {
+          "rows": 175,
+          "states": 2,
+          "solves": 7,
+          "iterations": 0,
+          "davidson_images": 0,
+          "model_audit_images": 16,
+          "rdm": 8,
+          "natural": 7,
+          "schur_calls": 48,
+          "schur_images": 0,
+          "mo": 7,
+          "semi": 1,
+          "denominator": 6,
+          "transport": 7,
+          "peak_bytes": 9806818061,
+          "dense_solves": 7,
+          "spectral_schur": 48
+        },
+        "CUDA_CAS_HESSIAN": {
+          "steps": 84,
+          "updates": 6,
+          "uploads": 6,
+          "cache_bytes": 8797104
+        }
+      },
+      "active_eri_error": 2.03553e-16,
+      "reference": "r6-cputight",
+      "checks": {
+        "rhf": {
+          "error": 5.161382432561368e-11,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "count": 2,
+          "max_error_Eh": 3.512923285597935e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 6.821210263296962e-12,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 1
+        }
+      },
+      "initial_sha256": "0ac1e694dcf44ae01b62454f20aa43d507dcd86ed482b283cb2edf699c4b699d",
+      "rms": 1.325123416589367e-10,
+      "steps_Eh": [
+        [
+          -537.3196805960907,
+          -537.1131167979764
+        ],
+        [
+          -537.3271452336917,
+          -537.1289197628403
+        ],
+        [
+          -537.3303456704123,
+          -537.1360226437743
+        ],
+        [
+          -537.3318885946946,
+          -537.1376222942611
+        ],
+        [
+          -537.3319917042382,
+          -537.137827687712
+        ],
+        [
+          -537.3320057196753,
+          -537.1378225184746
+        ],
+        [
+          -537.3320061070265,
+          -537.1378221324364
+        ]
+      ],
+      "updates_s": [
+        0.498766962439,
+        0.310257624835,
+        0.371733354405,
+        0.446526875719,
+        0.506035940722,
+        0.459934934974
+      ],
+      "macro_states": {
+        "count": 14,
+        "abs_fallback": 0,
+        "failed": 0,
+        "max_error_Eh": [
+          2.9899638320785016e-11,
+          2.717115421546623e-11,
+          4.7975845518521965e-11,
+          3.0468072509393096e-11,
+          3.0240698833949864e-11,
+          3.205968823749572e-11,
+          3.512923285597935e-11
+        ]
+      },
+      "macro_gaps": {
+        "count": 7,
+        "abs_fallback": 1,
+        "failed": 6,
+        "max_error_Eh": [
+          2.2737367544323206e-13,
+          7.617018127348274e-12,
+          6.480149750132114e-12,
+          6.934897101018578e-12,
+          4.888534022029489e-12,
+          6.707523425575346e-12,
+          6.821210263296962e-12
+        ]
+      }
+    },
+    "cpu": {
+      "folder": "r6-cputight",
+      "process_s": 208.42,
+      "rss_KiB": 7613524,
+      "module_s": {
+        "MOLECULE": 2.93,
+        "HF": 82.57,
+        "CASSCF": 122.21
+      },
+      "hf_cas_s": 204.78,
+      "rhf_Eh": -537.2995204509831,
+      "residual": 9.74819461011982e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 13.576,
+        "fci_xform": 16.639,
+        "fci_rdm": 0.153,
+        "fock_q": 7.37,
+        "metric": 1.993,
+        "denom": 11.191,
+        "micro": 60.744,
+        "upd": 1.272,
+        "semi": 3.281
+      },
+      "initial_sha256": "6f775e2e291bf76eb5bd3ddf7406f38c663746c0c6e05051b9f358476c5ab6d1",
+      "rms": 1.3250862946424681e-10,
+      "final_Eh": [
+        -537.3320061069913,
+        -537.1378221324081
+      ],
+      "steps_Eh": [
+        [
+          -537.3196805960608,
+          -537.1131167979468
+        ],
+        [
+          -537.3271452336645,
+          -537.1289197628207
+        ],
+        [
+          -537.3303456703643,
+          -537.1360226437328
+        ],
+        [
+          -537.3318885946642,
+          -537.1376222942375
+        ],
+        [
+          -537.331991704208,
+          -537.1378276876867
+        ],
+        [
+          -537.3320057196432,
+          -537.1378225184493
+        ],
+        [
+          -537.3320061069913,
+          -537.1378221324081
+        ]
+      ],
+      "updates_s": [
+        14.0269213431,
+        11.5525517091,
+        19.0550316609,
+        19.4619821962,
+        16.9397113174,
+        15.5608647782
+      ]
+    },
+    "mixed": {
+      "folder": "r7-speeddiag1",
+      "process_s": 4.21,
+      "rss_KiB": 754792,
+      "module_s": {
+        "MOLECULE": 0.03,
+        "HF": 1.37,
+        "CASSCF": 2.27
+      },
+      "hf_cas_s": 3.64,
+      "rhf_Eh": -537.2995204510347,
+      "residual": 9.748176173878793e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 0.023,
+        "fci_xform": 0.635,
+        "fci_rdm": 0.075,
+        "fock_q": 0.133,
+        "metric": 0.016,
+        "denom": 0.261,
+        "micro": 0.796,
+        "upd": 0.024,
+        "semi": 0.077
+      },
+      "final_Eh": [
+        -537.3320061070281,
+        -537.1378221324342
+      ],
+      "monitor": {
+        "samples": 42,
+        "peak_util_pct": 99.0,
+        "peak_power_W": 303.29,
+        "peak_memory_MiB": 13129.0,
+        "process_mean_util_pct": 66.38,
+        "process_mean_power_W": 251.04
+      },
+      "metric": "cuda method=fp64 moduli=0",
+      "metric_s": 0.151437,
+      "preparation_s": 0.34,
+      "devices": {
+        "CUDA_SCF_TRANSFERS": {
+          "iteration_h2d": 0,
+          "iteration_d2h": 484,
+          "diis_mapped_read_bytes": 0,
+          "diis_mapped_write_bytes": 0
+        },
+        "CUDA_HANDOFF": {
+          "raw_bytes": 2030890848,
+          "reuse_whitened": 1,
+          "raw_host_bytes": 0
+        },
+        "CUDA_CAS_DEFERRED": {
+          "writes": 13,
+          "downloads": 1,
+          "saved_bytes": 496516608
+        },
+        "CUDA_CI": {
+          "rows": 175,
+          "states": 2,
+          "solves": 7,
+          "iterations": 0,
+          "davidson_images": 0,
+          "model_audit_images": 16,
+          "rdm": 8,
+          "natural": 7,
+          "schur_calls": 48,
+          "schur_images": 0,
+          "mo": 7,
+          "semi": 1,
+          "denominator": 6,
+          "transport": 7,
+          "peak_bytes": 12198749437,
+          "dense_solves": 7,
+          "spectral_schur": 48
+        },
+        "CUDA_CAS_HESSIAN": {
+          "steps": 84,
+          "updates": 6,
+          "uploads": 6,
+          "cache_bytes": 8797104
+        },
+        "CUDA_CAS_TRIAL": {
+          "fp32": 84,
+          "preconditioners": 6,
+          "cache_bytes": 3601181568
+        }
+      },
+      "active_eri_error": 2.03553e-16,
+      "reference": "r6-cputight",
+      "checks": {
+        "rhf": {
+          "error": 5.161382432561368e-11,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "count": 2,
+          "max_error_Eh": 3.672084858408198e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 1.0686562745831907e-11,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 1
+        }
+      },
+      "initial_sha256": "0ac1e694dcf44ae01b62454f20aa43d507dcd86ed482b283cb2edf699c4b699d",
+      "rms": 1.4186908333956298e-10,
+      "steps_Eh": [
+        [
+          -537.3196805960907,
+          -537.1131167979764
+        ],
+        [
+          -537.3271452392169,
+          -537.1289197682702
+        ],
+        [
+          -537.3303456617531,
+          -537.1360226492787
+        ],
+        [
+          -537.3318885935379,
+          -537.1376222985948
+        ],
+        [
+          -537.3319917022767,
+          -537.1378276892219
+        ],
+        [
+          -537.332005719511,
+          -537.1378225186386
+        ],
+        [
+          -537.3320061070281,
+          -537.1378221324342
+        ]
+      ],
+      "updates_s": [
+        0.326550852507,
+        0.204749511555,
+        0.220444083214,
+        0.300348421559,
+        0.329305032268,
+        0.300679387525
+      ],
+      "macro_states": {
+        "count": 14,
+        "abs_fallback": 0,
+        "failed": 8,
+        "max_error_Eh": [
+          2.9899638320785016e-11,
+          5.552351467486005e-09,
+          8.611209523223806e-09,
+          4.3572754293563776e-09,
+          1.931311999214813e-09,
+          1.892885848064907e-10,
+          3.672084858408198e-11
+        ]
+      },
+      "macro_gaps": {
+        "count": 7,
+        "abs_fallback": 1,
+        "failed": 6,
+        "max_error_Eh": [
+          2.2737367544323206e-13,
+          1.0288658813806251e-10,
+          1.4157194527797401e-08,
+          5.4835709306644276e-09,
+          3.466539055807516e-09,
+          3.2150637707673013e-10,
+          1.0686562745831907e-11
+        ]
+      }
+    }
+  },
+  "determinant": {
+    "gpu": {
+      "folder": "r7-detrun1",
+      "process_s": 6.15,
+      "rss_KiB": 1037564,
+      "module_s": {
+        "MOLECULE": 0.03,
+        "HF": 1.25,
+        "CASSCF": 4.37
+      },
+      "hf_cas_s": 5.62,
+      "rhf_Eh": -537.2995204510347,
+      "residual": 9.748176173878793e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 0.016,
+        "fci_xform": 0.565,
+        "fci_rdm": 0.058,
+        "fock_q": 0.127,
+        "metric": 0.969,
+        "denom": 0.364,
+        "micro": 1.822,
+        "upd": 0.018,
+        "semi": 0.23
+      },
+      "final_Eh": [
+        -537.3320061070356,
+        -537.1378221324245
+      ],
+      "monitor": {
+        "samples": 62,
+        "peak_util_pct": 100.0,
+        "peak_power_W": 344.14,
+        "peak_memory_MiB": 10325.0,
+        "process_mean_util_pct": 60.11,
+        "process_mean_power_W": 265.41
+      },
+      "metric": "cuda method=fp64 moduli=0",
+      "metric_s": 0.117492,
+      "preparation_s": 0.32,
+      "devices": {
+        "CUDA_SCF_TRANSFERS": {
+          "iteration_h2d": 0,
+          "iteration_d2h": 484,
+          "diis_mapped_read_bytes": 0,
+          "diis_mapped_write_bytes": 0
+        },
+        "CUDA_HANDOFF": {
+          "raw_bytes": 2030890848,
+          "reuse_whitened": 1,
+          "raw_host_bytes": 0
+        },
+        "CUDA_CAS_DEFERRED": {
+          "writes": 13,
+          "downloads": 1,
+          "saved_bytes": 496516608
+        },
+        "CUDA_CAS_HESSIAN": {
+          "steps": 84,
+          "updates": 6,
+          "uploads": 6,
+          "cache_bytes": 8797104
+        }
+      },
+      "active_eri_error": 2.03553e-16,
+      "reference": "fullcpu1",
+      "checks": {
+        "rhf": {
+          "error": 5.161382432561368e-11,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "count": 2,
+          "max_error_Eh": 3.183231456205249e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 5.7980287238024175e-12,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 1
+        }
+      }
+    },
+    "gpu_diagnostic": {
+      "folder": "r6-detdiag1",
+      "process_s": 6.14,
+      "rss_KiB": 1037816,
+      "module_s": {
+        "MOLECULE": 0.02,
+        "HF": 1.26,
+        "CASSCF": 4.35
+      },
+      "hf_cas_s": 5.61,
+      "rhf_Eh": -537.2995204510347,
+      "residual": 9.748176173878793e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 0.016,
+        "fci_xform": 0.507,
+        "fci_rdm": 0.059,
+        "fock_q": 0.126,
+        "metric": 0.971,
+        "denom": 0.363,
+        "micro": 1.845,
+        "upd": 0.018,
+        "semi": 0.236
+      },
+      "final_Eh": [
+        -537.3320061070356,
+        -537.1378221324245
+      ],
+      "monitor": {
+        "samples": 61,
+        "peak_util_pct": 100.0,
+        "peak_power_W": 343.51,
+        "peak_memory_MiB": 10325.0,
+        "process_mean_util_pct": 61.43,
+        "process_mean_power_W": 264.7
+      },
+      "metric": "cuda method=fp64 moduli=0",
+      "metric_s": 0.117511,
+      "preparation_s": 0.33,
+      "devices": {
+        "CUDA_SCF_TRANSFERS": {
+          "iteration_h2d": 0,
+          "iteration_d2h": 484,
+          "diis_mapped_read_bytes": 0,
+          "diis_mapped_write_bytes": 0
+        },
+        "CUDA_HANDOFF": {
+          "raw_bytes": 2030890848,
+          "reuse_whitened": 1,
+          "raw_host_bytes": 0
+        },
+        "CUDA_CAS_DEFERRED": {
+          "writes": 13,
+          "downloads": 1,
+          "saved_bytes": 496516608
+        },
+        "CUDA_CAS_HESSIAN": {
+          "steps": 84,
+          "updates": 6,
+          "uploads": 6,
+          "cache_bytes": 8797104
+        }
+      },
+      "active_eri_error": 2.03553e-16,
+      "reference": "fullcpu1",
+      "checks": {
+        "rhf": {
+          "error": 5.161382432561368e-11,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "count": 2,
+          "max_error_Eh": 3.183231456205249e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 5.7980287238024175e-12,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 1
+        }
+      },
+      "initial_sha256": "0ac1e694dcf44ae01b62454f20aa43d507dcd86ed482b283cb2edf699c4b699d",
+      "rms": 1.3290901376088018e-10,
+      "steps_Eh": [
+        [
+          -537.3196805960907,
+          -537.1131167979764
+        ],
+        [
+          -537.3271452311548,
+          -537.1289197592904
+        ],
+        [
+          -537.3303456836621,
+          -537.1360226561258
+        ],
+        [
+          -537.3318885958395,
+          -537.1376222942401
+        ],
+        [
+          -537.3319917045877,
+          -537.137827687525
+        ],
+        [
+          -537.3320057196771,
+          -537.1378225184742
+        ],
+        [
+          -537.3320061070356,
+          -537.1378221324245
+        ]
+      ],
+      "updates_s": [
+        0.499869605526,
+        0.311206232756,
+        0.371379425749,
+        0.828752739355,
+        0.890695458278,
+        0.828747857362
+      ],
+      "macro_states": {
+        "count": 14,
+        "abs_fallback": 0,
+        "failed": 0,
+        "max_error_Eh": [
+          2.9899638320785016e-11,
+          2.6147972675971687e-11,
+          4.638422979041934e-11,
+          3.1946001399774104e-11,
+          2.8762769943568856e-11,
+          3.1946001399774104e-11,
+          3.183231456205249e-11
+        ]
+      },
+      "macro_gaps": {
+        "count": 7,
+        "abs_fallback": 1,
+        "failed": 6,
+        "max_error_Eh": [
+          2.2737367544323206e-13,
+          6.480149750132114e-12,
+          6.821210263296962e-12,
+          6.59383658785373e-12,
+          5.4569682106375694e-12,
+          5.343281372915953e-12,
+          5.7980287238024175e-12
+        ]
+      }
+    },
+    "cpu": {
+      "folder": "fullcpu1",
+      "process_s": 288.91,
+      "rss_KiB": 7627244,
+      "module_s": {
+        "MOLECULE": 3.97,
+        "HF": 104.59,
+        "CASSCF": 179.71
+      },
+      "hf_cas_s": 284.3,
+      "rhf_Eh": -537.2995204509831,
+      "residual": 9.74819461011982e-09,
+      "iterations": [
+        14,
+        7,
+        84
+      ],
+      "stages_s": {
+        "setup": 13.279,
+        "fci_xform": 25.346,
+        "fci_rdm": 0.349,
+        "fock_q": 11.996,
+        "metric": 2.989,
+        "denom": 14.96,
+        "micro": 95.591,
+        "upd": 1.593,
+        "semi": 6.174
+      },
+      "initial_sha256": "6f775e2e291bf76eb5bd3ddf7406f38c663746c0c6e05051b9f358476c5ab6d1",
+      "rms": 1.3290916807659415e-10,
+      "final_Eh": [
+        -537.3320061070037,
+        -537.1378221323985
+      ],
+      "steps_Eh": [
+        [
+          -537.3196805960608,
+          -537.1131167979468
+        ],
+        [
+          -537.3271452311286,
+          -537.1289197592707
+        ],
+        [
+          -537.3303456836157,
+          -537.1360226560862
+        ],
+        [
+          -537.3318885958075,
+          -537.1376222942148
+        ],
+        [
+          -537.331991704559,
+          -537.1378276875017
+        ],
+        [
+          -537.3320057196452,
+          -537.1378225184476
+        ],
+        [
+          -537.3320061070037,
+          -537.1378221323985
+        ]
+      ],
+      "updates_s": [
+        23.2465563398,
+        19.4095677156,
+        24.0352543835,
+        25.4633903448,
+        28.6482127961,
+        26.4292009007
+      ]
+    }
+  },
+  "moduli14": {
+    "folder": "r7-modrun1",
+    "process_s": 4.9,
+    "rss_KiB": 720620,
+    "module_s": {
+      "MOLECULE": 0.03,
+      "HF": 1.26,
+      "CASSCF": 3.09
+    },
+    "hf_cas_s": 4.35,
+    "rhf_Eh": -537.2995204505813,
+    "residual": 9.74817635964221e-09,
+    "iterations": [
+      14,
+      7,
+      84
+    ],
+    "stages_s": {
+      "setup": 0.02,
+      "fci_xform": 0.563,
+      "fci_rdm": 0.069,
+      "fock_q": 0.118,
+      "metric": 0.012,
+      "denom": 0.36,
+      "micro": 1.66,
+      "upd": 0.022,
+      "semi": 0.074
+    },
+    "final_Eh": [
+      -537.3320061065713,
+      -537.1378221319821
+    ],
+    "monitor": {
+      "samples": 49,
+      "peak_util_pct": 100.0,
+      "peak_power_W": 342.42,
+      "peak_memory_MiB": 10539.0,
+      "process_mean_util_pct": 80.14,
+      "process_mean_power_W": 280.81
+    },
+    "metric": "cuda method=ozaki2_gemm moduli=14",
+    "metric_s": 0.196558,
+    "preparation_s": 0.24,
+    "devices": {
+      "CUDA_SCF_TRANSFERS": {
+        "iteration_h2d": 0,
+        "iteration_d2h": 484,
+        "diis_mapped_read_bytes": 0,
+        "diis_mapped_write_bytes": 0
+      },
+      "CUDA_HANDOFF": {
+        "raw_bytes": 2030890848,
+        "reuse_whitened": 1,
+        "raw_host_bytes": 0
+      },
+      "CUDA_CAS_DEFERRED": {
+        "writes": 13,
+        "downloads": 1,
+        "saved_bytes": 496516608
+      },
+      "CUDA_CI": {
+        "rows": 175,
+        "states": 2,
+        "solves": 7,
+        "iterations": 0,
+        "davidson_images": 0,
+        "model_audit_images": 16,
+        "rdm": 8,
+        "natural": 7,
+        "schur_calls": 48,
+        "schur_images": 0,
+        "mo": 7,
+        "semi": 1,
+        "denominator": 6,
+        "transport": 7,
+        "peak_bytes": 9806818061,
+        "dense_solves": 7,
+        "spectral_schur": 48
+      },
+      "CUDA_CAS_HESSIAN": {
+        "steps": 84,
+        "updates": 6,
+        "uploads": 6,
+        "cache_bytes": 8797104
+      }
+    },
+    "active_eri_error": 1.63262e-16,
+    "reference": "r5-cpucsf",
+    "checks": {
+      "rhf": {
+        "error": 4.0176928450819105e-10,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "count": 2,
+        "max_error_Eh": 4.2746250983327627e-10,
+        "worst": [
+          0
+        ],
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "gaps": {
+        "count": 1,
+        "max_error_Eh": 4.661160346586257e-12,
+        "worst": [
+          0,
+          1
+        ],
+        "abs_fallback": 0,
+        "failed": 1
+      }
+    }
+  },
+  "constrained": {
+    "folder": "r7-limrun1",
+    "process_s": 10.16,
+    "rss_KiB": 4719184,
+    "module_s": {
+      "MOLECULE": 0.03,
+      "HF": 2.53,
+      "CASSCF": 6.87
+    },
+    "hf_cas_s": 9.4,
+    "rhf_Eh": -537.2995204510343,
+    "residual": 9.748176413217258e-09,
+    "iterations": [
+      14,
+      7,
+      84
+    ],
+    "stages_s": {
+      "setup": 0.241,
+      "fci_xform": 1.904,
+      "fci_rdm": 0.052,
+      "fock_q": 0.196,
+      "metric": 0.013,
+      "denom": 0.668,
+      "micro": 3.283,
+      "upd": 0.02,
+      "semi": 0.279
+    },
+    "final_Eh": [
+      -537.332006107033,
+      -537.1378221324261
+    ],
+    "monitor": {
+      "samples": 101,
+      "peak_util_pct": 100.0,
+      "peak_power_W": 293.92,
+      "peak_memory_MiB": 5267.0,
+      "process_mean_util_pct": 61.3,
+      "process_mean_power_W": 244.65
+    },
+    "metric": "cuda method=fp64 moduli=0",
+    "metric_s": 0.118257,
+    "preparation_s": 0.76,
+    "devices": {
+      "CUDA_SCF_TRANSFERS": {
+        "iteration_h2d": 0,
+        "iteration_d2h": 484,
+        "diis_mapped_read_bytes": 0,
+        "diis_mapped_write_bytes": 0
+      },
+      "CUDA_CI": {
+        "rows": 175,
+        "states": 2,
+        "solves": 7,
+        "iterations": 89,
+        "davidson_images": 162,
+        "model_audit_images": 26,
+        "rdm": 8,
+        "natural": 7,
+        "schur_calls": 48,
+        "schur_images": 653,
+        "mo": 7,
+        "semi": 1,
+        "denominator": 6,
+        "transport": 7,
+        "peak_bytes": 3962538174,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "CUDA_CAS_HESSIAN": {
+        "steps": 84,
+        "updates": 6,
+        "uploads": 6,
+        "cache_bytes": 8797104
+      }
+    },
+    "host_tasks": 504804,
+    "reference": "r5-cpucsf",
+    "checks": {
+      "rhf": {
+        "error": 5.1159076974727213e-11,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "count": 2,
+        "max_error_Eh": 3.4219738154206425e-11,
+        "worst": [
+          0
+        ],
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "gaps": {
+        "count": 1,
+        "max_error_Eh": 1.3073986337985843e-11,
+        "worst": [
+          0,
+          1
+        ],
+        "abs_fallback": 0,
+        "failed": 1
+      }
+    }
+  },
+  "diis": [
+    {
+      "fraction": 0.95,
+      "energy_Eh": -537.2995204510338,
+      "residual": 8.798358837713431e-09,
+      "steps": 13,
+      "state": {
+        "n": 588,
+        "m": 588,
+        "nocc": 48,
+        "history": 16,
+        "state_bytes": 166939232,
+        "orbital_moduli": 18,
+        "resident_history": 16,
+        "mapped_bytes": 0,
+        "incremental_diis": 1
+      },
+      "copies": {
+        "iteration_h2d": 0,
+        "iteration_d2h": 448,
+        "diis_mapped_read_bytes": 0,
+        "diis_mapped_write_bytes": 0
+      },
+      "planes": 1466,
+      "check": {
+        "error": 0.0,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    },
+    {
+      "fraction": 0.016,
+      "energy_Eh": -537.2995204510427,
+      "residual": 8.798358779241893e-09,
+      "steps": 13,
+      "state": {
+        "n": 588,
+        "m": 588,
+        "nocc": 48,
+        "history": 16,
+        "state_bytes": 58139000,
+        "orbital_moduli": 0,
+        "resident_history": 5,
+        "mapped_bytes": 60850944,
+        "incremental_diis": 1
+      },
+      "copies": {
+        "iteration_h2d": 18392675392,
+        "iteration_d2h": 38723776,
+        "diis_mapped_read_bytes": 116169984,
+        "diis_mapped_write_bytes": 38723328
+      },
+      "planes": 24,
+      "check": {
+        "error": 8.86757334228605e-12,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    },
+    {
+      "fraction": 0.0155,
+      "energy_Eh": -537.2995204510415,
+      "residual": 8.798358747846478e-09,
+      "steps": 13,
+      "state": {
+        "n": 588,
+        "m": 588,
+        "nocc": 48,
+        "history": 16,
+        "state_bytes": 41543288,
+        "orbital_moduli": 0,
+        "resident_history": 2,
+        "mapped_bytes": 77446656,
+        "incremental_diis": 1
+      },
+      "copies": {
+        "iteration_h2d": 18392675392,
+        "iteration_d2h": 55319488,
+        "diis_mapped_read_bytes": 248935680,
+        "diis_mapped_write_bytes": 55319040
+      },
+      "planes": 24,
+      "check": {
+        "error": 7.73070496506989e-12,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    }
+  ],
+  "lease_check": "checks=23 abs_fallback=0 failed=0"
+}

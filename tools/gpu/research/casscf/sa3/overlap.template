@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TPE 低激发态的换序与分支</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#162f39;background:#f3f5f3;font:15px/1.6 system-ui,"Noto Sans CJK SC",sans-serif;--accent:#09655e;--copper:#ae4c19;--muted:#4b646b}
+body{max-width:1100px;margin:auto;padding:36px 26px}
+h1,h2,p{margin:0}h1{font-size:clamp(26px,4vw,36px);letter-spacing:.02em;margin:5px 0 8px;line-height:1.3}
+h2{font-size:20px}p,label,footer{color:var(--muted)}header p{max-width:900px}
+small{font-weight:620;letter-spacing:.07em;color:var(--accent)}
+section{background:white;border:1px solid #d8e3de;border-radius:12px;padding:22px 25px;margin:22px 0}
+.flex,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+select,button{background:white;border:1px solid #aac2be;border-radius:6px;padding:7px 10px;font:inherit;color:#123e43;cursor:pointer;max-width:100%}
+select:hover,button:hover{background:#edf5f3}button:disabled{opacity:.45;cursor:default}
+label{font-size:14px}label select{margin-left:7px}
+.columns{display:grid;grid-template-columns:1.8fr 1fr;gap:26px;margin:16px 0;align-items:center}
+#summary{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:14px}
+#summary b,.values{font-variant-numeric:tabular-nums;color:var(--accent)}
+svg{width:100%;display:block;cursor:crosshair;overflow:visible}
+text{font-size:13px;fill:var(--muted)}
+#slider{flex:1;min-width:65px;accent-color:var(--accent)}
+button{padding:4px 12px;font-size:14px}
+.chartinfo{display:flex;align-items:center;gap:8px;margin-top:3px}
+#status{font-size:13px;color:var(--muted);margin-top:11px}
+.box{padding:18px;background:#f7f9f8;border-radius:9px;text-align:center}
+table{border-spacing:4px 4px;margin:6px auto 12px;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+td,th{text-align:center;padding:8px 4px;border-radius:5px}th{font-weight:500;color:var(--muted);padding:1px}
+.box p{font-size:14px} .orange{color:var(--copper)}.values{font-weight:650}
+.note{border-top:1px solid #e0e8e4;padding-top:12px;font-size:14px}
+#diagnosis{font-weight:600;margin-bottom:10px;color:var(--accent)}
+#diagnosis,#weights{font-variant-numeric:tabular-nums}
+#weights{font-size:14px}#comparison .columns{grid-template-columns:1fr 1fr}
+footer{font-size:13px;line-height:1.8}a{color:var(--accent)}
+@media(max-width:790px){body{padding:18px 12px}section{padding:16px 12px}.columns,#comparison .columns{grid-template-columns:minmax(0,1fr);gap:16px}.box{padding:13px 8px}label{display:grid;width:100%;gap:5px}label select{margin:0}td{font-size:14px}select{width:100%;min-width:0}.tools{width:100%}text{font-size:16px}}
+</style>
+<header>
+<small>DF-CASSCF　 /　 TPE　 /　 aug-cc-pVDZ</small>
+<h1>低激发态的换序与分支</h1>
+<p>每一步都按能量给单重态编号。观察 S₁ 和 S₂ 的波函数重叠，可以区分两态互换与两态所张成的空间发生变化。</p>
+</header>
+<section>
+<div class="flex"><h2>沿迭代轨迹追踪两态</h2><label>轨迹<select id="run"></select></label></div>
+<div class="columns">
+<div>
+<div id="summary"></div>
+<svg id="plot" viewBox="0 0 560 230" role="img" aria-label="激发态能隙随宏步的变化，对数纵轴"></svg>
+<div class="chartinfo"><button id="prev">上一步</button><input id="slider" aria-label="选择相邻宏步" type="range" min="0"><button id="next">下一步</button><button id="minimum">最小能隙</button></div>
+<div id="status"></div>
+</div>
+<div class="box" aria-live="polite">
+<strong id="step"></strong>
+<div id="heat"></div>
+<p id="stepvalues"></p>
+</div>
+</div>
+<p class="note">点击曲线或移动滑块选择相邻宏步。表中行对应前一步，列对应后一步，颜色深浅表示重叠绝对值。若反对角线接近 1，两个波函数的能量次序很可能互换了。</p>
+</section>
+<section id="comparison">
+<div class="flex"><h2>比较收敛波函数</h2>
+<div class="tools"><label>左组 → 右组<select id="pair"></select></label>
+<label>右组取向<select id="op"></select></label></div></div>
+<div class="columns">
+<div class="box"><strong>多电子波函数的重叠绝对值</strong><div id="cross"></div><p id="orient"></p></div>
+<div><div id="diagnosis"></div><p id="weights"></p></div>
+</div>
+<p class="note">行对应左组，列对应右组。奇异值由保留符号的重叠矩阵计算。两个奇异值都接近 1 时，S₁、S₂ 张成的二维空间接近相同。若较小的奇异值接近 0，至少有一个方向在另一组低激发态中几乎找不到。投影权重进一步计入目标活性空间的所有行列式。</p>
+</section>
+<footer>合成 TPE 构型，辅助基组 aug-cc-pVDZ-JKFIT，等权单重态平均。宏步从 0 编号，图中只连接相邻已接受的离散点。SA2 的第三根为固定轨道补算，未参与轨道优化。<br>
+<a href="README.md">研究说明</a>　<a href="results.json">终态与轨迹数据</a>　<a href="third_root.json">SA2 第三根重解</a></footer>
+<script>
+"use strict"
+const data=/*DATA*/
+const titles={'SA3-8':'SA3 (8,8) · GPU RHF','SA2-8':'SA2 (8,8) · GPU RHF','SA3-10':'SA3 (10,10) · 83 + 113','SA2-10':'SA2 (10,10) · 83 + 113','alt-10':'SA3 (10,10) · 81 + 113','from-C':'SA3 (8,8) · SA2 终态 C','from-D':'SA3 (8,8) · SA2 终态 D','cpu-C':'SA2 (8,8) · CPU C','cpu-D':'SA2 (8,8) · CPU D','rhf-C':'SA3 (8,8) · CPU RHF C','rhf-D':'SA3 (8,8) · CPU RHF D'}
+titles['cpu-high-3']='SA3 (8,8) · CPU 优化 D'
+titles['continued']='SA3 (10,10) · 81 + 113 重启'
+titles['two-C']='SA2 (8,8) · GPU 优化 C'
+titles['two-D']='SA2 (8,8) · GPU 优化 D'
+if(data.traces['alt-10']?.limited)titles['alt-10']+=' 未收敛'
+const $=id=>document.getElementById(id),line=$('slider'),pick=$('run'),pair=$('pair'),op=$('op')
+const fmt=x=>x>=0.001 ? x.toFixed(6):x.toExponential(4)
+const sv=x=>x.map(v=>v.toFixed(5)).join('　')
+const tags=['S₀','S₁','S₂']
+function matrix(m,start){
+ const head=m[0].map((_,i)=>'<th>'+tags[i+start]+'</th>').join('')
+ let table='<table><thead><tr><th>行 ↓ 列 →</th>'+head+'</tr></thead><tbody>'
+ m.forEach((r,i)=>{
+   table+='<tr><th>'+tags[start+i]+'</th>'
+   r.forEach(x=>{
+     let w=Math.min(1,x)
+     let rgb=[235-230*w,243-148*w,241-153*w].map(Math.round).join(',')
+     table+='<td title="'+x.toPrecision(9)+'" style="background:rgb('+rgb+');color:'+(w>.56?'white':'#153a41')+'">'+x.toFixed(5)+'</td>'
+   })
+   table+='</tr>'
+ })
+ return table+'</tbody></table>'
+}
+function go(k){
+ const trace=data.traces[pick.value],p=trace.points
+ line.max=p.length-2
+ const gaps=p.map(v=>v[1]),min=Math.min(...gaps)
+ line.value=k==null?gaps.indexOf(min):k
+ let i=Number(line.value),t=trace.steps[i]
+ $('prev').disabled=i===0
+ $('next').disabled=i===p.length-2
+ $('summary').innerHTML='<span>S₂ − S₁　/　Eh</span><span>最小 <b>'+fmt(min)+'</b></span><span>终点 <b>'+fmt(gaps.at(-1))+'</b></span>'
+ $('step').textContent='宏步 '+p[i][0]+' → '+p[i+1][0]
+ $('heat').innerHTML=matrix(t.S12_abs,1)
+ $('stepvalues').innerHTML='两态子空间奇异值<br><span class="values">'+sv(t.S12_singular)+'</span>'
+ $('status').textContent='所选能隙　'+fmt(gaps[i])+' → '+fmt(gaps[i+1])+' Eh　'+(trace.averaged?'三根参与优化':'固定轨道补算第三根')
+ const low=Math.floor(Math.log10(min)),high=Math.ceil(Math.log10(Math.max(...gaps)))
+ const x=j=>56+j/(p.length-1)*482,y=v=>16+166*(high-Math.log10(v))/Math.max(1,high-low)
+ let s=''
+ for(let j=low;j<=high;j++){
+   const yy=y(10**j)
+   s+='<path d="M56 '+yy+'h482" stroke="#d9e3df"/><text x="46" text-anchor="end" y="'+(yy+5)+'">1e'+j+'</text>'
+ }
+ const stride=Math.max(1,Math.ceil((p.length-1)/6))
+ for(let j=0;j<p.length;j+=stride){
+   if(j&&p.length-1-j<stride*.6)break
+   s+='<text x="'+x(j)+'" text-anchor="middle" y="203">'+p[j][0]+'</text>'
+ }
+ s+='<text x="538" y="203" text-anchor="middle">'+p.at(-1)[0]+'</text><text x="298" text-anchor="middle" y="225">已接受的宏步</text>'
+ s+='<polyline points="'+p.map((v,j)=>x(j)+','+y(v[1])).join(' ')+'" stroke="#0b6c67" fill="none" stroke-width="2.5"/>'
+ s+='<path d="M'+x(i)+' '+y(gaps[i])+' L'+x(i+1)+' '+y(gaps[i+1])+'" stroke="#b4511d" stroke-width="3"/>'
+ for(let j of [i,i+1])s+='<circle cx="'+x(j)+'" cy="'+y(gaps[j])+'" r="5" fill="#b4511d" stroke="white" stroke-width="1.5"/>'
+ $('plot').innerHTML=s
+}
+function comparison(){
+ const p=data.pairs[pair.value],k=op.value==='auto'?(p.best_S12||p.best_total):op.value,v=p.all[k]
+ $('cross').innerHTML=matrix(v.abs_overlap,0)
+ $('orient').textContent='取向 '+k+(op.value==='auto'?(p.best_S12?' · S₁、S₂ 重叠平方和最大':' · 所有已算态重叠平方和最大'):'')
+ $('diagnosis').textContent=v.S12_singular?'两态子空间奇异值　'+sv(v.S12_singular):'全部已算态重叠矩阵的奇异值　'+sv(v.singular)
+ const weights=a=>a.map((x,i)=>tags[i]+'　'+(x*100).toFixed(2)+'%').join('　')
+ $('weights').innerHTML='左组各态投影到右组 CAS 的权重<br><b>'+weights(v.left_in_right_CAS)+'</b><br><br>右组各态投影到左组 CAS 的权重<br><b>'+weights(v.right_in_left_CAS)+'</b>'
+}
+Object.keys(data.traces).forEach(k=>pick.add(new Option(titles[k],k)))
+Object.keys(data.pairs).forEach(k=>pair.add(new Option(k.split('/').map(t=>titles[t]).join(' → '),k)))
+for(let k of ['auto','I','C2x','C2y','C2z'])op.add(new Option(k==='auto'?'最佳匹配':k,k))
+pick.value='SA3-8'
+pair.value='SA3-8/SA3-10'
+pick.onchange=$('minimum').onclick=()=>go()
+line.oninput=()=>go(+line.value)
+$('prev').onclick=()=>go(+line.value-1)
+$('next').onclick=()=>go(+line.value+1)
+$('plot').onclick=e=>{
+ const r=$('plot').getBoundingClientRect()
+ go(Math.round((((e.clientX-r.left)*560/r.width)-56)/482*(+line.max+1)))
+}
+op.onchange=comparison
+pair.onchange=()=>{op.value='auto';comparison()}
+go()
+comparison()
+</script>
+</html>

@@ -111,6 +111,7 @@ class KnowlesHandy : public FCI {
                               std::shared_ptr<Dvec> e, KHActionProfile* profile) const;
 
     void update(std::shared_ptr<const Matrix>) override;
+    std::shared_ptr<const Civec> denom() const override;
 };
 
 }

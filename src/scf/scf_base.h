@@ -43,6 +43,8 @@ class SCF_base_ : public Method {
     struct CoreMatrices {
       std::shared_ptr<const OvlType> overlap;
       std::shared_ptr<const HcType> hcore;
+      // Resident SCF builds its orthogonalizer directly in device scratch.
+      bool defer_orthog = false;
     };
     SCF_base_(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>,
               std::shared_ptr<const Reference>, bool need_schwarz, CoreMatrices);

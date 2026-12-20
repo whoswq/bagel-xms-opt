@@ -5,7 +5,7 @@ sohf/soscf.cc sohf/sofock.cc ks/dftgrid.cc ks/grid.cc ks/ks.cc ks/lebedev.cc dhf
 giaohf/fock_london.cc giaohf/rhf_london.cc \
 fmm/fmm.cc fmm/box.cc
 AM_CXXFLAGS=-I$(top_srcdir)
-noinst_HEADERS = hf/rhf_backend.h
+noinst_HEADERS = hf/rhf_backend.h hf/compensated_df.h
 
 if BAGEL_CUDA
 libbagel_scf_la_SOURCES += hf/cuda/rhf_cuda.cc hf/cuda/job.cc

@@ -1,0 +1,147 @@
+{
+  "settings": {
+    "nbasis": 778,
+    "nclosed": 84,
+    "nact": 8,
+    "active": [
+      80,
+      86,
+      87,
+      88,
+      104,
+      109,
+      111,
+      112
+    ],
+    "basis": "aug-cc-pvdz",
+    "df_basis": "aug-cc-pvdz-jkfit",
+    "nstate": 3,
+    "thresholds": [
+      1e-10,
+      1e-08
+    ]
+  },
+  "wall_s": 97.68,
+  "peak_host_KiB": 984984,
+  "cpu_threads": 4,
+  "rhf": {
+    "energy": -996.3003363809057,
+    "residual": 8.400063134784408e-11,
+    "iterations": 23
+  },
+  "macros": 32,
+  "micros": 426,
+  "orbital_rms": 9.822318396888536e-09,
+  "ci_rms": 3.7371142153725676e-10,
+  "final": {
+    "E0": -996.3436855157207,
+    "E1": -996.1453403690549,
+    "E2": -996.1322312906267,
+    "gap10": 0.19834514666581526,
+    "gap20": 0.21145422509403033,
+    "gap21": 0.01310907842821507
+  },
+  "last_step": {
+    "E0": 3.902925982401939e-08,
+    "E1": 2.7881128517037723e-08,
+    "E2": -6.697041499137413e-08,
+    "gap10": -1.1148131306981668e-08,
+    "gap20": -1.0599967481539352e-07,
+    "gap21": -9.485154350841185e-08
+  },
+  "after_semi": {
+    "E0": -996.3436855157188,
+    "E1": -996.1453403690532,
+    "E2": -996.1322312906249,
+    "gap10": 0.1983451466655879,
+    "gap20": 0.21145422509391665,
+    "gap21": 0.013109078428328758
+  },
+  "semi_delta": {
+    "E0": 1.9326762412674725e-12,
+    "E1": 1.7053025658242404e-12,
+    "E2": 1.8189894035458565e-12,
+    "gap10": -2.2737367544323206e-13,
+    "gap20": -1.1368683772161603e-13,
+    "gap21": 1.1368683772161603e-13
+  },
+  "telemetry": {
+    "SPECTRAL": "correction_moduli=20 steps=2 initial=9.31024e-07 final=2.46345e-13",
+    "METRIC": "source=cuda method=spectral moduli=20 n=2876 cutoff=1e-08 removed=2 last_removed=7.59348e-09 first_kept=1.84415e-08 setup_s=0.00535398 eig_s=0.34702 restore_s=0.174734 total_s=0.527108",
+    "SCF_EXCHANGE": "verify_moduli=14",
+    "SCF_PRECISION": "trials=3 accepted=3 retries=1 exact=20 reason=exchange final=fp64",
+    "SCF_TRANSFERS": "iteration_h2d=0 iteration_d2h=844 diis_mapped_read_bytes=0 diis_mapped_write_bytes=0",
+    "CAS_SPECTRAL": "representation=whitened metric=identity moduli=20 pairs=275961",
+    "HANDOFF": "raw_bytes=6972137248 reuse_whitened=1 raw_host_bytes=0",
+    "CAS_DEVICE": "sm=82 l2_bytes=6291456 copy_GBs=765.01 fp64_GFLOPs=488.73 int8_GOPs=176023.25 launch_us=5.14",
+    "CAS_LEASE": "raw_bytes=6972137248 packed_reuse=0 host_copy=0 prewhitened=1",
+    "CI_PLAN": "rows=1764 roots=3 capacity=63 solver=incremental gram=split rotation=fused gram_us=547.776 split_us=8.192 rotate_us=16.384 fused_us=4.096 gram_error=1.12e-15 rotation_error=0",
+    "CI_PRECISION": "dav_trials=0 dav_images=0 dav_checks=0 schur_trials=0 trial_images=0 checks=0 retries=0 truncated=0 block_order=0 block_calls=0 cg_steps=146 cache_bytes=0",
+    "CI": "rows=1764 states=3 solves=32 iterations=339 davidson_images=863 model_audit_images=110 rdm=33 natural=32 schur_calls=17 schur_images=370 mo=32 semi=1 denominator=31 transport=32 peak_bytes=24091335363 dense_solves=0 spectral_schur=0",
+    "CAS_ADAPTIVE": "fp32_hvp=0 protected_hvp=125 fp32_sources=0 fp32_vc=22 fp32_va=22",
+    "CAS_HESSIAN": "steps=426 updates=31 uploads=31 cache_bytes=15647456",
+    "CAS_ERI": "checked=4096 block=384 balanced=1 norm_error=1.01405e-16 abs_fallback=0 failed=0"
+  },
+  "method_s": {
+    "MOLECULE": 0.07,
+    "HF": 5.13,
+    "CASSCF": 91.46
+  },
+  "rhf_timers_s": {
+    "S, T and V": 0.13,
+    "metric inverse half": 0.55,
+    "3-index and preparation": 1.08,
+    "SCF startup": 0.31
+  },
+  "profile_s": {
+    "setup": 0.347,
+    "fci_xform": 6.448,
+    "fci_rdm": 0.272,
+    "fock_q": 2.078,
+    "metric": 0.241,
+    "denom": 17.882,
+    "micro": 62.755,
+    "upd": 0.176,
+    "total": 91.062,
+    "semi": 0.229
+  },
+  "guard_counts": {
+    "progress": 22,
+    "stalled": 3,
+    "tail": 6
+  },
+  "gemm_choices": {
+    "ozaki18": 9,
+    "ozaki13": 2,
+    "fp64": 1
+  },
+  "sha256": {
+    "input.json": "0745c6c58f174e432d638c547c03bc8c5347d54f43fdf9a55339069d5ded66ea",
+    "run.log": "8513157e2b25950650e030f070cf65a436888e9992127703395a82b33f3d9b4a",
+    "initial.bin": "66ce5c197fca3588481e1e3da2a1aff654f2ed671956b0360fa81449a46c502a",
+    "final.bin": "8a0a0d0b4bc11fec19562d56f205ed5606b33e9bd8659c27e70b64d844215574",
+    "snapshots/overlap.bin": "8ad05e481fe02212995746e0e5fe65487294ec48ad9e51993cf79998e41898ce",
+    "snapshots/final.mo": "43c70f205c13f5651bdd3b242955161fbe47c9037c416ca493567f5addd78bf9",
+    "snapshots/final.ci": "067e96d9da1754aad69ee5bc97fd1aef3dc9a84572ca36111b0ec767708d5b02",
+    "snapshots/alpha.txt": "b7195f2548b055154a24711ddbaf6a58bf9cbdc4524a8eaf900fcf3a79fd6728",
+    "snapshots/beta.txt": "b7195f2548b055154a24711ddbaf6a58bf9cbdc4524a8eaf900fcf3a79fd6728",
+    "binary": "08c107605a811870c295f9f1d802933c04582ab295b9aeb40cdb83a5120c222b"
+  },
+  "control": {
+    "input_sha256": "b7069220f5ccacf1abd4c61a2be9e621083bbc063f32e920baf7e9bf172b4c97",
+    "log_sha256": "d9094495ce768f4b2637a335f2211f223c69612b7a8434c5a547a876c402ce19",
+    "macros": 85,
+    "micros": 1204,
+    "E0": -996.3588408209052,
+    "E1": -996.1456369896246,
+    "gap10": 0.21320383128067988,
+    "wall_s": 352.55,
+    "method_s": {
+      "MOLECULE": 0.03,
+      "HF": 5.13,
+      "CASSCF": 346.87
+    },
+    "same_initial_mo": true,
+    "delta_rhf_Eh": 0.0
+  }
+}

@@ -84,9 +84,10 @@ SCF_base_<MatType, OvlType, HcType, Enable>::SCF_base_(shared_ptr<const PTree> i
 
   if (nocc_+noccB_ != geom_->nele()-ncharge) throw runtime_error("nocc and nopen are not consistently specified");
 
-  tildex_ = overlap_->tildex(thresh_overlap_);
-
-  scfb.tick_print("Overlap orthog");
+  if (!core.defer_orthog) {
+    tildex_ = overlap_->tildex(thresh_overlap_);
+    scfb.tick_print("Overlap orthog");
+  }
 
   if (need_schwarz) {
     init_schwarz();

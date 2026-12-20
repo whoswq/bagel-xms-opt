@@ -41,6 +41,24 @@ __global__ void transpose_blocks(const double* src, double* dst, int n, int q, i
     if (mu + t < n && p + x < rows) dst[p + x + size_t(q) * (i + gridDim.z * (mu + t))] = tile[x][t];
 }
 
+// Last resort for sensitive dense whiteners when even one encoded column
+// exceeds the workspace budget. Recover both the product and sum residuals
+// without staging another panel or downgrading to an ordinary FP64 dot.
+__global__ void compensated_whiten(int q, const double* a, const double* b, double* c) {
+  const int row = blockIdx.x * blockDim.x + threadIdx.x;
+  if (row >= q) return;
+  const size_t col = size_t(blockIdx.y) * q;
+  double sum = 0., tail = 0.;
+  for (int k = 0; k < q; ++k) {
+    const double x = a[row + size_t(k)*q], y = b[col+k];
+    const double p = __dmul_rn(x, y);
+    const double t = __dadd_rn(sum, p), z = t - sum;
+    tail += ((sum - (t - z)) + (p - z)) + __fma_rn(x, y, -p);
+    sum = t;
+  }
+  c[col+row] = sum + tail;
+}
+
 struct Ops {
   Buffer<unsigned char> work;
   Buffer<> tmp;
@@ -52,7 +70,9 @@ struct Ops {
   bool run(F op, bool* saved_a = nullptr) {
     auto bytes = op(nullptr).at(0);
     if (!(bytes > 0. && bytes < 1.e12)) throw runtime_error("Invalid GEMMul8 workspace");
-    if (limit && traffic.live - work.count + std::max(work.count, size_t(bytes)) > limit) return false;
+    // Other clients (CI, AH) can reserve storage between two calls.
+    // Reusing the existing workspace requires no additional allocation.
+    if (limit && size_t(bytes) > work.count && traffic.live - work.count + size_t(bytes) > limit) return false;
     if (saved_a && size_t(bytes) > work.count) *saved_a = false;
     work.resize(size_t(bytes));
     op(work.p);
@@ -61,7 +81,7 @@ struct Ops {
     return true;
   }
   void whiten(cublasHandle_t handle, bool tri, int q, int cols, const double* a, const double* b, double* c,
-              bool* saved_metric = nullptr) {
+              bool* saved_metric = nullptr, bool protect_dense = false) {
     // GEMMul8 keeps A and its exponents at the start of the workspace.
     // Only consecutive calls with the same metric may share this flag.
     // A larger panel can force a reallocation, invalidating the prefix.
@@ -80,8 +100,24 @@ struct Ops {
                                          saved_metric && *saved_metric, false);
           }, saved_metric))
         j += nc;
-      else if (!(tile = nc / 2))
-        throw runtime_error("Insufficient GPU workspace for Ozaki II whitening");
+      else if (!(tile = nc / 2)) {
+        // cuBLAS can finish the remaining columns without CRT scratch.
+        if (protect_dense && !tri) {
+          while (j < cols) {
+            const int width = std::min(cols - j, 65535);
+            const size_t start = size_t(q) * j;
+            compensated_whiten<<<dim3((q+127)/128, width), 128>>>(q, a, b+start, c+start);
+            check(cudaGetLastError());
+            j += width;
+          }
+        } else if (tri)
+          check(cublasDtrmm(handle, CUBLAS_SIDE_LEFT, CUBLAS_FILL_MODE_UPPER, CUBLAS_OP_N, CUBLAS_DIAG_NON_UNIT,
+                           q, cols - j, &one, a, q, b + off, q, c + off, q));
+        else
+          check(cublasDgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N, q, cols - j, q, &one, a, q, b + off, q,
+                           &zero, c + off, q));
+        return;
+      }
     }
   }
   void transform(cublasHandle_t handle, int q, int n, int occ, const double* b, const double* coeff, double* half) {
@@ -118,8 +154,11 @@ struct Ops {
                                          (r || accumulate) ? &one : &zero, out, n, k, fast, p);
           }))
         r += rows;
-      else if (!(tile = rows / 2))
-        throw runtime_error("Insufficient GPU workspace for Ozaki II Gram product");
+      else if (!(tile = rows / 2)) {
+        check(cublasDsyrk(handle, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, dim - r, &scale,
+                          a + r, dim, (r || accumulate) ? &one : &zero, out, n));
+        return;
+      }
     }
   }
 };

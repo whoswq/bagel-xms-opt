@@ -1,0 +1,1961 @@
+{
+  "date": "2026-12-20",
+  "directory": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219",
+  "hardware": "1 x GeForce RTX 3090, Xeon Silver 4310 CPUs 0-7, one rank with 8 threads",
+  "energy_atol_Eh": 1e-10,
+  "reference_files": {
+    "tz": "stilbene_tz_resident.json",
+    "dz": "stilbene_energy.json",
+    "ox": "oxazole_energy_repeat.json"
+  },
+  "CSF_SHA256": {
+    "tz": "0438adac6c2bc2335da8f80f4708d26ade1bf5b6e5d4b28904a9199a84c8fa80",
+    "dz": "f14782b87ab0e952fb4f672b16aa11956b3e8bebc98337c0672e70ca710feb56",
+    "ox": "a90f5383fd260e992f93b15e34b612d1dc6c316b176060ca4e105809aeccd2d2"
+  },
+  "oxazole_start_archive_sha256": "b93970cb255af7e0f7000e7fb49ad34b215e66af605c827c2352f628335a8135",
+  "binary": "cp7/link",
+  "sha256": "f30ed210522d28f21c0f3e6afcc43885838fe91b98ace273cb242bb203bc41a7",
+  "previous_inputs": {
+    "ox": "ap4-oxauto-1",
+    "dz": "ap4-dzauto-1",
+    "tz": "ap4-auto-1"
+  },
+  "references": {
+    "ox": {
+      "final_Eh": [
+        -244.68802120239673,
+        -244.46218539920022,
+        -244.43340998633354,
+        -244.4262649753965,
+        -244.4128750522639,
+        -244.4080393819851,
+        -244.38998923801424,
+        -244.38322556289532
+      ]
+    },
+    "dz": {
+      "final_Eh": [
+        -537.2730550303372,
+        -537.0611613240917,
+        -537.060340313689,
+        -537.0436786421332,
+        -537.0420026217266
+      ],
+      "rhf_Eh": -537.1700014172217
+    },
+    "tz": {
+      "final_Eh": [
+        -537.3320061069987,
+        -537.137822132405
+      ],
+      "rhf_Eh": -537.2995204509831
+    }
+  },
+  "groups": {
+    "dzauto": {
+      "median_s": {
+        "wall": 4.42,
+        "HF": 1.64,
+        "CASSCF": 2.32,
+        "setup": 0.128,
+        "fci_xform": 0.237,
+        "fci_rdm": 0.493,
+        "micro": 0.967,
+        "total": 2.175
+      },
+      "maximum_Eh": {
+        "states": 7.275957614183426e-11,
+        "gaps": 5.002220859751105e-12,
+        "rhf": 8.049028110690415e-11
+      },
+      "count": 48,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "f82645d49fb8327f79e926fbdbf0501fa7417e2e90d22ed12d25b251ab2648fe",
+      "steps": [
+        12,
+        105
+      ],
+      "ci": {
+        "rows": 19404,
+        "states": 5,
+        "solves": 12,
+        "iterations": 238,
+        "davidson_images": 988,
+        "model_audit_images": 78,
+        "rdm": 13,
+        "natural": 12,
+        "schur_calls": 41,
+        "schur_images": 3075,
+        "mo": 12,
+        "semi": 1,
+        "denominator": 11,
+        "transport": 12,
+        "peak_bytes": 5857875041,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 158,
+        "dav_images": 484,
+        "dav_checks": 12,
+        "schur_trials": 41,
+        "trial_images": 2870,
+        "checks": 41,
+        "retries": 0,
+        "truncated": 40,
+        "cache_bytes": 99258320
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.92e-10,
+      "max_residual_ratio": 0.9980071341765937,
+      "final_Eh": [
+        -537.27305503041,
+        -537.0611613241621,
+        -537.0603403137594,
+        -537.0436786422051,
+        -537.0420026217944
+      ],
+      "rhf_Eh": -537.1700014171412,
+      "verify": {
+        "states": {
+          "count": 5,
+          "max_error_Eh": 7.275957614183426e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 10,
+          "max_error_Eh": 5.002220859751105e-12,
+          "worst": [
+            0,
+            4
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "rhf": {
+          "count": 1,
+          "max_error_Eh": 8.049028110690415e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-dzauto-1",
+          "times_s": {
+            "wall": 4.63,
+            "HF": 1.82,
+            "CASSCF": 2.35,
+            "setup": 0.141,
+            "fci_xform": 0.243,
+            "fci_rdm": 0.499,
+            "micro": 0.965,
+            "total": 2.207
+          }
+        },
+        {
+          "folder": "cp7-dzauto-2",
+          "times_s": {
+            "wall": 4.4,
+            "HF": 1.63,
+            "CASSCF": 2.31,
+            "setup": 0.125,
+            "fci_xform": 0.237,
+            "fci_rdm": 0.493,
+            "micro": 0.967,
+            "total": 2.171
+          }
+        },
+        {
+          "folder": "cp7-dzauto-3",
+          "times_s": {
+            "wall": 4.42,
+            "HF": 1.64,
+            "CASSCF": 2.32,
+            "setup": 0.128,
+            "fci_xform": 0.237,
+            "fci_rdm": 0.493,
+            "micro": 0.967,
+            "total": 2.175
+          }
+        }
+      ]
+    },
+    "dzdav": {
+      "median_s": {
+        "wall": 4.59,
+        "HF": 1.62,
+        "CASSCF": 2.51,
+        "setup": 0.126,
+        "fci_xform": 0.238,
+        "fci_rdm": 0.497,
+        "micro": 1.148,
+        "total": 2.369
+      },
+      "maximum_Eh": {
+        "states": 7.048583938740194e-11,
+        "gaps": 3.865352482534945e-12,
+        "rhf": 8.049028110690415e-11
+      },
+      "count": 48,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "11d7724978cd74c2e246f20f4424663bce0504c6a67a7dcc36085ffa7265b477",
+      "steps": [
+        12,
+        105
+      ],
+      "ci": {
+        "rows": 19404,
+        "states": 5,
+        "solves": 12,
+        "iterations": 238,
+        "davidson_images": 988,
+        "model_audit_images": 78,
+        "rdm": 13,
+        "natural": 12,
+        "schur_calls": 41,
+        "schur_images": 2870,
+        "mo": 12,
+        "semi": 1,
+        "denominator": 11,
+        "transport": 12,
+        "peak_bytes": 5857875041,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 158,
+        "dav_images": 484,
+        "dav_checks": 12,
+        "schur_trials": 0,
+        "trial_images": 0,
+        "checks": 0,
+        "retries": 0,
+        "truncated": 40,
+        "cache_bytes": 99258320
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.92e-10,
+      "max_residual_ratio": 0.9980071341765937,
+      "final_Eh": [
+        -537.2730550304063,
+        -537.0611613241601,
+        -537.0603403137569,
+        -537.0436786422036,
+        -537.0420026217932
+      ],
+      "rhf_Eh": -537.1700014171412,
+      "verify": {
+        "states": {
+          "count": 5,
+          "max_error_Eh": 7.048583938740194e-11,
+          "worst": [
+            3
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 10,
+          "max_error_Eh": 3.865352482534945e-12,
+          "worst": [
+            3,
+            4
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "rhf": {
+          "count": 1,
+          "max_error_Eh": 8.049028110690415e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-dzdav-1",
+          "times_s": {
+            "wall": 4.61,
+            "HF": 1.6,
+            "CASSCF": 2.53,
+            "setup": 0.125,
+            "fci_xform": 0.245,
+            "fci_rdm": 0.518,
+            "micro": 1.146,
+            "total": 2.393
+          }
+        },
+        {
+          "folder": "cp7-dzdav-2",
+          "times_s": {
+            "wall": 4.58,
+            "HF": 1.62,
+            "CASSCF": 2.51,
+            "setup": 0.129,
+            "fci_xform": 0.237,
+            "fci_rdm": 0.495,
+            "micro": 1.148,
+            "total": 2.369
+          }
+        },
+        {
+          "folder": "cp7-dzdav-3",
+          "times_s": {
+            "wall": 4.59,
+            "HF": 1.62,
+            "CASSCF": 2.51,
+            "setup": 0.126,
+            "fci_xform": 0.238,
+            "fci_rdm": 0.497,
+            "micro": 1.148,
+            "total": 2.367
+          }
+        }
+      ]
+    },
+    "dzref": {
+      "median_s": {
+        "wall": 4.65,
+        "HF": 1.63,
+        "CASSCF": 2.54,
+        "setup": 0.125,
+        "fci_xform": 0.239,
+        "fci_rdm": 0.525,
+        "micro": 1.149,
+        "total": 2.399
+      },
+      "maximum_Eh": {
+        "states": 7.116796041373163e-11,
+        "gaps": 2.9558577807620168e-12,
+        "rhf": 8.049028110690415e-11
+      },
+      "count": 48,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "bdf6ae90fcb4471827cc4128a45fece06cd944069f65eca7e04b8b68f7f997c2",
+      "steps": [
+        12,
+        105
+      ],
+      "ci": {
+        "rows": 19404,
+        "states": 5,
+        "solves": 12,
+        "iterations": 238,
+        "davidson_images": 988,
+        "model_audit_images": 78,
+        "rdm": 13,
+        "natural": 12,
+        "schur_calls": 41,
+        "schur_images": 2870,
+        "mo": 12,
+        "semi": 1,
+        "denominator": 11,
+        "transport": 12,
+        "peak_bytes": 5758616721,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {},
+      "dav_fallbacks": 0,
+      "rms": 2.92e-10,
+      "max_residual_ratio": 0.9980077775494922,
+      "final_Eh": [
+        -537.2730550304075,
+        -537.0611613241599,
+        -537.0603403137574,
+        -537.0436786422043,
+        -537.042002621795
+      ],
+      "rhf_Eh": -537.1700014171412,
+      "verify": {
+        "states": {
+          "count": 5,
+          "max_error_Eh": 7.116796041373163e-11,
+          "worst": [
+            3
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 10,
+          "max_error_Eh": 2.9558577807620168e-12,
+          "worst": [
+            1,
+            3
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "rhf": {
+          "count": 1,
+          "max_error_Eh": 8.049028110690415e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-dzref-1",
+          "times_s": {
+            "wall": 4.78,
+            "HF": 1.73,
+            "CASSCF": 2.57,
+            "setup": 0.141,
+            "fci_xform": 0.239,
+            "fci_rdm": 0.528,
+            "micro": 1.145,
+            "total": 2.423
+          }
+        },
+        {
+          "folder": "cp7-dzref-2",
+          "times_s": {
+            "wall": 4.65,
+            "HF": 1.63,
+            "CASSCF": 2.53,
+            "setup": 0.125,
+            "fci_xform": 0.238,
+            "fci_rdm": 0.525,
+            "micro": 1.149,
+            "total": 2.397
+          }
+        },
+        {
+          "folder": "cp7-dzref-3",
+          "times_s": {
+            "wall": 4.61,
+            "HF": 1.59,
+            "CASSCF": 2.54,
+            "setup": 0.123,
+            "fci_xform": 0.241,
+            "fci_rdm": 0.524,
+            "micro": 1.15,
+            "total": 2.399
+          }
+        }
+      ]
+    },
+    "dzsch": {
+      "median_s": {
+        "wall": 4.42,
+        "HF": 1.6,
+        "CASSCF": 2.35,
+        "setup": 0.126,
+        "fci_xform": 0.239,
+        "fci_rdm": 0.523,
+        "micro": 0.97,
+        "total": 2.21
+      },
+      "maximum_Eh": {
+        "states": 7.219114195322618e-11,
+        "gaps": 2.7284841053187847e-12,
+        "rhf": 8.049028110690415e-11
+      },
+      "count": 48,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "4700aa2672cde7d39f1f1f16123fa84c712561c73a73c124c7ed4f183c49de81",
+      "steps": [
+        12,
+        105
+      ],
+      "ci": {
+        "rows": 19404,
+        "states": 5,
+        "solves": 12,
+        "iterations": 238,
+        "davidson_images": 988,
+        "model_audit_images": 78,
+        "rdm": 13,
+        "natural": 12,
+        "schur_calls": 41,
+        "schur_images": 3075,
+        "mo": 12,
+        "semi": 1,
+        "denominator": 11,
+        "transport": 12,
+        "peak_bytes": 5857875041,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 0,
+        "dav_images": 0,
+        "dav_checks": 0,
+        "schur_trials": 41,
+        "trial_images": 2870,
+        "checks": 41,
+        "retries": 0,
+        "truncated": 40,
+        "cache_bytes": 99258320
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.92e-10,
+      "max_residual_ratio": 0.9980077775494922,
+      "final_Eh": [
+        -537.2730550304091,
+        -537.0611613241612,
+        -537.0603403137588,
+        -537.0436786422054,
+        -537.0420026217961
+      ],
+      "rhf_Eh": -537.1700014171412,
+      "verify": {
+        "states": {
+          "count": 5,
+          "max_error_Eh": 7.219114195322618e-11,
+          "worst": [
+            3
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 10,
+          "max_error_Eh": 2.7284841053187847e-12,
+          "worst": [
+            1,
+            3
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "rhf": {
+          "count": 1,
+          "max_error_Eh": 8.049028110690415e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-dzsch-1",
+          "times_s": {
+            "wall": 4.42,
+            "HF": 1.59,
+            "CASSCF": 2.35,
+            "setup": 0.128,
+            "fci_xform": 0.236,
+            "fci_rdm": 0.523,
+            "micro": 0.97,
+            "total": 2.21
+          }
+        },
+        {
+          "folder": "cp7-dzsch-2",
+          "times_s": {
+            "wall": 4.48,
+            "HF": 1.63,
+            "CASSCF": 2.34,
+            "setup": 0.124,
+            "fci_xform": 0.239,
+            "fci_rdm": 0.523,
+            "micro": 0.97,
+            "total": 2.208
+          }
+        },
+        {
+          "folder": "cp7-dzsch-3",
+          "times_s": {
+            "wall": 4.42,
+            "HF": 1.6,
+            "CASSCF": 2.35,
+            "setup": 0.126,
+            "fci_xform": 0.24,
+            "fci_rdm": 0.525,
+            "micro": 0.97,
+            "total": 2.213
+          }
+        }
+      ]
+    },
+    "oxauto": {
+      "median_s": {
+        "wall": 2.47,
+        "CASSCF": 1.85,
+        "setup": 0.305,
+        "fci_xform": 0.175,
+        "fci_rdm": 0.477,
+        "micro": 0.659,
+        "total": 1.781
+      },
+      "maximum_Eh": {
+        "states": 5.221068022365216e-11,
+        "gaps": 4.567368705465924e-11
+      },
+      "count": 180,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "7322304b630140e84ee34d7c8047bb10db9fccec83402b7caede9902675841d5",
+      "steps": [
+        16,
+        140
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1308,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 2955,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2416492883,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 147,
+        "dav_images": 413,
+        "dav_checks": 16,
+        "schur_trials": 32,
+        "trial_images": 2699,
+        "checks": 32,
+        "retries": 0,
+        "truncated": 4,
+        "cache_bytes": 61042536
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.43e-10,
+      "max_residual_ratio": 0.9233809527797258,
+      "final_Eh": [
+        -244.6880212023902,
+        -244.46218539918792,
+        -244.433409986306,
+        -244.42626497538902,
+        -244.41287505225287,
+        -244.4080393819674,
+        -244.38998923796203,
+        -244.38322556285544
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 5.221068022365216e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.567368705465924e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxauto-1",
+          "times_s": {
+            "wall": 2.56,
+            "CASSCF": 1.92,
+            "setup": 0.357,
+            "fci_xform": 0.176,
+            "fci_rdm": 0.483,
+            "micro": 0.657,
+            "total": 1.849
+          }
+        },
+        {
+          "folder": "cp7-oxauto-2",
+          "times_s": {
+            "wall": 2.44,
+            "CASSCF": 1.81,
+            "setup": 0.297,
+            "fci_xform": 0.156,
+            "fci_rdm": 0.472,
+            "micro": 0.656,
+            "total": 1.748
+          }
+        },
+        {
+          "folder": "cp7-oxauto-3",
+          "times_s": {
+            "wall": 2.47,
+            "CASSCF": 1.85,
+            "setup": 0.305,
+            "fci_xform": 0.17,
+            "fci_rdm": 0.479,
+            "micro": 0.659,
+            "total": 1.781
+          }
+        },
+        {
+          "folder": "cp7-oxauto-4",
+          "times_s": {
+            "wall": 2.49,
+            "CASSCF": 1.87,
+            "setup": 0.321,
+            "fci_xform": 0.175,
+            "fci_rdm": 0.477,
+            "micro": 0.659,
+            "total": 1.801
+          }
+        },
+        {
+          "folder": "cp7-oxauto-5",
+          "times_s": {
+            "wall": 2.43,
+            "CASSCF": 1.84,
+            "setup": 0.296,
+            "fci_xform": 0.175,
+            "fci_rdm": 0.475,
+            "micro": 0.659,
+            "total": 1.773
+          }
+        }
+      ]
+    },
+    "oxdav": {
+      "median_s": {
+        "wall": 2.56,
+        "CASSCF": 1.94,
+        "setup": 0.31,
+        "fci_xform": 0.173,
+        "fci_rdm": 0.477,
+        "micro": 0.738,
+        "total": 1.876
+      },
+      "maximum_Eh": {
+        "states": 4.3854697651113383e-11,
+        "gaps": 4.8771653382573277e-11
+      },
+      "count": 108,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "d27f1e27118d6e43b24a65ba3569b5774ae1ff7151620600f56c8e2bc7f5d3f0",
+      "steps": [
+        16,
+        140
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1308,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 2699,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2416492883,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 147,
+        "dav_images": 413,
+        "dav_checks": 16,
+        "schur_trials": 0,
+        "trial_images": 0,
+        "checks": 0,
+        "retries": 0,
+        "truncated": 4,
+        "cache_bytes": 61042536
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.43e-10,
+      "max_residual_ratio": 0.9233809527797258,
+      "final_Eh": [
+        -244.68802120240164,
+        -244.4621853991958,
+        -244.43340998631263,
+        -244.4262649754003,
+        -244.4128750522638,
+        -244.4080393819767,
+        -244.38998923797038,
+        -244.38322556286505
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.3854697651113383e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.8771653382573277e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxdav-1",
+          "times_s": {
+            "wall": 2.63,
+            "CASSCF": 2.0,
+            "setup": 0.362,
+            "fci_xform": 0.173,
+            "fci_rdm": 0.483,
+            "micro": 0.737,
+            "total": 1.936
+          }
+        },
+        {
+          "folder": "cp7-oxdav-2",
+          "times_s": {
+            "wall": 2.54,
+            "CASSCF": 1.9,
+            "setup": 0.29,
+            "fci_xform": 0.167,
+            "fci_rdm": 0.473,
+            "micro": 0.738,
+            "total": 1.841
+          }
+        },
+        {
+          "folder": "cp7-oxdav-3",
+          "times_s": {
+            "wall": 2.56,
+            "CASSCF": 1.94,
+            "setup": 0.31,
+            "fci_xform": 0.173,
+            "fci_rdm": 0.477,
+            "micro": 0.741,
+            "total": 1.876
+          }
+        }
+      ]
+    },
+    "oxfast": {
+      "median_s": {
+        "wall": 2.34,
+        "CASSCF": 1.73,
+        "setup": 0.3,
+        "fci_xform": 0.165,
+        "fci_rdm": 0.397,
+        "micro": 0.644,
+        "total": 1.663
+      },
+      "maximum_Eh": {
+        "states": 4.837374945054762e-11,
+        "gaps": 4.320099833421409e-11
+      },
+      "count": 108,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "c4b4ed9211f82aa7eb628bdbf92f4d88b42a14d2ce3a30ab3255dc80da0b1de9",
+      "steps": [
+        16,
+        139
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 176,
+        "davidson_images": 1018,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 31,
+        "schur_images": 2835,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2416492883,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 102,
+        "dav_images": 243,
+        "dav_checks": 16,
+        "schur_trials": 31,
+        "trial_images": 2587,
+        "checks": 31,
+        "retries": 0,
+        "truncated": 3,
+        "cache_bytes": 61042536
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.45e-10,
+      "max_residual_ratio": 0.9573880301876466,
+      "final_Eh": [
+        -244.68802120239155,
+        -244.462185399192,
+        -244.4334099863004,
+        -244.426264975386,
+        -244.41287505225665,
+        -244.40803938196802,
+        -244.38998923796586,
+        -244.3832255628539
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.837374945054762e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.320099833421409e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxfast-1",
+          "times_s": {
+            "wall": 2.34,
+            "CASSCF": 1.72,
+            "setup": 0.291,
+            "fci_xform": 0.165,
+            "fci_rdm": 0.395,
+            "micro": 0.639,
+            "total": 1.655
+          }
+        },
+        {
+          "folder": "cp7-oxfast-2",
+          "times_s": {
+            "wall": 2.36,
+            "CASSCF": 1.74,
+            "setup": 0.301,
+            "fci_xform": 0.167,
+            "fci_rdm": 0.398,
+            "micro": 0.644,
+            "total": 1.678
+          }
+        },
+        {
+          "folder": "cp7-oxfast-3",
+          "times_s": {
+            "wall": 2.33,
+            "CASSCF": 1.73,
+            "setup": 0.3,
+            "fci_xform": 0.155,
+            "fci_rdm": 0.397,
+            "micro": 0.644,
+            "total": 1.663
+          }
+        }
+      ]
+    },
+    "oxfastref": {
+      "median_s": {
+        "wall": 2.46,
+        "CASSCF": 1.84,
+        "setup": 0.302,
+        "fci_xform": 0.171,
+        "fci_rdm": 0.405,
+        "micro": 0.722,
+        "total": 1.775
+      },
+      "maximum_Eh": {
+        "states": 4.8203219193965197e-11,
+        "gaps": 4.297362465877086e-11
+      },
+      "count": 108,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "5d4fec21c8adf9f57e05032faeb0f325a150bf3a3a7db8c4b922a6fd9cf18459",
+      "steps": [
+        16,
+        139
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 176,
+        "davidson_images": 1018,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 31,
+        "schur_images": 2587,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2355450347,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {},
+      "dav_fallbacks": 0,
+      "rms": 2.45e-10,
+      "max_residual_ratio": 0.9573880491226887,
+      "final_Eh": [
+        -244.6880212023915,
+        -244.46218539919147,
+        -244.43340998630015,
+        -244.42626497538512,
+        -244.41287505225523,
+        -244.4080393819682,
+        -244.38998923796603,
+        -244.38322556285564
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.8203219193965197e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.297362465877086e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxfastref-1",
+          "times_s": {
+            "wall": 2.43,
+            "CASSCF": 1.83,
+            "setup": 0.295,
+            "fci_xform": 0.171,
+            "fci_rdm": 0.404,
+            "micro": 0.718,
+            "total": 1.76
+          }
+        },
+        {
+          "folder": "cp7-oxfastref-2",
+          "times_s": {
+            "wall": 2.46,
+            "CASSCF": 1.84,
+            "setup": 0.302,
+            "fci_xform": 0.171,
+            "fci_rdm": 0.406,
+            "micro": 0.722,
+            "total": 1.775
+          }
+        },
+        {
+          "folder": "cp7-oxfastref-3",
+          "times_s": {
+            "wall": 2.47,
+            "CASSCF": 1.85,
+            "setup": 0.318,
+            "fci_xform": 0.166,
+            "fci_rdm": 0.405,
+            "micro": 0.722,
+            "total": 1.785
+          }
+        }
+      ]
+    },
+    "oxlow": {
+      "median_s": {
+        "wall": 3.28,
+        "CASSCF": 2.67,
+        "setup": 0.256,
+        "fci_xform": 0.175,
+        "fci_rdm": 0.769,
+        "micro": 1.196,
+        "total": 2.615
+      },
+      "maximum_Eh": {
+        "states": 4.828848432225641e-11,
+        "gaps": 4.865796654485166e-11
+      },
+      "count": 36,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "20b4a559cf0773fd7d74c835578f545af023875681b4e28caf06284d45eda3f2",
+      "steps": [
+        16,
+        140
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1308,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 2699,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 1146662459,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 0,
+        "dav_images": 0,
+        "dav_checks": 0,
+        "schur_trials": 0,
+        "trial_images": 0,
+        "checks": 0,
+        "retries": 0,
+        "truncated": 4,
+        "cache_bytes": 0
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.43e-10,
+      "max_residual_ratio": 0.9233804723205478,
+      "final_Eh": [
+        -244.6880212023971,
+        -244.4621853991938,
+        -244.4334099863097,
+        -244.42626497539504,
+        -244.4128750522598,
+        -244.40803938197303,
+        -244.38998923796595,
+        -244.3832255628612
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.828848432225641e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.865796654485166e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxlow-1",
+          "times_s": {
+            "wall": 3.28,
+            "CASSCF": 2.67,
+            "setup": 0.256,
+            "fci_xform": 0.175,
+            "fci_rdm": 0.769,
+            "micro": 1.196,
+            "total": 2.615
+          }
+        }
+      ]
+    },
+    "oxref": {
+      "median_s": {
+        "wall": 2.56,
+        "CASSCF": 1.94,
+        "setup": 0.298,
+        "fci_xform": 0.17,
+        "fci_rdm": 0.491,
+        "micro": 0.741,
+        "total": 1.875
+      },
+      "maximum_Eh": {
+        "states": 4.96527263749158e-11,
+        "gaps": 4.723688107333146e-11
+      },
+      "count": 180,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "4dc1dcc13a590df0043a0c4c466b66d1487c98b7ee28197dceb600fb86e6d323",
+      "steps": [
+        16,
+        140
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1308,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 2699,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2355450347,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {},
+      "dav_fallbacks": 0,
+      "rms": 2.43e-10,
+      "max_residual_ratio": 0.9233804773033898,
+      "final_Eh": [
+        -244.6880212023943,
+        -244.4621853991888,
+        -244.43340998630583,
+        -244.4262649753933,
+        -244.4128750522554,
+        -244.4080393819714,
+        -244.38998923796458,
+        -244.38322556285712
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.96527263749158e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.723688107333146e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxref-1",
+          "times_s": {
+            "wall": 2.7,
+            "CASSCF": 2.04,
+            "setup": 0.375,
+            "fci_xform": 0.174,
+            "fci_rdm": 0.502,
+            "micro": 0.739,
+            "total": 1.972
+          }
+        },
+        {
+          "folder": "cp7-oxref-2",
+          "times_s": {
+            "wall": 2.54,
+            "CASSCF": 1.93,
+            "setup": 0.293,
+            "fci_xform": 0.168,
+            "fci_rdm": 0.489,
+            "micro": 0.739,
+            "total": 1.863
+          }
+        },
+        {
+          "folder": "cp7-oxref-3",
+          "times_s": {
+            "wall": 2.55,
+            "CASSCF": 1.94,
+            "setup": 0.295,
+            "fci_xform": 0.172,
+            "fci_rdm": 0.492,
+            "micro": 0.742,
+            "total": 1.875
+          }
+        },
+        {
+          "folder": "cp7-oxref-4",
+          "times_s": {
+            "wall": 2.57,
+            "CASSCF": 1.96,
+            "setup": 0.32,
+            "fci_xform": 0.17,
+            "fci_rdm": 0.49,
+            "micro": 0.741,
+            "total": 1.895
+          }
+        },
+        {
+          "folder": "cp7-oxref-5",
+          "times_s": {
+            "wall": 2.56,
+            "CASSCF": 1.94,
+            "setup": 0.298,
+            "fci_xform": 0.168,
+            "fci_rdm": 0.491,
+            "micro": 0.741,
+            "total": 1.874
+          }
+        }
+      ]
+    },
+    "oxsch": {
+      "median_s": {
+        "wall": 2.46,
+        "CASSCF": 1.85,
+        "setup": 0.302,
+        "fci_xform": 0.166,
+        "fci_rdm": 0.492,
+        "micro": 0.653,
+        "total": 1.78
+      },
+      "maximum_Eh": {
+        "states": 4.6696868594153784e-11,
+        "gaps": 4.919797902402934e-11
+      },
+      "count": 108,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "98bddf2605bdcf3fe4d71562ea33803da6dd4221e30fed1b86fcf1b7de62c1d4",
+      "steps": [
+        16,
+        140
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1308,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 2955,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2416492883,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 0,
+        "dav_images": 0,
+        "dav_checks": 0,
+        "schur_trials": 32,
+        "trial_images": 2699,
+        "checks": 32,
+        "retries": 0,
+        "truncated": 4,
+        "cache_bytes": 61042536
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.43e-10,
+      "max_residual_ratio": 0.9233804773033898,
+      "final_Eh": [
+        -244.68802120239923,
+        -244.46218539919602,
+        -244.43340998631356,
+        -244.42626497539464,
+        -244.4128750522628,
+        -244.40803938197226,
+        -244.38998923796754,
+        -244.38322556286298
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.6696868594153784e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.919797902402934e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxsch-1",
+          "times_s": {
+            "wall": 2.56,
+            "CASSCF": 1.92,
+            "setup": 0.357,
+            "fci_xform": 0.165,
+            "fci_rdm": 0.497,
+            "micro": 0.653,
+            "total": 1.849
+          }
+        },
+        {
+          "folder": "cp7-oxsch-2",
+          "times_s": {
+            "wall": 2.45,
+            "CASSCF": 1.84,
+            "setup": 0.302,
+            "fci_xform": 0.166,
+            "fci_rdm": 0.486,
+            "micro": 0.653,
+            "total": 1.776
+          }
+        },
+        {
+          "folder": "cp7-oxsch-3",
+          "times_s": {
+            "wall": 2.46,
+            "CASSCF": 1.85,
+            "setup": 0.292,
+            "fci_xform": 0.17,
+            "fci_rdm": 0.492,
+            "micro": 0.656,
+            "total": 1.78
+          }
+        }
+      ]
+    },
+    "oxstrict": {
+      "median_s": {
+        "wall": 2.45,
+        "CASSCF": 1.86,
+        "setup": 0.293,
+        "fci_xform": 0.169,
+        "fci_rdm": 0.474,
+        "micro": 0.675,
+        "total": 1.793
+      },
+      "maximum_Eh": {
+        "states": 4.3286263462505303e-11,
+        "gaps": 4.6412651499849744e-11
+      },
+      "count": 36,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "07fc6596b09beba531915b6045d299ebcc158ee9a460d2b36fb248b2cba5c68f",
+      "steps": [
+        16,
+        140
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1309,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 3958,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2416492883,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 147,
+        "dav_images": 414,
+        "dav_checks": 16,
+        "schur_trials": 30,
+        "trial_images": 3397,
+        "checks": 30,
+        "retries": 1,
+        "truncated": 32,
+        "cache_bytes": 61042536
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.37e-10,
+      "max_residual_ratio": 0.9233809527797258,
+      "final_Eh": [
+        -244.68802120239985,
+        -244.4621853991666,
+        -244.4334099863218,
+        -244.4262649753949,
+        -244.41287505226555,
+        -244.40803938196672,
+        -244.38998923797095,
+        -244.3832255628728
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.3286263462505303e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.6412651499849744e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxstrict-1",
+          "times_s": {
+            "wall": 2.45,
+            "CASSCF": 1.86,
+            "setup": 0.293,
+            "fci_xform": 0.169,
+            "fci_rdm": 0.474,
+            "micro": 0.675,
+            "total": 1.793
+          }
+        }
+      ]
+    },
+    "oxtight": {
+      "median_s": {
+        "wall": 2.61,
+        "CASSCF": 1.99,
+        "setup": 0.297,
+        "fci_xform": 0.17,
+        "fci_rdm": 0.474,
+        "micro": 0.802,
+        "total": 1.92
+      },
+      "maximum_Eh": {
+        "states": 4.169464773440268e-11,
+        "gaps": 4.871480996371247e-11
+      },
+      "count": 36,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "bc3e06fbcdb607af08e1abdee9de2fb1bc266e5d639e15b8f8292168b66e8c85",
+      "steps": [
+        16,
+        140
+      ],
+      "ci": {
+        "rows": 13860,
+        "states": 8,
+        "solves": 16,
+        "iterations": 214,
+        "davidson_images": 1309,
+        "model_audit_images": 152,
+        "rdm": 17,
+        "natural": 16,
+        "schur_calls": 32,
+        "schur_images": 3972,
+        "mo": 16,
+        "semi": 1,
+        "denominator": 15,
+        "transport": 16,
+        "peak_bytes": 2416492883,
+        "dense_solves": 0,
+        "spectral_schur": 0
+      },
+      "precision": {
+        "dav_trials": 147,
+        "dav_images": 414,
+        "dav_checks": 16,
+        "schur_trials": 0,
+        "trial_images": 0,
+        "checks": 0,
+        "retries": 0,
+        "truncated": 32,
+        "cache_bytes": 61042536
+      },
+      "dav_fallbacks": 0,
+      "rms": 2.37e-10,
+      "max_residual_ratio": 0.9233809527797258,
+      "final_Eh": [
+        -244.68802120240375,
+        -244.46218539916907,
+        -244.43340998632348,
+        -244.4262649753963,
+        -244.41287505226768,
+        -244.40803938196825,
+        -244.38998923797254,
+        -244.38322556287574
+      ],
+      "rhf_Eh": null,
+      "verify": {
+        "states": {
+          "count": 8,
+          "max_error_Eh": 4.169464773440268e-11,
+          "worst": [
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 28,
+          "max_error_Eh": 4.871480996371247e-11,
+          "worst": [
+            0,
+            6
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-oxtight-1",
+          "times_s": {
+            "wall": 2.61,
+            "CASSCF": 1.99,
+            "setup": 0.297,
+            "fci_xform": 0.17,
+            "fci_rdm": 0.474,
+            "micro": 0.802,
+            "total": 1.92
+          }
+        }
+      ]
+    },
+    "tzauto": {
+      "median_s": {
+        "wall": 3.74,
+        "HF": 1.26,
+        "CASSCF": 1.97,
+        "setup": 0.02,
+        "fci_xform": 0.558,
+        "fci_rdm": 0.069,
+        "micro": 0.754,
+        "total": 1.815
+      },
+      "maximum_Eh": {
+        "states": 3.3651303965598345e-11,
+        "gaps": 9.890754881780595e-12,
+        "rhf": 5.184119800105691e-11
+      },
+      "count": 12,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "7ee6c5603b5c75bc643d855eeec672e2f7a2328b8cecf0088603cdc118f4ca7d",
+      "steps": [
+        7,
+        84
+      ],
+      "ci": {
+        "rows": 175,
+        "states": 2,
+        "solves": 7,
+        "iterations": 0,
+        "davidson_images": 0,
+        "model_audit_images": 16,
+        "rdm": 8,
+        "natural": 7,
+        "schur_calls": 48,
+        "schur_images": 0,
+        "mo": 7,
+        "semi": 1,
+        "denominator": 6,
+        "transport": 7,
+        "peak_bytes": 12198749437,
+        "dense_solves": 7,
+        "spectral_schur": 48
+      },
+      "precision": {
+        "dav_trials": 0,
+        "dav_images": 0,
+        "dav_checks": 0,
+        "schur_trials": 0,
+        "trial_images": 0,
+        "checks": 0,
+        "retries": 0,
+        "truncated": 0,
+        "cache_bytes": 0
+      },
+      "dav_fallbacks": 0,
+      "rms": 1.42e-10,
+      "max_residual_ratio": 1.4802219884112251e-06,
+      "final_Eh": [
+        -537.3320061070225,
+        -537.1378221324386
+      ],
+      "rhf_Eh": -537.2995204510349,
+      "verify": {
+        "states": {
+          "count": 2,
+          "max_error_Eh": 3.3651303965598345e-11,
+          "worst": [
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 9.890754881780595e-12,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "rhf": {
+          "count": 1,
+          "max_error_Eh": 5.184119800105691e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-tzauto-1",
+          "times_s": {
+            "wall": 3.93,
+            "HF": 1.36,
+            "CASSCF": 2.02,
+            "setup": 0.02,
+            "fci_xform": 0.61,
+            "fci_rdm": 0.069,
+            "micro": 0.753,
+            "total": 1.863
+          }
+        },
+        {
+          "folder": "cp7-tzauto-2",
+          "times_s": {
+            "wall": 3.72,
+            "HF": 1.26,
+            "CASSCF": 1.93,
+            "setup": 0.02,
+            "fci_xform": 0.509,
+            "fci_rdm": 0.069,
+            "micro": 0.754,
+            "total": 1.766
+          }
+        },
+        {
+          "folder": "cp7-tzauto-3",
+          "times_s": {
+            "wall": 3.74,
+            "HF": 1.26,
+            "CASSCF": 1.97,
+            "setup": 0.021,
+            "fci_xform": 0.558,
+            "fci_rdm": 0.068,
+            "micro": 0.755,
+            "total": 1.815
+          }
+        }
+      ]
+    },
+    "tzref": {
+      "median_s": {
+        "wall": 3.82,
+        "HF": 1.28,
+        "CASSCF": 1.99,
+        "setup": 0.021,
+        "fci_xform": 0.57,
+        "fci_rdm": 0.069,
+        "micro": 0.754,
+        "total": 1.83
+      },
+      "maximum_Eh": {
+        "states": 3.3651303965598345e-11,
+        "gaps": 9.890754881780595e-12,
+        "rhf": 5.184119800105691e-11
+      },
+      "count": 12,
+      "failed": 0,
+      "abs_fallback": 0,
+      "input_sha256": "289eeb7dcd2fb5b7a73297b0ceb1c603faef2512c6354ad69c8576153988ac53",
+      "steps": [
+        7,
+        84
+      ],
+      "ci": {
+        "rows": 175,
+        "states": 2,
+        "solves": 7,
+        "iterations": 0,
+        "davidson_images": 0,
+        "model_audit_images": 16,
+        "rdm": 8,
+        "natural": 7,
+        "schur_calls": 48,
+        "schur_images": 0,
+        "mo": 7,
+        "semi": 1,
+        "denominator": 6,
+        "transport": 7,
+        "peak_bytes": 12198749437,
+        "dense_solves": 7,
+        "spectral_schur": 48
+      },
+      "precision": {},
+      "dav_fallbacks": 0,
+      "rms": 1.42e-10,
+      "max_residual_ratio": 1.4802219884112251e-06,
+      "final_Eh": [
+        -537.3320061070225,
+        -537.1378221324386
+      ],
+      "rhf_Eh": -537.2995204510349,
+      "verify": {
+        "states": {
+          "count": 2,
+          "max_error_Eh": 3.3651303965598345e-11,
+          "worst": [
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "gaps": {
+          "count": 1,
+          "max_error_Eh": 9.890754881780595e-12,
+          "worst": [
+            0,
+            1
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "rhf": {
+          "count": 1,
+          "max_error_Eh": 5.184119800105691e-11,
+          "worst": [
+            0
+          ],
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "runs": [
+        {
+          "folder": "cp7-tzref-1",
+          "times_s": {
+            "wall": 3.82,
+            "HF": 1.28,
+            "CASSCF": 1.99,
+            "setup": 0.02,
+            "fci_xform": 0.575,
+            "fci_rdm": 0.069,
+            "micro": 0.754,
+            "total": 1.83
+          }
+        },
+        {
+          "folder": "cp7-tzref-2",
+          "times_s": {
+            "wall": 3.89,
+            "HF": 1.36,
+            "CASSCF": 1.98,
+            "setup": 0.021,
+            "fci_xform": 0.559,
+            "fci_rdm": 0.068,
+            "micro": 0.754,
+            "total": 1.812
+          }
+        },
+        {
+          "folder": "cp7-tzref-3",
+          "times_s": {
+            "wall": 3.82,
+            "HF": 1.28,
+            "CASSCF": 1.99,
+            "setup": 0.021,
+            "fci_xform": 0.57,
+            "fci_rdm": 0.069,
+            "micro": 0.757,
+            "total": 1.831
+          }
+        }
+      ]
+    }
+  },
+  "summary": {
+    "count": 1116,
+    "abs_fallback": 0,
+    "failed": 0,
+    "processes": 43
+  },
+  "cases": {
+    "ref": "Previous adaptive RHF/DF with both adaptive CI switches false",
+    "dav": "Davidson only",
+    "sch": "Schur only",
+    "auto": "Inherit both switches from adaptive_precision",
+    "fastref": "ref + adaptive_fci_thresh",
+    "fast": "auto + adaptive_fci_thresh",
+    "strict": "auto + ci_krylov_rtol=4e-5",
+    "tight": "auto + ci_krylov_rtol=1e-6",
+    "low": "auto + memory_fraction=0.08"
+  },
+  "format": "Fields shared by all repetitions are stored once in the group. Energies are in Hartree. Indices are zero based. rms is the printed final orbital gradient RMS. max_residual_ratio is the largest logged true_max_rms divided by its own threshold."
+}

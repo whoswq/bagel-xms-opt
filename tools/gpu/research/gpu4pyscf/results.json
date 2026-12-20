@@ -1,0 +1,213 @@
+{
+  "cpu_reference_Eh": -996.3003364628312,
+  "runs": {
+    "high1.log": {
+      "timing": {
+        "command": [
+          "py/bin/python",
+          "../next/tools/gpu/research/gpu4pyscf/run.py",
+          "../bench1/oz2-OPyAV2/pipeline/speed/high.json",
+          "--budget",
+          "20114099400"
+        ],
+        "start_utc": "2026-12-18T13:04:21.123873+00:00",
+        "exit_code": 0,
+        "wall_seconds": 94.66873631998897,
+        "device": "0",
+        "samples": 945,
+        "idle_MiB": 8643,
+        "peak_MiB": 10501
+      },
+      "GPU4_RESULT": {
+        "packages": {
+          "gpu4pyscf-cuda12x": "1.9.4",
+          "pyscf": "2.15.1",
+          "cupy-cuda12x": "13.6.0",
+          "cutensor-cu12": "2.3.1",
+          "numpy": "2.5.5",
+          "scipy": "1.18.1"
+        },
+        "threads": 12,
+        "native": false,
+        "budget": 20114099400,
+        "aug-cc-pvdz": "bc5395dfac61fd9c73f272001067d868343e1b7eaf9ca1e7538984e95463a45f",
+        "aug-cc-pvdz-jkfit": "e78e0d97bf9ad7ac6b11dbee541bce7cd7981c25d2df7cd14f05e9e21a8aa517",
+        "metric": "ed",
+        "aux_rank": 2874,
+        "residual": 9.095681804125413e-13,
+        "energy": -996.3003363786215,
+        "iterations": 59,
+        "ao_rank": 778,
+        "norm_gorb": 3.0276739946699726e-10,
+        "converged": true,
+        "kernel_s": 93.45599230192602,
+        "molecule_and_kernel_s": 93.485616710037,
+        "nao": 778,
+        "electrons": 176,
+        "nuclear": 2147.321463697464,
+        "naux": 2876,
+        "init_guess": "minao",
+        "diis_space": 5,
+        "cderi_device": true,
+        "cderi_bytes": 6538717872
+      },
+      "cpu_rtol_1e_12": {
+        "error_Eh": 8.420965968980454e-08,
+        "abs_fallback": 0,
+        "failed": 1
+      },
+      "cpu_rtol_1e_10": {
+        "error_Eh": 8.420965968980454e-08,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    },
+    "low1.log": {
+      "timing": {
+        "command": [
+          "py/bin/python",
+          "../next/tools/gpu/research/gpu4pyscf/run.py",
+          "../bench1/oz2-OPyAV2/pipeline/speed/high.json",
+          "--budget",
+          "6537082304",
+          "--save-occ",
+          "low1_occ.npy"
+        ],
+        "start_utc": "2026-12-18T13:06:57.396526+00:00",
+        "exit_code": 0,
+        "wall_seconds": 100.90479889512062,
+        "device": "0",
+        "samples": 1002,
+        "idle_MiB": 10,
+        "peak_MiB": 3529
+      },
+      "GPU4_RESULT": {
+        "packages": {
+          "gpu4pyscf-cuda12x": "1.9.4",
+          "pyscf": "2.15.1",
+          "cupy-cuda12x": "13.6.0",
+          "cutensor-cu12": "2.3.1",
+          "numpy": "2.5.5",
+          "scipy": "1.18.1"
+        },
+        "threads": 12,
+        "native": false,
+        "budget": 6537082304,
+        "aug-cc-pvdz": "bc5395dfac61fd9c73f272001067d868343e1b7eaf9ca1e7538984e95463a45f",
+        "aug-cc-pvdz-jkfit": "e78e0d97bf9ad7ac6b11dbee541bce7cd7981c25d2df7cd14f05e9e21a8aa517",
+        "metric": "ed",
+        "aux_rank": 2874,
+        "residual": 9.065860882704628e-13,
+        "energy": -996.3003363786197,
+        "iterations": 59,
+        "ao_rank": 778,
+        "norm_gorb": 2.414430020719601e-10,
+        "save_occ_s": 0.0010065268725156784,
+        "converged": true,
+        "kernel_s": 98.69252428784966,
+        "molecule_and_kernel_s": 98.72997406683862,
+        "nao": 778,
+        "electrons": 176,
+        "nuclear": 2147.321463697464,
+        "naux": 2876,
+        "init_guess": "minao",
+        "diis_space": 5,
+        "cderi_device": false,
+        "energy_terms": {
+          "e1": -5618.6346384377075,
+          "e2": 2475.012838361624,
+          "coul": 2617.109654304391,
+          "exc": -142.09681594276708,
+          "nuc": 2147.321463697464
+        },
+        "cderi_bytes": 6538717872
+      },
+      "cpu_rtol_1e_12": {
+        "error_Eh": 8.421147867920808e-08,
+        "abs_fallback": 0,
+        "failed": 1
+      },
+      "cpu_rtol_1e_10": {
+        "error_Eh": 8.421147867920808e-08,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    },
+    "high2.log": {
+      "timing": {
+        "command": [
+          "py/bin/python",
+          "../next/tools/gpu/research/gpu4pyscf/run.py",
+          "../bench1/oz2-OPyAV2/pipeline/speed/high.json",
+          "--budget",
+          "20114099400",
+          "--save-occ",
+          "high2_occ.npy",
+          "--save-metric",
+          "."
+        ],
+        "start_utc": "2026-12-18T13:10:20.634826+00:00",
+        "exit_code": 0,
+        "wall_seconds": 95.24931487627327,
+        "device": "0",
+        "samples": 950,
+        "idle_MiB": 10,
+        "peak_MiB": 10501
+      },
+      "GPU4_RESULT": {
+        "packages": {
+          "gpu4pyscf-cuda12x": "1.9.4",
+          "pyscf": "2.15.1",
+          "cupy-cuda12x": "13.6.0",
+          "cutensor-cu12": "2.3.1",
+          "numpy": "2.5.5",
+          "scipy": "1.18.1"
+        },
+        "threads": 12,
+        "native": false,
+        "budget": 20114099400,
+        "aug-cc-pvdz": "bc5395dfac61fd9c73f272001067d868343e1b7eaf9ca1e7538984e95463a45f",
+        "aug-cc-pvdz-jkfit": "e78e0d97bf9ad7ac6b11dbee541bce7cd7981c25d2df7cd14f05e9e21a8aa517",
+        "metric_copy_s": 0.029005946591496468,
+        "metric": "ed",
+        "aux_rank": 2874,
+        "residual": 9.094419598791337e-13,
+        "energy": -996.3003363786233,
+        "iterations": 59,
+        "ao_rank": 778,
+        "norm_gorb": 3.028731582551403e-10,
+        "warm_scf_step_s": 1.3531056671615755,
+        "save_occ_s": 0.0010146349668502808,
+        "metric_write_s": 0.03337611444294453,
+        "converged": true,
+        "kernel_s": 93.80012037418783,
+        "molecule_and_kernel_s": 93.84339561872184,
+        "nao": 778,
+        "electrons": 176,
+        "nuclear": 2147.321463697464,
+        "naux": 2876,
+        "init_guess": "minao",
+        "diis_space": 5,
+        "cderi_device": true,
+        "energy_terms": {
+          "e1": -5618.634638437708,
+          "e2": 2475.012838361621,
+          "coul": 2617.1096543043896,
+          "exc": -142.09681594276844,
+          "nuc": 2147.321463697464
+        },
+        "cderi_bytes": 6538717872
+      },
+      "cpu_rtol_1e_12": {
+        "error_Eh": 8.420784070040099e-08,
+        "abs_fallback": 0,
+        "failed": 1
+      },
+      "cpu_rtol_1e_10": {
+        "error_Eh": 8.420784070040099e-08,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    }
+  }
+}

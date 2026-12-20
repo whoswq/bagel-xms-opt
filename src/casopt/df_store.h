@@ -2,6 +2,7 @@
 #define CASSCF_OPT_CASOPT_DF_STORE_H
 
 #include <src/casopt/config.h>
+#include <src/multi/casscf/cuda/casscf.h>
 #include <src/casopt/denominator.h>
 #include <src/df/df.h>
 #include <src/util/f77.h>
@@ -30,7 +31,9 @@ struct PackedWhitenedDF {
   int q = 0;
   int n = 0;
   size_t m = 0;
-  std::vector<double> L_tri; // (q x m) col-major
+  std::vector<double> L_tri; // (q x m) col-major, empty for device-only storage
+
+  std::unique_ptr<gpu::CasDF> device;
 
   static size_t packed_bytes(const int q_in, const int n_in) {
     const size_t pairs = static_cast<size_t>(n_in) * static_cast<size_t>(n_in + 1) / 2;
@@ -74,6 +77,7 @@ struct PackedWhitenedDF {
   }
 
   void release() {
+    device.reset();
     std::vector<double>().swap(L_tri);
     ready = false;
     owner_df = nullptr;
@@ -87,6 +91,7 @@ struct PackedWhitenedDF {
   void half_transform(const double* X, const int ldX, const int k, const int aux_tile,
                       double* out_LX /* q * k * n */) const {
     if (!ready || k <= 0) return;
+    if (device) return device->half(X, ldX, k, out_LX);
     const int qt = std::min(q, std::max(16, aux_tile));
     const size_t n2 = static_cast<size_t>(n) * static_cast<size_t>(n);
     std::vector<double> T_tile(static_cast<size_t>(qt) * n2);
@@ -138,6 +143,7 @@ struct PackedWhitenedDF {
   void contract_sources_white(const double* W_white, const int nw, const int pair_tile,
                               double* S_out_all /* nw * n * n */) const {
     if (!ready || nw <= 0) return;
+    if (device) return device->sources(W_white, nw, S_out_all);
     const size_t n2 = static_cast<size_t>(n) * static_cast<size_t>(n);
     const int max_p = std::max(256, pair_tile);
     std::vector<double> tile_S(static_cast<size_t>(max_p) * static_cast<size_t>(nw));
