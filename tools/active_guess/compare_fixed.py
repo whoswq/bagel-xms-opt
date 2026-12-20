@@ -6,7 +6,6 @@ from pathlib import Path
 import subprocess
 
 import numpy as np
-from pyscf import gto
 from scipy.linalg import null_space
 
 HERE = Path(__file__).resolve().parent
@@ -29,6 +28,10 @@ def capture(exe, folder, archive=None):
 
 
 def model(spec):
+    # PySCF can bind this thread to a single CPU when OMP_PROC_BIND is set.
+    # Import after capture so the BAGEL subprocesses inherit the full CPU set.
+    from pyscf import gto
+
     raw = json.loads((HERE.parents[1] / 'src/basis' / (spec['basis'] + '.json')).read_text())
     scale = 0.52917721067 if spec['angstrom'] else 1.0
     atoms = [(a['atom'], np.array(a['xyz']) / scale) for a in spec['geometry']]
@@ -44,7 +47,7 @@ def model(spec):
         if l >= 2:
             order = {2: [1, 3, 4, 2, 0], 3: [1, 3, 5, 6, 4, 2, 0]}[l]
             perm[start : start + len(order)] = start + np.array(order)
-    return mol, mini, perm
+    return mol, mini, perm, gto.intor_cross('int1e_ovlp', mol, mini)
 
 
 def unit(v):
@@ -119,7 +122,7 @@ def reference(b, metric, fock, roles, role, quota, threshold):
 
 def check(folder, archived_mos=None):
     spec, _, guess, _ = json.loads((folder / 'input.json').read_text())['bagel']
-    mol, mini, perm = model(spec)
+    mol, mini, perm, cross = model(spec)
     n, occ = mol.nao, mol.nelectron // 2
 
     def read(name):
@@ -145,7 +148,7 @@ def check(folder, archived_mos=None):
 
     s = mol.intor_symmetric('int1e_ovlp')
     t, roles = targets(mini, guess)
-    b = c.T @ gto.intor_cross('int1e_ovlp', mol, mini) @ t
+    b = c.T @ cross @ t
     metric = t.T @ mini.intor_symmetric('int1e_ovlp') @ t
     compare('target_overlaps', read('targets'), b)
     compare('rotation', u.T @ u, np.eye(n))
