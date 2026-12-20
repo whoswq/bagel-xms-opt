@@ -4,6 +4,7 @@
 
 namespace bagel {
 class Geometry;
+class Matrix;
 class PTree;
 class Reference;
 
@@ -21,7 +22,8 @@ class RHFJob {
   ~RHFJob();
   std::shared_ptr<const Geometry> geometry(std::shared_ptr<const PTree>) const;
   std::shared_ptr<const Reference> compute(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>,
-                                           std::shared_ptr<const Reference>) const;
+                                           std::shared_ptr<const Reference>,
+                                           std::shared_ptr<const Matrix>* final_fock = nullptr) const;
 };
 
 }  // namespace gpu

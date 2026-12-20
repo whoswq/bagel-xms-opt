@@ -14,6 +14,7 @@
 
 @SET_MAKE@
 
+
 VPATH = @srcdir@
 am__is_gnu_make = { \
   if test -z '$(MAKELEVEL)'; then \
@@ -101,17 +102,20 @@ am__aclocal_m4_deps = $(top_srcdir)/m4/ax_boost_base.m4 \
 	$(top_srcdir)/configure.ac
 am__configure_deps = $(am__aclocal_m4_deps) $(CONFIGURE_DEPENDENCIES) \
 	$(ACLOCAL_M4)
-DIST_COMMON = $(srcdir)/Makefile.am $(am__DIST_COMMON)
+DIST_COMMON = $(srcdir)/Makefile.am $(noinst_HEADERS) \
+	$(am__DIST_COMMON)
 mkinstalldirs = $(install_sh) -d
 CONFIG_HEADER = $(top_builddir)/bagel_config.h
 CONFIG_CLEAN_FILES =
 CONFIG_CLEAN_VPATH_FILES =
 LTLIBRARIES = $(noinst_LTLIBRARIES)
 libbagel_wfn_la_LIBADD =
+am__dirstamp = $(am__leading_dot)dirstamp
 am_libbagel_wfn_la_OBJECTS = reference.lo zreference.lo \
 	relreference.lo rdm.lo geometry.lo localization.lo coeff.lo \
 	zcoeff.lo contractmat.lo get_energy.lo hcoreinfo.lo fmminfo.lo \
-	dyson.lo
+	dyson.lo active_guess/active_guess.lo active_guess/targets.lo \
+	active_guess/select.lo
 libbagel_wfn_la_OBJECTS = $(am_libbagel_wfn_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -138,7 +142,10 @@ am__depfiles_remade = ./$(DEPDIR)/coeff.Plo \
 	./$(DEPDIR)/get_energy.Plo ./$(DEPDIR)/hcoreinfo.Plo \
 	./$(DEPDIR)/localization.Plo ./$(DEPDIR)/rdm.Plo \
 	./$(DEPDIR)/reference.Plo ./$(DEPDIR)/relreference.Plo \
-	./$(DEPDIR)/zcoeff.Plo ./$(DEPDIR)/zreference.Plo
+	./$(DEPDIR)/zcoeff.Plo ./$(DEPDIR)/zreference.Plo \
+	active_guess/$(DEPDIR)/active_guess.Plo \
+	active_guess/$(DEPDIR)/select.Plo \
+	active_guess/$(DEPDIR)/targets.Plo
 am__mv = mv -f
 CXXCOMPILE = $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) \
 	$(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS)
@@ -165,6 +172,7 @@ am__can_run_installinfo = \
     n|no|NO) false;; \
     *) (install-info --version) >/dev/null 2>&1;; \
   esac
+HEADERS = $(noinst_HEADERS)
 am__tagged_files = $(HEADERS) $(SOURCES) $(TAGS_FILES) $(LISP)
 # Read a list of newline-separated strings from the standard input,
 # and print each of them once, without duplicates.  Input order is
@@ -326,10 +334,14 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
+AUTOMAKE_OPTIONS = subdir-objects
 noinst_LTLIBRARIES = libbagel_wfn.la
 libbagel_wfn_la_SOURCES = reference.cc zreference.cc relreference.cc rdm.cc geometry.cc localization.cc \
-                          coeff.cc zcoeff.cc contractmat.cc get_energy.cc hcoreinfo.cc fmminfo.cc dyson.cc
+                          coeff.cc zcoeff.cc contractmat.cc get_energy.cc hcoreinfo.cc fmminfo.cc dyson.cc \
+                          active_guess/active_guess.cc active_guess/targets.cc active_guess/select.cc
 
+noinst_HEADERS = active_guess/active_guess.h active_guess/targets.h active_guess/select.h
+EXTRA_DIST = active_guess/minao.inc active_guess/LICENSE.minao active_guess/NOTICE.minao
 AM_CXXFLAGS = -I$(top_srcdir)
 all: all-am
 
@@ -375,12 +387,26 @@ clean-noinstLTLIBRARIES:
 	  echo rm -f $${locs}; \
 	  rm -f $${locs}; \
 	}
+active_guess/$(am__dirstamp):
+	@$(MKDIR_P) active_guess
+	@: > active_guess/$(am__dirstamp)
+active_guess/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) active_guess/$(DEPDIR)
+	@: > active_guess/$(DEPDIR)/$(am__dirstamp)
+active_guess/active_guess.lo: active_guess/$(am__dirstamp) \
+	active_guess/$(DEPDIR)/$(am__dirstamp)
+active_guess/targets.lo: active_guess/$(am__dirstamp) \
+	active_guess/$(DEPDIR)/$(am__dirstamp)
+active_guess/select.lo: active_guess/$(am__dirstamp) \
+	active_guess/$(DEPDIR)/$(am__dirstamp)
 
 libbagel_wfn.la: $(libbagel_wfn_la_OBJECTS) $(libbagel_wfn_la_DEPENDENCIES) $(EXTRA_libbagel_wfn_la_DEPENDENCIES) 
 	$(AM_V_CXXLD)$(CXXLINK)  $(libbagel_wfn_la_OBJECTS) $(libbagel_wfn_la_LIBADD) $(LIBS)
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
+	-rm -f active_guess/*.$(OBJEXT)
+	-rm -f active_guess/*.lo
 
 distclean-compile:
 	-rm -f *.tab.c
@@ -398,6 +424,9 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/relreference.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/zcoeff.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/zreference.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@active_guess/$(DEPDIR)/active_guess.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@active_guess/$(DEPDIR)/select.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@active_guess/$(DEPDIR)/targets.Plo@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
 	@$(MKDIR_P) $(@D)
@@ -406,22 +435,25 @@ $(am__depfiles_remade):
 am--depfiles: $(am__depfiles_remade)
 
 .cc.o:
-@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXXCOMPILE) -MT $@ -MD -MP -MF $(DEPDIR)/$*.Tpo -c -o $@ $<
-@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/$*.Tpo $(DEPDIR)/$*.Po
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)depbase=`echo $@ | sed 's|[^/]*$$|$(DEPDIR)/&|;s|\.o$$||'`;\
+@am__fastdepCXX_TRUE@	$(CXXCOMPILE) -MT $@ -MD -MP -MF $$depbase.Tpo -c -o $@ $< &&\
+@am__fastdepCXX_TRUE@	$(am__mv) $$depbase.Tpo $$depbase.Po
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='$<' object='$@' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXXCOMPILE) -c -o $@ $<
 
 .cc.obj:
-@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXXCOMPILE) -MT $@ -MD -MP -MF $(DEPDIR)/$*.Tpo -c -o $@ `$(CYGPATH_W) '$<'`
-@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/$*.Tpo $(DEPDIR)/$*.Po
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)depbase=`echo $@ | sed 's|[^/]*$$|$(DEPDIR)/&|;s|\.obj$$||'`;\
+@am__fastdepCXX_TRUE@	$(CXXCOMPILE) -MT $@ -MD -MP -MF $$depbase.Tpo -c -o $@ `$(CYGPATH_W) '$<'` &&\
+@am__fastdepCXX_TRUE@	$(am__mv) $$depbase.Tpo $$depbase.Po
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='$<' object='$@' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXXCOMPILE) -c -o $@ `$(CYGPATH_W) '$<'`
 
 .cc.lo:
-@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LTCXXCOMPILE) -MT $@ -MD -MP -MF $(DEPDIR)/$*.Tpo -c -o $@ $<
-@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/$*.Tpo $(DEPDIR)/$*.Plo
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)depbase=`echo $@ | sed 's|[^/]*$$|$(DEPDIR)/&|;s|\.lo$$||'`;\
+@am__fastdepCXX_TRUE@	$(LTCXXCOMPILE) -MT $@ -MD -MP -MF $$depbase.Tpo -c -o $@ $< &&\
+@am__fastdepCXX_TRUE@	$(am__mv) $$depbase.Tpo $$depbase.Plo
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='$<' object='$@' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LTCXXCOMPILE) -c -o $@ $<
@@ -431,6 +463,7 @@ mostlyclean-libtool:
 
 clean-libtool:
 	-rm -rf .libs _libs
+	-rm -rf active_guess/.libs active_guess/_libs
 
 ID: $(am__tagged_files)
 	$(am__define_uniq_tagged_files); mkid -fID $$unique
@@ -518,7 +551,7 @@ distdir-am: $(DISTFILES)
 	done
 check-am: all-am
 check: check-am
-all-am: Makefile $(LTLIBRARIES)
+all-am: Makefile $(LTLIBRARIES) $(HEADERS)
 installdirs:
 install: install-am
 install-exec: install-exec-am
@@ -546,6 +579,8 @@ clean-generic:
 distclean-generic:
 	-test -z "$(CONFIG_CLEAN_FILES)" || rm -f $(CONFIG_CLEAN_FILES)
 	-test . = "$(srcdir)" || test -z "$(CONFIG_CLEAN_VPATH_FILES)" || rm -f $(CONFIG_CLEAN_VPATH_FILES)
+	-rm -f active_guess/$(DEPDIR)/$(am__dirstamp)
+	-rm -f active_guess/$(am__dirstamp)
 
 maintainer-clean-generic:
 	@echo "This command is intended for maintainers to use"
@@ -569,6 +604,9 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/relreference.Plo
 	-rm -f ./$(DEPDIR)/zcoeff.Plo
 	-rm -f ./$(DEPDIR)/zreference.Plo
+	-rm -f active_guess/$(DEPDIR)/active_guess.Plo
+	-rm -f active_guess/$(DEPDIR)/select.Plo
+	-rm -f active_guess/$(DEPDIR)/targets.Plo
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -627,6 +665,9 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/relreference.Plo
 	-rm -f ./$(DEPDIR)/zcoeff.Plo
 	-rm -f ./$(DEPDIR)/zreference.Plo
+	-rm -f active_guess/$(DEPDIR)/active_guess.Plo
+	-rm -f active_guess/$(DEPDIR)/select.Plo
+	-rm -f active_guess/$(DEPDIR)/targets.Plo
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 

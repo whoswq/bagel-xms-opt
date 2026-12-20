@@ -23,8 +23,8 @@ gpu::RHFJob::RHFJob(const PTree& blocks, const PTree& opt) : options_(new RHFOpt
 gpu::RHFJob::~RHFJob() = default;
 
 gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
-  if (mpi__->size() != 1 || (blocks.size() != 2 && blocks.size() != 3))
-    throw runtime_error("CUDA requires one rank and molecule + hf with optional casscf");
+  if (mpi__->size() != 1 || blocks.size() < 2)
+    throw runtime_error("CUDA requires one rank and molecule + hf with optional active_guess and casscf");
   auto it = blocks.begin();
   auto mol = *it;
   auto hf = *(++it);
@@ -34,6 +34,15 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
       hf->get<bool>("restart", false) || hf->get<bool>("_gradient", false) || !option(opt, "fock", true))
     throw runtime_error("CUDA requires a molecular spherical DF-RHF single point with a fitting basis and GPU Fock");
 
+  shared_ptr<const PTree> guess, cas;
+  for (++it; it != blocks.end(); ++it) {
+    auto block = *it;
+    const auto title = to_lower(block->get<string>("title", ""));
+    if (!guess && !cas && title == "active_guess") guess = block;
+    else if (!cas && title == "casscf") cas = block;
+    else if (!guess || cas || (title != "print" && title != "save_ref"))
+      throw runtime_error("CUDA expects hf, optional active_guess with print/save_ref, then optional casscf");
+  }
   if (option(*hf, "compensated_df", false))
     throw runtime_error("hf.compensated_df selects the CPU reference only");
   integrals = option(opt, "integrals", true);
@@ -65,8 +74,8 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   const bool atomic = mol->get<string>("molden_file", "").empty();
   adaptive_scf = option(opt, "adaptive_scf", option(opt, "adaptive_precision", false));
   resident_scf = option(opt, "resident_scf", cfg.pipeline && atomic &&
-                        (blocks.size() == 3 || adaptive_scf) && resident_scf_available());
-  if (resident_scf && blocks.size() == 3 && !reference_metric && !opt.get_child_optional("metric_inverse"))
+                        (cas || adaptive_scf) && resident_scf_available());
+  if (resident_scf && cas && !reference_metric && !opt.get_child_optional("metric_inverse"))
     metric_inverse = MetricInverse::FP64;
   // Preserve the reference projector through whitening. Whitening error
   // persists across every SCF step and cannot be fixed by DIIS.
@@ -92,9 +101,8 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     throw runtime_error("gpu.resident_scf requires the RHF pipeline and atomic guess");
 
   if (!integrals || verify) host = HostDF::Immediate;
-  if (blocks.size() == 3) {
-    auto cas = *(++it);
-    if (to_lower(cas->get<string>("title", "")) != "casscf" || cas->get<bool>("restart", false)
+  if (cas) {
+    if (cas->get<bool>("restart", false)
         || !cas->get<bool>("casscf_opt.enabled", false) || !cas->get<bool>("df", true))
       throw runtime_error("CUDA after HF requires DF-CASSCF with casscf_opt enabled");
     host = HostDF::Immediate;
@@ -111,7 +119,8 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
         cas->get<string>("optimizer", "trah") == "trah" &&
         cas->get<string>("algorithm", "second") == "second" && atomic) {
       cas_closed = cas->get<int>("nclosed", -1);
-      cas_active = cas->get<int>("nact", 0);
+      cas_active = guess ? guess->get<int>("nact") : cas->get<int>("nact", 0);
+      if (guess) guess_electrons = guess->get<int>("nelec");
       if (cas_closed != 0 && cas_active > 0) host = HostDF::Overlap;
     }
 #ifdef _OPENMP

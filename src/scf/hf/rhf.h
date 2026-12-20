@@ -37,7 +37,7 @@ class RHFBackend;
 class RHF : public SCF_base {
   protected:
     RHF(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>, std::shared_ptr<const Reference>, CoreMatrices);
-    void compute_impl(RHFBackend* backend);
+    void compute_impl(RHFBackend* backend, std::shared_ptr<const Matrix>* final_fock);
     void report_initial() const;
     void report_convergence(double residual, int iterations) const;
     void finish_rhf(std::shared_ptr<const Matrix> density);
@@ -81,6 +81,8 @@ class RHF : public SCF_base {
     virtual ~RHF() { }
 
     void compute() override;
+    // Export the physical AO Fock only at convergence, before any DIIS or level shift.
+    void compute(std::shared_ptr<const Matrix>* final_fock);
 
     std::shared_ptr<const Reference> conv_to_ref() const override;
 

@@ -34,6 +34,8 @@
 #include <src/grad/force.h>
 #include <src/grad/hess.h>
 #include <src/opt/optimize.h>
+#include <src/scf/hf/rhf.h>
+#include <src/wfn/active_guess/active_guess.h>
 #include <src/wfn/localization.h>
 #include <src/wfn/dyson.h>
 #include <src/asd/construct_asd.h>
@@ -62,7 +64,7 @@ void run_input(Input& input) {
   shared_ptr<const PTree> idata = make_shared<const PTree>(input);
   future<void> context;
   if (auto blocks = idata->get_child_optional("bagel")) {
-    if (blocks->size() == 3) {
+    if (blocks->size() >= 3 && to_lower((*blocks->rbegin())->get<string>("title","")) == "casscf") {
       auto molecule = *blocks->begin();
       const int device = molecule->get<int>("gpu.device",0);
       if (molecule->get<bool>("gpu.enabled",false) && molecule->get<bool>("gpu.pipeline",false) && device>=0)
@@ -129,11 +131,27 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
   // timer for each method
   Timer timer(-1);
 
-  auto dispatch_method_block = [&](const shared_ptr<const PTree>& itree,
+  shared_ptr<const Matrix> rhf_fock;
+  bool request_fock = false, using_guess = false;
+
+  auto dispatch_method_block = [&](shared_ptr<const PTree> itree,
                                    shared_ptr<const Geometry>& cur_geom,
                                    shared_ptr<const Reference>& cur_ref) {
     const string title = to_lower(itree->get<string>("title", ""));
     if (title.empty()) throw runtime_error("title is missing in one of the input blocks");
+
+    if (title == "active_guess") {
+      if (!rhf_fock || !cur_ref || cur_ref->geom() != cur_geom)
+        throw runtime_error("active_guess must immediately follow a converged closed-shell RHF");
+      cur_ref = active_guess::generate(*itree, *cur_ref, *rhf_fock);
+      rhf_fock.reset();
+      using_guess = true;
+      return;
+    }
+    if (using_guess && title != "print" && title != "save_ref") {
+      if (title == "casscf") itree = active_guess::casscf_input(*itree, *cur_ref);
+      using_guess = false;
+    }
 
     if (title == "namd_config") {
       auto ncfg = namd::parse_namd_config(itree, /*default_enabled=*/true);
@@ -196,21 +214,29 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     } else {
       if (!itree->get<bool>("df",true)) dodf = false;
 #ifdef BAGEL_CUDA
-      // Only RHF may run without a host tensor. Every later consumer
-      // must pass the normal DF availability check after the handoff.
+      // RHF may run without a host tensor. Orbital projection and export
+      // need no DF data. CASSCF still goes through the normal DF check.
       if (gpu_job && title == "hf") {
-        cur_ref = gpu_job->compute(itree, cur_geom, cur_ref);
+        cur_ref = gpu_job->compute(itree, cur_geom, cur_ref, request_fock ? &rhf_fock : nullptr);
         return;
       }
 #endif
-      if (dodf && !cur_geom->df() && !cur_geom->do_periodic_df() && !dofmm) throw runtime_error("It seems that DF basis was not specified in molecule block");
+      const bool export_guess = using_guess && (title == "print" || title == "save_ref");
+      if (!export_guess && dodf && !cur_geom->df() && !cur_geom->do_periodic_df() && !dofmm) throw runtime_error("It seems that DF basis was not specified in molecule block");
     }
 
     if ((title == "smith" || title == "relsmith" || title == "fci") && cur_ref == nullptr)
       if (itree->get<string>("method", "") != "continue")
         throw runtime_error(title + " needs a reference");
 
-    if (title == "optimize") {
+    if (title == "hf" && request_fock) {
+      if (cur_geom->magnetism() || cur_geom->do_periodic_df())
+        throw runtime_error("active_guess requires molecular real RHF");
+      RHF solver(itree, cur_geom, cur_ref);
+      solver.compute(&rhf_fock);
+      if (!rhf_fock) throw runtime_error("active_guess: RHF did not converge");
+      cur_ref = solver.conv_to_ref();
+    } else if (title == "optimize") {
 
       auto opt = make_shared<Optimize>(itree, cur_geom, cur_ref);
       opt->compute();
@@ -401,11 +427,14 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     }
   };
 
-  for (auto& itree : *keys) {
-
+  for (auto it = keys->begin(); it != keys->end(); ++it) {
+    auto itree = *it;
     const string title = to_lower(itree->get<string>("title", ""));
     if (title.empty()) throw runtime_error("title is missing in one of the input blocks");
 
+    auto next = it;
+    request_fock = title == "hf" && ++next != keys->end() &&
+                   to_lower((*next)->get<string>("title","")) == "active_guess";
     if (title == "namd_session") {
       namd::run_persistent_namd_session(itree, geom, ref, dispatch_method_block);
     } else if (title == "namd_self_test") {

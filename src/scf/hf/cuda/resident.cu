@@ -556,6 +556,11 @@ class State final : public ResidentSCF {
     slot = (slot + 1) % depth;
   }
 
+  void download_fock(double* fock) override {
+    check(cudaMemcpy(fock, focks.p + current_offset(), nn*sizeof(double), cudaMemcpyDeviceToHost));
+    device_traffic().d2h += nn*sizeof(double);
+  }
+
   void download(double* coefficients, double* eigenvalues, double* density) override {
     if (trial) throw runtime_error("Cannot export exploratory SCF orbitals");
     if (adaptive)

@@ -56,7 +56,9 @@ RHF::RHF(shared_ptr<const PTree> idata, shared_ptr<const Geometry> geom, shared_
 }
 
 
-void RHF::compute() {
+void RHF::compute() { compute(nullptr); }
+
+void RHF::compute(shared_ptr<const Matrix>* final_fock) {
   if (idata_->get<bool>("compensated_df", false)) {
     auto df = geom_->df();
     if (!dodf_ || dofmm_ || do_grad_ || restarted_ || restart_ || mpi__->size() != 1 ||
@@ -64,13 +66,14 @@ void RHF::compute() {
       throw runtime_error("compensated_df requires single-rank CPU DF-RHF energy without restart");
     CompensatedDF reference(df);
     cout << indent << "CPU RHF compensated DF reference" << endl;
-    compute_impl(&reference);
+    compute_impl(&reference, final_fock);
     return;
   }
-  compute_impl(nullptr);
+  compute_impl(nullptr, final_fock);
 }
 
-void RHF::compute_impl(RHFBackend* backend) {
+void RHF::compute_impl(RHFBackend* backend, shared_ptr<const Matrix>* final_fock) {
+  if (final_fock) final_fock->reset();
   Timer scftime;
 
   shared_ptr<const Matrix> previous_fock = hcore_;
@@ -193,6 +196,7 @@ void RHF::compute_impl(RHFBackend* backend) {
                                       << setw(17) << error << setw(15) << setprecision(2) << scftime.tick() << endl;
 
     if (error < thresh_scf_) {
+      if (final_fock) *final_fock = previous_fock;
       cout << indent << endl << indent << "  * SCF iteration converged." << endl << endl;
       if (backend || idata_->get<bool>("report_scf", false)) report_convergence(error, iter+1);
       if (do_grad_) half_ = dynamic_pointer_cast<const Fock<1>>(previous_fock)->half();

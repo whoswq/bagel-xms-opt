@@ -86,7 +86,7 @@ class CudaRHF final : public RHF, private RHFBackend {
   CudaRHF(shared_ptr<const PTree>, shared_ptr<const Geometry>, shared_ptr<const Reference>,
           const RHFOptions&, Startup);
   void diagonalize_local(Matrix&, VectorB&);
-  void compute_resident();
+  void compute_resident(shared_ptr<const Matrix>* final_fock);
   void diagonalize(DistMatrix& a, VectorB& values) override {
 #ifdef HAVE_SCALAPACK
     a.diagonalize(values);
@@ -106,9 +106,10 @@ class CudaRHF final : public RHF, private RHFBackend {
     out->set_eig(eig_);
     return out;
   }
-  void compute() override {
-    if (resident_) compute_resident();
-    else compute_impl(this);
+  void compute() override { compute(nullptr); }
+  void compute(shared_ptr<const Matrix>* final_fock) {
+    if (resident_) compute_resident(final_fock);
+    else compute_impl(this, final_fock);
     if (deferred_) deferred_->finish();
     if (cas_metric_)
       DeferredDF::publish(*geom_, make_shared<ResidentDF>(backend_->release_cas(), std::move(cas_metric_)));
@@ -154,9 +155,17 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
   // Delay host allocation until both the raw and whitened storage plans
   // are known. An otherwise unnecessary task queue can be very large.
   auto can_reuse = [&] {
-    return overlap_df && options.cas_active > 0 &&
-           backend_->retain_for_cas(options.cas_closed == -1 ? geom->num_count_ncore_only()/2 : options.cas_closed,
-                                    options.cas_active);
+    if (!overlap_df || options.cas_active <= 0) return false;
+    int closed = options.cas_closed;
+    if (options.guess_electrons > 0) {
+      closed = nocc_ - options.guess_electrons/2;
+      // The actual MO rank is only available after RHF. Never plan a
+      // device layout larger than even the unreduced AO space.
+      if (closed <= 0 || options.cas_active > int(n) - closed) return false;
+    } else if (closed == -1) {
+      closed = geom->num_count_ncore_only()/2;
+    }
+    return backend_->retain_for_cas(closed, options.cas_active);
   };
   auto defer = [&](shared_ptr<Matrix> inverse) {
     if (reserved > thread_budget::available_extra_worker_bytes(0, 0))
@@ -245,7 +254,7 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
   t.tick_print("CUDA 3-index and preparation");
 }
 
-void CudaRHF::compute_resident() {
+void CudaRHF::compute_resident(shared_ptr<const Matrix>* final_fock) {
   Timer timer;
   // AtomicDensities itself uses the BAGEL thread resource pool. Complete
   // it before the remaining workers start deferred three-center tasks.
@@ -271,6 +280,11 @@ void CudaRHF::compute_resident() {
       Matrix orbitals(geom_->nbasis(), nmo);
       auto density = make_shared<Matrix>(geom_->nbasis(), geom_->nbasis());
       resident_->download(orbitals.data(), eig().data(), density->data());
+      if (final_fock) {
+        auto fock = make_shared<Matrix>(geom_->nbasis(), geom_->nbasis());
+        resident_->download_fock(fock->data());
+        *final_fock = fock;
+      }
       coeff_ = make_shared<const Coeff>(std::move(orbitals));
       cout << indent << "  * SCF iteration converged." << endl << endl;
       report_convergence(step.residual, iter + 1);
@@ -414,8 +428,9 @@ void Norms::report(const char* label) const {
 }
 
 shared_ptr<const Reference> gpu::RHFJob::compute(shared_ptr<const PTree> input, shared_ptr<const Geometry> geom,
-                                                 shared_ptr<const Reference> ref) const {
+                                                 shared_ptr<const Reference> ref,
+                                                 shared_ptr<const Matrix>* final_fock) const {
   CudaRHF solver(input, geom, ref, *options_);
-  solver.compute();
+  solver.compute(final_fock);
   return solver.conv_to_ref();
 }

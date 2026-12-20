@@ -21,6 +21,7 @@ class ResidentSCF {
                           const double* core, const double* overlap) = 0;
   virtual SCFStep evaluate(double nuclear, double threshold) = 0;
   virtual void advance(double level_shift) = 0;
+  virtual void download_fock(double* fock) = 0;
   virtual void download(double* coefficients, double* eigenvalues, double* density) = 0;
 };
 
