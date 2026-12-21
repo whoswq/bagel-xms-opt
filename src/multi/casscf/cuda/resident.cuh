@@ -404,7 +404,10 @@ class ResidentCasDF final : public CasDF {
     };
     for (;;) {
       size_t bytes=size_t(multiply(0,0,0,mb,nb,kb,nullptr).at(0));
-      if (bytes && traffic.live-ops.work.count+std::max(ops.work.count,bytes)<=ops.limit) {
+      // CI/Schur allocations can exhaust the allowance after DF planning.
+      // A tile that fits the workspace already owned needs no new bytes.
+      if (bytes && (bytes<=ops.work.count || (traffic.live<ops.limit &&
+                    bytes-ops.work.count<=ops.limit-traffic.live))) {
         ops.work.resize(bytes);
         break;
       }
@@ -1381,7 +1384,12 @@ private:
     mods=guarded ? 18 : 13;
     if (guarded) ++protected_steps;
 #ifdef BAGEL_GEMMUL8
-    plan_reduction(ops.limit>traffic.live ? ops.limit-traffic.live : 0);
+    // Keep space for a pair of AH banks and the deferred raw transform.
+    // The first response can precede both allocations.
+    const size_t available=ops.limit>traffic.live ? ops.limit-traffic.live : 0;
+    const size_t reserve=2*128*size_t(n)*o*sizeof(double)+
+        (lease.raw && !raw_half.deferred.p ? size_t(n)*a*q*sizeof(double) : 0);
+    plan_reduction(available>reserve ? available-reserve : 0);
 #endif
     const bool observe=steps%8==1 && !trial_cache.p;
     if (observe && !telemetry) telemetry.reset(new Timer[6]);

@@ -39,6 +39,12 @@ __global__ void diagonal(int rows,int pairs,Csr s,const double* h,const double* 
   // only the self target can contribute cross terms in subsequent calls.
   const bool full=check_offdiag[i]!=0;
   bool repeated=false;
+  // Only self links need cross terms on a certified row. Their encounter
+  // order is also the order of the original inner sum. If the small list
+  // fills, use the complete scan for every remaining self link.
+  constexpr int capacity=16;
+  uint32_t self[capacity];
+  int used=0;
   double d=0.;
   for (uint32_t k=begin;k<end;++k) {
     const uint32_t a=s.col[k]/rows,j=s.col[k]-a*rows;
@@ -46,6 +52,14 @@ __global__ void diagonal(int rows,int pairs,Csr s,const double* h,const double* 
     if (j==i) d+=vk*h[a];
     d+=.5*vk*vk*v[a*pairs+a];
     if (!full && j!=i) continue;
+    if (!full && used<capacity) {
+      for (int t=0;t<used;++t) {
+        const uint32_t l=self[t],b=s.col[l]/rows;
+        d+=vk*v[a*pairs+b]*s.val[l];
+      }
+      self[used++]=k;
+      continue;
+    }
     for (uint32_t l=begin;l<k;++l) {
       const uint32_t b=s.col[l]/rows;
       if (s.col[l]-b*rows==j) {
@@ -201,6 +215,70 @@ __global__ void tiled_multiply(int m,int p,const double* __restrict__ b,int ldb,
     if (base+j<=p) w[row+size_t(base+j)*m]=.5*sums[j];
 }
 
+// For a diagonal orbital pair d, S_d is diagonal in the CSF basis, so
+// B_id = n_id c_i. Eliminate those pairs from both dimensions of B V.
+// For every integral update, cache F_ia = sum_d n_id V_da / 2 and
+// G_ia = h_a + sum_d n_id V_ad / 2. Do not assume bitwise symmetry of V.
+__global__ void occupation_terms(int rows,int p,Csr s,const double* h,const double* v,
+                                 double* f,double* g) {
+  const int i=blockIdx.x*blockDim.x+threadIdx.x,a=blockIdx.y;
+  if (i>=rows) return;
+  double left=0.,right=h[a];
+  for (int d=0,step=2;d<p;d+=step++) {
+    const int pos=d*rows+i;
+    double occ=0.;
+    for (unsigned k=s.off[pos];k<s.off[pos+1];++k) occ+=s.val[k];
+    left+=.5*occ*v[d+p*a];
+    right+=.5*occ*v[a+p*d];
+  }
+  f[i+a*rows]=left;
+  g[i+a*rows]=right;
+}
+
+// G contains every term whose leftmost generator is diagonal, plus
+// the one-body operator. Fold them into the usual final column of W.
+__global__ void occupied_dot(int rows,int count,int p,const double* __restrict__ b,
+                             const double* __restrict__ g,double* __restrict__ w) {
+  const int row=blockIdx.x*blockDim.x+threadIdx.x,m=rows*count;
+  if (row>=m) return;
+  const int i=row/count;
+  double sum=0.;
+  #pragma unroll 4
+  for (int k=0;k<p;++k) sum+=b[row+k*m]*g[i+k*rows];
+  w[row+p*m]=sum;
+  for (int d=0,step=2;d<p;d+=step++) w[row+d*m]=0.;
+}
+
+// Each thread owns one strip of off-diagonal pairs. Keep the original
+// B and W pitches so both sparse maps can be reused without repacking.
+template<int Width>
+__global__ void occupied_multiply(int rows,int count,int p,int off,
+                                  const double* __restrict__ b,const double* __restrict__ c,
+                                  const double* __restrict__ v,const double* __restrict__ f,
+                                  double* __restrict__ w) {
+  const int row=blockIdx.x*blockDim.x+threadIdx.x,m=rows*count;
+  if (row>=m) return;
+  const int base=blockIdx.y*Width;
+  int col[Width];
+  double sums[Width]={};
+  #pragma unroll
+  for (int j=0;j<Width;++j) {
+    const int a=min(base+j,off-1);
+    const int q=int(.5f+sqrtf(.25f+2.f*a));
+    col[j]=a+q;
+  }
+  for (int k=1,d=2,step=3;k<p;++k) {
+    if (k==d) { d+=step++; continue; }
+    const double x=b[row+k*m];
+    #pragma unroll
+    for (int j=0;j<Width;++j) sums[j]+=x*v[k+p*col[j]];
+  }
+  const int i=row/count;
+  #pragma unroll
+  for (int j=0;j<Width;++j)
+    if (base+j<off) w[row+col[j]*m]=.5*sums[j]+c[row]*f[i+col[j]*rows];
+}
+
 struct SparsePlan {
   bool tiled=false;
   bool specialize=false,parallel=false;
@@ -245,6 +323,9 @@ struct CasCiSigma {
   double* b() const { return panels.p; }
   double* w() const { return panels.p+((size_t(rp)*capacity+1)/2)*2; }
   ci_sigma::SparsePlan sparse;
+  Buffer<> occupation;
+  int off_pairs=0;
+  bool refresh=false;
 
   ci_sigma::Csr vertical() const { return {offsets.p,columns.p,values.p}; }
   ci_sigma::Csr horizontal() const { return {row_offsets.p,row_columns.p,row_values.p}; }
@@ -285,15 +366,47 @@ struct CasCiSigma {
     trials.resize(size_t(rows)*batch);
     const size_t size=size_t(rp)*batch;
     panels.resize(size+(size%2)+size_t(rp+rows)*batch);
+    // Verify the diagonal-generator structure on the original host table.
+    // Reserve space only for an implicit operator with a sizable GEMM.
+    if (!matrix.nnz && sparse.specialize && sparse.parallel && capacity<=8 &&
+        2*size_t(rp)*sizeof(double)<=budget && plan::valid_rate(config.device.fp64) &&
+        2.*rp*pairs/config.device.fp64>10000.*plan::launch_margin(config.device)) {
+      int orbitals=0;
+      for (int d=0;d<pairs;d+=orbitals+1) {
+        ++orbitals;
+        for (int i=0;i<rows;++i)
+          for (unsigned k=off[d*rows+i];k<off[d*rows+i+1];++k)
+            if (col[k]!=unsigned(i)) return;
+      }
+      if (orbitals*(orbitals+1)/2==pairs && orbitals>1) off_pairs=pairs-orbitals;
+    }
   }
 
   // MOFile has already incorporated the normal-order correction in h.
   void integrals(const double* one,const double* two) {
+    refresh=true;
     h.upload(one,pairs);
     v.upload(two,size_t(pairs)*pairs);
     ci_sigma::pack_h<<<(pairs+127)/128,128>>>(pairs,h.p,v.p+size_t(pairs)*pairs);
     matrix.build(v.p);
     check(cudaGetLastError());
+  }
+
+  void occupied(int count,const double* input) {
+    if (refresh) {
+      ci_sigma::occupation_terms<<<dim3((rows+127)/128,pairs),128>>>(
+          rows,pairs,vertical(),h.p,v.p,occupation.p,occupation.p+rp);
+      refresh=false;
+    }
+    const int blocks=(rows*count+127)/128;
+    // Prefer full strips when possible to avoid padding the last tile.
+    if (off_pairs%11==0)
+      ci_sigma::occupied_multiply<11><<<dim3(blocks,off_pairs/11),128>>>(
+          rows,count,pairs,off_pairs,b(),input,v.p,occupation.p,w());
+    else
+      ci_sigma::occupied_multiply<8><<<dim3(blocks,(off_pairs+7)/8),128>>>(
+          rows,count,pairs,off_pairs,b(),input,v.p,occupation.p,w());
+    ci_sigma::occupied_dot<<<blocks,128>>>(rows,count,pairs,b(),occupation.p+rp,w());
   }
 
   void diagonal(double* dst) const {
@@ -303,7 +416,7 @@ struct CasCiSigma {
   }
 
   template<int Count>
-  void interleaved(cublasHandle_t blas,int count,const double* input,double* out) {
+  void interleaved(cublasHandle_t blas,int count,const double* input,double* out,bool compact) {
     const int m=rows*count;
     if constexpr (Count>0) {
       const size_t work=size_t(rp)*ci_sigma::Batch<Count>::width;
@@ -312,7 +425,8 @@ struct CasCiSigma {
       ci_sigma::prepare<true><<<(size_t(rp)*count+255)/256,256>>>(rows,rp,count,vertical(),input,b());
     }
     check(cudaGetLastError());
-    sparse.multiply(blas,m,pairs,b(),v.p,w());
+    if (compact) occupied(count,input);
+    else sparse.multiply(blas,m,pairs,b(),v.p,w());
     check(cudaGetLastError());
     if constexpr (Count>0) {
       if (sparse.parallel) {
@@ -327,7 +441,7 @@ struct CasCiSigma {
 
   // Device pointers. Use a single tall GEMM for all active roots and
   // append 2h to V to avoid reading B back for the one-electron term.
-  void apply(cublasHandle_t blas,int nvec,const double* c,double* out) {
+  void apply(cublasHandle_t blas,int nvec,const double* c,double* out,bool compact=false) {
     while (nvec>0) {
       const int count=std::min(capacity,nvec),m=rows*count;
       if(matrix.nnz) {matrix.apply(count,c,out); c+=m; out+=m; nvec-=count;continue;}
@@ -337,15 +451,15 @@ struct CasCiSigma {
         input=trials.p;
       }
       switch (sparse.specialize ? count : 0) {
-        case 1: interleaved<1>(blas,1,input,out); break;
-        case 2: interleaved<2>(blas,2,input,out); break;
-        case 3: interleaved<3>(blas,3,input,out); break;
-        case 4: interleaved<4>(blas,4,input,out); break;
-        case 5: interleaved<5>(blas,5,input,out); break;
-        case 6: interleaved<6>(blas,6,input,out); break;
-        case 7: interleaved<7>(blas,7,input,out); break;
-        case 8: interleaved<8>(blas,8,input,out); break;
-        default: interleaved<0>(blas,count,input,out); break;
+        case 1: interleaved<1>(blas,1,input,out,compact); break;
+        case 2: interleaved<2>(blas,2,input,out,compact); break;
+        case 3: interleaved<3>(blas,3,input,out,compact); break;
+        case 4: interleaved<4>(blas,4,input,out,compact); break;
+        case 5: interleaved<5>(blas,5,input,out,compact); break;
+        case 6: interleaved<6>(blas,6,input,out,compact); break;
+        case 7: interleaved<7>(blas,7,input,out,compact); break;
+        case 8: interleaved<8>(blas,8,input,out,compact); break;
+        default: interleaved<0>(blas,count,input,out,compact); break;
       }
       c+=m;
       out+=m;

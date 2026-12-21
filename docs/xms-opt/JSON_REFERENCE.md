@@ -142,6 +142,7 @@ Place `casscf_opt` (`"casscf_opt": { ... }`) inside a `"casscf"` or `"caspt2"` m
 | :--- | :--- | :--- | :--- | :--- |
 | `optimizer_model` | `string` | `"auto"` | `"auto"`, `"orbital_ah"`, `"so_sci_lbfgs"`, `"relaxed_ah"` | Macro-iteration optimizer strategy. `"auto"` combines basin-locked `orbital_ah` with exact matrix-free `CsfRelaxedCISchur` when beneficial. Passing `"riemannian_lbfgs"` explicitly throws `std::invalid_argument` (unimplemented). |
 | `adaptive_micro` | `bool` | `true` | `true` / `false` | Adaptive inexact Newton forcing sequence for micro-iterations. |
+| `orbital_extrapolation` | `bool` | `false` | `true` / `false` | Experimental [orbital extrapolation](../gpu/casscf/INTERNALS.md#orbital-extrapolation) for single-rank DF with `optimizer_model="auto"` and `adaptive_micro=true`. Applies to uncoupled trust-region steps after basin selection. Compare the final state energies and gaps independently when switching this option. |
 | `micro_eta_min` | `double` | `0.02` | `(0, 1)` | Minimum forcing tolerance $\eta_{\min}$ for adaptive micro-iterations. |
 | `micro_eta_max` | `double` | `0.15` | `(0, 1)` | Maximum forcing tolerance $\eta_{\max}$ for early adaptive micro-iterations. |
 | `micro_early_budget` | `int` | `8` | `>= 1` | Maximum micro-iteration budget on early macro-iterations. |

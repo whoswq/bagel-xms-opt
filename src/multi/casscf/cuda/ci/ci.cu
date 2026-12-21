@@ -437,6 +437,51 @@ struct DeviceCI final : CasCI {
     audits+=count;
   }
   bool sampled_sigma=false;
+  void select_occupation(const double* in,double* dst,int count) {
+    if (!sigma.off_pairs || !sigma.sparse.tiled || ci_tuning().tiled_gemm) return;
+    // CI setup already charged the full Davidson/Schur workspace against
+    // the configured cap. Recheck currently free memory and the DF reserve.
+    const size_t cells=2*size_t(sigma.rp),bytes=cells*sizeof(double);
+    size_t free,total;
+    check(cudaMemGetInfo(&free,&total));
+    if (bytes>std::min(spectrum_budget,ci_plan.matrix_budget(free))) return;
+    auto& cache=sigma.occupation;
+    const auto status=cudaMalloc(&cache.p,bytes);
+    if (status==cudaErrorMemoryAllocation) {
+      cudaGetLastError();
+      cache.p=nullptr;
+      return;
+    }
+    check(status);
+    cache.count=cells;
+    auto& traffic=device_traffic();
+    traffic.live+=bytes;
+    traffic.peak=std::max(traffic.peak,traffic.live);
+    // Time both complete actions in opposite orders on the first real
+    // Davidson block. Reuse the idle CSF and current image buffers.
+    auto run=[&](bool compact) {
+      sigma.apply(blas.h,count,in,compact ? dst : csf.p,compact);
+    };
+    run(false);
+    run(true);
+    ci_probe::SampleEvent t[5];
+    t[0].record(); run(false); t[1].record(); run(true);
+    t[2].record(); run(true); t[3].record(); run(false); t[4].record();
+    ci_probe::errors<<<count,256>>>(rows,csf.p,dst,sigma.b());
+    check(cudaGetLastError());
+    vector<double> errors(count);
+    sigma.panels.download(errors.data(),count);
+    double error=0.;
+    for (double x:errors) error=std::isfinite(x) ? std::max(error,x) : INFINITY;
+    const double base=std::min(t[1].us(t[0]),t[4].us(t[3]));
+    const double compact=std::max(t[2].us(t[1]),t[3].us(t[2]));
+    // Require at least 5% to amortize refreshing F and G at each new H.
+    if (compact>.95*base || !plan::prefer_trial(ci_plan.device,base,compact,error<=1.e-12))
+      cache.clear();
+    std::printf("  CUDA_CI_OCCUPATION rows=%d roots=%d pairs=%d off=%d full_us=%.3f "
+                "compact_us=%.3f error=%.3g selected=%s\n",rows,count,sigma.pairs,
+                sigma.off_pairs,base,compact,error,cache.p ? "compact" : "full");
+  }
   void select_sigma(const double* in) {
     sampled_sigma=true;
     const auto& hw=ci_plan.device;
@@ -475,9 +520,14 @@ struct DeviceCI final : CasCI {
   bool davidson(int roots,int limit,int subspace,size_t det_count,double tol,
                 const double* guess,double* vectors,double* energies,
                 double& rms,double& audit_sec,int& it,size_t& calls) override {
-    const auto apply=[&](const double* in,double* dst,int count) {
-      if (!sampled_sigma) select_sigma(in);
-      sigma.apply(blas.h,count,in,dst);
+    const auto apply=[&](const double* in,double* dst,int count,bool expansion=false) {
+      if (!sampled_sigma) {
+        select_sigma(in);
+        if (expansion) select_occupation(in,dst,count);
+      }
+      // Independent audits and generalized fallback use the original
+      // pair contraction, including all diagonal generators.
+      sigma.apply(blas.h,count,in,dst,expansion && sigma.occupation.p);
     };
     const bool ok=dav.solve(blas.h,rows,apply,roots,limit,subspace,det_count,tol,
                             guess,vectors,energies,rms,audit_sec,it,calls);

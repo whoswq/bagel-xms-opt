@@ -708,7 +708,7 @@ struct State {
         // keeps every coupling to the exact prefix in double precision.
         gram(m,images.p,q);
       } else {
-        apply(q,hq,count);
+        apply(q,hq,count,true);
         gram(m,basis.p,hq);
       }
       sigma_calls+=count;

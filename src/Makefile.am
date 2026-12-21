@@ -68,4 +68,4 @@ endif
 EXTRA_DIST = $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) $(cuda_cas) \
   $(cuda_ci) $(cas_cuda)/ci/ci.cu $(cas_cuda)/casscf.cu df/cuda/df_jk.cu integral/cuda/integrals.cu integral/cuda/rys.cuh \
   integral/cuda/tables.py df/deferred_df.h scf/hf/cuda/resident.cu scf/hf/cuda/resident.h \
-  $(cas_cuda)/options.h $(cas_cuda)/README.md
+  $(cas_cuda)/options.h $(cas_cuda)/README.md casopt/orbital_extrapolation.h

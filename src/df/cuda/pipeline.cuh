@@ -169,7 +169,7 @@ struct Stage {
 
 struct Pipeline {
   bool retain = false;
-  bool native_whitening = false, native_exchange = false;
+  bool native_whitening = false, native_exchange = false, full_gram = false;
   int integral_cols = 0;
   int n = 0, q = 0, stride = 0, active = 0, resident = 0, width = 0, cached = 0, rank = 0;
   size_t code_bytes = 0;
@@ -496,6 +496,7 @@ struct Pipeline {
       size_t elements, scratch = 0, rhs = 0;
       planned_fused = try_fused;
       fused_cols = 0;
+      full_gram = false;
 #ifdef BAGEL_RHF_IMMA
       // The first build supplies all L exponents. Subsequent builds can
       // consume the original triangle directly, even for streamed slabs.
@@ -531,7 +532,18 @@ struct Pipeline {
         scratch = std::max(rhs ? rhs : size_t(sizes.at(0)) + (pitch ? 256 : 0), gram);
         if (!code_bytes || !scratch) throw runtime_error("Invalid pipeline workspace query");
         const size_t buffers = (rhs ? 1 : 2) * elements + (pitch || rhs ? 1 : width) * nn + stride;
-        if (traffic.live + scratch + rhs + sizeof(double) * buffers <= ops.limit) break;
+        if (traffic.live + scratch + rhs + sizeof(double) * buffers <= ops.limit) {
+          // A small, single-panel Gram matrix can reuse the GEMM module
+          // already loaded by the half-transform. Avoid loading a separate
+          // triangular reconstruction module for a few output tiles. Keep
+          // the requested moduli, K order and original workspace bound.
+          if (width == q && n <= 128 && width * occ <= 65536 && ops.fast && ops.k != 12) {
+            const auto full = gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows,
+                &scale, half.p, rows, half.p, rows, &zero, k, n, ops.k, ops.fast, nullptr).at(0);
+            full_gram = full > 0 && full <= scratch;
+          }
+          break;
+        }
         if (width == 1) throw runtime_error("Insufficient Ozaki II slab workspace");
         // Ensure no panel crosses the GPU/host boundary.
         do {
@@ -549,7 +561,8 @@ struct Pipeline {
       rank = occ;
       if (profile)
         std::cout << "  CUDA_CODEC rank=" << rank << " cached_aux=" << cached * width << " code_bytes=" << codes.count
-                  << " encoded_ld=" << pitch << " fused_cols=" << fused_cols << std::endl;
+                  << " encoded_ld=" << pitch << " fused_cols=" << fused_cols
+                  << " full_gram=" << full_gram << std::endl;
     }
     fold<<<(active + 255) / 256, 256>>>(d, ij.p, n, active, folded.p);
     start.record();
@@ -646,6 +659,9 @@ struct Pipeline {
       if (native_exchange)
         check(cublasDsyrk(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, rows*occ, &scale, half.p, rows*occ,
                           step ? &one : &zero, k, n));
+      else if (full_gram)
+        gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows*occ, &scale, half.p, rows*occ,
+                              half.p, rows*occ, &zero, k, n, ops.k, ops.fast, ops.work.p);
       else if (!(ops.fast && ops.k == 12 &&
             bagel::gpu::rhf_gram::run(h, n, rows * occ, half.p, k, scale, step != 0, ops.work.p, ops.work.count)))
         ops.gram(h, n, rows * occ, half.p, k, scale, step != 0);

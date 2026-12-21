@@ -67,7 +67,7 @@ class CudaDF final : public DFBackend {
 #ifdef BAGEL_GEMMUL8
   oz2::Ops ops;
   oz2::Pipeline pipe;
-  bool retain = false;
+  bool retain = false, retain_planes = false;
   Buffer<> core_cache, overlap_cache;
   // Destroy/join before any of the objects borrowed by the worker.
   std::future<Traffic> pending;
@@ -196,10 +196,16 @@ class CudaDF final : public DFBackend {
     const size_t raw = pairs*q*sizeof(double);
     // Spectral whitening overwrites the raw triangle. Its packed RHF
     // planes and left projector can both be released before CAS starts.
-    const size_t keep = left_only ? raw : raw + metric + (pairs+1)*q*sizeof(double) + n2*sizeof(int);
+    const size_t keep = left_only ? raw : raw + metric;
+    const size_t planes = (pairs+1)*q*sizeof(double) + n2*sizeof(int);
     const size_t limit = std::min(budget_bytes(), free + traffic.live);
     const size_t need = cas_df_min_bytes(q,n,closed,active);
     if (limit <= keep || need > limit - keep) return false;
+    // The compressed RHF planes are optional. When both representations
+    // cannot coexist with the CAS workspace, retain just the triangle and
+    // its metric. ResidentCasDF whitens once and reuses the raw triangle
+    // at every macro iteration without staging it through host memory.
+    retain_planes = !left_only && planes <= limit - keep - need;
     retain = true;
     pipe.retain = true;
     return true;
@@ -230,7 +236,7 @@ class CudaDF final : public DFBackend {
     lease.device=cfg.device;
     lease.q=q;
     lease.n=n;
-    if (!lease.whitened && pipe.resident == q) {
+    if (retain_planes && pipe.resident == q) {
       auto planes=std::make_shared<Planes>();
       transfer(pipe.packed,planes->packed);
       transfer(pipe.map,planes->map);

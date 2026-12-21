@@ -28,6 +28,12 @@ int main() {
         const int shift=(a==1 || a==3) ? 0 : ((i%4==2 && a==5) ? 1 : a+1);
         col.push_back(a*n+(i+shift)%n);
         val.push_back((a+1)*((i%3)-1.25));
+        // Force the bounded self-link cache to overflow on certified
+        // rows. Preserve every cross term after the switch to full scans.
+        if (i%4==1 && !shift) for (int t=0;t<9;++t) {
+          col.push_back(a*n+i);
+          val.push_back(std::sin(t+.1*i));
+        }
       }
       expected[i]=i%4==2;
     }

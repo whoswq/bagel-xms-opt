@@ -46,6 +46,7 @@
 #include <src/casopt/csf_relaxed_hessian.h>
 #include <src/casopt/thc_exchange.h>
 #include <src/casopt/trust_region.h>
+#include <src/casopt/orbital_extrapolation.h>
 #include <src/prop/hyperfine.h>
 #include <src/prop/multipole.h>
 
@@ -248,6 +249,9 @@ void CASSecond::compute() {
   const bool want_sosci_lbfgs = casopt_cfg.enabled && single_rank_df && (casopt_cfg.optimizer_model == "so_sci_lbfgs");
   const bool want_relaxed_ah = casopt_cfg.enabled && single_rank_df && (casopt_cfg.optimizer_model == "relaxed_ah");
   const bool want_auto_opt = casopt_cfg.enabled && single_rank_df && (casopt_cfg.optimizer_model == "auto");
+  const bool extrapolate = want_auto_opt && casopt_cfg.adaptive_micro && !thc_k.ready &&
+      idata_->get<bool>("casscf_opt.orbital_extrapolation", false);
+  casopt::OrbitalExtrapolation<RotFile> orbital;
   casopt::SoSciLbfgsState sosci_state(casopt_cfg.trust_radius);
   casopt::AdaptiveMicroControl adapt_ctrl;
   double tr_radius = (casopt_cfg.enabled && (casopt_cfg.adaptive_micro || want_relaxed_ah || want_auto_opt || thc_k.ready))
@@ -445,7 +449,10 @@ void CASSecond::compute() {
       tr_has_prev = false;
       const double dE = energy_av() - tr_prev_energy;
       const double rho = (tr_prev_dm < -1.0e-14) ? (dE / tr_prev_dm) : (dE <= 1.0e-12 ? 1.0 : -1.0);
-      if (dE > 1.0e-8 && rho < casopt_cfg.trust_accept && tr_prev_step_norm > 1.0e-3) {
+      if ((dE > 1.0e-8 && rho < casopt_cfg.trust_accept && tr_prev_step_norm > 1.0e-3) ||
+          (orbital.applied > 1. && !(dE <= 1.e-9))) {
+        if (orbital.applied > 1.) orbital.disabled = true;
+        orbital.reset();
         coeff_ = tr_prev_coeff;
         if (tr_prev_ci_guess) fci_->set_next_guess(tr_prev_ci_guess);
         if (!tr_prev_energies.empty()) energy_ = tr_prev_energies;
@@ -1208,6 +1215,7 @@ void CASSecond::compute() {
         use_ci_schur = false;
         use_csf_ci_schur = false;
         if (schur_indefinite && want_auto_opt) {
+          if (extrapolate) orbital.negative_curvature(energy_av());
           ++auto_schur_indef_count;
           basin_locked = false;
           if (auto_schur_indef_count >= 2 || gradient < 1.0e-4)
@@ -1239,6 +1247,20 @@ void CASSecond::compute() {
     }
 
     const double tupd0 = do_prof ? casopt::now_sec() : 0.0;
+    if (extrapolate && !orbital.disabled && final_use_tr_ah && basin_locked &&
+        !use_ci_schur && !use_csf_ci_schur && fci_exact_this_iter &&
+        !tr_shrunk_recently && final_lambda <= 1. + 1.e-9 && gradient < 1.e-4) {
+      auto transport = [&](RotFile& x) {
+        casopt::transport_rotfile_natorb(x,nclosed_,nact_,nvirt_,u_nat);
+      };
+      const int span = orbital.advance(transport,*grad,gradient,thresh_,energy_av(),tr_radius,sol,final_dm);
+      if (span > 1 && do_prof && mpi__->rank() == 0) {
+        muffle_->unmute();
+        cout << "  CASOPT_ORBITAL_EXTRAPOLATION macro=" << iter << " span=" << span
+             << " scale=" << scientific << setprecision(6) << orbital.applied << endl;
+        muffle_->mute();
+      }
+    } else orbital.reset();
     double step_norm_now=0.,step_max_now=0.;
     if (auto* ci=gpu::active_ci())
       ci->step_stats(sol->size(),sol->data(),step_norm_now,step_max_now);

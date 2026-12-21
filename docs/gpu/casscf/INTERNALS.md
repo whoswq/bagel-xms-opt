@@ -49,6 +49,38 @@ Each determinant string can execute all Givens rotations in shared memory, with 
 
 The [Davidson correction](../../../src/multi/casscf/cuda/ci/precondition.h) starts from an FP32 reciprocal of the FP64 clamped denominator. A Newton refinement with double-precision FMAs restores accuracy for ordinary corrections. Range exceptions use double division. Existing explicit trial iterations retain their own precision policy. The correction kernel splits long vectors across SMs using the idle projected matrix for partial sums. The root-selection launch combines those sums. The independent FP64 audit retains its original reduction order.
 
+## Diagonal generators in the implicit CI product
+
+For each diagonal generator the link table must map every CSF to itself or have an empty row. The [implicit operator](../../../src/multi/casscf/cuda/ci/sigma.cuh) verifies this property before caching two contractions of the occupations with the two-electron integral matrix. Keeping the two orientations separate avoids assuming bitwise symmetry. The cache costs 16 bytes per CSF and orbital pair and is refreshed when the integrals change. For 12 active orbitals this reduces the two pair dimensions in the repeated product from 78 to 66.
+
+The [planner](../../../src/multi/casscf/cuda/ci/ci.cu) checks the available memory and measures both orders of the two complete products on the first Davidson block. The slower compact sample must beat the faster original sample by at least 5%. Each root must pass the full-vector norm check. Only Davidson expansion uses the compact product. The independent residual and the fallback solver keep the original contraction. See [fixed-input tests](../../../tools/gpu/research/casscf/checks/README.md).
+
+## Resident DF under memory pressure
+
+When keeping both RHF representations would crowd out the CAS workspace, the [DF handoff](../../../src/df/cuda/df_jk.cu) can transfer the unwhitened triangle and the metric alone. The receiver whitens its own triangle once. A deferred half transform still needs a separate buffer. Check `CUDA_CAS_DEFERRED` before attributing any savings to deferred downloads. A dense product fitting the allocated workspace can reuse it after CI allocations have exhausted the remaining budget.
+
+The [active-space ERI check](../../../src/multi/casscf/cuda/df/raw_methods.cuh) also tries splitting the metric contraction into independent groups before combining their sums. Some multithreaded BLAS paths use such a reduction. With an ill-conditioned metric the rounding order can affect the subsequent Gram matrix. The first complete host tensor is the reference for selecting a reduction. A mismatch keeps the original host path. The `groups` field is a numerical reduction parameter, independent of GPU model and CPU thread count.
+
+## Orbital extrapolation
+
+The experimental `casscf_opt.orbital_extrapolation` option defaults to `false` on both CPU and GPU. It targets slow relaxation of the CI wave function between successive orbital steps. The [outer solver](../../../src/multi/casscf/cassecond.cc) requires single-rank DF, the automatic optimizer, adaptive micro-iterations and a converged CI solve at the requested precision. It collects only unconstrained orbital steps in the selected basin with gradient RMS below 1e−4. Coupled Schur steps and THC exchange are excluded.
+
+For a proposed orbital correction $s(x)$, let $p_i$ be the actual rotation accepted at macro step $i$. [The extrapolator](../../../src/casopt/orbital_extrapolation.h) rotates the history into the current natural-orbital basis. It estimates the derivative $J$ of the orbital update map from up to four secants,
+
+$$ Jp_i \simeq p_i + s(x_{i+1}) - s(x_i). $$
+
+The trial adds a finite number of terms $Js, J^2s, \ldots$ to $s$. Its norm must stay below 0.08 and half the trust radius. The trial must retain the descent direction and improve the predicted first-order decrease. To limit overshoot, the predicted next correction must retain more than 20% of the current norm in the general case. A strongly aligned, contracting mode with no previous negative curvature can retain as little as 12.5%. Slow, nearly parallel modes can approach the requested tolerance more closely. These guards bound the prediction. Only the CI and orbital residuals on the updated orbitals determine convergence.
+
+After detection of negative curvature, a separate scalar estimate allows growth along the original direction only, until the average energy drops by more than 1e−4 Hartree. A rejected extrapolation restores the previous orbitals and CI guess and disables extrapolation for the rest of the solve. A state-averaged gradient can pass the stopping criterion while individual state energies still depend on the trajectory. Check each final energy and gap against the independent reference.
+
+With `casscf_opt.profile=true`, each proposed extrapolation logs `CASOPT_ORBITAL_EXTRAPOLATION` with the macro index, number of terms and ratio of trial to original step norm. The term count does not count actual evaluations. To exercise the extrapolator on linear maps and sign changes without CUDA, run the [host test](../../../tools/gpu/research/casscf/checks/check_orbital_extrapolation.cc) from the repository root.
+
+```bash
+work=$(mktemp -d)
+c++ -std=c++17 -O3 -I. tools/gpu/research/casscf/checks/check_orbital_extrapolation.cc -o "$work/check"
+"$work/check"
+```
+
 ## Device calibration
 
 After one warm-up launch, [resident DF](../../../src/multi/casscf/cuda/resident.cuh) uses CUDA events to measure three separate batches of 64 empty kernel launches. The planner uses the median of the three per-launch averages. This limits the effect of a single host scheduling delay on solver selection. `CUDA_CAS_DEVICE` reports the median as `launch_us` and the range as `launch_min_us` and `launch_max_us`.

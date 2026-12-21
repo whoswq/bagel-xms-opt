@@ -21,7 +21,7 @@ nvcc -std=c++20 -ccbin="${CXX:-c++}" -arch=native -O3 -I"$repo" \
 "$work/check_diagonal"
 ```
 
-测试用 131 行覆盖空行、末尾不足一个线程块的行、重复自连接，以及不相邻的多个连接指向同一个非自身目标的情况。三次计算共用同一张稀疏连接表。第一次将双电子积分全部置零，随后两次改变积分，检查首次分类能否保留后续计算需要的交叉项。
+测试用 131 行覆盖空行、末尾不足一个线程块的行、重复自连接，以及不相邻的多个连接指向同一个非自身目标的情况。部分行有 20 个自连接，超过可缓存的 16 个索引，用于检查回退到完整扫描后是否仍计入全部交叉项。三次计算共用同一张稀疏连接表。第一次将双电子积分全部置零，随后两次改变积分，检查首次分类能否保留后续计算需要的交叉项。
 
 每次计算都要通过两项检查。
 
@@ -29,6 +29,23 @@ nvcc -std=c++20 -ccbin="${CXX:-c++}" -arch=native -O3 -I"$repo" \
 - **完整对角向量。** CPU 对每行中指向相同目标的所有有序连接对求和。记 CPU 和 GPU 的对角向量为 $d_c$ 和 $d_g$，要求误差和容差均有限，且 $\lVert d_g-d_c\rVert_2\leq\max(10^{-12}\max(\lVert d_c\rVert_2,\lVert d_g\rVert_2),10^{-12})$。
 
 程序逐次输出 `norm_error`。通过时退出码为零，末行包含 `checked=3 failed=0`。`abs_fallback` 统计仅靠绝对容差通过的次数。此处按固定算子规则验收。
+
+## 隐式 CI 的占据数收缩
+
+[check_occupation.cu](check_occupation.cu) 逐根比较完整的 $Hc$。CPU 直接按全部轨道对计算，GPU 利用对角生成元 $S_d$ 的对角元 $n_{id}$，把 $B_{id}=n_{id}c_i$ 代入收缩。每次积分更新预先计算 $F_{ia}=\sum_d n_{id}V_{da}/2$ 和 $G_{ia}=h_a+\sum_d n_{id}V_{ad}/2$，反复作用时只有非对角轨道对参与矩阵乘法。两份缓存共占 $16\,N_{\mathrm{CSF}}N_{\mathrm{pair}}$ 字节。
+
+从仓库根目录编译，运行时只暴露一张空闲 GPU。
+
+```bash
+work=$(mktemp -d)
+nvcc -std=c++20 -ccbin="${CXX:-c++}" -arch=native -O3 -I. \
+  tools/gpu/research/casscf/checks/check_occupation.cu -o "$work/check_occupation" -lcublas
+"$work/check_occupation"
+```
+
+测试覆盖 10 和 12 个轨道、1 至 8 根、两次积分更新，故意使用非对称测试矩阵来区分两种交叉项。另检查非对角链接混入对角生成元及预算少 1 字节时的回退。单卡首次测试的 144 个向量中，最大绝对范数差为 1.656×10⁻¹³，`failed=0`、`abs_fallback=0`。
+
+在[基准](../stable/README.md)中检查 `CUDA_CI_OCCUPATION`。生产程序仅在隐式增量 Davidson 的首组真实向量上试测，按正反顺序各测一次。每根都须通过完整向量范数检查，且较慢的一次新路径须比原路径较快的一次至少省时 5%，收益还需超过实测的单次启动开销。独立残差复核与广义求解回退始终使用原始完整收缩。
 
 ## Oxazole 端到端检查
 

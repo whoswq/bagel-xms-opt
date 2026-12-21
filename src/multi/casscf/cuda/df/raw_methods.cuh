@@ -238,9 +238,9 @@ public:
       check(cublasDgeam(blas.h,CUBLAS_OP_T,CUBLAS_OP_T,q,q,&one,matrix,q,&zero,matrix,q,panel.p+qq,q));
       matrix=panel.p+qq;
     }
-    auto build=[&](int block,bool balance,double* target) {
+    auto build=[&](int block,bool balance,int groups,double* target) {
       if (!lease.whitened) {
-        cas_raw_metric<<<dim3((q+127)/128,aa),128>>>(matrix,lx.p,white,q,block,balance);
+        cas_raw_metric<<<dim3((q+127)/128,aa),128>>>(matrix,lx.p,white,q,block,balance,groups);
         check(cudaGetLastError());
       }
       const double* factors=lease.whitened ? lx.p : white;
@@ -249,7 +249,7 @@ public:
       traffic.d2h+=aa*aa*sizeof(double);
     };
     if (!reference) {
-      build(r.metric_block,r.metric_balance,out);
+      build(r.metric_block,r.metric_balance,r.metric_groups,out);
       ++r.second_hits;
       return true;
     }
@@ -257,10 +257,12 @@ public:
     double err=0.,rel=0.;
     // A transposed product may use different host BLAS blocking than B*A.
     // Some BLAS paths use fixed panels including a short final block.
-    struct Product { int block; bool balance; };
-    const Product choices[]={{transpose ? 192 : r.block,true},{384,false},{384,true},{256,true},{512,true},{q,true}};
+    struct Product { int block; bool balance; int groups=1; };
+    const Product choices[]={{transpose ? 192 : r.block,true},{384,false},{384,true},{256,true},{512,true},{q,true},
+                             {384,true,2},{384,true,4},{384,true,8},{384,true,16}};
     for (auto route:choices) {
-      build(route.block,route.balance,tmp.data());
+      if (route.groups>q) continue;
+      build(route.block,route.balance,route.groups,tmp.data());
       double diff=0.,cpu=0.,gpu=0.;
       for (size_t i=0;i<aa*aa;++i) {
         const double d=tmp[i]-out[i];
@@ -274,11 +276,12 @@ public:
         r.eri_ready=true;
         r.metric_block=route.block;
         r.metric_balance=route.balance;
+        r.metric_groups=route.groups;
         break;
       }
     }
     planning_log << "  CUDA_CAS_ERI checked=" << aa*aa << " block=" << r.metric_block
-                 << " balanced=" << r.metric_balance << " norm_error=" << err
+                 << " balanced=" << r.metric_balance << " groups=" << r.metric_groups << " norm_error=" << err
                  << " abs_fallback=" << (r.eri_ready && err>rel) << " failed=" << !r.eri_ready << '\n';
     return false;
   }

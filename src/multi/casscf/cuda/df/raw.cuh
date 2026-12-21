@@ -36,21 +36,31 @@ __global__ void cas_raw_half(const double* __restrict__ head,const double* __res
 
 // The auxiliary metric may be ill-conditioned. Mirror the contraction
 // order of the verified raw product instead of a parallel K reduction.
-__global__ void cas_raw_metric(const double* metric,const double* pairs,double* out,int q,int block,bool balance) {
+__global__ void cas_raw_metric(const double* metric,const double* pairs,double* out,int q,int block,bool balance,
+                               int groups) {
   const int row=blockIdx.x*blockDim.x+threadIdx.x;
   if (row>=q) return;
   const size_t base=size_t(blockIdx.y)*q;
-  double sum=0.;
-  for (int start=0;start<q;) {
-    const int left=q-start;
-    const int end=start+(left<=block ? left : !balance || left>=2*block ? block : (left+1)/2);
-    double part=0.;
+  // Some host BLAS implementations split K between workers. The first
+  // worker adds its result to the reduction of the other partial sums.
+  // Treat this as a candidate, validated against the full host ERI.
+  double first=0.,tail=0.;
+  for (int g=0;g<groups;++g) {
+    const int stop=(g+1)*(q/groups)+min(g+1,q%groups);
+    double sum=0.;
+    for (int start=g*(q/groups)+min(g,q%groups);start<stop;) {
+      const int left=stop-start;
+      const int end=start+(left<=block ? left : !balance || left>=2*block ? block : (left+1)/2);
+      double part=0.;
 #pragma unroll 8
-    for (int i=start;i<end;++i) part=__fma_rn(metric[row+size_t(i)*q],pairs[base+i],part);
-    sum+=part;
-    start=end;
+      for (int i=start;i<end;++i) part=__fma_rn(metric[row+size_t(i)*q],pairs[base+i],part);
+      sum+=part;
+      start=end;
+    }
+    if (!g) first=sum;
+    else tail+=sum;
   }
-  out[base+row]=sum;
+  out[base+row]=first+tail;
 }
 
 // One contiguous Q-vector per active orbital. No mixed-precision math.
@@ -78,7 +88,7 @@ struct RawHalf {
   cudaStream_t copy=nullptr;
   const double *source=nullptr,*mirror=nullptr;
   size_t split=0,spill=0,hits=0,rotations=0,staged=0;
-  int block=0,second_block=0,metric_block=0;
+  int block=0,second_block=0,metric_block=0,metric_groups=1;
   bool eri_tested=false,eri_ready=false,metric_balance=true;
   size_t second_hits=0;
   bool planned=false,verified=false,pending=false,copying=false;

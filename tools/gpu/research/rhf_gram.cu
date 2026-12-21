@@ -7,6 +7,7 @@
 #include <src/gpu/rhf_gram.cuh>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -89,11 +90,59 @@ void compare(cublasHandle_t h, int n, int k) {
   std::printf("n=%d k=%d bitwise_checks=4 library_ms=%.5f gram_ms=%.5f speedup=%.3f\n",
               n, k, old_ms, new_ms, old_ms/new_ms);
 }
+// The small-panel path reuses GEMM. The Fock assembly reads the lower
+// triangle and reflects it. Test every entry of the resulting operator.
+void small_panel(cublasHandle_t h, int n, int k, int moduli) {
+  Array half(n*k), ref(n*n), out(n*n);
+  fill<<<(n*k+255)/256,256>>>(half.p, n*k);
+  const double zero = 0.;
+  for (double scale : {.5, 1.}) {
+    auto triangular = [&](void* scratch) {
+      return gemmul8::syrk<double>(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, k, &scale,
+                                   half.p, k, &zero, ref.p, n, moduli, true, scratch);
+    };
+    auto full = [&](void* scratch) {
+      return gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, k, &scale, half.p,
+                                   k, half.p, k, &zero, out.p, n, moduli, true, scratch);
+    };
+    const size_t bytes = std::max(triangular(nullptr).at(0), full(nullptr).at(0));
+    Array work((bytes+7)/8);
+    triangular(work.p);
+    full(work.p);
+    std::vector<double> a(n*n), b(n*n);
+    check(cudaMemcpy(a.data(), ref.p, a.size()*sizeof(double), cudaMemcpyDeviceToHost));
+    check(cudaMemcpy(b.data(), out.p, b.size()*sizeof(double), cudaMemcpyDeviceToHost));
+    double aa=0., bb=0., dd=0.;
+    for (int j=0; j<n; ++j)
+      for (int i=0; i<n; ++i) {
+        const int offset=std::max(i,j)+std::min(i,j)*n;
+        const double x=a[offset], y=b[offset];
+        aa+=x*x;
+        bb+=y*y;
+        dd+=(x-y)*(x-y);
+      }
+    const double error=std::sqrt(dd), rel=1.e-12*std::sqrt(std::max(aa,bb));
+    const bool ok=std::isfinite(error) && std::isfinite(rel) && error<=std::max(1.e-12,rel);
+    std::printf("n=%d k=%d moduli=%d scale=%g norm_error=%.8g abs_fallback=%d failed=%d\n",
+                n,k,moduli,scale,error,ok && error>rel,!ok);
+    if (!ok) throw std::runtime_error("small Gram mismatch");
+  }
+}
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
   cublasHandle_t h;
   if (cublasCreate(&h) != CUBLAS_STATUS_SUCCESS) return 1;
+  if (argc == 2 && std::strcmp(argv[1], "--small") == 0) {
+    for (int moduli : {18,20}) {
+      small_panel(h,58,139*5,moduli);
+      small_panel(h,58,139*7,moduli);
+      small_panel(h,114,558*21,moduli);
+      small_panel(h,114,558*36,moduli);
+      small_panel(h,128,65536,moduli);
+    }
+    return cublasDestroy(h) == CUBLAS_STATUS_SUCCESS ? 0 : 1;
+  }
   compare(h, 512, 1024);
   compare(h, 555, 1111);
   compare(h, 768, 4097);
