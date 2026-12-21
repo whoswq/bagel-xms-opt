@@ -448,7 +448,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
       dispatch_method_block(itree, geom, ref);
     }
 
-    if (title=="nevpt2") handoff.reset();
+    if (title=="nevpt2" || title=="smith") handoff.reset();
 
     // Save functionality
     string saveref = itree->get<string>("saveref", "");

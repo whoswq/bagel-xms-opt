@@ -39,7 +39,19 @@
 #include <src/util/math/algo.h>
 
 namespace bagel {
+namespace gpu { class Caspt2Fock; }
+namespace casopt { struct PackedWhitenedDF; }
 namespace SMITH {
+
+// One MO integral stage spans Fock construction, host semicanonicalization
+// and K2ext. Nothing from its device workspace survives into the RDMs.
+struct MOIntegralStage {
+  std::shared_ptr<gpu::Caspt2Fock> engine;
+  std::shared_ptr<const Matrix> rotation;
+  std::shared_ptr<casopt::PackedWhitenedDF> audit_white;
+  casopt::PackedWhitenedDF* packed=nullptr;
+  ~MOIntegralStage();
+};
 
 // the template parameter T specifies the storage type
 
@@ -50,6 +62,7 @@ class K2ext {
 
     std::shared_ptr<const SMITH_Info<DataType>> info_;
     std::shared_ptr<const MatType> coeff_;
+    MOIntegralStage& stage_;
     std::vector<IndexRange> blocks_;
     std::shared_ptr<Tensor_<DataType>> data_;
 
@@ -57,7 +70,7 @@ class K2ext {
     void init() { assert(false); }
 
   public:
-    K2ext(std::shared_ptr<const SMITH_Info<DataType>> r, std::shared_ptr<const MatType> c, const std::vector<IndexRange>& b);
+    K2ext(std::shared_ptr<const SMITH_Info<DataType>> r, std::shared_ptr<const MatType> c, const std::vector<IndexRange>& b, MOIntegralStage& stage);
 
     std::shared_ptr<Tensor_<DataType>> tensor() { return data_; }
 };
@@ -74,6 +87,7 @@ class MOFock {
 
     std::shared_ptr<const SMITH_Info<DataType>> info_;
     std::shared_ptr<const MatType> coeff_;
+    MOIntegralStage& stage_;
     std::vector<IndexRange> blocks_;
     std::shared_ptr<Tensor_<DataType>> data_;
     std::shared_ptr<Tensor_<DataType>> h1_;
@@ -83,7 +97,7 @@ class MOFock {
     void init() { assert(false); }
 
   public:
-    MOFock(std::shared_ptr<const SMITH_Info<DataType>> r, const std::vector<IndexRange>& b);
+    MOFock(std::shared_ptr<const SMITH_Info<DataType>> r, const std::vector<IndexRange>& b, MOIntegralStage& stage);
 
     // fock operator
     std::shared_ptr<Tensor_<DataType>> tensor() { return data_; }

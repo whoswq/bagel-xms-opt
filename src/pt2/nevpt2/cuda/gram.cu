@@ -1,39 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/pt2/nevpt2/cuda/gram.h>
 #include <src/pt2/nevpt2/cuda/ozaki.cuh>
+#include <src/pt2/cuda/csf_pairs.cuh>
 #include <src/util/cuda/runtime.cuh>
 #include <climits>
 #include <cmath>
 
 namespace bagel { namespace gpu {
 namespace {
-
-// Apply E_kl to D_ij = E_ij|psi>, then normal order in registers. Only
-// ij<=kl is stored. One warp walks a single CSR row in its original order.
-// A shared transpose coalesces both the gathers from D and stores to B.
-__global__ void csf_pairs(int n, size_t rows, size_t offset, int k, CiCsr ops,
-                          const double* singles_t, double* b) {
-  const int p=n*n, kl=blockIdx.y, first=blockIdx.z*32;
-  if (first>kl) return;
-  const int lane=threadIdx.x, ij=first+lane, base=blockIdx.x*32;
-  __shared__ double block[32][33];
-  for (int i=threadIdx.y;i<32;i+=blockDim.y) {
-    double value=0.;
-    if (base+i<k && ij<=kl) {
-      const size_t row=offset+base+i, pos=kl*rows+row;
-      const auto end=ops.offsets[pos+1];
-      for (auto m=ops.offsets[pos];m<end;++m)
-        value+=ops.values[m]*singles_t[size_t(ops.columns[m])*p+ij];
-      if (ij%n==kl/n) value-=singles_t[row*p+kl%n+n*(ij/n)];
-    }
-    block[i][lane]=value;
-  }
-  __syncthreads();
-  for (int i=threadIdx.y;i<32 && first+i<=kl;i+=blockDim.y) {
-    const int lo=first+i, col=lo*(2*p-lo+1)/2+kl-lo;
-    if (base+lane<k) b[size_t(k)*col+base+lane]=block[lane][i];
-  }
-}
 
 // Each warp copies contiguous determinant rows. Both orientations of the
 // integral matrix reuse this same packed panel for fixed c.
@@ -115,7 +89,7 @@ size_t nevpt2_gram(int n, size_t rows, int tile, const double* singles,
     double* d=z.p+size_t(k)*width;
     if (extra) {
       const CiCsr ops{offsets.p,columns.p,values.p,values.count};
-      csf_pairs<<<dim3(1+(k-1)/32,p,(p+31)/32),dim3(32,8)>>>(n,rows,off,k,ops,first_t.p,b.p);
+      csf_pairs<false><<<dim3(1+(k-1)/32,p,(p+31)/32),dim3(32,8)>>>(n,rows,off,k,ops,first_t.p,b.p);
       check(cudaGetLastError());
       const double* slab=first_t.p+off*p;
       check(cublasDgeam(blas.h,CUBLAS_OP_T,CUBLAS_OP_T,k,p,&one,slab,p,&zero,slab,p,d,k));

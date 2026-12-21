@@ -46,6 +46,10 @@ struct SmithOptConfig {
   bool share_solver_denom = false;
   bool fused_linear_rm = false;
   bool subspace_batch = false;
+  bool gpu_subspace = false;
+  bool gpu_rdm = false;
+  bool gpu_verify = false;
+  size_t gpu_device_mib = 0;    // shared across state teams, 0 = use free-memory limit
   bool lambda_source = false;
   bool projected_residual = false;
   bool residual_cse = false;
@@ -274,6 +278,18 @@ inline SmithOptConfig parse_config(const std::shared_ptr<const PTree>& smith_or_
   cfg.share_solver_denom = sub->get<bool>("share_solver_denom", true);
   cfg.fused_linear_rm = sub->get<bool>("fused_linear_rm", true);
   cfg.subspace_batch = sub->get<bool>("subspace_batch", true);
+  // PTree's defaulted getter also accepts conversion errors. In particular,
+  // a malformed explicit budget must never silently select automatic sizing.
+  auto gpu_flag = [&](const char* key) {
+    return sub->get_child_optional(key) && sub->get<bool>(key);
+  };
+  cfg.gpu_subspace = gpu_flag("gpu_subspace");
+  cfg.gpu_rdm = gpu_flag("gpu_rdm");
+  cfg.gpu_verify = gpu_flag("gpu_verify");
+  const int gpu_mib = sub->get_child_optional("gpu_device_mib") ? sub->get<int>("gpu_device_mib") : 0;
+  if (gpu_mib < 0 || static_cast<size_t>(gpu_mib) > (std::numeric_limits<size_t>::max() >> 20))
+    throw std::invalid_argument("smith_opt.gpu_device_mib is out of range");
+  cfg.gpu_device_mib = static_cast<size_t>(gpu_mib);
   cfg.lambda_source = sub->get<bool>("lambda_source", true);
   cfg.projected_residual = sub->get<bool>("projected_residual", true);
   cfg.residual_cse = sub->get<bool>("residual_cse", true);

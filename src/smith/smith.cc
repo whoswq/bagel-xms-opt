@@ -26,6 +26,9 @@
 
 #include <src/ci/fci/native_csf/native_context.h>
 #include <src/smith/smith.h>
+#ifdef BAGEL_CUDA
+#include <src/smith/caspt2/cuda/device.h>
+#endif
 
 #ifdef COMPILE_SMITH
 #include <src/smith/mrci/MRCI.h>
@@ -40,9 +43,38 @@ using namespace bagel::SMITH;
 using namespace std;
 using namespace bagel;
 
+namespace {
+struct DeviceOptions {
+  bool residual=false, df=false;
+  int ozaki=0;
+  explicit DeviceOptions(const shared_ptr<const PTree>& input) {
+    auto opt=input->get_child_optional("smith_opt");
+    if (!opt)
+      if (auto smith=input->get_child_optional("smith")) opt=smith->get_child_optional("smith_opt");
+    if (!opt || !opt->get<bool>("enabled",true)) return;
+    const auto flag=[&](const char* key) { return opt->get_child_optional(key) && opt->get<bool>(key); };
+    residual=flag("gpu_residual");
+    const bool reuse=flag("reuse_df");
+    df=flag("gpu_df") || reuse;
+    const string mode=to_lower(opt->get<string>("ozaki","off"));
+    if (mode=="auto") ozaki=1;
+    else if (mode=="check") ozaki=2;
+    else if (mode!="off") throw invalid_argument("smith_opt.ozaki must be off, auto or check");
+    if (ozaki && !df && !residual)
+      throw invalid_argument("smith_opt.ozaki requires gpu_df, reuse_df or gpu_residual");
+  }
+};
+}
+
 Smith::Smith(const shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared_ptr<const Reference> r)
   : Method(idata, g, r), opt_cfg_(smith_opt::parse_config(idata)) {
   smith_opt::ScopedSmithOptGuard opt_guard(opt_cfg_);
+  const DeviceOptions selected(idata_);
+  if (selected.residual && !opt_cfg_.gpu_subspace)
+    throw invalid_argument("smith_opt.gpu_residual requires gpu_subspace");
+#ifdef BAGEL_CUDA
+  gpu::Caspt2Device device(idata_->get<int>("_gpu.device", 0), selected.residual, selected.df, selected.ozaki);
+#endif
   const string method = to_lower(idata_->get<string>("method", "caspt2"));
 
 #ifdef COMPILE_SMITH
@@ -122,6 +154,10 @@ Smith::Smith(const shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, 
 void Smith::compute() {
 #ifdef COMPILE_SMITH
   smith_opt::ScopedSmithOptGuard opt_guard(opt_cfg_);
+#ifdef BAGEL_CUDA
+  const DeviceOptions selected(idata_);
+  gpu::Caspt2Device device(idata_->get<int>("_gpu.device", 0), selected.residual, selected.df, selected.ozaki);
+#endif
   native_csf::Context context;
   const bool native=native_csf::requested(idata_);
   if (native) {

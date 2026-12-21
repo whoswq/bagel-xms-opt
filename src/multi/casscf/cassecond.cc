@@ -1413,7 +1413,7 @@ void CASSecond::compute() {
   if (packed_df.device && fci_ && fci_->jop() && fci_->jop()->mo2e_1ext())
     packed_df.device->materialize_raw(fci_->jop()->mo2e_1ext()->block(0)->data());
   if (auto* transfer=casopt::PT2Handoff::current()) {
-    if (!converged) throw runtime_error("NEVPT2 requires a converged CASSCF");
+    if (!converged) throw runtime_error("DF handoff requires a converged CASSCF");
     if (packed_df.ready) transfer->packed=std::move(packed_df);
   }
   packed_df.release();

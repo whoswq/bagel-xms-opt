@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <bagel_config.h>
 #include <src/scf/hf/cuda/job.h>
 #include <src/casopt/pt2_handoff.h>
 #include <src/scf/hf/cuda/resident.h>
@@ -44,12 +45,17 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     else if (!cas && title == "casscf") cas = block;
     else if (cas && title == "nevpt2") {
       host_pt2=host_pt2 || !adjacent || !casopt::accepts_packed(*block);
+#ifdef COMPILE_SMITH
+    } else if (cas && title == "smith" && to_lower(block->get<string>("method", "caspt2")) == "caspt2") {
+      // A sole adjacent consumer can also audit the same triangle on CPU.
+      host_pt2=host_pt2 || !adjacent || !casopt::accepts_packed(*block);
+#endif
     } else if (cas && title == "save_ref") {
       adjacent=false;
       continue;
     }
     else if (!guess || cas || (title != "print" && title != "save_ref"))
-      throw runtime_error("CUDA expects hf, optional active_guess with print/save_ref, then optional casscf with save_ref or nevpt2");
+      throw runtime_error("CUDA expects hf, optional active_guess with print/save_ref, then optional casscf with save_ref or a supported PT2 energy");
     adjacent=title=="casscf";
   }
   if (option(*hf, "compensated_df", false))

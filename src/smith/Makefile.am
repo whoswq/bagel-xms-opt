@@ -66,3 +66,6 @@ relmrci/RelMRCI_gen5.cc relmrci/RelMRCI_gen6.cc relmrci/RelMRCI_gen7.cc relmrci/
 relmrci/RelMRCI_gen11.cc relmrci/RelMRCI_gen12.cc relmrci/RelMRCI_gen13.cc relmrci/RelMRCI_gen14.cc relmrci/RelMRCI_gen15.cc relmrci/RelMRCI_gen16.cc
 
 AM_CXXFLAGS=-I$(top_srcdir)
+if BAGEL_CUDA
+AM_CXXFLAGS += -DBAGEL_CUDA
+endif

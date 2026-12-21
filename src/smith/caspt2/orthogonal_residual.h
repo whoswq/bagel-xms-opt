@@ -56,6 +56,8 @@ namespace SMITH {
 namespace CASPT2 {
 
 class OrthogonalResidualContext {
+  friend class ResidentLayout;
+  friend class ResidentSolver;
  public:
   struct SectorAxisInfo {
     size_t nblk;
@@ -271,6 +273,21 @@ class OrthogonalResidualContext {
     const int ldbi = static_cast<int>(ldb);
     const int ldci = static_cast<int>(ldc);
     ::dgemm_(ta, tb, &mi, &ni, &ki, &alpha, A, &ldai, B, &ldbi, &beta, C, &ldci);
+  }
+
+  // The active coupling uses (mu,u,g,i,a). Put the virtual index next to mu
+  // for a single Fock GEMM on (mu,a,i) rows. The reverse map is its adjoint.
+  template<bool Pack>
+  static void permute_arbi_panels(const double* src, double* dst, size_t rx,
+                                  size_t na, size_t ng, size_t nc, size_t nv) {
+    for (size_t a = 0; a < nv; ++a)
+      for (size_t i = 0; i < nc; ++i)
+        for (size_t g = 0; g < ng; ++g)
+          for (size_t u = 0; u < na; ++u) {
+            const size_t active = rx * (u + na * (g + ng * (i + nc * a)));
+            const size_t fock = rx * (a + nv * (i + nc * (u + na * g)));
+            std::copy_n(src + (Pack ? active : fock), rx, dst + (Pack ? fock : active));
+          }
   }
 
   static void build_axis_info(const IndexRange& ir, SectorAxisInfo& out) {
@@ -1958,7 +1975,7 @@ class OrthogonalResidualContext {
     ensure_size(ws_.Y3_b, rhh * nc * nc);
     ensure_size(ws_.T_airs_arbi, (2 * rx * na) * nc * nv);
     ensure_size(ws_.T_airs_airj, (2 * rh * na) * nc * nv);
-    ensure_zero(ws_.S_arbi_airs, (2 * rx * na) * nc * nv);
+    ensure_size(ws_.S_arbi_airs, (2 * rx * na) * nc * nv);
     ensure_zero(ws_.S_airj_airs, (2 * rh * na) * nc * nv);
 
     if (ws_.dx_airj_v.size() != ax_v_.nblk) ws_.dx_airj_v.resize(ax_v_.nblk);
@@ -2198,10 +2215,15 @@ class OrthogonalResidualContext {
             // m_airs(nc * n1) = v_airs_aibj^T * dx_airs
             call_dgemm("T", "N", 1, ncols, rxh, 1.0, v_airs_aibj_.data(), rxh, da, rxh,
                        0.0, m_airs.data() + nc * o1, 1);
-            // T_airs_arbi(2*rx*a, nc*n1) = K_airs_arbi * dx_airs
+            // Pack both couplings once per virtual block for all its partners.
+            // Borrow the reverse accumulator before its first use in stage 2.
             if (rx > 0) {
+              double* tmp = S_arbi_airs.data() + (2 * rxa) * nc * o1;
               call_dgemm("N", "N", 2 * rxa, ncols, rxh, 1.0, K_airs_arbi_.data(), 2 * rxa,
-                         da, rxh, 0.0, T_airs_arbi.data() + (2 * rxa) * nc * o1, 2 * rxa);
+                         da, rxh, 0.0, tmp, 2 * rxa);
+              permute_arbi_panels<true>(tmp, T_airs_arbi.data() + (2 * rxa) * nc * o1,
+                                        rx, na, 2, nc, n1);
+              std::fill_n(tmp, (2 * rxa) * ncols, 0.0);
             }
             // T_airs_airj(2*rh*a, nc*n1) = K_airs_airj * dx_airs
             if (rh > 0) {
@@ -2531,7 +2553,7 @@ class OrthogonalResidualContext {
           }
 
           dx_arbi01.resize(rx * n1 * nc * n3);
-          yr_arbi01.assign(rx * n1 * nc * n3, 0.0);
+          yr_arbi01.resize(rx * n1 * nc * n3);
           if (rx > 0) {
             gather_dx_arbi_vpair(vb1, vb3, x_arbi, do_scale, inv_norm, dx_arbi01.data());
           } else if (do_scale) {
@@ -2546,7 +2568,7 @@ class OrthogonalResidualContext {
           }
           if (offdiag) {
             dx_arbi10.resize(rx * n3 * nc * n1);
-            yr_arbi10.assign(rx * n3 * nc * n1, 0.0);
+            yr_arbi10.resize(rx * n3 * nc * n1);
             if (rx > 0) {
               gather_dx_arbi_vpair(vb3, vb1, x_arbi, do_scale, inv_norm, dx_arbi10.data());
             } else if (do_scale) {
@@ -2566,7 +2588,7 @@ class OrthogonalResidualContext {
             const size_t sz_d = nc * n1 * nc * n3;
             auto& H01 = ts.H01;
             auto& H10 = ts.H10;
-            H01.resize(sz_d);
+            H01.resize(std::max(nc, rx) * n1 * nc * n3);  // also used for the Group 4 exchange
             compute_H_vpair(vb1, vb3, m_airs.data(), dx_arbi01.data(),
                             rh > 0 ? dx_airj_v[vb1].data() : nullptr, H01.data());
             if (offdiag) {
@@ -2576,11 +2598,8 @@ class OrthogonalResidualContext {
             }
             auto& dxd01 = ts.dxd01;
             auto& dxd10 = ts.dxd10;
-            auto& that01 = ts.that01;
-            auto& that10 = ts.that10;
             dxd01.resize(sz_d);
-            that01.resize(sz_d);
-            if (offdiag) { dxd10.resize(sz_d); that10.resize(sz_d); }
+            if (offdiag && !schur_mode) dxd10.resize(sz_d);
 
             if (schur_mode) {
               // Tile-Streamed A1-Schur: dx_D_01 = -(D / M_DD) * (H01 + H10_sw), ZERO aibj RAM!
@@ -2602,18 +2621,6 @@ class OrthogonalResidualContext {
                     }
                   }
                 }
-              }
-              if (offdiag) {
-                // Exact pair symmetry: dx_D_10(i0, j3, i2, j1) == dx_D_01(i2, j1, i0, j3)!
-                for (size_t j1 = 0; j1 < n1; ++j1)
-                  for (size_t i2 = 0; i2 < nc; ++i2)
-                    for (size_t j3 = 0; j3 < n3; ++j3) {
-                      double* d1p = dxd10.data() + nc * (j3 + n3 * (i2 + nc * j1));
-                      const size_t s0 = i2 + nc * (j1 + n1 * (nc * j3));
-                      const size_t st = nc * n1;
-                      for (size_t i0 = 0; i0 < nc; ++i0)
-                        d1p[i0] = dxd01[s0 + i0 * st];
-                    }
               }
             } else {
               // Full 8-sector mode: read x_aibj, scale if needed, write y_aibj, build dx_D!
@@ -2685,21 +2692,27 @@ class OrthogonalResidualContext {
               }
             }
 
-            // Build t_hat01 = 8*dxd01 - 4*dxd10 (and t_hat10)
+            // Both H tiles are dead. In Schur mode the exchanged tile is
+            // exactly dxd01(i2,j1,i0,j3), so read it directly during mixing.
+            auto& that01 = H01;
+            auto& that10 = H10;
             if (offdiag) {
+              const size_t stride = schur_mode ? nc * n1 : 1;
               for (size_t j3 = 0; j3 < n3; ++j3)
                 for (size_t i2 = 0; i2 < nc; ++i2)
                   for (size_t j1 = 0; j1 < n1; ++j1) {
                     const double* p0 = dxd01.data() + nc * (j1 + n1 * (i2 + nc * j3));
-                    const double* p1 = dxd10.data() + nc * (j3 + n3 * (i2 + nc * j1));
+                    const double* p1 = schur_mode
+                        ? dxd01.data() + i2 + nc * (j1 + n1 * nc * j3)
+                        : dxd10.data() + nc * (j3 + n3 * (i2 + nc * j1));
                     double* t0 = that01.data() + nc * (j1 + n1 * (i2 + nc * j3));
                     double* t1 = that10.data() + nc * (j3 + n3 * (i2 + nc * j1));
 #ifdef _OPENMP
                     #pragma omp simd
 #endif
                     for (size_t i0 = 0; i0 < nc; ++i0) {
-                      t0[i0] = 8.0 * p0[i0] - 4.0 * p1[i0];
-                      t1[i0] = 8.0 * p1[i0] - 4.0 * p0[i0];
+                      t0[i0] = 8.0 * p0[i0] - 4.0 * p1[stride * i0];
+                      t1[i0] = 8.0 * p1[stride * i0] - 4.0 * p0[i0];
                     }
                   }
             } else {
@@ -2721,11 +2734,11 @@ class OrthogonalResidualContext {
             if (rx > 0) {
               call_dgemm("T", "N", rx, n1 * nc * n3, nc,
                          -0.5, M_cx_arbi_.data(), nc, that01.data(), nc,
-                         1.0, yr_arbi01.data(), rx);
+                         0.0, yr_arbi01.data(), rx);
               if (offdiag) {
                 call_dgemm("T", "N", rx, n3 * nc * n1, nc,
                            -0.5, M_cx_arbi_.data(), nc, that10.data(), nc,
-                           1.0, yr_arbi10.data(), rx);
+                           0.0, yr_arbi10.data(), rx);
               }
             }
             if (rh > 0) {
@@ -2842,24 +2855,19 @@ class OrthogonalResidualContext {
                   }
               }
             } else {
-              // Large-c factored path (Stilbene/TPE: c >= a): K(rx*a x rxx) then F_cx(c x a)!
+              // Pack the smaller active panel, then contract F_cx for all
+              // first virtual indices at once directly into the arbi tile.
               auto fwd_one = [&](const double* da_bs, double* yr_bi, size_t na_l, size_t nb_l) {
                 const size_t nab = na_l * nb_l;
                 auto& tu = ts.aux0;
-                auto& tc = ts.aux1;
+                auto& packed = ts.aux1;
                 tu.resize(rxa * nab);
-                tc.resize(rx * nc);
+                packed.resize(rxa * na_l);
                 call_dgemm("N", "N", rxa, nab, rxx, 1.0, K_arbs_arbi_.data(), rxa, da_bs, rxx, 0.0, tu.data(), rxa);
                 for (size_t jb = 0; jb < nb_l; ++jb) {
-                  for (size_t ja = 0; ja < na_l; ++ja) {
-                    call_dgemm("N", "T", rx, nc, na, 1.0, tu.data() + rxa * (ja + na_l * jb), rx,
-                               F_cx_.data(), nc, 0.0, tc.data(), rx);
-                    for (size_t i2 = 0; i2 < nc; ++i2) {
-                      const double* sp = tc.data() + rx * i2;
-                      double* dp = yr_bi + rx * (ja + na_l * (i2 + nc * jb));
-                      for (size_t mu = 0; mu < rx; ++mu) dp[mu] += sp[mu];
-                    }
-                  }
+                  permute_arbi_panels<true>(tu.data() + rxa * na_l * jb, packed.data(), rx, na, 1, 1, na_l);
+                  call_dgemm("N", "T", rx * na_l, nc, na, 1.0, packed.data(), rx * na_l,
+                             F_cx_.data(), nc, 1.0, yr_bi + rx * na_l * nc * jb, rx * na_l);
                 }
               };
               fwd_one(dx_arbs01.data(), yr_arbi01.data(), n1, n3);
@@ -2867,15 +2875,12 @@ class OrthogonalResidualContext {
 
               auto build_S2 = [&](const double* da_bi, size_t na_l, size_t nb_l, std::vector<double>& S2_out) {
                 S2_out.resize(rxa * na_l * nb_l);
-                auto& tmp_c = ts.aux0;
-                tmp_c.resize(rx * nc);
+                auto& packed = ts.aux0;
+                packed.resize(rxa * na_l);
                 for (size_t jb = 0; jb < nb_l; ++jb) {
-                  for (size_t ja = 0; ja < na_l; ++ja) {
-                    for (size_t i2 = 0; i2 < nc; ++i2)
-                      std::copy_n(da_bi + rx * (ja + na_l * (i2 + nc * jb)), rx, tmp_c.data() + rx * i2);
-                    call_dgemm("N", "N", rx, na, nc, 1.0, tmp_c.data(), rx, F_cx_.data(), nc,
-                               0.0, S2_out.data() + rxa * (ja + na_l * jb), rx);
-                  }
+                  call_dgemm("N", "N", rx * na_l, na, nc, 1.0, da_bi + rx * na_l * nc * jb, rx * na_l,
+                             F_cx_.data(), nc, 0.0, packed.data(), rx * na_l);
+                  permute_arbi_panels<false>(packed.data(), S2_out.data() + rxa * na_l * jb, rx, na, 1, 1, na_l);
                 }
               };
               auto& s2_01 = ts.aux1;
@@ -2963,80 +2968,50 @@ class OrthogonalResidualContext {
                               x_arbs, yr_arbs10.data(), y_arbs);
           }
 
-          // 2.5 Group 4: airs <-> arbi (4a into yr_arbi, 4b into S_arbi_airs!)
+          // 2.5 Group 4: apply both packed F_xa couplings and their adjoints.
           if (rx > 0 && rxh > 0) {
-            // 4a: G91 (TA4 at (i2, a3_in) * F_xa(u, a1_out)) + G94 (TB4 at (i2, a1_in) * F_xa(u, a3_out))
-            auto airs_to_arbi = [&](size_t oa, size_t na_l, size_t ob, size_t nb_l, double* yr_ab) {
-              // G94 (TB4 at (i2, ja in oa)) * F_xa(u, jb in ob) -> yr_ab(rx, ja, i2, jb)
-              auto& tmp_b = ts.aux0;
-              tmp_b.resize(rx * nb_l);
-              for (size_t ja = 0; ja < na_l; ++ja) {
-                for (size_t i2 = 0; i2 < nc; ++i2) {
-                  const double* tb_ptr = T_airs_arbi.data() + rxa + (2 * rxa) * (i2 + nc * (oa + ja));
-                  call_dgemm("N", "N", rx, nb_l, na, 1.0, tb_ptr, rx,
-                             F_xa_.data() + na * ob, na, 0.0, tmp_b.data(), rx);
-                  for (size_t jb = 0; jb < nb_l; ++jb) {
-                    const double* sp = tmp_b.data() + rx * jb;
-                    double* dp = yr_ab + rx * (ja + na_l * (i2 + nc * jb));
-                    for (size_t mu = 0; mu < rx; ++mu) dp[mu] += sp[mu];
-                  }
-                }
-              }
-              // G91 (TA4 at (i2, jb in ob)) * F_xa(u, ja in oa) -> yr_ab(rx, ja, i2, jb)
-              for (size_t jb = 0; jb < nb_l; ++jb) {
-                for (size_t i2 = 0; i2 < nc; ++i2) {
-                  const double* ta_ptr = T_airs_arbi.data() + (2 * rxa) * (i2 + nc * (ob + jb));
-                  call_dgemm("N", "N", rx, na_l, na, 1.0, ta_ptr, rx,
-                             F_xa_.data() + na * oa, na, 1.0, yr_ab + rx * na_l * (i2 + nc * jb), rx);
-                }
-              }
-            };
-            airs_to_arbi(o1, n1, o3, n3, yr_arbi01.data());
-            if (offdiag) airs_to_arbi(o3, n3, o1, n1, yr_arbi10.data());
+            auto couple_airs_arbi = [&](size_t va, size_t vb, const double* dx, double* yr) {
+              const size_t a = ax_v_.sz[va], oa = ax_v_.off[va];
+              const size_t b = ax_v_.sz[vb], ob = ax_v_.off[vb];
+              const size_t rows_a = rx * a * nc, rows_b = rx * b * nc;
+              const size_t offset_a = 2 * rxa * nc * oa + rows_a * na;  // B panel
+              const size_t offset_b = 2 * rxa * nc * ob;                // A panel
+              const double* fa = F_xa_.data() + na * oa;
+              const double* fb = F_xa_.data() + na * ob;
 
-            // 4b: arbi -> S_arbi_airs ([sA; sB] stacked per (i2, a))
-            auto arbi_to_airs = [&](size_t vb_a, size_t oa, size_t na_l,
-                                    size_t vb_b, size_t ob, size_t nb_l,
-                                    const double* da_ab) {
-              // sB(rx, u, i2, ja in oa) += sum_{jb in ob} da_ab(rx, ja, i2, jb) * F_xa(u, ob+jb)
-              {
-                auto& sb_loc = ts.aux0;
-                sb_loc.resize(rx * na_l * nc * na);
-                call_dgemm("N", "T", rx * na_l * nc, na, nb_l, 1.0, da_ab, rx * na_l * nc,
-                           F_xa_.data() + na * ob, na, 0.0, sb_loc.data(), rx * na_l * nc);
-                std::lock_guard<std::mutex> lk(vb_locks[vb_a]);
-                for (size_t ja = 0; ja < na_l; ++ja)
-                  for (size_t i2 = 0; i2 < nc; ++i2) {
-                    double* dst = S_arbi_airs.data() + rxa + (2 * rxa) * (i2 + nc * (oa + ja));
-                    for (size_t u = 0; u < na; ++u) {
-                      const double* sp = sb_loc.data() + rx * (ja + na_l * (i2 + nc * u));
-                      double* dp = dst + rx * u;
-                      for (size_t mu = 0; mu < rx; ++mu) dp[mu] += sp[mu];
+              // G94 writes (mu,ja,i,jb) directly. G91 produces (mu,jb,i,ja).
+              call_dgemm("N", "N", rows_a, b, na, 1.0, T_airs_arbi.data() + offset_a, rows_a,
+                         fb, na, 1.0, yr, rows_a);
+              double* exchanged = ts.H01.data();  // Group 1 has consumed this tile
+              call_dgemm("N", "N", rows_b, a, na, 1.0, T_airs_arbi.data() + offset_b, rows_b,
+                         fa, na, 0.0, exchanged, rows_b);
+              // Gather the adjoint input while scattering the G91 contribution.
+              for (size_t jb = 0; jb < b; ++jb)
+                for (size_t i = 0; i < nc; ++i)
+                  for (size_t ja = 0; ja < a; ++ja) {
+                    const size_t ab = rx * (ja + a * (i + nc * jb));
+                    const size_t ba = rx * (jb + b * (i + nc * ja));
+                    for (size_t mu = 0; mu < rx; ++mu) {
+                      yr[ab + mu] += exchanged[ba + mu];
+                      exchanged[ba + mu] = dx[ab + mu];
                     }
                   }
-              }
-              // sA(rx, u, i2, jb in ob) += sum_{ja in oa} da_ab(rx, ja, i2, jb) * F_xa(u, oa+ja)
-              {
-                auto& sa_loc = ts.aux1;
-                sa_loc.resize(rxa * nc * nb_l);
-                for (size_t jb = 0; jb < nb_l; ++jb) {
-                  for (size_t i2 = 0; i2 < nc; ++i2) {
-                    const double* src = da_ab + rx * na_l * (i2 + nc * jb);
-                    call_dgemm("N", "T", rx, na, na_l, 1.0, src, rx,
-                               F_xa_.data() + na * oa, na, 0.0, sa_loc.data() + rxa * (i2 + nc * jb), rx);
-                  }
-                }
-                std::lock_guard<std::mutex> lk(vb_locks[vb_b]);
-                for (size_t jb = 0; jb < nb_l; ++jb)
-                  for (size_t i2 = 0; i2 < nc; ++i2) {
-                    double* dst = S_arbi_airs.data() + (2 * rxa) * (i2 + nc * (ob + jb));
-                    const double* sp = sa_loc.data() + rxa * (i2 + nc * jb);
-                    for (size_t k = 0; k < rxa; ++k) dst[k] += sp[k];
-                  }
-              }
+
+              // Accumulate in the same packed layout, with one lock per panel.
+              auto accumulate = [&](size_t block, size_t offset, size_t rows, size_t k,
+                                    const double* input, const double* fock) {
+                auto& tmp = ts.aux0;
+                tmp.resize(rows * na);
+                call_dgemm("N", "T", rows, na, k, 1.0, input, rows, fock, na, 0.0, tmp.data(), rows);
+                std::lock_guard<std::mutex> lk(vb_locks[block]);
+                double* dst = S_arbi_airs.data() + offset;
+                for (size_t j = 0; j < rows * na; ++j) dst[j] += tmp[j];
+              };
+              accumulate(va, offset_a, rows_a, b, dx, fb);
+              accumulate(vb, offset_b, rows_b, a, exchanged, fa);
             };
-            arbi_to_airs(vb1, o1, n1, vb3, o3, n3, dx_arbi01.data());
-            if (offdiag) arbi_to_airs(vb3, o3, n3, vb1, o1, n1, dx_arbi10.data());
+            couple_airs_arbi(vb1, vb3, dx_arbi01.data(), yr_arbi01.data());
+            if (offdiag) couple_airs_arbi(vb3, vb1, dx_arbi10.data(), yr_arbi10.data());
           }
 
           // 2.6 Group 6: arst <-> arbi (6b-iii into yr_arbi, 6a-iii into t_arbi_ca!)
@@ -3356,10 +3331,13 @@ class OrthogonalResidualContext {
               double* dp = ya + rxh * col;
               for (size_t nu = 0; nu < rxh; ++nu) dp[nu] += v_airs_aibj_[nu] * sv;
             }
-            // arbi -> airs (4b): K_airs_arbi^T * S_arbi_airs
+            // Unpack once after all partner reductions. T is no longer read.
             if (rx > 0) {
+              double* tmp = T_airs_arbi.data() + (2 * rxa) * nc * o1;
+              permute_arbi_panels<false>(S_arbi_airs.data() + (2 * rxa) * nc * o1, tmp,
+                                         rx, na, 2, nc, n1);
               call_dgemm("T", "N", rxh, ncols, 2 * rxa, 1.0, K_airs_arbi_.data(), 2 * rxa,
-                         S_arbi_airs.data() + (2 * rxa) * nc * o1, 2 * rxa, 1.0, ya, rxh);
+                         tmp, 2 * rxa, 1.0, ya, rxh);
             }
             // airj -> airs (5b): K_airs_airj^T * S_airj_airs
             if (rh > 0) {

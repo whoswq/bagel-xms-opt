@@ -27,6 +27,7 @@
 #include <src/ci/fci/knowles.h>
 #include <src/ci/fci/distfci.h>
 #include <src/ci/fci/ci_deriv_pairs.h>
+#include <src/ci/fci/projected.h>
 #include <src/grad/cpcasscf.h>
 #include <limits>
 #include <random>
@@ -151,7 +152,7 @@ BOOST_AUTO_TEST_CASE(RDM34F_BRA_BATCH) {
   std::uniform_real_distribution<double> random(-1.0, 1.0);
   for (auto& v : *ci) v = random(rng);
   for (int i = 0; i < 3; ++i) ci->data(i)->scale(1.0 / ci->data(i)->norm());
-  FCI_bare fci(std::make_shared<CIWfn>(nullptr, 0, n, 3, std::vector<double>{-1., 0., 1.}, ci, det));
+  ProjectedFCI fci(std::make_shared<CIWfn>(nullptr, 0, n, 3, std::vector<double>{-1., 0., 1.}, ci, det));
   auto fock = std::make_shared<Matrix>(n, n, true);
   for (auto& v : *fock) v = random(rng);
 
@@ -170,8 +171,31 @@ BOOST_AUTO_TEST_CASE(RDM34F_BRA_BATCH) {
   BOOST_CHECK_EQUAL(global_slabs, slabs);
   BOOST_TEST_MESSAGE("rank " << mpi__->rank() << " built " << local_slabs << " of " << global_slabs << " determinant slabs");
 
+  // A split batch can contain only off-diagonal kets and no Fock panel.
+  const auto mixed = fci.caspt2_diagonal_4f(bra, kets, fock, 5, nullptr);
+  const auto transitions = fci.caspt2_diagonal_4f(bra, {2, 0}, fock, 5, nullptr);
+  BOOST_REQUIRE_EQUAL(mixed.size(), kets.size());
+  BOOST_REQUIRE_EQUAL(transitions.size(), 2u);
+  auto check_tensor = [](const RDM<3>& actual, const RDM<3>& ref) {
+    BOOST_REQUIRE_EQUAL(actual.size(), ref.size());
+    double aa = 0., bb = 0., dd = 0.;
+    for (size_t i = 0; i < ref.size(); ++i) {
+      const double a = actual.data()[i], b = ref.data()[i];
+      aa += a*a;
+      bb += b*b;
+      dd += (a-b)*(a-b);
+    }
+    BOOST_CHECK(std::isfinite(aa+bb+dd) && std::sqrt(dd) <= 1.e-12*std::max(1., std::sqrt(std::max(aa,bb))));
+  };
   for (size_t pos = 0; pos < kets.size(); ++pos) {
     const auto scalar = fci.rdm34f(bra, kets[pos], fock);
+    check_tensor(*std::get<0>(mixed[pos]), *std::get<0>(scalar));
+    BOOST_REQUIRE_EQUAL(bool(std::get<1>(mixed[pos])), kets[pos] == bra);
+    if (kets[pos] == bra) check_tensor(*std::get<1>(mixed[pos]), *std::get<1>(scalar));
+    if (pos < transitions.size()) {
+      check_tensor(*std::get<0>(transitions[pos]), *std::get<0>(scalar));
+      BOOST_CHECK(!std::get<1>(transitions[pos]));
+    }
     BOOST_CHECK_MESSAGE(compare(*std::get<0>(batch[pos]), *std::get<0>(scalar), 1.0e-12),
                         "3-RDM for ket " << kets[pos] << " at position " << pos);
     BOOST_CHECK_MESSAGE(compare(*std::get<1>(batch[pos]), *std::get<1>(scalar), 1.0e-12),

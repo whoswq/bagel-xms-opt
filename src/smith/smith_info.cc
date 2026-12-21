@@ -25,9 +25,12 @@
 #include <bagel_config.h>
 #ifdef COMPILE_SMITH
 
+#include <algorithm>
+#include <cstdio>
 #include <src/smith/smith_info.h>
+#include <src/smith/smith_opt_config.h>
 #include <src/wfn/zcoeff.h>
-#include <src/ci/fci/fci.h>
+#include <src/ci/fci/projected.h>
 #include <src/ci/zfci/zharrison.h>
 
 using namespace std;
@@ -198,13 +201,24 @@ void fill_rdm12(FCI_bare& fci, int bra, int ket, RealTransitionRDM& rdm) {
 
 vector<RealTransitionRDM> weighted_rdm_bra_batch(const SMITH_Info<double>& info, int bra,
     const vector<int>& kets, shared_ptr<const Matrix> fock, size_t& local_ebra_slabs) {
-  FCI_bare fci(info.ciwfn());
+  ProjectedFCI fci(info.ciwfn());
   vector<RealTransitionRDM> out(kets.size());
   for (size_t i = 0; i != kets.size(); ++i)
     fill_rdm12(fci, bra, kets[i], out[i]);
-  auto higher = fci.rdm34f_bra_batch(bra, kets, fock, 0, &local_ebra_slabs);
+  // In SS-SR the denominator and the residual Gammas consume only
+  // diagonal RDM4F. Off-diagonal source and response terms retain RDM1-3.
+  const auto& cfg = smith_opt::active_config();
+  const bool diagonal = cfg.enabled && info.sssr() && info.do_ms() && info.method() == "caspt2"
+                     && info.external_rdm().empty() && cfg.sssr_offdiag_rdm4f == "diag_only";
+  auto higher = diagonal ? fci.caspt2_diagonal_4f(bra, kets, fock, 0, &local_ebra_slabs)
+                         : fci.rdm34f_bra_batch(bra, kets, fock, 0, &local_ebra_slabs);
   for (size_t i = 0; i != kets.size(); ++i)
     tie(out[i].three, out[i].four_f) = higher.at(i);
+  if (cfg.profile || cfg.caspt2_iter_profile) {
+    const size_t weighted = count_if(out.begin(), out.end(), [](const RealTransitionRDM& r) { return bool(r.four_f); });
+    std::printf("CASPT2_DET_RDM bra=%d kets=%zu weighted=%zu skipped=%zu\n",
+                bra, out.size(), weighted, out.size() - weighted);
+  }
   return out;
 }
 

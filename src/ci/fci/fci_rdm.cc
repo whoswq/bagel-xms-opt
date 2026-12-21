@@ -25,6 +25,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <src/util/string_util.h>
 #include <cstdlib>
 #include <cstring>
@@ -34,10 +35,8 @@
 #include <omp.h>
 #endif
 #include <src/ci/fci/projected.h>
-#ifdef BAGEL_CUDA
 #include <src/pt2/nevpt2/cuda/gram.h>
-#endif
-#include <src/multi/casscf/cuda/ci/ci.h>
+#include <src/smith/caspt2/cuda/rdm.h>
 #include <src/smith/smith_opt_config.h>
 #include <src/util/parallel/thread_budget.h>
 #include <src/ci/fci/ci_deriv_pairs.h>
@@ -1145,13 +1144,19 @@ void make_weighted_kets(const Dvec& dbra, const double* cibra, const vector<cons
   if (ranks > 1) mpi__->allreduce(weighted.data(), weighted.size());
 }
 
-// Form [D(ket), F(ket)] consecutively for all kets in this slab. F_kl = E_kl W
+struct KetPanel {
+  const double* ci;
+  size_t first;
+  int weight;  // column of W, or -1 for a D-only panel
+};
+
+// Form [D(ket), optional F(ket)] consecutively for each ket. F_kl = E_kl W
 // - sum_j f_lj D_kj uses the spin-free pair-exchange identity of real CI excitations.
-void make_batch_rhs(const Dvec& dbra, const double* cibra, const vector<const double*>& ciket,
-                    const Matrix& weighted, const Matrix& fock, const size_t offset, Matrix& rhs) {
+void make_batch_rhs(const Dvec& dbra, const double* cibra, const vector<KetPanel>& panels,
+                    const Matrix* weighted, const Matrix& fock, const size_t offset, Matrix& rhs) {
   const auto& det = *dbra.det();
   const int n = det.norb(), p = n*n;
-  const size_t count = rhs.ndim(), columns = p*ciket.size();
+  const size_t count = rhs.ndim(), columns = p*panels.size();
 #ifdef _OPENMP
   #pragma omp parallel if (!omp_in_parallel() && count*columns >= 16384)
 #endif
@@ -1160,23 +1165,24 @@ void make_batch_rhs(const Dvec& dbra, const double* cibra, const vector<const do
     #pragma omp for schedule(static)
 #endif
     for (size_t col = 0; col < columns; ++col) {
-      const size_t state = col/p;
+      const auto& panel = panels[col/p];
       const int ij = col%p;
-      double* out = rhs.element_ptr(0, 2*state*p+ij);
-      if (ciket[state] == cibra)
+      double* out = rhs.element_ptr(0, panel.first+ij);
+      if (panel.ci == cibra)
         copy_n(dbra.data(ij)->data()+offset, count, out);
       else
-        add_orbital_excitation(det, ij%n, ij/n, offset, count, ciket[state], out);
+        add_orbital_excitation(det, ij%n, ij/n, offset, count, panel.ci, out);
     }
 #ifdef _OPENMP
     #pragma omp for schedule(static)
 #endif
     for (size_t col = 0; col < columns; ++col) {
-      const size_t state = col/p;
+      const auto& panel = panels[col/p];
+      if (panel.weight < 0) continue;
       const int kl = col%p, k = kl%n, l = kl/n;
-      const size_t first = 2*state*p;
+      const size_t first = panel.first;
       double* out = rhs.element_ptr(0, first+p+kl);
-      add_orbital_excitation(det, k, l, offset, count, weighted.element_ptr(0,state), out);
+      add_orbital_excitation(det, k, l, offset, count, weighted->element_ptr(0,panel.weight), out);
       for (int j = 0; j < n; ++j) {
         const double weight = fock.element(l,j);
         const double* dket = rhs.element_ptr(0, first+k+j*n);
@@ -1186,48 +1192,58 @@ void make_batch_rhs(const Dvec& dbra, const double* cibra, const vector<const do
   }
 }
 
-} // namespace
-
 vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>>
-FCI::rdm34f_bra_batch(const int bra, const vector<int>& kets, shared_ptr<const Matrix> fock,
-                      const size_t determinant_rows, size_t* local_ebra_slabs) const {
+rdm34f_batch(const FCI& fci, int nstates, int bra, const vector<int>& kets, shared_ptr<const Matrix> fock,
+             size_t determinant_rows, size_t* local_ebra_slabs, bool diagonal_4f) {
   if (local_ebra_slabs) *local_ebra_slabs = 0;
   vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>> result;
   if (kets.empty()) return result;
-  if (bra < 0 || bra >= nstate_) throw out_of_range("rdm34f_bra_batch: invalid bra state");
-  if (!fock || fock->ndim() != size_t(norb_) || fock->mdim() != size_t(norb_))
+  const int n = fci.norb();
+  if (bra < 0 || bra >= nstates) throw out_of_range("rdm34f_bra_batch: invalid bra state");
+  if (!fock || fock->ndim() != size_t(n) || fock->mdim() != size_t(n))
     throw invalid_argument("rdm34f_bra_batch: expected an active-space Fock matrix");
 
-  const size_t ndet = det_->size(), p = size_t(norb_)*norb_;
+  const auto det = fci.det();
+  const auto ci = fci.civectors();
+  const size_t ndet = det->size(), p = size_t(n)*n;
   if (!ndet || !p) throw invalid_argument("rdm34f_bra_batch: empty active determinant space");
   const size_t half = p*(p+1)/2, blas_limit = numeric_limits<int>::max();
   if (half > blas_limit || kets.size() > blas_limit/(2*p))
     throw length_error("rdm34f_bra_batch: orbital or state column count exceeds the BLAS integer range");
-  const size_t columns = 2*p*kets.size();
   vector<shared_ptr<const RDM<2>>> rdm2;
-  vector<const double*> ciket;
+  vector<KetPanel> panels;
+  vector<const double*> weighted_kets;
+  size_t columns = 0;
   for (const int ket : kets) {
-    if (ket < 0 || ket >= nstate_) throw out_of_range("rdm34f_bra_batch: invalid ket state");
-    rdm2.push_back(rdm2_->at(bra, ket));
-    ciket.push_back(cc_->data(ket)->data());
+    if (ket < 0 || ket >= nstates) throw out_of_range("rdm34f_bra_batch: invalid ket state");
+    rdm2.push_back(fci.rdm2(bra, ket));
+    const bool need_f = !diagonal_4f || ket == bra;
+    const double* ket_ci = ci->data(ket)->data();
+    panels.push_back({ket_ci, columns, need_f ? int(weighted_kets.size()) : -1});
+    if (need_f) weighted_kets.push_back(ket_ci);
+    columns += need_f ? 2*p : p;
   }
 
   Matrix grams(half, columns, /*local=*/true);
-  if (auto table=native_rdm_table(idata_,*det_)) {
-    csf_rdm34f_grams(*table,*cc_,bra,kets,*fock,determinant_rows,local_ebra_slabs,grams);
+  if (auto table=native_rdm_table(fci.idata(),*det)) {
+    if (diagonal_4f) throw invalid_argument("caspt2_diagonal_4f requires determinant coordinates");
+    csf_rdm34f_grams(*table,*ci,bra,kets,*fock,determinant_rows,local_ebra_slabs,grams);
     std::printf("NATIVE_CSF_RDM34F bra=%d kets=%zu rows=%zu\n",bra,kets.size(),table->ncsf());
   } else {
-    const auto expanded = det_->compress()
-                        ? make_shared<Determinants>(norb_, nelea_, neleb_, false, /*mute=*/true) : det_;
+    const auto expanded = det->compress()
+                        ? make_shared<Determinants>(n, fci.nelea(), fci.neleb(), false, /*mute=*/true) : det;
     Dvec dbra(expanded, p);
-    const double* cibra = cc_->data(bra)->data();
+    const double* cibra = ci->data(bra)->data();
 #ifdef _OPENMP
     #pragma omp parallel for schedule(static) if (!omp_in_parallel() && ndet*p >= 16384)
 #endif
     for (size_t ij = 0; ij < p; ++ij)
-      add_orbital_excitation(*expanded, ij%norb_, ij/norb_, 0, ndet, cibra, dbra.data(ij)->data());
-    Matrix weighted(ndet, kets.size(), /*local=*/true);
-    make_weighted_kets(dbra, cibra, ciket, *fock, weighted);
+      add_orbital_excitation(*expanded, ij%n, ij/n, 0, ndet, cibra, dbra.data(ij)->data());
+    unique_ptr<Matrix> weighted;
+    if (!weighted_kets.empty()) {
+      weighted.reset(new Matrix(ndet, weighted_kets.size(), /*local=*/true));
+      make_weighted_kets(dbra, cibra, weighted_kets, *fock, *weighted);
+    }
 
     // All full-determinant offsets stay in size_t. BLAS only sees packed local slabs.
     const size_t ranks = mpi__->size();
@@ -1242,7 +1258,7 @@ FCI::rdm34f_bra_batch(const int bra, const vector<int>& kets, shared_ptr<const M
       make_evec_half(dbra, ebra, offset);
       if (local_ebra_slabs) ++*local_ebra_slabs;
       Matrix rhs(count, columns, /*local=*/true);
-      make_batch_rhs(dbra, cibra, ciket, weighted, *fock, offset, rhs);
+      make_batch_rhs(dbra, cibra, panels, weighted.get(), *fock, offset, rhs);
       dgemm_("T", "N", half, columns, count, 1.0, ebra.data(), count, rhs.data(), count,
              beta, grams.data(), half);
       beta = 1.0;
@@ -1252,11 +1268,26 @@ FCI::rdm34f_bra_batch(const int bra, const vector<int>& kets, shared_ptr<const M
 
   vector<size_t> natural(p), adjoint(p);
   iota(natural.begin(), natural.end(), 0);
-  for (size_t i = 0; i < p; ++i) adjoint[i] = (i%norb_)*norb_ + i/norb_;
+  for (size_t i = 0; i < p; ++i) adjoint[i] = (i%n)*n + i/n;
   const auto paired = packed_pairs(natural), paired_adjoint = packed_pairs(adjoint);
   result.resize(kets.size());
+  auto unpack = [&](size_t state) {
+    auto r3 = make_shared<RDM<3>>(n);
+    shared_ptr<RDM<3>> r4f;
+    const bool reversed = bra != kets[state];
+    const double* gram3 = grams.element_ptr(0, panels[state].first);
+    expand_gram<true>(gram3, half, reversed ? natural : adjoint, reversed ? paired_adjoint : paired, r3->data());
+    if (panels[state].weight >= 0) {
+      r4f = make_shared<RDM<3>>(n);
+      expand_gram<false>(gram3+half*p, half, paired_adjoint, natural, r4f->data());
+      normal_order_rdm34f(*rdm2[state], *fock, *r3, *r4f, reversed);
+    } else {
+      normal_order_rdm3(*rdm2[state], *r3, reversed);
+    }
+    result[state] = make_tuple(r3, r4f);
+  };
   const int wt = ::bagel::thread_budget::worker_threads();
-  const int unpack_threads = (wt > 1 && kets.size() > 1 && norb_ >= 6)
+  const int unpack_threads = (wt > 1 && kets.size() > 1 && n >= 6)
       ? min(wt, static_cast<int>(kets.size())) : 1;
   if (unpack_threads > 1) {
     ::bagel::thread_budget::ParallelExceptionSlot exc;
@@ -1270,30 +1301,28 @@ FCI::rdm34f_bra_batch(const int bra, const vector<int>& kets, shared_ptr<const M
 #endif
       for (size_t state = 0; state < kets.size(); ++state) {
         if (exc.has_exception()) continue;
-        exc.run([&]() {
-          auto r3 = make_shared<RDM<3>>(norb_), r4f = make_shared<RDM<3>>(norb_);
-          const bool reversed = bra != kets[state];
-          const double* gram3 = grams.element_ptr(0, 2*state*p);
-          expand_gram<true>(gram3, half, reversed ? natural : adjoint, reversed ? paired_adjoint : paired, r3->data());
-          expand_gram<false>(gram3+half*p, half, paired_adjoint, natural, r4f->data());
-          normal_order_rdm34f(*rdm2[state], *fock, *r3, *r4f, reversed);
-          result[state] = make_tuple(r3, r4f);
-        });
+        exc.run([&]() { unpack(state); });
       }
     }
     exc.rethrow_if_any();
   } else {
-    for (size_t state = 0; state < kets.size(); ++state) {
-      auto r3 = make_shared<RDM<3>>(norb_), r4f = make_shared<RDM<3>>(norb_);
-      const bool reversed = bra != kets[state];
-      const double* gram3 = grams.element_ptr(0, 2*state*p);
-      expand_gram<true>(gram3, half, reversed ? natural : adjoint, reversed ? paired_adjoint : paired, r3->data());
-      expand_gram<false>(gram3+half*p, half, paired_adjoint, natural, r4f->data());
-      normal_order_rdm34f(*rdm2[state], *fock, *r3, *r4f, reversed);
-      result[state] = make_tuple(r3, r4f);
-    }
+    for (size_t state = 0; state < kets.size(); ++state) unpack(state);
   }
   return result;
+}
+
+} // namespace
+
+vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>>
+FCI::rdm34f_bra_batch(int bra, const vector<int>& kets, shared_ptr<const Matrix> fock,
+                      size_t determinant_rows, size_t* local_ebra_slabs) const {
+  return rdm34f_batch(*this, nstate_, bra, kets, fock, determinant_rows, local_ebra_slabs, false);
+}
+
+vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>>
+ProjectedFCI::caspt2_diagonal_4f(int bra, const vector<int>& kets, shared_ptr<const Matrix> fock,
+                                 size_t determinant_rows, size_t* local_ebra_slabs) const {
+  return rdm34f_batch(*this, nstate_, bra, kets, fock, determinant_rows, local_ebra_slabs, true);
 }
 
 shared_ptr<const csf_rdm4::StateRdmCache>
@@ -1628,14 +1657,64 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
   }
 
   const double* dbra = cache.d_ptr(bra);
-  vector<double> dbra_T(rows * p);
-  csf_double_plan::transpose_first(dbra, rows, p, dbra_T.data());
+  vector<double> dbra_T;
+  auto transpose_bra = [&]() {
+    if (!dbra_T.empty()) return;
+    dbra_T.resize(rows*p);
+    csf_double_plan::transpose_first(dbra, rows, p, dbra_T.data());
+  };
 
   const size_t tile = csf_rdm_slab(rows, half, determinant_rows, slab_budget_bytes);
-  unique_ptr<double[]> e(new double[tile * half]);
-  vector<double> rhs_g(tile * n_panels * bw);
+  const auto& cfg = smith_opt::active_config();
+  const bool requested = cfg.enabled && cfg.gpu_rdm && mpi__->size() == 1 && mpi__->world_size() == 1;
+  const auto start = std::chrono::steady_clock::now();
+  gpu::Caspt2GramStats stats{};
+  vector<vector<double>> candidate;
+  string reason = "none";
+  bool on_device = false;
+  size_t failed = 0;
+  if (requested) {
+#ifdef BAGEL_CUDA
+    // Avoid starting CUDA for small pair matrices, except in explicit audits.
+    if (!cfg.gpu_verify && rows * half < (1u << 20)) {
+      reason = "small";
+    } else try {
+      const auto& ops = table.excitations();
+      const gpu::CiCsr ex{ops.offsets.data(),ops.columns.data(),ops.values.data(),ops.values.size()};
+      vector<int> panels(n_panels);
+      for (size_t s = 0; s < nk; ++s) {
+        panels[panel_3[s]] = 2*kets[s];
+        if (panel_4f[s] >= 0) panels[panel_4f[s]] = 2*kets[s]+1;
+      }
+      if (cfg.gpu_verify) candidate = gram_g;
+      auto& output = cfg.gpu_verify ? candidate : gram_g;
+      const size_t limit = smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
+      stats = gpu::Caspt2GramBatch::run(&cache,n,rows,bw,ex,cache.df_all.data(),cache.nstates,
+                                        bra,panels,limit,output);
+      if (!stats.tile) {
+        transpose_bra();
+        vector<const double*> rhs;
+        for (int panel : panels) rhs.push_back(cache.df_all.data()+size_t(panel)*rows*p);
+        stats = gpu::caspt2_gram(n,rows,bw,{ex,dbra_T.data()},rhs,limit,output);
+      }
+      on_device = true;
+    } catch (const std::exception& err) {
+      reason = err.what();
+      for (char& ch : reason) if (std::isspace(static_cast<unsigned char>(ch))) ch = '_';
+      failed = reason == "nonfinite";
+      candidate.clear();
+    }
+#else
+    reason = "no_cuda";
+#endif
+  }
 
-  for (size_t offset = 0; offset < rows; offset += tile) {
+  // On failure beta=0 overwrites every output, even after partial downloads.
+  const bool run_cpu = !on_device || cfg.gpu_verify;
+  if (run_cpu) transpose_bra();
+  unique_ptr<double[]> e(run_cpu ? new double[tile * half] : nullptr);
+  vector<double> rhs_g(run_cpu ? tile * n_panels * bw : 0);
+  for (size_t offset = 0; run_cpu && offset < rows; offset += tile) {
     const size_t count = std::min<size_t>(tile, rows - offset);
     table.double_slab_transposed_hi_outer(dbra, dbra_T.data(), offset, count, e.get());
     const double beta = offset ? 1.0 : 0.0;
@@ -1669,29 +1748,95 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
     if (local_ebra_slabs) ++*local_ebra_slabs;
   }
 
+  if (requested) {
+    size_t checked = 0, abs_fallback = 0;
+    double max_abs = 0., max_rel = 0.;
+    if (on_device && cfg.gpu_verify) {
+      // Each complete D or F Gram has one column group in every prefix.
+      for (size_t s = 0; s < n_panels; ++s) {
+        double aa = 0., bb = 0., dd = 0.;
+        for (size_t g = 0; g < G; ++g) {
+          const size_t len = gram_g[g].size() / n_panels;
+          for (size_t i = s * len; i < (s + 1) * len; ++i) {
+            const double a = gram_g[g][i], b = candidate[g][i];
+            aa += a * a;
+            bb += b * b;
+            dd += (a - b) * (a - b);
+          }
+        }
+        ++checked;
+        if (!std::isfinite(aa + bb + dd)) {
+          ++failed;
+          continue;
+        }
+        const double error = sqrt(dd), scale = sqrt(max(aa, bb));
+        max_abs = max(max_abs, error);
+        if (scale > 0.) max_rel = max(max_rel, error / scale);
+        if (error > 1.e-12 * max(1., scale)) ++failed;
+        else if (error > 1.e-12 * scale) ++abs_fallback;
+      }
+      if (failed) {
+        reason = "verification";
+        on_device = false;
+      } else {
+        gram_g.swap(candidate);
+      }
+      candidate.clear();
+    }
+    if (on_device && local_ebra_slabs) *local_ebra_slabs = (rows - 1) / stats.tile + 1;
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("CASPT2_GPU_RDM bra=%d kets=%zu rows=%zu panels=%zu backend=%s tile=%zu bytes=%zu "
+                "h2d=%zu d2h=%zu checked=%zu failed=%zu abs_fallback=%zu max_abs=%.12e max_rel=%.12e "
+                "seconds=%.6f reason=%s resident=%d reused=%d\n", bra, nk, rows, n_panels, on_device ? "cuda" : "cpu",
+                stats.tile, stats.bytes, stats.h2d, stats.d2h, checked, failed, abs_fallback,
+                max_abs, max_rel, seconds, reason.c_str(), int(stats.resident), int(stats.reused));
+  }
+
   // Exact normal-ordered canonical unpack: apply normal-order corrections BEFORE 6-way scatter!
   // Verified to <= 9.99e-16 against direct 8-operator fermionic 4-RDM on both diag & offdiag pairs.
   result.resize(nk);
   const size_t p2 = p * p;
   const size_t n3 = n * n * n;
   const size_t n5 = n3 * p;
+  // For larger CUDA panels, normal order the canonical entries in place.
+  // The Gram has already been checked, and each ket owns disjoint columns.
+  // Expanding one contiguous pair column at a time avoids six scattered
+  // writes per triple. The original scatter remains the CPU reference.
+  const bool by_column = on_device && n >= 8;
+  vector<size_t> triangle(by_column ? p : 0);
+  if (by_column)
+    for (size_t b=0; b<p; ++b) triangle[b] = b*(b+1)/2;
+  auto expand_columns = [&](const vector<double*>& columns, double* out) {
+    for (size_t c=0; c<p; ++c)
+      for (size_t b=0; b<=c; ++b) {
+        // With b <= c, the sorted triple is (a,b,c), (b,a,c) or (b,c,a).
+        const double* src = columns[c];
+        double* dst = out+p*(adj[b]+p*adj[c]);
+        for (size_t a=0; a<=b; ++a) dst[adj[a]] = src[triangle[b]+a];
+        for (size_t a=b+1; a<=c; ++a) dst[adj[a]] = src[triangle[a]+b];
+        for (size_t a=c+1; a<p; ++a) dst[adj[a]] = columns[a][triangle[c]+b];
+        if (b!=c) copy_n(dst,p,out+p*(adj[c]+p*adj[b]));
+      }
+  };
   auto unpack_one = [&](const size_t s) {
     auto r3 = make_shared<RDM<3>>(norb_);
     double* r3d = r3->data();
     const double* r2 = rdm2[s]->data();
+    vector<double*> columns(by_column ? p : 0);
 
     for (size_t g = 0; g < G; ++g) {
       const size_t c0 = g * bw;
       const size_t c1 = std::min<size_t>(p, c0 + bw);
       const size_t dc = c1 - c0;
       const size_t nrows_g = c1 * (c1 + 1) / 2;
-      const double* gbase3 = gram_g[g].data() + nrows_g * (panel_3[s] * dc);
+      double* gbase3 = gram_g[g].data() + nrows_g * (panel_3[s] * dc);
       for (size_t lc = 0; lc < dc; ++lc) {
         const size_t cbar = c0 + lc;
         const size_t C = adj[cbar];
         const size_t pC = C % n;
         const size_t qC = C / n;
-        const double* gcol3 = gbase3 + nrows_g * lc;
+        double* gcol3 = gbase3 + nrows_g * lc;
+        if (by_column) columns[cbar] = gcol3;
         for (size_t bbar = 0; bbar <= cbar; ++bbar) {
           const size_t Bp = adj[bbar];
           const size_t pB = Bp % n;
@@ -1705,6 +1850,10 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
             double val = gcol3[rb + abar];
             if (qA == pC) val -= r2[pA + n * (qC + n * (pB + n * qB))];
             if (b_hit)    val -= r2[pA + n * (qA + n * (pB + n * qC))];
+            if (by_column) {
+              gcol3[rb+abar] = val;
+              continue;
+            }
             r3d[A  + p * (Bp + p * C )] = val;
             r3d[A  + p * (C  + p * Bp)] = val;
             r3d[Bp + p * (A  + p * C )] = val;
@@ -1716,6 +1865,7 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
       }
     }
 
+    if (by_column) expand_columns(columns,r3d);
     shared_ptr<RDM<3>> r4f;
     if (panel_4f[s] >= 0) {
       r4f = make_shared<RDM<3>>(norb_);
@@ -1737,13 +1887,14 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
         const size_t c1 = std::min<size_t>(p, c0 + bw);
         const size_t dc = c1 - c0;
         const size_t nrows_g = c1 * (c1 + 1) / 2;
-        const double* gbase4 = gram_g[g].data() + nrows_g * (static_cast<size_t>(panel_4f[s]) * dc);
+        double* gbase4 = gram_g[g].data() + nrows_g * (static_cast<size_t>(panel_4f[s]) * dc);
         for (size_t lc = 0; lc < dc; ++lc) {
           const size_t cbar = c0 + lc;
           const size_t C = adj[cbar];
           const size_t pC = C % n;
           const size_t qC = C / n;
-          const double* gcol4 = gbase4 + nrows_g * lc;
+          double* gcol4 = gbase4 + nrows_g * lc;
+          if (by_column) columns[cbar] = gcol4;
           for (size_t bbar = 0; bbar <= cbar; ++bbar) {
             const size_t Bp = adj[bbar];
             const size_t pB = Bp % n;
@@ -1764,6 +1915,10 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
                 val -= prdm2[pA + n * (qC + n * (pB + n * qB))]
                      + frdm3[pA + n * (qC + n * (pB + n * qB))];
               }
+              if (by_column) {
+                gcol4[rb+abar] = val;
+                continue;
+              }
               r4fd[A  + p * (Bp + p * C )] = val;
               r4fd[A  + p * (C  + p * Bp)] = val;
               r4fd[Bp + p * (A  + p * C )] = val;
@@ -1774,6 +1929,7 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
           }
         }
       }
+      if (by_column) expand_columns(columns,r4fd);
     }
     result[s] = make_tuple(r3, r4f);
   };

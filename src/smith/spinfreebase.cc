@@ -43,6 +43,10 @@
 #include <src/smith/spinfreebase.h>
 #include <src/smith/smith_opt_config.h>
 #include <src/smith/caspt2/direct_rdm4.h>
+#ifdef BAGEL_CUDA
+#include <src/smith/caspt2/cuda/rdm.h>
+#include <src/smith/caspt2/cuda/device.h>
+#endif
 #include <src/smith/rdm_bra_plan.h>
 #include <src/smith/smith_util.h>
 #include <src/util/parallel/thread_budget.h>
@@ -84,29 +88,37 @@ SpinFreeMethod<DataType>::SpinFreeMethod(shared_ptr<const SMITH_Info<DataType>> 
   ractive_ = make_shared<const IndexRange>(active_);
   rvirt_   = make_shared<const IndexRange>(virt_);
 
-  // f1 tensor.
+  const bool pt2_profile = smith_opt::active_config().caspt2_iter_profile && info_->method()=="caspt2";
+  Timer mo_timer;
+  double fock_s;
   {
-    MOFock<DataType> fock(info_, {all_, all_});
-    f1_ = fock.tensor();
-    h1_ = fock.h1();
-    core_energy_ = fock.core_energy();
-    // canonical orbitals within closed and virtual subspaces
-    coeff_ = fock.coeff();
-  }
-
-  // v2 tensor.
-  {
-    IndexRange occ(closed_);  occ.merge(active_);
-    IndexRange virt(active_); virt.merge(virt_);
-
-    // in the case of MRCI, we need to include all sectors
-    if (to_upper(info_->method()) == "MRCI") {
-      occ = all_;
-      virt = all_;
+    MOIntegralStage stage;
+    // f1 tensor.
+    {
+      MOFock<DataType> fock(info_, {all_, all_},stage);
+      f1_ = fock.tensor();
+      h1_ = fock.h1();
+      core_energy_ = fock.core_energy();
+      // canonical orbitals within closed and virtual subspaces
+      coeff_ = fock.coeff();
     }
-    K2ext<DataType> v2k(info_, coeff_, {occ, virt, occ, virt});
-    v2_ = v2k.tensor();
+
+    fock_s=mo_timer.tick();
+    // v2 tensor.
+    {
+      IndexRange occ(closed_);  occ.merge(active_);
+      IndexRange virt(active_); virt.merge(virt_);
+
+      // in the case of MRCI, we need to include all sectors
+      if (to_upper(info_->method()) == "MRCI") {
+        occ = all_;
+        virt = all_;
+      }
+      K2ext<DataType> v2k(info_, coeff_, {occ, virt, occ, virt},stage);
+      v2_ = v2k.tensor();
+    }
   }
+  if (pt2_profile) std::printf("CASPT2_MO_PROFILE fock=%.6f k2ext=%.6f\n",fock_s,mo_timer.tick());
   timer.tick_print("MO integral evaluation");
 
   auto fockact = make_shared<MatType>(active_.size(), active_.size());
@@ -319,6 +331,8 @@ int rdm_bra_width(int nstates, size_t ndet, int nact) {
 
 template<>
 void SpinFreeMethod<double>::feed_rdm_denom() {
+  Timer phase;
+  double cache_s=0., build_s=0., append_s=0.;
   const int nclo = info_->nclosed();
   const int nstates = info_->ciwfn()->nstates();
   rdm0all_ = make_shared<Vec<Tensor_<double>>>();
@@ -474,6 +488,7 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
     FCI_bare fci_bare(info_->ciwfn());
     auto csf_cache = fci_bare.build_csf_rdm_cache(fockact_);
     if (csf_cache) {
+      cache_s=phase.tick();
       const string& offdiag_rdm4f_mode = opt_cfg.sssr_offdiag_rdm4f;
       const bool diag_only_rdm4f = info_->sssr() && info_->method() == "caspt2" && offdiag_rdm4f_mode == "diag_only";
       const bool check_rdm4f = info_->sssr() && info_->method() == "caspt2" && offdiag_rdm4f_mode == "check";
@@ -618,26 +633,31 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
         job_slabs[job_idx] = slabs_here;
       };
 
-      if (sched.outer_teams > 1) {
-        thread_budget::ScopedNestedBudget nested(sched.outer_teams, sched.inner_threads);
-        thread_budget::ParallelExceptionSlot exc;
-#ifdef _OPENMP
-        #pragma omp parallel num_threads(sched.outer_teams) proc_bind(spread)
+      {
+#ifdef BAGEL_CUDA
+        gpu::Caspt2GramBatch gram_batch(csf_cache.get());
 #endif
-        {
-          thread_budget::ScopedWorkerBudget wb(sched.inner_threads);
+        if (sched.outer_teams > 1) {
+          thread_budget::ScopedNestedBudget nested(sched.outer_teams, sched.inner_threads);
+          thread_budget::ParallelExceptionSlot exc;
 #ifdef _OPENMP
-          #pragma omp for schedule(dynamic, 1)
+          #pragma omp parallel num_threads(sched.outer_teams) proc_bind(spread)
 #endif
-          for (size_t oidx = 0; oidx < n_jobs; ++oidx) {
-            if (exc.has_exception()) continue;
-            exc.run([&]() { run_one_job(order[oidx]); });
+          {
+            thread_budget::ScopedWorkerBudget wb(sched.inner_threads);
+#ifdef _OPENMP
+            #pragma omp for schedule(dynamic, 1)
+#endif
+            for (size_t oidx = 0; oidx < n_jobs; ++oidx) {
+              if (exc.has_exception()) continue;
+              exc.run([&]() { run_one_job(order[oidx]); });
+            }
           }
+          exc.rethrow_if_any();
+        } else {
+          for (size_t oidx = 0; oidx < n_jobs; ++oidx)
+            run_one_job(order[oidx]);
         }
-        exc.rethrow_if_any();
-      } else {
-        for (size_t oidx = 0; oidx < n_jobs; ++oidx)
-          run_one_job(order[oidx]);
       }
 
       if (check_rdm4f) {
@@ -660,6 +680,7 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
         csf_rdm_cache_ = csf_cache;
       }
       csf_cache.reset();
+      build_s=phase.tick();
 
       // Flatten computed upper-triangle pairs for parallel adjoint + denom->append + fill_block.
       struct PairEntry {
@@ -731,6 +752,7 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
           }
         }
 
+        append_s=phase.tick();
         // Parallel Hermitian adjoint + scale + local-RMA fill_block into indexed slots.
         // Slot layout: each upper_pairs[idx] owns slot 2*idx (primary) and (if bra!=ket) slot 2*idx+1 (adjoint).
         vector<StoredTensorSlot> slots(upper_pairs.size() * 2);
@@ -860,7 +882,15 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
     cout << " local_ebra_slabs=" << local_slabs << " global_ebra_slabs=" << global_slabs;
   cout << endl;
 
+  const double store_s=phase.tick();
+#ifdef BAGEL_CUDA
+  gpu::Caspt2Device denom_device(gpu::Caspt2Device::current(),
+      gpu::Caspt2Device::residual() && info_->method()=="caspt2" && !info_->grad());
+#endif
   denom->compute();
+  if (smith_opt::active_config().caspt2_iter_profile)
+    std::printf("CASPT2_RDM_PROFILE cache=%.6f contractions=%.6f append=%.6f other=%.6f diagonalize=%.6f\n",
+                cache_s,build_s,append_s,store_s,phase.tick());
   denom_ = denom;
 }
 
