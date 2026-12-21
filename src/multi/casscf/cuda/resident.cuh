@@ -226,6 +226,7 @@ class ResidentCasDF final : public CasDF {
   double* permutation() const { return storage.reuse_s ? lx.p+storage.slot : swapped.p; }
   Buffer<> densities;
   bool active_ready = false, pending_cc = false, closed_ready = false, prepared = false, with_q = false;
+  bool pending_ca = false, pending_ac = false;
   int mods=18;
   int width=0;
   struct Timer {
@@ -276,11 +277,19 @@ class ResidentCasDF final : public CasDF {
     double ms=t1.since(t0);
     if (ms>0) hw.bandwidth=8.*bytes/(ms*1e6);
     cas_empty<<<1,1>>>();
-    t0.record();
-    for (int i=0;i<64;++i) cas_empty<<<1,1>>>();
-    t1.record();
-    check(cudaEventSynchronize(t1.t));
-    hw.launch_us=t1.since(t0)*1000./64;
+    // A single host deschedule during enqueue can otherwise determine the
+    // solver for the entire geometry. Use the median of independent batches.
+    constexpr int launches=64;
+    std::array<double,3> intervals;
+    for (double& us:intervals) {
+      t0.record();
+      for (int i=0;i<launches;++i) cas_empty<<<1,1>>>();
+      t1.record();
+      check(cudaEventSynchronize(t1.t));
+      us=t1.since(t0)*1000./launches;
+    }
+    std::sort(intervals.begin(),intervals.end());
+    hw.launch_us=intervals[intervals.size()/2];
     // A small square FP64 probe also provides a rate for plain CUDA.
     int r=std::min(1024,int(std::sqrt(double(std::min({panel.count,bytes/8,lo.count})))));
     const double one=1.,zero=0.;
@@ -316,7 +325,8 @@ class ResidentCasDF final : public CasDF {
 #endif
     std::cout << "  CUDA_CAS_DEVICE sm=" << hw.sm << " l2_bytes=" << hw.l2
               << " copy_GBs=" << hw.bandwidth << " fp64_GFLOPs=" << hw.fp64
-              << " int8_GOPs=" << hw.int8 << " launch_us=" << hw.launch_us << std::endl;
+              << " int8_GOPs=" << hw.int8 << " launch_us=" << hw.launch_us
+              << " launch_min_us=" << intervals.front() << " launch_max_us=" << intervals.back() << std::endl;
   }
 #ifdef BAGEL_GEMMUL8
   oz2::Ops ops;
@@ -590,6 +600,10 @@ class ResidentCasDF final : public CasDF {
     end.record();
     check(cudaEventSynchronize(end.t));
     use=mid.since(begin)<end.since(mid);
+    // The cold test above re-encodes L. Also check the warm direct
+    // and cached layouts on the complete single-panel response.
+    if (use && mods==13 && k==o && width==q)
+      use=!prefer_warm_half(pitch,mid.since(begin)*q/b);
 #ifdef BAGEL_CAS_ORBITAL_IMMA
     if (mods==18 && !use && k<=96 && hw.int8>0) {
       namespace orb=oz2::orbital;
@@ -1055,6 +1069,7 @@ class ResidentCasDF final : public CasDF {
   }
   void half(const double* x, int ld, int k, double* out) override {
     if (ld < n || k < 1 || k > o) throw runtime_error("Invalid CUDA CAS half-transform");
+    staged_operand=false;
     check(cudaMemcpy2D(trial.p,n*sizeof(double),x,ld*sizeof(double),n*sizeof(double),k,cudaMemcpyHostToDevice));
     transform(k);
     lx.download(out,size_t(q)*n*k);
@@ -1105,7 +1120,7 @@ class ResidentCasDF final : public CasDF {
       raw_half.mirror=nullptr;
       std::swap(lo.p,lx.p);
       active_ready=false;
-      pending_cc=false;
+      pending_cc=pending_ca=pending_ac=false;
       closed_ready=true;
       raw_half.current_closed=raw_half.pending;
       prepared=false;
@@ -1139,6 +1154,12 @@ class ResidentCasDF final : public CasDF {
                        row,n,cudaMemcpyDeviceToHost));
     traffic.d2h+=row*n;
   }
+  void copy_ca(double* out) override {
+    if (!pending_ca) throw runtime_error("Missing resident CA block");
+    const size_t bytes=size_t(q)*c*a*sizeof(double);
+    check(cudaMemcpy(out,rhs.p+size_t(q)*c*c,bytes,cudaMemcpyDeviceToHost));
+    traffic.d2h+=bytes;
+  }
   void diagonal(const double* lc, const double* v, int nv, double* vc,
                 const double* occ, double* cc, double* ca, bool diagonal_cc) override {
 #ifdef BAGEL_GEMMUL8
@@ -1147,7 +1168,7 @@ class ResidentCasDF final : public CasDF {
     const double one=1., zero=0.;
     int qc=q*c;
     if (nv<1 || nv>n-o) throw runtime_error("Invalid CUDA CASSCF virtual dimension");
-    pending_cc=false;
+    pending_cc=pending_ca=pending_ac=false;
     if (lc) {
       active_ready=false;
       lo.upload(lc,size_t(qc)*n);
@@ -1166,15 +1187,21 @@ class ResidentCasDF final : public CasDF {
       dense(false,qc,offset+(mixed ? 0 : nv),n,one,lo.p,panel.p,zero,lx.p);
     if (occ) {
       if (diagonal_cc) {
-        // Until pairs(), rhs is dead. Save L_CC here in its final stride.
+        // Until pairs(), rhs is free. Save the contiguous CC/CA columns
+        // before a mixed virtual projection can overwrite the trial slab.
         const size_t bytes=size_t(qc)*sizeof(double);
-        check(cudaMemcpy2D(rhs.p,size_t(q)*o*sizeof(double),lx.p,bytes,bytes,c,cudaMemcpyDeviceToDevice));
+        check(cudaMemcpyAsync(rhs.p,lx.p,bytes*(ca ? c : o),cudaMemcpyDeviceToDevice));
         check(cudaMemcpy2D(cc,q*sizeof(double),lx.p,(size_t(qc)+q)*sizeof(double),
                            q*sizeof(double),c,cudaMemcpyDeviceToHost));
         traffic.d2h+=bytes;
         pending_cc=true;
+        pending_ca=!ca;
       } else lx.download(cc,size_t(qc)*c);
-      check(cudaMemcpy(ca,lx.p+size_t(qc)*c,size_t(qc)*a*sizeof(double),cudaMemcpyDeviceToHost));
+      if (ca) {
+        const size_t bytes=size_t(qc)*a*sizeof(double);
+        check(cudaMemcpy(ca,lx.p+size_t(qc)*c,bytes,cudaMemcpyDeviceToHost));
+        traffic.d2h+=bytes;
+      }
     }
     if (mixed) {
       const float* cv=virtual_projection(qc,nv,lo.p,panel.p+size_t(n)*offset);
@@ -1269,6 +1296,7 @@ class ResidentCasDF final : public CasDF {
     size_t qc = size_t(q)*c, qa = size_t(q)*a, qo = qc+qa;
     auto put = [qo](double* dst, const double* src, size_t rows, int cols) {
       check(cudaMemcpy2D(dst,qo*sizeof(double),src,rows*sizeof(double),rows*sizeof(double),cols,cudaMemcpyHostToDevice));
+      traffic.h2d+=rows*cols*sizeof(double);
     };
     // A combined diagonal() already loaded the exact LC of this macro
     // step. Projecting sources never touches lo. Repack into the equally
@@ -1292,15 +1320,24 @@ class ResidentCasDF final : public CasDF {
     // The old X is dead and the compact LC/LA have moved to lo.
     // Use the first slot to assemble the invariant pair matrix.
     auto pairs=lx.p;
+    auto unpack=[&](double* dst,const double* src,size_t rows,int cols) {
+      check(cudaMemcpy2DAsync(dst,qo*sizeof(double),src,rows*sizeof(double),
+                              rows*sizeof(double),cols,cudaMemcpyDeviceToDevice));
+    };
     if (cc) put(pairs,cc,qc,c);
     else {
-      if (!reuse_closed || !pending_cc) throw runtime_error("Missing resident CC block");
-      check(cudaMemcpy2D(pairs,qo*sizeof(double),rhs.p,qo*sizeof(double),
-                         qc*sizeof(double),c,cudaMemcpyDeviceToDevice));
+      if (!reuse_closed || !pending_cc || (!ca && !pending_ca))
+        throw runtime_error("Missing resident closed pair blocks");
+      unpack(pairs,rhs.p,qc,ca ? c : o);
     }
-    pending_cc=false;
-    put(pairs+qc,ac,qa,c);
-    put(pairs+qo*c,ca,qc,a);
+    if (ca) put(pairs+qo*c,ca,qc,a);
+    else if (cc) throw runtime_error("Missing host CA block");
+    if (ac) put(pairs+qc,ac,qa,c);
+    else {
+      if (!reuse_closed || !pending_ac) throw runtime_error("Missing resident AC block");
+      unpack(pairs+qc,rhs.p+qc*o,qa,c);
+    }
+    pending_cc=pending_ca=pending_ac=false;
     with_q=gamma!=nullptr;
     if (with_q) {
       if (!rdm2 || !aa_g) throw runtime_error("Incomplete active response data");

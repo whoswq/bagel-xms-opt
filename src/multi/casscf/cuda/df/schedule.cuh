@@ -266,26 +266,28 @@ void plan_half() {
 #ifdef BAGEL_CAS_LOAD_MMA
       fast_encoding=schedule.fused;
       const int padded=oz2::load_mma::columns(o);
-      // An earlier orbital transform may already have saved all shifts.
-      // A fully cached geometry needs no direct IMMA evaluation.
-      if (padded && schedule.cached*schedule.width<q &&
+      // Regenerating the integer fragments in registers can be cheaper
+      // than reading all residue planes, even when the entire cache fits.
+      if (padded &&
           oz2::load_mma::scratch(n,schedule.width,o,compact,padded)<=ops.work.count) {
         DirectKernel best=nullptr;
         int best_mode=-1, best_blocks=0;
-        double best_ms=schedule.measured_ms;
-        // Compare the pre-encoded cache, not just the cold staged path.
-        // Reuse of the invariant A used to be assumed profitable.
         double cached_ms=0.;
-        if (schedule.cached && schedule.fused) {
+        if (schedule.cached && (schedule.fused || schedule.fully_cached(q))) {
           encode_panel(0,b,schedule.pitch,code,true);
           start.record();
-          if (oz2::fused_half(blas.h,n,b,b,o,schedule.pitch,code,code+schedule.stride,
-                              ops.work.count-schedule.stride,trial.p,lx.p,schedule.tile)) {
+          bool ok=true;
+          if (schedule.fused)
+            ok=oz2::fused_half(blas.h,n,b,b,o,schedule.pitch,code,code+schedule.stride,
+                               ops.work.count-schedule.stride,trial.p,lx.p,schedule.tile);
+          else
+            standard_panel(b,code,code+bytes,lx.p,b);
+          if (ok) {
             stop.record();
-            check(cudaEventSynchronize(stop.t));
-            cached_ms=stop.since(start);
+            if (!mismatch_count()) cached_ms=stop.since(start);
           }
         }
+        double best_ms=schedule.direct_baseline_ms(q,cached_ms);
         DirectKernel fused_crt[2]={};
         int fused_blocks[2]={};
         double fused_sample[2]={};
@@ -316,11 +318,12 @@ void plan_half() {
                        << " active_blocks=" << resident << " mismatch=" << mismatch << std::endl;
         }
         mma_run=best;
+        if (best && (schedule.fully_cached(q) || (schedule.fused && cached_ms>best_ms)))
+          schedule.cached=0;
         double estimate=0.;
-        if (best && schedule.fused && (!schedule.cached || cached_ms>best_ms)) {
+        if (best && schedule.fused && !schedule.cached) {
           // Keep a legal staged layout for the cold pass that gathers
           // shifts. Once warm, size panels for the direct kernel instead.
-          schedule.cached=0;
           auto cost=[&](int w) { return plan::direct_ms(hw,q,n,w,best_blocks,b,best_ms); };
           estimate=cost(schedule.width);
           for (int w=width;w;w/=2) {
@@ -336,8 +339,6 @@ void plan_half() {
             schedule=x;
             estimate=cost(w);
           }
-        }
-        if (best && schedule.fused && !schedule.cached) {
           plan_overlap(compact,b);
           // The separate route may use two streams. Its finish() joins
           // the CRT stream before the stop event. A fused launch never
@@ -373,11 +374,11 @@ void plan_half() {
                << " shared_shifts=" << warm[1] << std::endl;
 }
 
-bool scheduled_half() {
+bool scheduled_half(bool probe=false) {
   if (!schedule_ready) plan_half();
   if (!schedule.width || (!schedule.fused && !schedule.cached && !mma_cols)) return false;
 #ifdef BAGEL_CAS_LOAD_MMA
-  if (crt_events && warm[1]) {
+  if (!probe && crt_events && warm[1]) {
     use_crt(crt_routes[crt_index()]);
     crt_timed=true;
     crt_events[0].record();
@@ -391,13 +392,13 @@ bool scheduled_half() {
 #ifdef BAGEL_CAS_LOAD_MMA
     if (mma_cols && warm[1] && !keep) {
       direct_panel(start,b,(n+31)/32*32,q,start/tile>schedule.cached);
-      ++mma_panels;
+      if (!probe) ++mma_panels;
       continue;
     }
 #endif
     auto code=keep ? invariant.p+size_t(start/tile)*schedule.stride : ops.work.p;
     if (!keep || !cache_valid) encode_panel(start,b,schedule.pitch,code,warm[1]);
-    else ++cached_hits;
+    else if (!probe) ++cached_hits;
     if (schedule.fused) {
       if (!oz2::fused_half(blas.h,n,q,b,o,schedule.pitch,code,work,
                            ops.work.count-schedule.stride,trial.p,lx.p+start,schedule.tile,start!=0)) {
@@ -407,7 +408,7 @@ bool scheduled_half() {
         invariant.clear();
         return false;
       }
-      ++fused_panels;
+      if (!probe) ++fused_panels;
     } else {
       // The standard tail's scratch is queried at its own row count.
       standard_panel(b,code,ops.work.p+code_size(b,schedule.pitch),lx.p+start,q);
@@ -418,6 +419,66 @@ bool scheduled_half() {
   if (crt_timed) crt_events[1].record();
 #endif
   warm[1]=cache_valid=true;
-  ++halves;
+  if (!probe) ++halves;
   return true;
+}
+
+// Called only for a 13-modulus response with width == q. Both direct
+// and cached products reuse row exponents. Always repack the trial.
+bool prefer_warm_half(int pitch,double native_ms) {
+  if (n<32 || o>65535 || traffic.live>=ops.limit || !plan::valid_rate(native_ms)) return false;
+  const size_t available=ops.limit-traffic.live;
+  const auto model=plan::half_layout(hw,q,n,o,q,pitch,oz2::gm::common::padding(size_t(n)*q),
+                                    code_size(q,pitch),available,true);
+  if (!(model.estimate_ms<native_ms)) return false;
+
+  plan_half();
+  auto discard=[&] {
+    invariant.clear();
+    schedule.cached=0;
+    cache_valid=false;
+#ifdef BAGEL_CAS_LOAD_MMA
+    crt_events.reset();
+    pipeline.reset();
+#endif
+    return false;
+  };
+  if ((!mma_cols && !schedule.fully_cached(q)) || !scheduled_half(true)) return discard();
+
+  // Compare complete warm paths in both orders. native_aux consumes the
+  // expanded n*n*q slab in ops.work before reusing it for the reordered
+  // n*o*q result. The last native pass leaves both full outputs live.
+  auto ref=reinterpret_cast<double*>(ops.work.p);
+  auto native=[&] {
+    native_aux(0,q,o);
+    oz2::transpose_blocks<<<dim3((n+31)/32,(q+31)/32,o),dim3(32,8)>>>(ops.tmp.p,ref,n,q,q);
+    check(cudaGetLastError());
+  };
+  Timer t[5];
+  t[0].record(); native(); t[1].record();
+  if (!scheduled_half(true)) return discard();
+  t[2].record();
+  if (!scheduled_half(true)) return discard();
+  t[3].record(); native(); t[4].record();
+  check(cudaEventSynchronize(t[4].t));
+  const float plain=std::min(t[1].since(t[0]),t[4].since(t[3]));
+  const float candidate=std::max(t[2].since(t[1]),t[3].since(t[2]));
+
+  const int count=n*q*o;  // n*q <= 131072, o <= n <= 4096
+  const double minus=-1.;
+  double x,y,error;
+  check(cublasDnrm2(blas.h,count,ref,1,&x));
+  check(cublasDnrm2(blas.h,count,lx.p,1,&y));
+  check(cublasDaxpy(blas.h,count,&minus,lx.p,1,ref,1));
+  check(cublasDnrm2(blas.h,count,ref,1,&error));
+  traffic.d2h+=3*sizeof(double);
+  const double relative=1.e-12*std::max(x,y);
+  const bool valid=std::isfinite(x) && std::isfinite(y) && std::isfinite(error) &&
+                   error<=std::max(1.e-12,relative);
+  const bool select=valid && plan::valid_rate(plain) && plan::valid_rate(candidate) && candidate<.97*plain;
+  planning_log << "  CUDA_CAS_HALF_CACHE checked=" << count << " native_ms=" << plain
+               << (mma_cols ? " direct_ms=" : " cached_ms=") << candidate << " norm_error=" << error
+               << " abs_fallback=" << (valid && error>relative) << " failed=" << !valid
+               << " selected=" << (select ? "ozaki13" : "fp64") << '\n';
+  return select || discard();
 }

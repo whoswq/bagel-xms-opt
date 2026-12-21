@@ -16,6 +16,8 @@ class CasDF {
   virtual void gram(int k, double factor, double* fock) = 0;
   // With diagonal_cc, return only q*c elements in cc and retain the
   // full block for the next pairs(...,cc=nullptr,...,reuse_closed=true).
+  // Passing ca=nullptr in that mode also stages CA. The following
+  // active_grams(...,ac=nullptr,...) then stages AC for the same pairs().
   virtual void diagonal(const double* lc, const double* v, int nv, double* vc,
                         const double* occ = nullptr, double* cc = nullptr, double* ca = nullptr,
                         bool diagonal_cc = false) = 0;
@@ -90,6 +92,8 @@ class CasDF {
   // Called only for adaptive jobs, before diagonal() and pairs().
   virtual void trial_precision(int macro,plan::TrialGuard guard) = 0;
   virtual bool mixed_diagonal() const = 0;
+  // Schur coupling needs CA on the host before pairs() consumes the cache.
+  virtual void copy_ca(double* out) = 0;
 };
 // With a metric, input is raw B(q,n,n). Otherwise it is already whitened
 // L(q,n*(n+1)/2). A host copy is optional for validation and replay.

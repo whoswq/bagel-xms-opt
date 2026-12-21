@@ -157,7 +157,7 @@ struct DenomPairs {
   std::vector<double>& cc;
   std::vector<double>& ca;
   std::vector<double>& ac;
-  bool copy_cc = false;  // full block needed only for replay capture
+  bool copy_cc = false;  // replay capture needs all three blocks on the host
 };
 
 inline std::shared_ptr<RotFile> compute_denom_exact_batched(
@@ -199,17 +199,19 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
   std::vector<double> diagonal_cc;
   if (device && nclosed > 0) {
     if (pairs) {
-      if (pairs->copy_cc) pairs->cc.resize(size_t(q)*nclosed*nclosed);
-      else {
+      if (pairs->copy_cc) {
+        pairs->cc.resize(size_t(q)*nclosed*nclosed);
+        pairs->ca.resize(size_t(q)*nclosed*nact);
+      } else {
         pairs->cc.clear();
+        pairs->ca.clear();
         diagonal_cc.resize(size_t(q)*nclosed);
       }
-      pairs->ca.resize(size_t(q)*nclosed*nact);
     }
     device->diagonal(half_1j ? half_1j->block(0)->data() : nullptr, V_ptr, nvirt, denom->ptr_vc(),
                      pairs ? C_ptr : nullptr,
                      pairs && pairs->copy_cc ? pairs->cc.data() : diagonal_cc.data(),
-                     pairs ? pairs->ca.data() : nullptr, !diagonal_cc.empty());
+                     pairs && pairs->copy_cc ? pairs->ca.data() : nullptr, !diagonal_cc.empty());
   } else if (nclosed > 0) {
     const double* LC_ptr = half_1j->block(0)->data(); // (q, nclosed, nao)
     const size_t qc = static_cast<size_t>(q) * static_cast<size_t>(nclosed);
@@ -268,9 +270,10 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
   Matrix mcaa(nclosed, na2);
   std::vector<double> ac;
   auto& L_AC = pairs ? pairs->ac : ac;
-  if (pairs) L_AC.resize(qa * static_cast<size_t>(nclosed));
+  if (pairs && pairs->copy_cc) L_AC.resize(qa * static_cast<size_t>(nclosed));
+  else L_AC.clear();
   const bool projected = device && nclosed > 0 && device->active_grams(
-      LA_ptr, C_ptr, V_ptr, nvirt, pairs ? L_AC.data() : nullptr, mcaa.data(), g_av.data());
+      LA_ptr, C_ptr, V_ptr, nvirt, L_AC.empty() ? nullptr : L_AC.data(), mcaa.data(), g_av.data());
 
   // The common DF-projected path already has the closed source columns.
   // Keep the active corrections on device through the source projection.
@@ -361,7 +364,7 @@ inline std::shared_ptr<RotFile> compute_denom_exact_batched(
 
   // vac = L_A * C  (q x a x nclosed) -> mcaa (nclosed x na2) -> ca terms
   if (!projected && nclosed > 0) {
-    if (!pairs) L_AC.resize(qa * static_cast<size_t>(nclosed));
+    L_AC.resize(qa * static_cast<size_t>(nclosed));
     dgemm_("N", "N", static_cast<int>(qa), nclosed, nao,
            1.0, LA_ptr, static_cast<int>(qa), C_ptr, ldC,
            0.0, L_AC.data(), static_cast<int>(qa));

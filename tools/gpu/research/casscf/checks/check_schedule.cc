@@ -88,6 +88,7 @@ int main() {
   test(96,128,28,4,.8); // Three slots, exact boundary
   test(37,43,5,3,.8);
   test(128,275,28,4,.8);
+  test(230,496,9,7,.8); // Narrow RHS, full auxiliary panel, fresh trials after cache warmup
   test(257,377,27,5,.8);
   test(193,715,32,7,.8);
   test(279,1153,53,6,.8);

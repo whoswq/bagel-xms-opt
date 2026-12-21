@@ -278,6 +278,41 @@ void test(bool ozaki) {
   }
   check("fused_ya",ya,ya_ref);
 
+  // Change just the CA projection. AC must come from its own Gram input,
+  // not a transpose of CA. Compare both retained and host-fallback AC.
+  {
+    Array orbital=occ, mixed=ca, coupled(ca.size()), cy(n*c), ay(n*a);
+    for (int j=0;j<a;++j) {
+      orbital[n*(c+j)]+=.1;
+      for (int i=0;i<q*c;++i) mixed[i+q*c*j]+=.1*lc[i];
+    }
+    df->pairs(lc.data(),la.data(),cc.data(),mixed.data(),ac.data(),gamma.data(),rdm2.data(),aa_g.data());
+    df->response(t.data(),t.data()+n*c,cy.data(),ay.data());
+    for (bool fallback : {true,false}) {
+      if (!df->build_fock(occ.data(),c,-.6,1.7,fk.data(),true) ||
+          !df->stage_active(la.data(),identity.data(),occ.data()+n*c,aa_stage.data()))
+        throw std::runtime_error("unexpected compact pair fallback");
+      for (Guard guard : {Guard::none,Guard::denominator}) {
+        df->trial_precision(0,guard);
+        std::fill(diag.begin(),diag.end(),.01);
+        df->diagonal(nullptr,virt.data(),v,diag.data(),orbital.data(),dcc.data(),nullptr,true);
+        if (!fallback && !df->active_grams(nullptr,occ.data(),virt.data(),v,nullptr,staged_mc.data(),staged_g.data()))
+          throw std::runtime_error("unexpected resident AC fallback");
+        if (!df->project_sources(w.data(),virt.data(),v,occ.data(),vd.data(),cd.data()))
+          throw std::runtime_error("unexpected compact source fallback");
+      }
+      if (fallback) {
+        df->copy_ca(coupled.data());
+        check("coupling_ca",coupled,mixed);
+      }
+      df->pairs(nullptr,nullptr,nullptr,nullptr,fallback ? ac.data() : nullptr,
+                gamma.data(),rdm2.data(),aa_g.data(),true);
+      df->response(t.data(),t.data()+n*c,yc.data(),ya.data());
+      check(fallback ? "host_ac_yc" : "resident_ac_yc",yc,cy);
+      check(fallback ? "host_ac_ya" : "resident_ac_ya",ya,ay);
+    }
+  }
+
   // With zero AO projections and Fvv=I/4 the VC block is exactly identity.
   // The augmented 2x2 problem [1 g; g 0] has a closed-form lowest root.
   {
@@ -306,6 +341,14 @@ void test(bool ozaki) {
   // Active macro contractions. Compare the two outputs separately before
   // symmetrization so even an exchange transpose is visible.
   Array la_device(la.size()),ex(n*n),ex_ref(n*n),qao(n*a),q_ref(n*a);
+  // Stage twice the reference LA, then immediately replace the operand
+  // with an independent half(A). The saved LA must survive that call.
+  Array twice=la,staged_ex(n*n),staged_q(n*a);
+  for (auto& z:twice) z*=2.;
+  if (!df->build_fock(occ.data(),c,-.6,1.7,fk.data(),true) ||
+      !df->stage_active(twice.data(),identity.data(),occ.data()+n*c,aa_stage.data()) ||
+      !df->active_fock(gamma.data(),aa_g.data(),staged_ex.data(),staged_q.data()))
+    throw std::runtime_error("unexpected staged exchange fallback");
   df->half(x.data()+ld*c,ld,a,la_device.data());
   if (!df->active_fock(gamma.data(),aa_g.data(),ex.data(),qao.data())) {
     std::cerr<<"active_fock scratch unexpectedly unavailable\n";
@@ -319,6 +362,11 @@ void test(bool ozaki) {
         ex_ref[mu+n*nu]-=.5*z*gamma[j+a*i]*la[p+q*(j+a*nu)];
     }
   check("active_exchange",ex,ex_ref); check("active_qao",qao,q_ref);
+  for (auto& z:staged_ex) z*=.25;
+  for (auto& z:staged_q) z*=.5;
+  check("staged_exchange",staged_ex,ex_ref); check("staged_qao",staged_q,q_ref);
+  df->copy_active(copied_a.data());
+  check("preserved_staged_half",copied_a,twice);
   Array active_ac(ac.size()),mc(c*a*a),mv(v*a*a),mc_ref(mc.size()),mv_ref(mv.size());
   if (!df->active_grams(la_device.data(),occ.data(),virt.data(),v,active_ac.data(),mc.data(),mv.data())) {
     std::cerr<<"active_grams scratch unexpectedly unavailable\n";

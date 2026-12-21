@@ -227,6 +227,16 @@ struct HalfLayout {
   size_t stride=0;  // aligned bytes per independently reusable A panel
   bool fused=false;
   double estimate_ms=0, measured_ms=0;
+
+  bool fully_cached(int q) const { return q>0 && width*cached==q; }
+
+  // Direct evaluation must beat a warm cache if every panel fits.
+  // With partial coverage it can also serve just the uncached tail.
+  double direct_baseline_ms(int q,double cached_ms) const {
+    if (!valid_rate(measured_ms)) return 0.;
+    if (!fully_cached(q)) return measured_ms;
+    return valid_rate(cached_ms) ? std::min(measured_ms,cached_ms) : 0.;
+  }
 };
 
 inline double roof_ms(const Hardware& h,double bytes,double work,double rate,int launches) {

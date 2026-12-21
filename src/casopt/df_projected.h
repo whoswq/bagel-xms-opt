@@ -66,6 +66,7 @@ struct CasMicroScratch {
 struct MacroDFCache {
   bool ready = false;
   bool pairs_ready = false;
+  bool resident_ca = false;
   int q = 0, n = 0, c = 0, a = 0, v = 0, o = 0;
 
   // Non-owning pointer to geometry-lifetime scratch (falls back to local_scratch_ if null)
@@ -135,6 +136,7 @@ struct MacroDFCache {
              bool need_s_qpp = true) {
     ready = false;
     pairs_ready = false;
+    resident_ca = false;
     L_CC.clear(); L_CA.clear(); L_AC.clear();
     ci_factors_ready = false;
     c = nclosed; a = nact; v = nvirt; o = c + a;
@@ -250,7 +252,7 @@ struct MacroDFCache {
   }
 
   void build_pair_caches(const Geometry& geom, const Matrix& coeff,
-                         const PackedWhitenedDF* packed_df = nullptr) {
+                         const PackedWhitenedDF* packed_df = nullptr, bool for_coupling = false) {
     if (c == 0 || pairs_ready) return;
     const int ldC = coeff.ndim();
     const double* C_ptr = coeff.element_ptr(0, 0);
@@ -259,7 +261,11 @@ struct MacroDFCache {
     const int qc = q * c;
     const int qa = q * a;
     // The CUDA denominator can supply all three blocks in this macro step.
-    const bool from_diagonal = !L_CA.empty();  // CC may be device-only
+    const bool from_diagonal = resident_ca || !L_CA.empty();
+    if (resident_ca && for_coupling) {
+      L_CA.resize(size_t(qc)*a);
+      resident->copy_ca(L_CA.data());
+    }
     if (!from_diagonal) {
       ensure_host_closed();
       L_CC.resize(size_t(qc)*c);
@@ -267,7 +273,7 @@ struct MacroDFCache {
       L_CA.resize(size_t(qc)*a);
       dgemm_("N", "N", qc, a, n, 1.0, LC, qc, A_ptr, ldC, 0.0, L_CA.data(), qc);
     }
-    if (L_AC.empty()) {
+    if (!resident_ca && L_AC.empty()) {
       ensure_host_active();
       L_AC.resize(size_t(qa)*c);
       dgemm_("N", "N", qa, c, n, 1.0, LA.data(), qa, C_ptr, ldC, 0.0, L_AC.data(), qa);
@@ -275,7 +281,8 @@ struct MacroDFCache {
     // With resident L = M B, move M from the RHS to the trial half
     // transform. The symmetric inverse square root is already in L.
     if (packed_df && packed_df->device) {
-      packed_df->device->pairs(LC, LA.empty() ? nullptr : LA.data(), L_CC.empty() ? nullptr : L_CC.data(), L_CA.data(), L_AC.data(),
+      packed_df->device->pairs(LC, LA.empty() ? nullptr : LA.data(), L_CC.empty() ? nullptr : L_CC.data(),
+                               resident_ca ? nullptr : L_CA.data(), L_AC.empty() ? nullptr : L_AC.data(),
                                rdm1.data(), rdm2.data(), L_AA_G.data(), from_diagonal);
       pairs_ready = true;
       return;

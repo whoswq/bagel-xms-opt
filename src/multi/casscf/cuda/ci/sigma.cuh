@@ -29,21 +29,32 @@ __global__ void pack_rows(int rows,int pairs,Csr s,const uint32_t* row_off,
 // H_ii = sum_a h_a S_a(ii) + 1/2 sum_abj S_a(ij) V_ab S_b(ij).
 // Include cross terms even if multiple different generators reach the
 // same column. The links and two-electron integrals are symmetric.
-__global__ void diagonal(int rows,int pairs,Csr s,const double* h,const double* v,double* dst) {
+__global__ void diagonal(int rows,int pairs,Csr s,const double* h,const double* v,double* dst,
+                         unsigned char* check_offdiag) {
   const int i=blockIdx.x*blockDim.x+threadIdx.x;
   if (i>=rows) return;
   const uint32_t begin=s.off[i],end=s.off[i+1];
+  // The link indices are fixed across orbital updates. The first diagonal
+  // checks every pair. Once a row has proved its non-self targets unique,
+  // only the self target can contribute cross terms in subsequent calls.
+  const bool full=check_offdiag[i]!=0;
+  bool repeated=false;
   double d=0.;
   for (uint32_t k=begin;k<end;++k) {
     const uint32_t a=s.col[k]/rows,j=s.col[k]-a*rows;
     const double vk=s.val[k];
     if (j==i) d+=vk*h[a];
     d+=.5*vk*vk*v[a*pairs+a];
+    if (!full && j!=i) continue;
     for (uint32_t l=begin;l<k;++l) {
       const uint32_t b=s.col[l]/rows;
-      if (s.col[l]-b*rows==j) d+=vk*v[a*pairs+b]*s.val[l];
+      if (s.col[l]-b*rows==j) {
+        repeated|=j!=i;
+        d+=vk*v[a*pairs+b]*s.val[l];
+      }
     }
   }
+  if (full) check_offdiag[i]=repeated;
   dst[i]=d;
 }
 
@@ -170,29 +181,24 @@ __global__ void reduce_warp(int rows,int rp,Csr s,const double* __restrict__ w,
   }
 }
 
-// One CTA streams 128 entire rows of B. The small [V | 2h] panel fits
-// in shared memory, with a broadcast load per coefficient. Keeping all
-// outputs of a row in registers avoids padding the two short dimensions.
-template<int K>
-__global__ void tiled_multiply(int m,const double* __restrict__ b,
+// A narrow output strip per thread keeps B coalesced and broadcasts
+// [V | 2h] through the read-only cache. No padding of the input or copies
+// of the integral panel are required, including for the last strip.
+constexpr int strip=8;
+__global__ void tiled_multiply(int m,int p,const double* __restrict__ b,int ldb,
                                const double* __restrict__ v,double* __restrict__ w) {
-  constexpr int n=K+1;
-  __shared__ double panel[K*n];
-  for (int i=threadIdx.x;i<K*n;i+=blockDim.x) panel[i]=v[i];
-  __syncthreads();
-  const int row=blockIdx.x*blockDim.x+threadIdx.x;
+  const int row=blockIdx.x*blockDim.x+threadIdx.x,base=blockIdx.y*strip;
   if (row>=m) return;
-  double sums[n]={};
-  double next=b[row];
-  #pragma unroll 1
-  for (int k=0;k<K;++k) {
-    const double x=next;
-    if (k+1<K) next=b[row+(k+1)*m];
+  double sums[strip]={};
+  #pragma unroll 2
+  for (int k=0;k<p;++k) {
+    const double x=b[row+size_t(k)*ldb];
     #pragma unroll
-    for (int j=0;j<n;++j) sums[j]+=x*panel[k+K*j];
+    for (int j=0;j<strip;++j) sums[j]+=x*v[k+p*min(base+j,p)];
   }
   #pragma unroll
-  for (int j=0;j<n;++j) w[row+j*m]=.5*sums[j];
+  for (int j=0;j<strip;++j)
+    if (base+j<=p) w[row+size_t(base+j)*m]=.5*sums[j];
 }
 
 struct SparsePlan {
@@ -211,23 +217,16 @@ struct SparsePlan {
     specialize=size_t(rows)*pairs>=size_t(hw.multiProcessorCount)*64;
     parallel=rows>=2*hw.multiProcessorCount && nnz>=size_t(rows)*16;
   }
-  void multiply(cublasHandle_t blas,int m,int p,const double* b,const double* v,double* w) const {
-    // Specialize triangular pair counts for active spaces that fit one
-    // shared panel. Other dimensions and the default mode use cuBLAS.
+  void multiply(cublasHandle_t blas,int m,int p,const double* b,const double* v,double* w,
+                int ldb=0) const {
+    if (!ldb) ldb=m;
     if (tiled) {
-      const int blocks=(m+127)/128;
-      switch (p) {
-        case 15: tiled_multiply<15><<<blocks,128>>>(m,b,v,w); return;
-        case 21: tiled_multiply<21><<<blocks,128>>>(m,b,v,w); return;
-        case 28: tiled_multiply<28><<<blocks,128>>>(m,b,v,w); return;
-        case 36: tiled_multiply<36><<<blocks,128>>>(m,b,v,w); return;
-        case 45: tiled_multiply<45><<<blocks,128>>>(m,b,v,w); return;
-        case 55: tiled_multiply<55><<<blocks,128>>>(m,b,v,w); return;
-        case 66: tiled_multiply<66><<<blocks,128>>>(m,b,v,w); return;
-      }
+      tiled_multiply<<<dim3((m+127)/128,(p+strip)/strip),128>>>(m,p,b,ldb,v,w);
+      check(cudaGetLastError());
+    } else {
+      const double half=.5,zero=0.;
+      check(cublasDgemm(blas,CUBLAS_OP_N,CUBLAS_OP_N,m,p+1,p,&half,b,ldb,v,p,&zero,w,m));
     }
-    const double half=.5,zero=0.;
-    check(cublasDgemm(blas,CUBLAS_OP_N,CUBLAS_OP_N,m,p+1,p,&half,b,m,v,p,&zero,w,m));
   }
 };
 
@@ -238,7 +237,13 @@ struct CasCiSigma {
   ci_matrix::Matrix matrix;
   int rows=0,pairs=0,rp=0,capacity=0;
   Buffer<uint32_t> offsets,columns,row_offsets,row_columns;
-  Buffer<> values,row_values,h,v,trials,b,w;
+  Buffer<unsigned char> check_offdiag;
+  // Sigma and the RDM Gram never run concurrently. The two Sigma panels
+  // together have (2*pairs+1) columns per root, enough for all n*n
+  // ordered excitations during RDM formation. Keep W double2-aligned.
+  Buffer<> values,row_values,h,v,trials,panels;
+  double* b() const { return panels.p; }
+  double* w() const { return panels.p+((size_t(rp)*capacity+1)/2)*2; }
   ci_sigma::SparsePlan sparse;
 
   ci_sigma::Csr vertical() const { return {offsets.p,columns.p,values.p}; }
@@ -271,11 +276,15 @@ struct CasCiSigma {
                                                   row_columns.p,row_values.p);
     check(cudaGetLastError());
     matrix.setup(rows,pairs,capacity,ptr,horizontal(),budget,config);
+    if (!matrix.nnz) {
+      check_offdiag.resize(rows);
+      check(cudaMemset(check_offdiag.p,1,rows));
+    }
     h.resize(pairs);
     v.resize(size_t(pairs)*(pairs+1));
     trials.resize(size_t(rows)*batch);
-    b.resize(size_t(rp)*batch);
-    w.resize(size_t(rp+rows)*batch);
+    const size_t size=size_t(rp)*batch;
+    panels.resize(size+(size%2)+size_t(rp+rows)*batch);
   }
 
   // MOFile has already incorporated the normal-order correction in h.
@@ -289,7 +298,7 @@ struct CasCiSigma {
 
   void diagonal(double* dst) const {
     if (matrix.nnz) return matrix.diagonal(dst);
-    ci_sigma::diagonal<<<(rows+127)/128,128>>>(rows,pairs,horizontal(),h.p,v.p,dst);
+    ci_sigma::diagonal<<<(rows+127)/128,128>>>(rows,pairs,horizontal(),h.p,v.p,dst,check_offdiag.p);
     check(cudaGetLastError());
   }
 
@@ -298,21 +307,21 @@ struct CasCiSigma {
     const int m=rows*count;
     if constexpr (Count>0) {
       const size_t work=size_t(rp)*ci_sigma::Batch<Count>::width;
-      ci_sigma::prepare_short<Count><<<(work+255)/256,256>>>(rp,vertical(),input,b.p);
+      ci_sigma::prepare_short<Count><<<(work+255)/256,256>>>(rp,vertical(),input,b());
     } else {
-      ci_sigma::prepare<true><<<(size_t(rp)*count+255)/256,256>>>(rows,rp,count,vertical(),input,b.p);
+      ci_sigma::prepare<true><<<(size_t(rp)*count+255)/256,256>>>(rows,rp,count,vertical(),input,b());
     }
     check(cudaGetLastError());
-    sparse.multiply(blas,m,pairs,b.p,v.p,w.p);
+    sparse.multiply(blas,m,pairs,b(),v.p,w());
     check(cudaGetLastError());
     if constexpr (Count>0) {
       if (sparse.parallel) {
-        ci_sigma::reduce_warp<Count><<<(rows+3)/4,128>>>(rows,rp,horizontal(),w.p,out);
+        ci_sigma::reduce_warp<Count><<<(rows+3)/4,128>>>(rows,rp,horizontal(),w(),out);
         check(cudaGetLastError());
         return;
       }
     }
-    ci_sigma::reduce<true><<<(m+127)/128,128>>>(rows,rp,count,horizontal(),w.p,out);
+    ci_sigma::reduce<true><<<(m+127)/128,128>>>(rows,rp,count,horizontal(),w(),out);
     check(cudaGetLastError());
   }
 
@@ -373,9 +382,9 @@ struct CasCiSigma {
     trials.resize(pp+pairs);
     const size_t work=std::max(size_t(rp)*Count,size_t(pp+pairs));
     ci_sigma::pack_derivative<Count><<<(work+255)/256,256>>>(
-        rp,pairs,ref,dh,dv,b.p,trials.p);
-    plan.multiply(blas,rows*Count,pairs,b.p,trials.p,w.p);
-    ci_sigma::reduce_warp<Count><<<(rows+3)/4,128>>>(rows,rp,horizontal(),w.p,out);
+        rp,pairs,ref,dh,dv,b(),trials.p);
+    plan.multiply(blas,rows*Count,pairs,b(),trials.p,w());
+    ci_sigma::reduce_warp<Count><<<(rows+3)/4,128>>>(rows,rp,horizontal(),w(),out);
   }
 
   // Schur RHS uses cached S_A c with device-resident derivative integrals.
@@ -398,8 +407,8 @@ struct CasCiSigma {
         case 8: derivative<8>(blas,ref,dh,dv,out,plan); break;
         default:
           check(cublasDgemmStridedBatched(blas,CUBLAS_OP_N,CUBLAS_OP_N,rows,pairs,pairs,
-                                          &half,ref,rows,rp,dv,pairs,0,&zero,w.p,rows,rp,count));
-          ci_sigma::reduce<false><<<(rows*count+127)/128,128>>>(rows,rp,count,horizontal(),w.p,out,ref,dh);
+                                          &half,ref,rows,rp,dv,pairs,0,&zero,w(),rows,rp,count));
+          ci_sigma::reduce<false><<<(rows*count+127)/128,128>>>(rows,rp,count,horizontal(),w(),out,ref,dh);
           break;
       }
       check(cudaGetLastError());

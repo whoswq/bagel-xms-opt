@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Force the SM80+ direct path even for small arrays that would normally
-// be cached in full. Compare to the staged path on a padded output.
+// Exercise SM80+ direct kernels independent of timing and cache decisions.
+// Compare the complete padded output with the staged computation.
 #include <cuda_runtime.h>
 #include <cublas_v2.h>
 #include <gemmul8.hpp>
@@ -383,6 +383,14 @@ int main(int argc,char** argv) try {
     if (shared) checked+=exercise<true,0,true>(h,n);
   }
   for (int n:{1024,1025}) checked+=compare<96,true,3>(h,n,3,92);
+  // Narrow products with enough work to fill several waves. The full
+  // residue cache fits and the final auxiliary strip has a short tail.
+  checked+=compare<32,true,3>(h,191,253,16);
+  panels+=2;
+  if (shared) {
+    checked+=compare<32,true,4,false,true>(h,191,253,16);
+    panels+=2;
+  }
   cublasDestroy(h);
   std::printf("IMMA panels=%d outputs_with_guards=%zu failed=0 abs_fallback=0\n",panels+(shared ? 284 : 214),checked);
   return 0;

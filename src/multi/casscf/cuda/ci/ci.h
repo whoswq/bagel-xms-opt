@@ -24,10 +24,12 @@ struct CiPair {
 struct CasCI {
   virtual ~CasCI() = default;
   virtual void integrals(const double* h,const double* v) = 0;
+  // Refresh the resident diagonal. A null destination skips its host copy.
   virtual void diagonal(double* dst) = 0;
-  virtual void apply_host(int count,const double* in,double* out) = 0;
+  // Only the selected principal submatrix is copied to the CPU.
+  virtual void model(int count,const size_t* indices,double* out) = 0;
   virtual bool davidson(int states,int maxiter,int subspace,size_t ndet,double tolerance,
-                        const double* diag,const double* guess,double* roots,double* energies,
+                        const double* guess,double* roots,double* energies,
                         double& rms,double& audit_sec,int& iterations,size_t& calls) = 0;
   virtual CasCISchur& schur() = 0;
   virtual bool compress(const double* const* input,double* roots,bool normalized) = 0;

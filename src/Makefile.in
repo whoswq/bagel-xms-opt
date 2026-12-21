@@ -435,7 +435,7 @@ cuda_cas = df/cuda/cas_lease.h $(cas_cuda)/casscf.h $(cas_cuda)/resident.cuh $(c
   $(cas_cuda)/ozaki/reduce_fused.cuh $(cas_cuda)/ozaki/reduce_streamed.cuh $(cas_cuda)/ozaki/source.cuh
 
 cuda_ci = casopt/projected_rfo.h $(cas_cuda)/plan.h $(cas_cuda)/ci/ci.h $(cas_cuda)/ci/plan.h $(cas_cuda)/ci/tuning.h \
-  $(cas_cuda)/ci/davidson.cuh $(cas_cuda)/ci/denominator.h $(cas_cuda)/ci/denominator.cuh \
+  $(cas_cuda)/ci/davidson.cuh $(cas_cuda)/ci/precondition.h $(cas_cuda)/ci/denominator.h $(cas_cuda)/ci/denominator.cuh \
   $(cas_cuda)/ci/gram.cuh $(cas_cuda)/ci/matrix.cuh $(cas_cuda)/ci/schur.h $(cas_cuda)/ci/schur.cuh \
   $(cas_cuda)/ci/sigma.cuh $(cas_cuda)/ci/spin.h $(cas_cuda)/ci/spin.cuh $(cas_cuda)/ci/spmm.cuh \
   $(cas_cuda)/ci/trust_region.h $(cas_cuda)/ci/trust_region.cuh

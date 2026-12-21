@@ -2,12 +2,47 @@
 // Host-only tests for the numerical planner, no molecule or CUDA required.
 #include <src/multi/casscf/cuda/plan.h>
 #include <src/multi/casscf/cuda/ci/plan.h>
+#include <src/multi/casscf/cuda/ci/precondition.h>
 #include <cassert>
 #include <climits>
 #include <cmath>
 #include <iostream>
 
 using namespace bagel::gpu::plan;
+
+static void check_davidson_correction() {
+  using bagel::gpu::ci_dav::corrected_step;
+  const double cutoff=-1./FLT_MIN, inf=std::numeric_limits<double>::infinity();
+  const double nan=std::numeric_limits<double>::quiet_NaN();
+  for (double den : {-.1,std::nextafter(-.1,-inf),-.3,-5.,cutoff,
+                     std::nextafter(cutoff,-inf),-DBL_MAX}) {
+    for (double r : {0.,-0.,DBL_MIN,std::numeric_limits<double>::denorm_min(),
+                     -1.e-70,1.e-10,-.02,1.,DBL_MAX/16.}) {
+      const double ref=r/den,got=corrected_step(r,den);
+      assert(std::isfinite(got) && std::signbit(got)==std::signbit(ref));
+      assert(std::abs(got-ref)<=std::max(1.e-12*std::abs(ref),DBL_MIN));
+      if (den<cutoff) assert(got==ref);
+    }
+  }
+  for (double r : {DBL_MAX,-DBL_MAX,inf,-inf})
+    for (double den : {-.1,-1.,-2.}) assert(corrected_step(r,den)==r/den);
+  assert(std::isnan(corrected_step(nan,-1.)));
+  assert(std::isnan(corrected_step(1.,nan)));
+  assert(std::isnan(corrected_step(inf,-inf)));
+  assert(corrected_step(1.,-inf)==0.);
+
+  // Full-vector norm over the clamp and a range of normal FP32 reciprocals.
+  double error=0.,actual=0.,reference=0.;
+  for (int i=0;i<8192;++i) {
+    const double r=std::sin(i+1.);
+    const double den=std::min(-.1,-std::ldexp(1.+(i%127)/127.,i%132-6));
+    const double ref=r/den,got=corrected_step(r,den);
+    error=std::hypot(error,got-ref);
+    actual=std::hypot(actual,got);
+    reference=std::hypot(reference,ref);
+  }
+  assert(std::isfinite(error) && error<=1.e-12*std::max({1.,actual,reference}));
+}
 
 static void check_resident_layout() {
   // q*n dominates. The aligned response arena holds two 400-element
@@ -41,6 +76,7 @@ static void check_resident_layout() {
 }
 
 int main() {
+  check_davidson_correction();
   check_resident_layout();
   {
     const std::vector<double> levels={-20.,-19.};
@@ -206,6 +242,13 @@ int main() {
   assert(!spectral.prefer_spectrum(128,3,12,4096,space));
   assert(!ci_slow.prefer_spectrum(128,3,12,4096,space)); // no latency sample
   const DavidsonTrial narrow_wins{250.,8.,30.,5.,true,true};
+  assert(restart_davidson(5,5,105,true,false));
+  assert(restart_davidson(8,8,32,true,false));
+  assert(!restart_davidson(9,8,189,true,false));  // QR width
+  assert(!restart_davidson(3,3,9,true,false));    // split-K scratch
+  assert(restart_davidson(3,3,9,false,false));
+  assert(!restart_davidson(3,3,63,true,true));    // trial Hamiltonian
+  assert(!restart_davidson(3,0,63,true,false));
   auto selected=choose_davidson(device,2048,3,60,narrow_wins);
   assert(selected.incremental && selected.split && selected.fused);
   assert(!choose_davidson(device,60,3,60,narrow_wins).incremental);
@@ -299,6 +342,22 @@ int main() {
   };
   auto cold=layout(tensor,32,1023,true),warm=layout(tensor,32,4096,true);
   assert(cold.cached==0 && warm.cached==3); // short tail uses a different stride
+  // Full coverage still permits a faster direct product. The warmed
+  // sample must be valid, whereas a partial cache leaves an uncached tail.
+  for (bool fused : {false,true}) {
+    auto full=layout(tensor,97,1024,fused);
+    assert(full.fully_cached(97) && !warm.fully_cached(97));
+    full.measured_ms=warm.measured_ms=2.;
+    assert(full.direct_baseline_ms(97,.5)==.5);
+    assert(full.direct_baseline_ms(97,3.)==2.);
+    assert(warm.direct_baseline_ms(97,.5)==2.);
+    for (double bad : {0.,-1.,double(NAN),double(INFINITY)}) {
+      assert(full.direct_baseline_ms(97,bad)==0.);
+      auto invalid=full;
+      invalid.measured_ms=bad;
+      assert(invalid.direct_baseline_ms(97,.5)==0.);
+    }
+  }
   assert(warm.estimate_ms<cold.estimate_ms);
   assert(cold.estimate_ms<layout(tensor,32,0,false).estimate_ms);
   assert(cold.estimate_ms<layout(tensor,8,0,true).estimate_ms);

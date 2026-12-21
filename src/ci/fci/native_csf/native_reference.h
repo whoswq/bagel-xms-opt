@@ -178,10 +178,13 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
   auto op = ci ? nullptr : csf_sigma::cached_operator(table);
   const bool use_batch = casopt::active_config().csf_sigma_batch;
   const bool use_team = !use_batch && casopt::active_config().csf_sigma_team;
-  std::vector<double> c(rows), pairs, work, image;
+  std::vector<double> c(ci ? 0 : rows), pairs, work, image;
   csf_sigma::BatchScratch batch_scratch;
   std::vector<csf_sigma::BatchScratch> team_scratch;
-  const auto diagonal=hamiltonian_diagonal(*table,jop);
+  // Warm Davidson starts only consume this diagonal on the device.
+  std::vector<double> diagonal;
+  if (ci && previous) ci->diagonal(nullptr);
+  else diagonal=hamiltonian_diagonal(*table,jop);
   size_t dav_sigma_calls = 0;
   auto apply=[&](const double* trial) {
     std::copy_n(trial,rows,c.data());
@@ -201,13 +204,8 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
     Matrix model(m,m,true);
     if (ci) {
       // Keep the same low-diagonal model and seeded initial guesses as on CPU.
-      Matrix unit(rows,m,true), sigma(rows,m,true);
-      for (size_t j=0; j<m; ++j) unit.element(order[j],j)=1.;
-      ci->apply_host(static_cast<int>(m),unit.data(),sigma.data());
+      ci->model(static_cast<int>(m),order.data(),model.data());
       dav_sigma_calls += m;
-      for (size_t j=0; j<m; ++j)
-        for (size_t i=0; i<m; ++i)
-          model.element(i,j)=sigma.element(order[i],j);
     } else if (use_team || (use_batch && m > 1)) {
       std::vector<std::vector<double>> unit_vecs(m, std::vector<double>(rows, 0.0));
       std::vector<std::vector<double>> unit_imgs(m, std::vector<double>(rows, 0.0));
@@ -259,7 +257,7 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
       for (int s=0; s<states; ++s)
         std::copy_n(trials[s]->data(),rows,ret.coefficients->element_ptr(0,s));
     const double* guess=previous ? previous->data() : ret.coefficients->data();
-    if (ci->davidson(states,maxiter,subspace,table->ndet(),tolerance,diagonal.data(),guess,
+    if (ci->davidson(states,maxiter,subspace,table->ndet(),tolerance,guess,
                       ret.coefficients->data(),ret.energies.data(),ret.audit_max_rms,
                       ret.audit_sigma_sec,iterations,ret.davidson_sigma_calls)) {
       for (double& e:ret.energies) e+=core;
@@ -269,6 +267,8 @@ inline ReferenceRoots reference_roots(std::shared_ptr<const csf_rdm4::Table> tab
                   states,iterations,ret.audit_max_rms,tolerance);
       return ret;
     }
+    if (diagonal.empty()) diagonal=hamiltonian_diagonal(*table,jop);
+    c.resize(rows);
     op=csf_sigma::cached_operator(table);
   }
   if (previous)

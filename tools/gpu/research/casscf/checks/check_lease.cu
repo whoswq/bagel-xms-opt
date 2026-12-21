@@ -144,8 +144,23 @@ static void exercise(int n,int q,int c,int a,bool packed,bool ozaki,bool bad_ref
     df->finish_raw(x.data(),half.data());
     if (!defer) compare("raw half",half,ref);
   };
+  // For eager transforms raw and staged LA share the same tail. Deferral
+  // keeps the raw tensor separately, including after an orbital rotation.
+  auto stage=[&](const Array& input) {
+    Array staged(input.size()),expected(input.size()),block(q*aa),projected(q*aa);
+    for (int j=0;j<a*n;++j) for (int p=0;p<q;++p) for (int r=0;r<q;++r)
+      expected[p+q*j]+=metric[p+q*r]*input[r+q*j];
+    for (int j=0;j<a;++j) for (int i=0;i<n;++i) for (int p=0;p<q*a;++p)
+      projected[p+q*a*j]+=expected[p+q*a*i]*x[i+n*j];
+    require(df->stage_active(half.data(),nullptr,x.data(),block.data()),"staging failed");
+    df->copy_active(staged.data());
+    compare("staged half",staged,expected);
+    compare("staged active block",block,projected);
+  };
   transform(false);
+  stage(ref);
   if (a<=16) {
+    transform(false);
     Array pairs(q*aa),applied(q*aa),eri(aa*aa),answer(aa*aa);
     auto second=[&] {
       std::fill(pairs.begin(),pairs.end(),0.);
@@ -172,13 +187,13 @@ static void exercise(int n,int q,int c,int a,bool packed,bool ozaki,bool bad_ref
     require(direct!=bad_reference,"incorrect ERI verification result");
     if (direct) {
       compare("active ERI",answer,eri);
-      Array rotation(aa),rotated(ref.size()),block(q*aa);
+      Array rotation(aa),rotated(ref.size());
       fill(rotation);
       for (int j=0;j<n;++j) for (int l=0;l<a;++l) for (int p=0;p<q;++p)
         for (int i=0;i<a;++i)
           rotated[p+q*(l+a*j)]+=ref[p+q*(i+a*j)]*rotation[i+a*l];
       require(df->rotate_raw(half.data(),rotation.data()),"rotation failed");
-      require(df->stage_active(half.data(),nullptr,x.data(),block.data()),"staging failed");
+      stage(rotated);
       require(half==Array(half.size(),1.),"early host transfer");
       df->materialize_raw(half.data());
       compare("deferred rotation",half,rotated);

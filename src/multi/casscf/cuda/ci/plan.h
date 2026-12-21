@@ -15,6 +15,15 @@ struct DavidsonPlan {
   bool incremental=false, split=false, fused=false;
 };
 
+// A restart reorthogonalizes all Ritz vectors and the pending corrections
+// together. Split Gram allocates cap * roots entries per reduction slice.
+constexpr int davidson_qr_limit=16;
+inline bool restart_davidson(int roots,int active,int cap,bool split,bool mixed) {
+  if (mixed || roots<1 || roots>davidson_qr_limit || active<1 || active>roots) return false;
+  const int width=roots+active;
+  return width<=davidson_qr_limit && width<cap && (!split || width*width<=size_t(cap)*roots);
+}
+
 // Use the last measured residual only to select the correction arithmetic.
 // Never use a low precision residual to decide convergence.
 inline bool dav_trial(double previous,double current,double target) {

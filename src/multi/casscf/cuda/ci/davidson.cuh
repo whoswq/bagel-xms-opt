@@ -59,12 +59,12 @@ __global__ void replace_columns(double* c,double* hc,const int* dest,int n,int o
 template<bool trial=false,bool audit=false>
 __global__ void residuals(const double* c,const double* hc,const double* energies,
                           const double* diagonal,int n,double ndet,double* rms,
-                          double* correction,double* inv_norm) {
+                          double* correction,double* inv_norm,double* partial=nullptr) {
   __shared__ double rr[256],dd[256];
   const int s=blockIdx.x,t=threadIdx.x;
   const double energy=energies[s];
   double rsq=0.,dsq=0.;
-  for (int i=t;i<n;i+=blockDim.x) {
+  for (int i=t+blockIdx.y*blockDim.x;i<n;i+=blockDim.x*gridDim.y) {
     const size_t at=size_t(s)*n+i;
     const double r=hc[at]-energy*c[at];
     rsq+=r*r;
@@ -72,7 +72,7 @@ __global__ void residuals(const double* c,const double* hc,const double* energie
     if (correction) {
       const double den=fmin(energy-diagonal[i],-.1);
       constexpr double min_den=-1./FLT_MIN;
-      const double d=trial && den>=min_den ? r*double(__frcp_rn(float(den))) : r/den;
+      const double d=trial && den>=min_den ? r*double(__frcp_rn(float(den))) : corrected_step(r,den);
       correction[at]=d;
       dsq+=d*d;
     }
@@ -84,7 +84,11 @@ __global__ void residuals(const double* c,const double* hc,const double* energie
     if (t<jump) { rr[t]+=rr[t+jump]; dd[t]+=dd[t+jump]; }
     __syncthreads();
   }
-  if (!t) {
+  if (!t && partial) {
+    const int i=2*(s*gridDim.y+blockIdx.y);
+    partial[i]=rr[0];
+    partial[i+1]=dd[0];
+  } else if (!t) {
     rms[s]=sqrt(rr[0]/ndet);
     // For a normalized root, c^T(Hc-Ec) is the Rayleigh energy defect.
     if (audit && !(fabs(dd[0])<=1.e-12)) rms[s]=INFINITY;
@@ -92,8 +96,29 @@ __global__ void residuals(const double* c,const double* hc,const double* energie
   }
 }
 
-__global__ void select_trials(int roots,double tol,const double* rms,const double* inv_norm,
-                              int* active,Status* status) {
+// Fold the per-block sums into the existing selection launch. Each warp
+// handles one state and the small list of selected roots stays ordered.
+__global__ void select_trials(int roots,double tol,double* rms,double* inv_norm,
+                              int* active,Status* status,const double* partial=nullptr,
+                              int splits=1,double ndet=1.) {
+  if (partial) {
+    const int s=threadIdx.x/32,lane=threadIdx.x%32;
+    double rr=0.,dd=0.;
+    for (int j=lane;j<splits;j+=32) {
+      rr+=partial[2*(s*splits+j)];
+      dd+=partial[2*(s*splits+j)+1];
+    }
+    for (int d=16;d;d/=2) {
+      rr+=__shfl_down_sync(0xffffffffu,rr,d);
+      dd+=__shfl_down_sync(0xffffffffu,dd,d);
+    }
+    if (!lane) {
+      rms[s]=sqrt(rr/ndet);
+      inv_norm[s]=dd>0. ? 1./sqrt(dd) : 0.;
+    }
+    __syncthreads();
+    if (threadIdx.x) return;
+  }
   int count=0;
   double worst=0.;
   for (int s=0;s<roots;++s) {
@@ -118,7 +143,7 @@ __global__ void append(double* trials,const double* corrections,const double* in
 // Block CGS2 with Cholesky QR at each pass. The incoming columns have
 // already been normalized. Tiny pivots are handled by the original
 // rank-revealing generalized solver, never by regularizing the directions.
-constexpr int qr_limit=16;
+constexpr int qr_limit=plan::davidson_qr_limit;
 __global__ void factor_block(double* gram,int b,Status* status,bool first) {
   __shared__ double g[qr_limit][qr_limit+1];
   const int j=threadIdx.x;
@@ -562,7 +587,7 @@ struct State {
   int cached_n=0,cached_roots=0,cached_cap=0;
   plan::Hardware hardware;
   plan::DavidsonPlan schedule;
-  size_t trials=0;
+  size_t trials=0,restarts=0;
   ci_matrix::Matrix* trial_op=nullptr;
   size_t trial_images=0,checks=0;
 
@@ -626,6 +651,21 @@ struct State {
                 trial.blas_gram,trial.split_gram,trial.blas_rotate,trial.fused_rotate,
                 error[0],std::max(error[1],error[2]));
     return schedule;
+  }
+
+  // The projected eigensolve has finished with temp. Use that same space
+  // to distribute long correction vectors across the SMs. Independent
+  // residual audits retain their original single-block reduction order.
+  template<bool trial=false>
+  void correct(const double* c,const double* hc,double* dst,int n,int states,size_t ndet,double tol) {
+    const int blocks=std::max(1,hardware.sm);
+    const int splits=std::min({(n+255)/256,(blocks+states-1)/states,
+                               int(temp.count/(2*states)),65535});
+    double* partial=splits>1 && states<=32 ? temp.p : nullptr;
+    const dim3 grid(states,partial ? splits : 1);
+    residuals<trial><<<grid,256>>>(c,hc,values.p,diagonal.p,n,double(ndet),rms.p,dst,inv_norm.p,partial);
+    select_trials<<<1,partial ? 32*states : 1>>>(states,tol,rms.p,inv_norm.p,active.p,status.p,
+                                                partial,splits,double(ndet));
   }
 
   template<class Apply,class Gemm>
@@ -694,13 +734,10 @@ struct State {
         // products is dead after the residual is formed. Each thread can
         // immediately overwrite its own entries with correction components.
         if (trial_op && trial_op->allow_trial && plan::dav_trial(previous,current,tolerance)) {
-          residuals<true><<<states,256>>>(vectors.p,products.p,values.p,diagonal.p,n,double(ndet),rms.p,
-                                         products.p,inv_norm.p);
+          correct<true>(vectors.p,products.p,products.p,n,states,ndet,tolerance);
           ++trials;
         } else
-          residuals<<<states,256>>>(vectors.p,products.p,values.p,diagonal.p,n,double(ndet),rms.p,
-                                    products.p,inv_norm.p);
-        select_trials<<<1,1>>>(states,tolerance,rms.p,inv_norm.p,active.p,status.p);
+          correct(vectors.p,products.p,products.p,n,states,ndet,tolerance);
         Status result;
         check(cudaGetLastError());
         status.download(&result,1);
@@ -721,9 +758,19 @@ struct State {
       current=result.max_rms;
       count=result.active;
       if (count) {
-        if (m+count>cap) return false;
-        offset=m;
-        append<<<dim3((n+255)/256,count),256>>>(basis.p+size_t(offset)*n,products.p,inv_norm.p,active.p,n);
+        const bool restart=m+count>cap;
+        if (restart) {
+          if (!plan::restart_davidson(states,count,cap,route.split,mixed || (trial_op && trial_op->allow_trial)))
+            return false;
+          // Collapse in device memory. Resetting offset makes the next QR
+          // rebuild every Hq and the complete projected matrix from scratch.
+          check(cudaMemcpyAsync(basis.p,vectors.p,size_t(states)*n*sizeof(double),cudaMemcpyDeviceToDevice));
+          ++restarts;
+        }
+        const int first=restart ? states : m;
+        append<<<dim3((n+255)/256,count),256>>>(basis.p+size_t(first)*n,products.p,inv_norm.p,active.p,n);
+        offset=restart ? 0 : m;
+        if (restart) count+=states;
         continue;
       }
       const auto start=Clock::now();
@@ -751,7 +798,7 @@ struct State {
 
   template<class Apply>
   bool solve(cublasHandle_t blas,int n,Apply apply,int states,int maxiter,int subspace,size_t ndet,
-             double tolerance,const double* host_diag,const double* host_guess,
+             double tolerance,const double* host_guess,
              double* host_roots,double* host_energies,double& max_rms,double& audit_sec,
              int& iterations,size_t& sigma_calls) {
     if (states<1 || n<states || !ndet || subspace<2 || size_t(states)*(size_t(subspace)+1)>4096)
@@ -773,7 +820,7 @@ struct State {
     active.resize(states);
     dest.resize(states);
     status.resize(1);
-    diagonal.upload(host_diag,n);
+    if (diagonal.count<size_t(n)) throw runtime_error("Missing resident CUDA CI diagonal");
     basis.upload(host_guess,block);
     const double one=1.,zero=0.;
     auto gemm=[&](bool transpose,int rows,int cols,int k,const double* a,const double* b,double* out) {
@@ -791,7 +838,8 @@ struct State {
       std::printf("  CUDA_CI_DAVIDSON_FALLBACK iterations=%d images=%zu\n",iterations,sigma_calls);
       basis.upload(host_guess,block);
     }
-    for (int iter=0;iter<maxiter;++iter) {
+    // An incremental attempt and its fallback share the input CI budget.
+    for (int iter=iterations;iter<maxiter;++iter) {
       const int m=offset+count;
       apply(basis.p+size_t(offset)*n,images.p+size_t(offset)*n,count);
       sigma_calls+=count;
@@ -826,9 +874,7 @@ struct State {
         offset=m;
       }
 
-      residuals<<<states,256>>>(basis.p,images.p,values.p,diagonal.p,n,double(ndet),rms.p,
-                                vectors.p,inv_norm.p);
-      select_trials<<<1,1>>>(states,tolerance,rms.p,inv_norm.p,active.p,status.p);
+      correct(basis.p,images.p,vectors.p,n,states,ndet,tolerance);
       count=read_status().active;
       if (count<0) throw runtime_error("Invalid CUDA CI Davidson residual");
       if (count) {
@@ -843,7 +889,7 @@ struct State {
       audit_sec=std::chrono::duration<double>(Clock::now()-start).count();
       if (audit.active) throw runtime_error("CUDA CI Davidson failed independent residual audit");
       max_rms=audit.max_rms;
-      iterations+=iter+1;
+      iterations=iter+1;
       basis.download(host_roots,block);
       values.download(host_energies,states);
       return true;

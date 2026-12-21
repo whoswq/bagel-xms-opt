@@ -630,6 +630,7 @@ void CASSecond::compute() {
       if (do_prof) casopt_prof.metric_prep += casopt::now_sec() - tm0;
       casopt::DenomPairs pairs{macro_cache.L_AA, macro_cache.L_AA_G, macro_cache.L_CC,
                                macro_cache.L_CA, macro_cache.L_AC};
+      macro_cache.resident_ca = packed_df.device && use_fast_hess && !pairs.copy_cc;
       auto build_diagonal = [&]() {
         return casopt::compute_denom_exact_batched(
           geom_, coeff_, nclosed_, nact_, nvirt_, half_1j, half_a_1j, cfock, afock,
@@ -910,7 +911,7 @@ void CASSecond::compute() {
                                                   /*device_only=*/true)) {
         use_csf_ci_schur = true;
       } else if (ci_schur.build(fci_, geom_, nstate_, casopt_cfg)) {
-        macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr);
+        macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr, true);
         macro_cache.build_ci_coupling_factors();
         use_ci_schur = true;
       } else if (allow_csf_schur_here) {
@@ -921,7 +922,7 @@ void CASSecond::compute() {
         }
       }
       if (use_csf_ci_schur) {
-        macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr);
+        macro_cache.build_pair_caches(*geom_, *coeff_, packed_df.ready ? &packed_df : nullptr, true);
         csf_ci_schur.build_coupling(macro_cache);
       }
       if (do_prof) muffle_->mute();

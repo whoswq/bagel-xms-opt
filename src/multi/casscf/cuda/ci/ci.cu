@@ -11,6 +11,7 @@
 #include <src/multi/casscf/cuda/ci/trust_region.h>
 #include <src/casopt/projected_rfo.h>
 #include <src/util/cuda/runtime.cuh>
+#include <src/multi/casscf/cuda/ci/precondition.h>
 #include <algorithm>
 #include <array>
 #include <cfloat>
@@ -89,6 +90,17 @@ struct SampleEvent {
 #include "denominator.cuh"
 
 namespace ci_rdm {
+// Generate one panel of unit vectors and retain only the selected rows
+// of its Hamiltonian image. The same two buffers serve every panel.
+__global__ void units(int rows,const size_t* index,double* x) {
+  const int i=blockIdx.x*blockDim.x+threadIdx.x;
+  if (i<rows) x[i+size_t(blockIdx.y)*rows]=double(i==index[blockIdx.y]);
+}
+__global__ void gather(int rows,int m,const size_t* index,const double* x,double* y) {
+  const int i=blockIdx.x*blockDim.x+threadIdx.x;
+  if (i<m) y[i+size_t(blockIdx.y)*m]=x[index[i]+size_t(blockIdx.y)*rows];
+}
+
 // Pack the spatial Knowles-Handy operators, using the same ordering
 // and one-electron trace correction as MOFile::compress_and_set.
 __global__ void pack_mo(int n,const double* h,const double* eri,double* hp,double* vp) {
@@ -234,6 +246,37 @@ __global__ void givens(int len,int count,bool beta,const CiPair* pairs,const dou
   x[pair.i*pitch]=c*a+t*b;
   x[pair.j*pitch]=c*b-t*a;
 }
+// One block owns a complete determinant string. The maps of a single
+// Givens rotation contain disjoint pairs, so a block barrier is enough
+// between successive rotations. The second spin also applies the phase.
+template<bool beta>
+__global__ void rotate_strings(int len,int count,int steps,const CiPair* pairs,
+                               const double2* rot,const uint32_t* bits,
+                               const uint32_t* neg,double* vectors) {
+  extern __shared__ double column[];
+  const int fixed=blockIdx.x,t=threadIdx.x;
+  double* x=vectors+size_t(blockIdx.y)*len*len+(beta ? fixed*len : fixed);
+  const int pitch=beta ? 1 : len;
+  for (int i=t;i<len;i+=blockDim.x) column[i]=x[i*pitch];
+  __syncthreads();
+  for (int k=0;k<steps;++k) {
+    const double2 r=rot[k];
+    if (r.y==0.) continue;
+    for (int j=t;j<count;j+=blockDim.x) {
+      const auto p=pairs[k*count+j];
+      const double a=column[p.i],b=column[p.j],s=p.sign*r.y;
+      column[p.i]=r.x*a+s*b;
+      column[p.j]=r.x*b-s*a;
+    }
+    __syncthreads();
+  }
+  for (int i=t;i<len;i+=blockDim.x) {
+    double value=column[i];
+    if (beta && (__popc((bits[i]^bits[fixed]) & *neg)&1)) value=-value;
+    x[i*pitch]=value;
+  }
+}
+
 __global__ void phase(int len,int count,const uint32_t* bits,const uint32_t* neg,double* vectors) {
   const int k=blockIdx.x*blockDim.x+threadIdx.x;
   if (k<count && (__popc((bits[k%len]^bits[k/len%len]) & *neg)&1)) vectors[k]=-vectors[k];
@@ -266,12 +309,12 @@ struct DeviceCI final : CasCI {
   std::unique_ptr<CasCISchurImpl> response;
   std::unique_ptr<CasCIDenomImpl> denom_impl;
   ci_rdm::Map first,to_csf,to_det;
-  Buffer<double> csf,det,d,product,ordered,one,two,tmp,weights,u,orb,out;
+  Buffer<double> csf,det,d,product,one,two,tmp,weights,u,orb,out;
   Buffer<CiPair> pairs;
   Buffer<uint32_t> bits,negative;
   Buffer<double2> rotations;
   Buffer<int> valid;
-  int pair_count=0;
+  int pair_count=0,rotation_threads=0;
   size_t solves=0,iterations=0,images=0,audits=0,rdms=0,transports=0,natural_count=0,mo_count=0,semi_count=0;
   size_t direct_solves=0;
   DeviceCI(int a,int m,int det_count,int roots,const uint32_t* off,const uint32_t* col,
@@ -288,7 +331,7 @@ struct DeviceCI final : CasCI {
     to_det.upload(ndet,expand_map);
     csf.resize(size_t(rows)*states);
     det.resize(size_t(ndet)*states);
-    d.resize(rows);
+
     response.reset(new CasCISchurImpl(sigma,blas.h,config));
   }
   ~DeviceCI() override {
@@ -307,7 +350,8 @@ struct DeviceCI final : CasCI {
               << " schur_calls=" << response->calls << " schur_images=" << response->products
               << " mo=" << mo_count << " semi=" << semi_count
               << " denominator=" << denom_impl->calls << " transport=" << transports << " peak_bytes=" << device_traffic().peak
-              << " dense_solves=" << direct_solves << " spectral_schur=" << response->spectral_calls << std::endl;
+              << " dense_solves=" << direct_solves << " spectral_schur=" << response->spectral_calls
+              << " davidson_restarts=" << dav.restarts << std::endl;
   }
   CasCIDenom& denom() override { return *denom_impl; }
   CasCISchur& schur() override { return *response; }
@@ -369,22 +413,73 @@ struct DeviceCI final : CasCI {
     return true;
   }
   void diagonal(double* dst) override {
-    sigma.diagonal(d.p);
-    d.download(dst,rows);
+    dav.diagonal.resize(rows);
+    sigma.diagonal(dav.diagonal.p);
+    if (dst) dav.diagonal.download(dst,rows);
   }
-  void apply_host(int count,const double* in,double* dst) override {
-    const size_t size=size_t(rows)*count;
-    csf.upload(in,size);
-    product.resize(size);
-    sigma.apply(blas.h,count,csf.p,product.p);
-    product.download(dst,size);
+  void model(int count,const size_t* indices,double* dst) override {
+    if (count<=0 || count>rows) throw runtime_error("Invalid CUDA CI model size");
+    for (int i=0;i<count;++i)
+      if (indices[i]>=size_t(rows)) throw runtime_error("Invalid CUDA CI model index");
+    Buffer<size_t> selected;
+    selected.upload(indices,count);
+    product.resize(size_t(rows)*states);
+    tmp.resize(size_t(count)*states);
+    for (int start=0;start<count;) {
+      const int width=std::min(states,count-start);
+      ci_rdm::units<<<dim3((rows+255)/256,width),256>>>(rows,selected.p+start,csf.p);
+      sigma.apply(blas.h,width,csf.p,product.p);
+      ci_rdm::gather<<<dim3((count+255)/256,width),256>>>(rows,count,selected.p,product.p,tmp.p);
+      check(cudaGetLastError());
+      tmp.download(dst+size_t(start)*count,size_t(width)*count);
+      start+=width;
+    }
     audits+=count;
   }
+  bool sampled_sigma=false;
+  void select_sigma(const double* in) {
+    sampled_sigma=true;
+    const auto& hw=ci_plan.device;
+    const int p=sigma.pairs;
+    if (sigma.matrix.nnz || !sigma.sparse.specialize || sigma.sparse.tiled ||
+        hw.sm<=0 || !plan::valid_rate(hw.fp64)) return;
+    // Sample a real Davidson vector with the actual leading dimension.
+    // Two disjoint outputs fit in W. Skip small, launch-bound panels.
+    const int m=std::min(rows/2,hw.sm*256)/128*128;
+    if (!m || 2.*m*p*(p+1)/hw.fp64<=1000.*plan::launch_margin(hw)) return;
+    sigma.prepare(1,in,sigma.b());
+    auto candidate=sigma.sparse;
+    candidate.tiled=true;
+    const int len=m*(p+1);
+    double* ref=sigma.w();
+    double* test=ref+len;
+    auto run=[&](const ci_sigma::SparsePlan& path,double* dst) {
+      path.multiply(blas.h,m,p,sigma.b(),sigma.v.p,dst,rows);
+    };
+    run(sigma.sparse,ref);
+    run(candidate,test);
+    ci_probe::SampleEvent t[5];
+    t[0].record(); run(sigma.sparse,ref); t[1].record(); run(candidate,test);
+    t[2].record(); run(candidate,test); t[3].record(); run(sigma.sparse,ref); t[4].record();
+    ci_probe::errors<<<1,256>>>(len,ref,test,sigma.b());
+    check(cudaGetLastError());
+    double error;
+    sigma.panels.download(&error,1);
+    const double native=std::min(t[1].us(t[0]),t[4].us(t[3]));
+    const double tiled=std::max(t[2].us(t[1]),t[3].us(t[2]));
+    sigma.sparse.tiled=plan::prefer_trial(hw,native,tiled,error<=1.e-12);
+    std::printf("  CUDA_CI_SIGMA sample_m=%d n=%d k=%d blas_us=%.3f strip_us=%.3f "
+                "error=%.3g selected=%s\n",m,p+1,p,native,tiled,error,
+                sigma.sparse.tiled?"strip":"cublas");
+  }
   bool davidson(int roots,int limit,int subspace,size_t det_count,double tol,
-                const double* diag,const double* guess,double* vectors,double* energies,
+                const double* guess,double* vectors,double* energies,
                 double& rms,double& audit_sec,int& it,size_t& calls) override {
-    const auto apply=[&](const double* in,double* dst,int count) { sigma.apply(blas.h,count,in,dst); };
-    const bool ok=dav.solve(blas.h,rows,apply,roots,limit,subspace,det_count,tol,diag,
+    const auto apply=[&](const double* in,double* dst,int count) {
+      if (!sampled_sigma) select_sigma(in);
+      sigma.apply(blas.h,count,in,dst);
+    };
+    const bool ok=dav.solve(blas.h,rows,apply,roots,limit,subspace,det_count,tol,
                             guess,vectors,energies,rms,audit_sec,it,calls);
     if (ok) { ++solves; iterations+=it; images+=calls; audits+=roots; }
     return ok;
@@ -414,6 +509,13 @@ struct DeviceCI final : CasCI {
     bits.upload(strings,len);
     if (npair) pairs.upload(map,npair);
     pair_count=npair/nr;
+    // Fall back to the streaming kernels if a string cannot fit in a CTA.
+    int device=0,shared=0,warp=0;
+    check(cudaGetDevice(&device));
+    check(cudaDeviceGetAttribute(&shared,cudaDevAttrMaxSharedMemoryPerBlock,device));
+    check(cudaDeviceGetAttribute(&warp,cudaDevAttrWarpSize,device));
+    rotation_threads=pair_count && size_t(len)*sizeof(double)<=size_t(shared)
+        ? std::min(256,((pair_count+warp-1)/warp)*warp) : 0;
     rotations.resize(nr);
     valid.resize(1);
     negative.resize(1);
@@ -426,11 +528,21 @@ struct DeviceCI final : CasCI {
     valid.download(&status,1);
     if (status<=0) return status==0;
     ci_rdm::upload_columns(det,vectors,ndet,states);
-    if (pair_count) for (int spin=0;spin<2;++spin)
-      for (int k=0;k<n*(n-1)/2;++k)
-        ci_rdm::givens<<<dim3((len*pair_count+127)/128,states),128>>>(
-          len,pair_count,spin!=0,pairs.p+size_t(k)*pair_count,rotations.p+k,det.p);
-    ci_rdm::phase<<<(ndet*states+127)/128,128>>>(len,ndet*states,bits.p,negative.p,det.p);
+    const int steps=n*(n-1)/2;
+    if (rotation_threads) {
+      const dim3 grid(len,states);
+      ci_rdm::rotate_strings<false><<<grid,rotation_threads,len*sizeof(double)>>>(
+          len,pair_count,steps,pairs.p,rotations.p,bits.p,negative.p,det.p);
+      ci_rdm::rotate_strings<true><<<grid,rotation_threads,len*sizeof(double)>>>(
+          len,pair_count,steps,pairs.p,rotations.p,bits.p,negative.p,det.p);
+    } else {
+      if (pair_count) for (int spin=0;spin<2;++spin)
+        for (int k=0;k<steps;++k)
+          ci_rdm::givens<<<dim3((len*pair_count+127)/128,states),128>>>(
+            len,pair_count,spin!=0,pairs.p+size_t(k)*pair_count,rotations.p+k,det.p);
+      ci_rdm::phase<<<(ndet*states+127)/128,128>>>(len,ndet*states,bits.p,negative.p,det.p);
+    }
+    check(cudaGetLastError());
     ci_rdm::download_columns(det,vectors,ndet,states);
     ++transports;
     return true;
@@ -465,16 +577,17 @@ struct DeviceCI final : CasCI {
            double* avg1,double* avg2) override {
     const int p=n*n;
     const size_t stride=size_t(rows)*p;
-    ordered.resize(stride*states);
+    if (stride*states>sigma.panels.count) throw runtime_error("CUDA CI RDM panel overflow");
+    double* ordered=sigma.panels.p;
     one.resize(p*(states+1));
     two.resize(p*p*(states+1));
     tmp.resize(p*p*(states+1));
     csf.upload(roots,size_t(rows)*states);
-    first.apply(states,rows,csf.p,ordered.p);
+    first.apply(states,rows,csf.p,ordered);
     const double alpha=1.,zero=0.;
     check(cublasDgemmStridedBatched(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,p,1,rows,&alpha,
-        ordered.p,rows,stride,csf.p,rows,rows,&zero,one.p,p,p,states));
-    gram.apply(blas.h,p,p,rows,ordered.p,stride,ordered.p,stride,tmp.p,states);
+        ordered,rows,stride,csf.p,rows,rows,&zero,one.p,p,p,states));
+    gram.apply(blas.h,p,p,rows,ordered,stride,ordered,stride,tmp.p,states);
     ci_rdm::assemble<<<dim3((p*p+127)/128,states),128>>>(n,tmp.p,one.p,two.p);
     if (states>1) {
       weights.upload(weight,states);
@@ -603,7 +716,8 @@ std::unique_ptr<CasCI> make_cas_ci(int n,int rows,int ndet,int states,double fra
       size_t(rows)*n*n*states>size_t(INT_MAX) || size_t(ndet)*states>size_t(INT_MAX)) return {};
   size_t free=0,total=0;
   check(cudaMemGetInfo(&free,&total));
-  const size_t est=(size_t(128)<<20)+size_t(rows)*states*(n*n*64+2048)
+  // The implicit diagonal caches one structural flag per CSF row.
+  const size_t est=(size_t(128)<<20)+size_t(rows)*sizeof(unsigned char)+size_t(rows)*states*(n*n*64+2048)
       +size_t(ndet)*states*16+size_t(24)*offsets[size_t(rows)*n*(n+1)/2]
       +16*(ex.nnz+compress.nnz+expand.nnz);
   const size_t cap=size_t(total*fraction);

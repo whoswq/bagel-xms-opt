@@ -44,13 +44,14 @@ def packed_active():
     """Ablation: (M B) A instead of M (B A) in the orbital active half only."""
     source = (CUDA / 'df/active.cuh').read_text()
     source = replace_once(source,
-        '    if (!closed_ready || prepared || size_t(q)*a*a>panel.count ||\n        !whiten_active(raw,metric,nullptr)) return false;',
+        '    if (!closed_ready || prepared || size_t(q)*a*a>panel.count ||\n        !whiten_active_to(raw,metric,active_tail())) return false;',
         '''    if (!closed_ready || prepared || size_t(q)*a*a>panel.count) return false;
 #ifdef BAGEL_GEMMUL8
     invalidate_reduction();
 #endif
     trial.upload(active,size_t(n)*a);
     transform(a);
+    check(cudaMemcpyAsync(active_tail(),lx.p,size_t(q)*a*n*sizeof(double),cudaMemcpyDeviceToDevice));
     std::cerr << "PROBE_ACTIVE packed" << std::endl;''')
     source = replace_once(source, '    trial.upload(active,size_t(n)*a);\n    const double one=1.,zero=0.;',
                           '    const double one=1.,zero=0.;')

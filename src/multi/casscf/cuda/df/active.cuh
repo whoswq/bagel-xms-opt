@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included inside ResidentCasDF. No new persistent storage. The closed
-// half transform in lo and the response factors in rhs stay untouched.
-  bool whiten_active(const double* raw, const double* metric, double* la) override {
+// Included inside ResidentCasDF. The closed half in lo stays untouched.
+private:
+  bool staged_operand=false;
+  double* active_tail() const { return lo.p+size_t(q)*c*n; }
+  bool whiten_active_to(const double* raw, const double* metric, double* dst) {
     const size_t size=size_t(q)*a*n, qq=size_t(q)*q;
     const bool cached=raw && raw_half.mirror==raw && closed_ready && !prepared && !active_ready;
     const size_t offset=(lease.metric || lease.whitened) ? 0 : qq;
-    if (offset>panel.count || (!cached && size>panel.count-offset)) return false;
+    if (offset>panel.count || (!cached && !lease.whitened && size>panel.count-offset)) return false;
 #ifdef BAGEL_GEMMUL8
     invalidate_reduction();
 #endif
     if (offset) panel.upload(metric,qq);
     const double* matrix=lease.metric ? lease.metric : panel.p;
-    double* input=panel.p+offset;
+    double* input=lease.whitened ? dst : panel.p+offset;
     if (cached) {
       input=raw_device();
       ++raw_half.staged;
@@ -21,36 +23,44 @@
       traffic.h2d+=size*sizeof(double);
     }
     if (lease.whitened) {
-      check(cudaMemcpyAsync(lx.p,input,size*sizeof(double),cudaMemcpyDeviceToDevice));
-      if (la) lx.download(la,size);
+      // Without deferral the spectral half already occupies the tail.
+      if (input!=dst) check(cudaMemcpyAsync(dst,input,size*sizeof(double),cudaMemcpyDeviceToDevice));
       return true;
     }
+    // An eager raw transform can also occupy the tail. Only that case
+    // needs scratch. A deferred MOFile keeps its own unmodified raw copy.
+    double* out=input==dst ? lx.p : dst;
     const double one=1.,zero=0.;
 #ifdef BAGEL_GEMMUL8
     if (ozaki && q<=65536)
-      ops.whiten(blas.h,false,q,a*n,matrix,input,lx.p);
+      ops.whiten(blas.h,false,q,a*n,matrix,input,out);
     else
 #endif
       check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,q,a*n,q,
-                          &one,matrix,q,input,q,&zero,lx.p,q));
-    if (la) lx.download(la,size);
+                          &one,matrix,q,input,q,&zero,out,q));
+    if (out!=dst) check(cudaMemcpyAsync(dst,out,size*sizeof(double),cudaMemcpyDeviceToDevice));
+    return true;
+  }
+public:
+  bool whiten_active(const double* raw, const double* metric, double* la) override {
+    if (!whiten_active_to(raw,metric,lx.p)) return false;
+    staged_operand=false;
+    if (la) lx.download(la,size_t(q)*a*n);
     return true;
   }
 
   bool stage_active(const double* raw, const double* metric, const double* active,
                     double* aa) override {
     if (!closed_ready || prepared || size_t(q)*a*a>panel.count ||
-        !whiten_active(raw,metric,nullptr)) return false;
+        !whiten_active_to(raw,metric,active_tail())) return false;
     raw_half.mirror=nullptr;
     const int qa=q*a;
-    // The compact LC leaves exactly q*a*n doubles unused at the end of lo.
-    check(cudaMemcpyAsync(lo.p+size_t(q)*c*n,lx.p,size_t(qa)*n*sizeof(double),cudaMemcpyDeviceToDevice));
     trial.upload(active,size_t(n)*a);
     const double one=1.,zero=0.;
-    check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,qa,a,n,&one,lx.p,qa,
+    check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,qa,a,n,&one,active_tail(),qa,
                       trial.p,n,&zero,panel.p,qa));
     panel.download(aa,size_t(qa)*a);
-    active_ready=true;
+    staged_operand=active_ready=true;
     return true;
   }
 
@@ -98,9 +108,10 @@
     }
     // One q-by-a block per AO. Form two right hand sides contiguously
     // so the large LA operand is read and encoded once for K and Q.
+    const double* h=staged_operand && active_ready && !prepared ? active_tail() : lx.p;
     check(cublasDgemmStridedBatched(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,q,a,a,
-        &scale,lx.p,q,qa,trial.p,a,0,&zero,factors->p,q,qa,n));
-    dense(true,n,n+a,qa,1.,lx.p,factors->p,0.,out->p);
+        &scale,h,q,qa,trial.p,a,0,&zero,factors->p,q,qa,n));
+    dense(true,n,n+a,qa,1.,h,factors->p,0.,out->p);
     if (gamma2) {
       dense(!width,int(m),1,q,one,tri.p,result.p,zero,factors->p);
       cas_finish_active<<<dim3((n+31)/32,(n+7)/8),dim3(32,8)>>>(factors->p,out->p,n);
@@ -121,6 +132,7 @@
 
   bool active_grams(const double* la, const double* closed, const double* virt,
                     int nv, double* ac, double* mcaa, double* g_av) override {
+    pending_ac=false;
     if (nv<=0 || nv>n-o) return false;
     const int qa=q*a, aa=a*a, cols=c+nv;
     const size_t aux_size=std::max(size_t(n)*cols,size_t(aa)*c);
@@ -135,7 +147,7 @@
     const double one=1.,zero=0.;
     if (!la && (!active_ready || prepared)) throw runtime_error("Missing compact active half");
     if (la) lx.upload(la,size_t(qa)*n);
-    const double* h=la ? lx.p : lo.p+size_t(q)*c*n;
+    const double* h=la ? lx.p : active_tail();
     aux->upload(closed,size_t(n)*c);
     check(cudaMemcpy(aux->p+size_t(n)*c,virt,size_t(n)*nv*sizeof(double),cudaMemcpyHostToDevice));
     traffic.h2d+=size_t(n)*nv*sizeof(double);
@@ -158,5 +170,12 @@
     check(cudaMemcpy(g_av,lx.p+size_t(aa)*c,size_t(aa)*nv*sizeof(double),cudaMemcpyDeviceToHost));
     traffic.d2h+=size_t(aa)*nv*sizeof(double);
     if (ac) proj->download(ac,size_t(qa)*c);
+    else if (pending_ca) {
+      // Keep AC independent of CA. The two projections need not be
+      // numerical transposes, even when the AO integrals are symmetric.
+      check(cudaMemcpyAsync(rhs.p+size_t(q)*c*o,proj->p,size_t(qa)*c*sizeof(double),
+                            cudaMemcpyDeviceToDevice));
+      pending_ac=true;
+    }
     return true;
   }
