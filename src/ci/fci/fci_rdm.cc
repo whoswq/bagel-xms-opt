@@ -24,6 +24,8 @@
 
 
 #include <cerrno>
+#include <chrono>
+#include <src/util/string_util.h>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -31,7 +33,10 @@
 #ifdef _OPENMP
 #include <omp.h>
 #endif
-#include <src/ci/fci/fci.h>
+#include <src/ci/fci/projected.h>
+#ifdef BAGEL_CUDA
+#include <src/pt2/nevpt2/cuda/gram.h>
+#endif
 #include <src/multi/casscf/cuda/ci/ci.h>
 #include <src/smith/smith_opt_config.h>
 #include <src/util/parallel/thread_budget.h>
@@ -42,7 +47,6 @@
 #include <src/util/math/algo.h>
 #include <src/wfn/rdm.h>
 #if defined(_OPENMP) && defined(HAVE_MKL_H)
-#include <chrono>
 #include <iomanip>
 #include <sstream>
 #include <src/ci/fci/rdm_outer_gram.h>
@@ -737,6 +741,141 @@ void reduce_symmetric_gram(Matrix& gram) {
 
 
 } // namespace
+
+pair<shared_ptr<RDM<3>>,shared_ptr<Matrix>>
+ProjectedFCI::nevpt2_gram(int state, const RDM<2>& rdm2, const Matrix& eri,
+                          shared_ptr<const PTree> options, bool profile, int ozaki) const {
+  if (mpi__->size()!=1) throw invalid_argument("projected NEVPT2 requires one rank");
+  const int n=norb_, p=n*n, h=p*(p+1)/2;
+  vector<size_t> natural(p), adjoint(p);
+  iota(natural.begin(),natural.end(),0);
+  for (int i=0;i<p;++i) adjoint[i]=(i%n)*n+i/n;
+  const auto paired=packed_pairs(natural);
+  Matrix gram3(p,h,true);
+  Matrix reverse(p,p,true);
+  double diff=0.;
+  for (int j=0;j<p;++j)
+    for (int i=0;i<p;++i) {
+      reverse.element(i,j)=eri.element(j,i);
+      const double delta=eri.element(j,i)-eri.element(i,j);
+      diff+=delta*delta;
+    }
+  const int width=diff>0. ? 2*p : p;
+  auto gram=make_shared<Matrix>(h,width,true);
+  vector<double> singles;
+  shared_ptr<Dvec> det_singles;
+  // Older CI archives do not serialize Determinants_base::size_.
+  // Use the stored CI column length, and validate the orbital/electron
+  // counts on a freshly constructed determinant basis.
+  auto basis=make_shared<Determinants>(n,nelea_,neleb_,false,true);
+  const size_t ndet=cc_->data(state)->size();
+  if (basis->size()!=ndet) throw invalid_argument("NEVPT2 requires a complete CI column");
+  auto table=native_rdm_table(options,*basis);
+  if (table) {
+    vector<double> c;
+    const double residual=table->project(cc_->data(state)->data(),c);
+    if (residual<=1.e-12) table->first(c,singles);
+    else {
+      cout << "    * CSF projection residual " << residual << ", using determinants" << endl;
+      table.reset();
+    }
+  }
+  if (!table) {
+    cc_->set_det(basis);
+    auto ket=cc_->data(state);
+    det_singles=make_shared<Dvec>(ket->det(),p);
+    sigma_2a1(ket,det_singles);
+    sigma_2a2(ket,det_singles);
+  }
+  const size_t rows=table ? table->ncsf() : ndet;
+  const size_t tile=csf_rdm_slab(rows,h+width+n*p);
+  if (profile) cout << "NEVPT2_GRAM basis=" << (table ? "csf" : "det") << " rows=" << rows
+                    << " tile=" << tile << " packed=" << h << " cols=" << width << " eri_skew_e15=" << 1.e15*sqrt(diff) << endl;
+  // All row tiles use the same singles. Hoist this transpose out of the
+  // loop and share it with the CUDA SpMM and any streamed CPU fallback.
+#ifdef BAGEL_CUDA
+  const auto gram_start=std::chrono::steady_clock::now();
+#endif
+  vector<double> singles_t(singles.size());
+  if (table) csf_double_plan::transpose_first(singles.data(),rows,p,singles_t.data());
+  auto fill_slab=[&](size_t off,int k,double* b) {
+    if (table) table->double_slab_transposed(singles.data(),singles_t.data(),off,k,b);
+    else make_evec_half<true>(*det_singles,b,k,off);
+  };
+  bool on_device=false;
+#ifdef BAGEL_CUDA
+  if (options->get<bool>("nevpt2_opt.gpu_gram",false) &&
+      to_lower(options->get<string>("nevpt2_opt.backend",""))=="cuda") {
+    try {
+      const size_t limit=size_t(options->get<int>("nevpt2_opt.device_mib",0))*1024*1024;
+      unique_ptr<double[]> block;
+      auto produce=[&](size_t off,int k) {
+        if (!block) block.reset(new double[tile*h]);
+        fill_slab(off,k,block.get());
+        return block.get();
+      };
+      gpu::GramCsf csf{};
+      if (table && options->get<bool>("nevpt2_opt.gpu_csf",true)) {
+        const auto& ops=table->excitations();
+        csf.excitation={ops.offsets.data(),ops.columns.data(),ops.values.data(),ops.values.size()};
+        csf.transposed=singles_t.data();
+      }
+      gpu::GramStats stats{};
+      const size_t bytes=gpu::nevpt2_gram(n,rows,int(tile),table ? singles.data() : det_singles->data(),
+          eri.data(),width>p ? reverse.data() : nullptr,produce,limit,gram3.data(),gram->data(),
+          csf.transposed ? &csf : nullptr,&stats,ozaki);
+      on_device=true;
+      if (profile) cout << "NEVPT2_CUDA_GRAM bytes=" << bytes << " seconds="
+                        << std::chrono::duration<double>(std::chrono::steady_clock::now()-gram_start).count()
+                        << " device_csf=" << int(stats.device_csf) << " tile=" << stats.tile
+                        << " h2d=" << stats.h2d << " d2h=" << stats.d2h
+                        << " ozaki=" << stats.gemm.ozaki_calls << " fp64=" << stats.gemm.fp64_calls
+                        << " probes=" << stats.gemm.ozaki_probes << " rejected=" << stats.gemm.ozaki_rejected
+                        << " abs_fallback=" << stats.gemm.ozaki_abs_fallback
+                        << " err_e15=" << 1.e15*stats.gemm.ozaki_error
+                        << " ratio=" << stats.gemm.ozaki_ratio << endl;
+    } catch (const runtime_error& e) {
+      // Both CPU products start with beta=0, including after a partial download.
+      cout << "NEVPT2_GRAM_FALLBACK backend=cpu reason=" << e.what() << endl;
+    }
+  }
+#endif
+  unique_ptr<double[]> b;
+  if (!on_device) b.reset(new double[tile*h]);
+  for (size_t off=0;!on_device && off<rows;off+=tile) {
+    const int k=min(tile,rows-off);
+    const double beta=off ? 1.0 : 0.0;
+    Matrix z(k,width,true), panel(k,n*p,true);
+    fill_slab(off,k,b.get());
+    const double* d=(table ? singles.data() : det_singles->data())+off;
+    if (rows<=size_t(numeric_limits<int>::max()))
+      dgemm_("T","N",p,h,k,1.0,d,int(rows),b.get(),k,beta,gram3.data(),p);
+    else // LP64 BLAS cannot encode the full leading dimension.
+      for (int i=0;i<p;++i)
+        dgemm_("T","N",1,h,k,1.0,d+i*rows,k,b.get(),k,beta,gram3.data()+i,p);
+    // Z[I,a,c] = sum_def V[d,e,f,a] B[I,{df,ec}]. Pack one c at a time
+    // so that both determinant rows and the contracted triple are contiguous.
+    for (int c=0;c<n;++c) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if (k*p*n>32768)
+#endif
+      for (int t=0;t<n*p;++t) {
+        const int d=t%n, e=(t/n)%n, f=t/p;
+        const size_t col=paired[d+n*f+p*(e+n*c)];
+        copy_n(b.get()+k*col,k,panel.data()+size_t(k)*t);
+      }
+      dgemm_("N","N",k,n,n*p,1.0,panel.data(),k,eri.data(),n*p,0.0,z.data()+size_t(k)*n*c,k);
+      if (width>p)
+        dgemm_("N","N",k,n,n*p,1.0,panel.data(),k,reverse.data(),n*p,0.0,z.data()+size_t(k)*(p+n*c),k);
+    }
+    dgemm_("T","N",h,width,k,1.0,b.get(),k,z.data(),k,beta,gram->data(),h);
+  }
+  if (!table) cc_->set_det(det_);
+  auto r3=make_shared<RDM<3>>(n);
+  expand_gram(gram3,adjoint,paired,r3->data());
+  normal_order_rdm3(rdm2,*r3,false);
+  return {r3,gram};
+}
 
 // computes 3 and 4RDM
 tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<4>>> FCI::rdm34(const int ist, const int jst) const {

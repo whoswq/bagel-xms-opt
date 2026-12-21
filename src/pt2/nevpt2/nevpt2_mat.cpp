@@ -58,8 +58,11 @@ void NEVPT2<DataType>::compute_kmat() {
     auto compute_kmat = [this,&fac2](shared_ptr<const MatType> rdm2, shared_ptr<const MatType> rdm3, shared_ptr<const MatType> fock, const double sign) {
       auto out = rdm2->clone();
       // Eq. (A7) and (A9)
-      for (int b = 0; b != nact_; ++b)
-        for (int a = 0; a != nact_; ++a)
+#ifdef _OPENMP
+#pragma omp parallel for collapse(2) schedule(static) if (optimized_ && nact_>=5)
+#endif
+      for (int b = 0; b < nact_; ++b)
+        for (int a = 0; a < nact_; ++a)
           for (int bp = 0; bp != nact_; ++bp)
             for (int ap = 0; ap != nact_; ++ap)
               for (int c = 0; c != nact_; ++c) {
@@ -100,8 +103,11 @@ void NEVPT2<DataType>::compute_abcd() {
   {
     shared_ptr<MatType> amat2 = rdm2_->clone();
     {
-      for (int b = 0; b != nact_; ++b)
-        for (int a = 0; a != nact_; ++a)
+#ifdef _OPENMP
+#pragma omp parallel for collapse(2) schedule(static) if (optimized_ && nact_>=5)
+#endif
+      for (int b = 0; b < nact_; ++b)
+        for (int a = 0; a < nact_; ++a)
           for (int bp = 0; bp != nact_; ++bp)
             for (int ap = 0; ap != nact_; ++ap)
               for (int c = 0; c != nact_; ++c) {
@@ -121,9 +127,12 @@ void NEVPT2<DataType>::compute_abcd() {
     shared_ptr<MatType> amat3t = rdm3_->clone();
     {
       const MatType fock_pp = *fockact_p_ * 2.0 - *fockact_c_;
-      for (int c = 0; c != nact_; ++c)
-        for (int b = 0; b != nact_; ++b)
-          for (int a = 0; a != nact_; ++a)
+#ifdef _OPENMP
+#pragma omp parallel for collapse(3) schedule(static) if ((optimized_ || verify_) && nact_>=5)
+#endif
+      for (int c = 0; c < nact_; ++c)
+        for (int b = 0; b < nact_; ++b)
+          for (int a = 0; a < nact_; ++a)
             for (int cp = 0; cp != nact_; ++cp)
               for (int bp = 0; bp != nact_; ++bp)
                 for (int ap = 0; ap != nact_; ++ap)
@@ -134,6 +143,8 @@ void NEVPT2<DataType>::compute_abcd() {
                     amat3t->element(id3(ap,bp,cp),id3(a,b,c))+= fock_pp.element(d,a)*srdm3_->element(id3(cp,ap,bp),id3(b,d,c))
                                                               - fockact_c_->element(c,d)*srdm3_->element(id3(cp,ap,bp),id3(b,a,d))
                                                               + fockact_c_->element(d,b)*srdm3_->element(id3(cp,ap,bp),id3(d,a,c));
+                    // The generated path reduces both two-electron loops together.
+                    if (projected_) continue;
                     for (int e = 0; e != nact_; ++e) {
                       amat3->element(id3(ap,bp,cp),id3(a,b,c)) += ints2_->element(id2(c,d),id2(e,a))*ardm3_->element(id3(cp,ap,bp),id3(b,d,e));
                       amat3t->element(id3(ap,bp,cp),id3(a,b,c))+= ints2_->element(id2(c,d),id2(e,a))*srdm3_->element(id3(cp,ap,bp),id3(b,d,e));
@@ -151,6 +162,10 @@ void NEVPT2<DataType>::compute_abcd() {
                     }
                   }
     }
+    if (projected_)
+      nevpt2_projected::add_two_electron(nact_,gram_->data(),real_ptr(ints2_->data()),real_ptr(rdm2_->data()),
+          real_ptr(rdm3_->data()),real_ptr(ardm2_->data()),real_ptr(ardm3_->data()),real_ptr(amat3->data()),real_ptr(amat3t->data()),
+          gram_->mdim()==2*nact_*nact_);
     amat2_ = amat2;
     assert(amat2_->is_hermitian());
     amat3_ = amat3;
@@ -163,8 +178,11 @@ void NEVPT2<DataType>::compute_abcd() {
   {
     auto bmat2 = make_shared<MatType>(nact_*nact_*nact_, nact_, true);
     auto bmat2t = make_shared<MatType>(nact_*nact_*nact_, nact_, true);
-    for (int a = 0; a != nact_; ++a)
-      for (int cp = 0; cp != nact_; ++cp)
+#ifdef _OPENMP
+#pragma omp parallel for collapse(2) schedule(static) if (optimized_ && nact_>=5)
+#endif
+    for (int a = 0; a < nact_; ++a)
+      for (int cp = 0; cp < nact_; ++cp)
         for (int bp = 0; bp != nact_; ++bp)
           for (int ap = 0; ap != nact_; ++ap)
             for (int c = 0; c != nact_; ++c) {
@@ -180,21 +198,24 @@ void NEVPT2<DataType>::compute_abcd() {
     bmat2t_ = bmat2t;
   }
   /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+  // <d c+ b+ a>
+  shared_ptr<MatType> s2rdm2 = ardm2_->clone();
+  for (int a = 0; a != nact_; ++a)
+    for (int b = 0; b != nact_; ++b)
+      for (int c = 0; c != nact_; ++c)
+        for (int d = 0; d != nact_; ++d)
+          s2rdm2->element(id2(d,c),id2(b,a)) += (d == c ? fac2 : 0.0) * rdm1_->element(b,a) - ardm2_->element(id2(c,d), id2(b,a));
+
   // C matrices
   {
     auto cmat2 = make_shared<MatType>(nact_, nact_*nact_*nact_, true);
     auto cmat2t = make_shared<MatType>(nact_, nact_*nact_*nact_, true);
-    // <d c+ b+ a>
-    shared_ptr<MatType> s2rdm2 = ardm2_->clone();
-    for (int a = 0; a != nact_; ++a)
-      for (int b = 0; b != nact_; ++b)
-        for (int c = 0; c != nact_; ++c)
-          for (int d = 0; d != nact_; ++d)
-            s2rdm2->element(id2(d,c),id2(b,a)) += (d == c ? fac2 : 0.0) * rdm1_->element(b,a) - ardm2_->element(id2(c,d), id2(b,a));
-
     const MatType fock_pp = *fockact_p_ * 2.0 - *fockact_c_;
-    for (int c = 0; c != nact_; ++c)
-      for (int a = 0; a != nact_; ++a)
+#ifdef _OPENMP
+#pragma omp parallel for collapse(2) schedule(static) if (optimized_ && nact_>=5)
+#endif
+    for (int c = 0; c < nact_; ++c)
+      for (int a = 0; a < nact_; ++a)
         for (int b = 0; b != nact_; ++b)
           for (int ap = 0; ap != nact_; ++ap)
             for (int d = 0; d != nact_; ++d) {
@@ -226,15 +247,12 @@ void NEVPT2<DataType>::compute_abcd() {
   /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // D matrices
   {
-    shared_ptr<MatType> s2rdm2 = ardm2_->clone();
     shared_ptr<MatType> s2rdm3 = ardm3_->clone();
-    for (int a = 0; a != nact_; ++a)
-      for (int b = 0; b != nact_; ++b)
-        for (int c = 0; c != nact_; ++c)
-          for (int d = 0; d != nact_; ++d)
-            s2rdm2->element(id2(d,c),id2(b,a)) += (d == c ? fac2 : 0.0) * rdm1_->element(b,a) - ardm2_->element(id2(c,d), id2(b,a));
-    for (int a = 0; a != nact_; ++a)
-      for (int b = 0; b != nact_; ++b)
+#ifdef _OPENMP
+#pragma omp parallel for collapse(2) schedule(static) if (optimized_ && nact_>=5)
+#endif
+    for (int a = 0; a < nact_; ++a)
+      for (int b = 0; b < nact_; ++b)
         for (int c = 0; c != nact_; ++c)
           for (int d = 0; d != nact_; ++d)
             for (int e = 0; e != nact_; ++e)
@@ -242,8 +260,11 @@ void NEVPT2<DataType>::compute_abcd() {
                 s2rdm3->element(id3(f,e,d),id3(c,b,a)) += (f == e ? fac2 : 0.0) * ardm2_->element(id2(d,c),id2(b,a)) - ardm3_->element(id3(e,f,d), id3(c,b,a));
 
     shared_ptr<MatType> dmat2 = rdm2_->clone();
-    for (int b = 0; b != nact_; ++b)
-      for (int a = 0; a != nact_; ++a)
+#ifdef _OPENMP
+#pragma omp parallel for collapse(2) schedule(static) if (optimized_ && nact_>=5)
+#endif
+    for (int b = 0; b < nact_; ++b)
+      for (int a = 0; a < nact_; ++a)
         for (int bp = 0; bp != nact_; ++bp)
           for (int ap = 0; ap != nact_; ++ap)
             for (int c = 0; c != nact_; ++c) {

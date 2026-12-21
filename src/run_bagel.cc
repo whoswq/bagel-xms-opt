@@ -38,6 +38,7 @@
 #include <src/wfn/active_guess/active_guess.h>
 #include <src/wfn/localization.h>
 #include <src/wfn/dyson.h>
+#include <src/casopt/pt2_handoff.h>
 #include <src/asd/construct_asd.h>
 #include <src/asd/orbital/construct_asd_orbopt.h>
 #include <src/asd/dmrg/rasd.h>
@@ -427,6 +428,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     }
   };
 
+  unique_ptr<casopt::PT2Handoff> handoff;
   for (auto it = keys->begin(); it != keys->end(); ++it) {
     auto itree = *it;
     const string title = to_lower(itree->get<string>("title", ""));
@@ -435,6 +437,9 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     auto next = it;
     request_fock = title == "hf" && ++next != keys->end() &&
                    to_lower((*next)->get<string>("title","")) == "active_guess";
+    if (title == "casscf" && ++next != keys->end() && casopt::accepts_packed(**next) &&
+        mpi__->size()==1)
+      handoff.reset(new casopt::PT2Handoff());
     if (title == "namd_session") {
       namd::run_persistent_namd_session(itree, geom, ref, dispatch_method_block);
     } else if (title == "namd_self_test") {
@@ -442,6 +447,8 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     } else {
       dispatch_method_block(itree, geom, ref);
     }
+
+    if (title=="nevpt2") handoff.reset();
 
     // Save functionality
     string saveref = itree->get<string>("saveref", "");

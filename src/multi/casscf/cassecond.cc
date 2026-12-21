@@ -31,6 +31,7 @@
 #include <src/multi/casscf/cassecond.h>
 #include <src/casopt/config.h>
 #include <src/casopt/context.h>
+#include <src/casopt/pt2_handoff.h>
 #include <src/casopt/denominator.h>
 #include <src/casopt/df_projected.h>
 #include <src/casopt/df_store.h>
@@ -1411,6 +1412,10 @@ void CASSecond::compute() {
   // Explicitly release PackedWhitenedDF, CasMicroScratch & SymmetricAOTHCK before returning to CASPT2 / Z-CASSCF!
   if (packed_df.device && fci_ && fci_->jop() && fci_->jop()->mo2e_1ext())
     packed_df.device->materialize_raw(fci_->jop()->mo2e_1ext()->block(0)->data());
+  if (auto* transfer=casopt::PT2Handoff::current()) {
+    if (!converged) throw runtime_error("NEVPT2 requires a converged CASSCF");
+    if (packed_df.ready) transfer->packed=std::move(packed_df);
+  }
   packed_df.release();
   micro_scratch.release();
   thc_k.release();

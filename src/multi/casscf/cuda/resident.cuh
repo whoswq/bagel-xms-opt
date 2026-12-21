@@ -214,6 +214,7 @@ __global__ void cas_compare_panel(const double* x, const double* y, size_t count
 #include <src/multi/casscf/cuda/df/raw.cuh>
 #include <src/multi/casscf/cuda/orbital/micro.cuh>
 class ResidentCasDF final : public CasDF {
+  friend Nevpt2Factors finish_nevpt2_df(CasDF&,int,int,int,const double*,double*,double*,double*);
   Blas blas;
   const int q, n, c, a, o;
   const size_t m;
@@ -1447,3 +1448,5 @@ std::unique_ptr<CasDF> make_cas_df(int device, double fraction, int q, int n, in
   return std::unique_ptr<CasDF>(new ResidentCasDF(device,fraction,q,n,c,a,ozaki,input,metric,host_copy,
                                                  std::move(lease),trial_fp32));
 }
+
+#include <src/multi/casscf/cuda/df/nevpt2.cuh>

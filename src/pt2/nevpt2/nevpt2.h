@@ -53,6 +53,11 @@ class NEVPT2 : public Method {
     int istate_;
     double norm_thresh_;
 
+    std::string backend_;
+    int ozaki_=0;
+    bool optimized_, projected_, profile_, verify_;
+    std::shared_ptr<Matrix> gram_;
+    void compute_projected();
     bool gaunt_;
     bool breit_;
 
@@ -146,6 +151,8 @@ class NEVPT2 : public Method {
 template<> void NEVPT2<double>::init_reference();
 template<> void NEVPT2<std::complex<double>>::init_reference();
 
+template<> void NEVPT2<double>::compute_projected();
+template<> void NEVPT2<std::complex<double>>::compute_projected();
 template<> void NEVPT2<double>::compute_rdm();
 template<> void NEVPT2<std::complex<double>>::compute_rdm();
 

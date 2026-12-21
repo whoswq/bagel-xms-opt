@@ -24,7 +24,7 @@ cuda_ozaki = gpu/ozaki2.cuh gpu/packed_encode.cuh gpu/cas_fast_encode.cuh gpu/ca
 cuda_df = df/cuda/df_jk.h df/cuda/resident_df.h df/cuda/cas_lease.h df/cuda/metric.cuh \
   df/cuda/metric_subspace.cuh df/cuda/storage.h df/cuda/pipeline.cuh gpu/rhf_half.cuh gpu/rhf_gram.cuh
 cas_cuda = multi/casscf/cuda
-cuda_cas = df/cuda/cas_lease.h $(cas_cuda)/casscf.h $(cas_cuda)/resident.cuh $(cas_cuda)/plan.h \
+cuda_cas = pt2/nevpt2/cuda/factors.h $(cas_cuda)/df/nevpt2.cuh df/cuda/cas_lease.h $(cas_cuda)/casscf.h $(cas_cuda)/resident.cuh $(cas_cuda)/plan.h \
   $(cas_cuda)/df/active.cuh $(cas_cuda)/df/raw.cuh $(cas_cuda)/df/raw_methods.cuh \
   $(cas_cuda)/df/reduce.cuh $(cas_cuda)/df/schedule.cuh $(cas_cuda)/df/trial.cuh $(cas_cuda)/df/trial_methods.cuh \
   $(cas_cuda)/orbital/hessian.cuh $(cas_cuda)/orbital/micro.cuh $(cas_cuda)/orbital/micro_methods.cuh \
@@ -40,7 +40,7 @@ cuda_ci = casopt/projected_rfo.h $(cas_cuda)/plan.h $(cas_cuda)/ci/ci.h $(cas_cu
 if BAGEL_CUDA
 AM_CXXFLAGS += -DBAGEL_CUDA
 libbagel_la_LIBADD += libbagel_cuda.a
-cuda_objects = cuda_integrals.o cuda_df.o cuda_scf.o cuda_backend.o cuda_ci.o
+cuda_objects = cuda_integrals.o cuda_df.o cuda_scf.o cuda_backend.o cuda_ci.o cuda_nevpt2.o cuda_nevpt2_gram.o
 cuda_compile = $(NVCC) -O3 -Xcompiler=-fPIC -I$(top_srcdir) -I. $(NVCCFLAGS)
 
 libbagel_cuda.a: $(cuda_objects)
@@ -52,6 +52,10 @@ cuda_df.o: $(srcdir)/df/cuda/df_jk.cu $(cuda_common) $(cuda_basis) $(cuda_df) $(
 	$(cuda_compile) -c $< -o $@
 cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h util/cuda/runtime.cuh \
   df/cuda/df_jk.h df/cuda/storage.h integral/cuda/basis.h
+	$(cuda_compile) -c $< -o $@
+cuda_nevpt2_gram.o: $(srcdir)/pt2/nevpt2/cuda/gram.cu pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/external.h $(cas_cuda)/ci/ci.h pt2/nevpt2/cuda/gram.h util/cuda/runtime.cuh
+	$(cuda_compile) -c $< -o $@
+cuda_nevpt2.o: $(srcdir)/pt2/nevpt2/cuda/external.cu pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/external.h util/cuda/runtime.cuh
 	$(cuda_compile) -c $< -o $@
 cuda_ci.o: $(srcdir)/$(cas_cuda)/ci/ci.cu util/cuda/runtime.cuh $(cuda_ci)
 	$(cuda_compile) -c $< -o $@
@@ -65,7 +69,10 @@ rys_tables.inc: $(srcdir)/integral/cuda/tables.py integral/rys/_eriroot_1.cc int
 CLEANFILES = $(cuda_objects) libbagel_cuda.a rys_tables.inc rys_tables.inc.tmp
 endif
 
-EXTRA_DIST = $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) $(cuda_cas) \
+EXTRA_DIST = casopt/pt2_handoff.h pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/gram.cu pt2/nevpt2/cuda/gram.h \
+  pt2/nevpt2/cuda/external.cu pt2/nevpt2/cuda/external.h ci/fci/projected.h \
+  pt2/nevpt2/blocked.h pt2/nevpt2/projected.h pt2/mrpt/generated.h \
+  $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) $(cuda_cas) \
   $(cuda_ci) $(cas_cuda)/ci/ci.cu $(cas_cuda)/casscf.cu df/cuda/df_jk.cu integral/cuda/integrals.cu integral/cuda/rys.cuh \
   integral/cuda/tables.py df/deferred_df.h scf/hf/cuda/resident.cu scf/hf/cuda/resident.h \
   $(cas_cuda)/options.h $(cas_cuda)/README.md casopt/orbital_extrapolation.h

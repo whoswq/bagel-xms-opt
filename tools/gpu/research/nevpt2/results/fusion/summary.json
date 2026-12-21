@@ -1,0 +1,510 @@
+{
+  "tolerance_Eh": 1e-09,
+  "sum_of_medians_s": {
+    "seconds": {
+      "base": 111.767927298,
+      "test": 10.50279106
+    },
+    "wall": {
+      "base": 521.5342801939696,
+      "test": 419.25444242171943
+    }
+  },
+  "vs_archive": {
+    "fulvene": {
+      "report": "small.json",
+      "baseline": "reference",
+      "accuracy": {
+        "ref": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.320099833421409e-12
+        },
+        "corr": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.369837824924616e-13
+        },
+        "total": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.746425474877469e-12
+        },
+        "sectors": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.2068792066297647e-13
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    },
+    "ox": {
+      "report": "medium.json",
+      "baseline": "reference",
+      "accuracy": {
+        "ref": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.092726157978177e-11
+        },
+        "corr": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.0720757614990362e-11
+        },
+        "total": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.021227712451946e-11
+        },
+        "sectors": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.3031853374201319e-11
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    },
+    "dz": {
+      "report": "medium.json",
+      "baseline": "reference",
+      "accuracy": {
+        "ref": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.944489096989855e-11
+        },
+        "corr": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7268408925019685e-12
+        },
+        "total": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.773958840407431e-11
+        },
+        "sectors": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.0063339050958575e-12
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    },
+    "naphthalene": {
+      "report": "medium.json",
+      "baseline": "reference",
+      "accuracy": {
+        "ref": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 9.561063052387908e-11
+        },
+        "corr": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.3218315331187114e-12
+        },
+        "total": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 9.691802915767767e-11
+        },
+        "sectors": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.990296898985889e-11
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    },
+    "rpsb6": {
+      "report": "rpsb6.json",
+      "baseline": "reference",
+      "accuracy": {
+        "ref": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.1154635255225e-11
+        },
+        "corr": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.404298982128239e-12
+        },
+        "total": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.8767211663071066e-11
+        },
+        "sectors": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.503108831319878e-12
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    },
+    "oxirane": {
+      "report": "small.json",
+      "baseline": "reference",
+      "accuracy": {
+        "ref": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.4726887204451486e-12
+        },
+        "corr": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.986188991054405e-13
+        },
+        "total": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.2737367544323206e-12
+        },
+        "sectors": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.893984968859286e-12
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    },
+    "watertz": {
+      "report": "small.json",
+      "baseline": "reference",
+      "accuracy": {
+        "ref": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.547473508864641e-13
+        },
+        "corr": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.6903145549918008e-14
+        },
+        "total": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.689582056016661e-13
+        },
+        "sectors": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.0796918914479647e-14
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    },
+    "tpe": {
+      "report": "tpe.json",
+      "baseline": "projected",
+      "accuracy": {
+        "ref": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "corr": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.3799628934284556e-11
+        },
+        "total": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.376054908381775e-11
+        },
+        "sectors": {
+          "checked": 8,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.1087436524448435e-11
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    }
+  },
+  "vs_scf_cpu": {
+    "acceptance": {
+      "watertz-cpu": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.2737367544323206e-13
+        },
+        "states": {
+          "checked": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 6.679101716144942e-13
+        },
+        "gaps": {
+          "checked": 30,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.268496584496461e-13
+        }
+      },
+      "fulvene-cpu": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.8758328224066645e-12
+        },
+        "states": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.320099833421409e-12
+        },
+        "gaps": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.968558980384842e-13
+        }
+      },
+      "ox-cpu": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.1095835361629725e-10
+        },
+        "states": {
+          "checked": 24,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.1581846592889633e-10
+        },
+        "gaps": {
+          "checked": 84,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.831690603168681e-11
+        }
+      },
+      "oxirane-cpu": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 7.105427357601002e-13
+        },
+        "states": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.4726887204451486e-12
+        },
+        "gaps": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.950617610826157e-12
+        }
+      },
+      "dz-cpu": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.982201400911435e-10
+        },
+        "states": {
+          "checked": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.452420737128705e-10
+        },
+        "gaps": {
+          "checked": 30,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 6.366462912410498e-12
+        }
+      },
+      "tpe-cpu": {
+        "rhf": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.18367562815547e-11
+        },
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 6.42785380478017e-10
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.630713424878195e-10
+        }
+      },
+      "naphthalene-cpu-4": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 6.821210263296962e-13
+        },
+        "states": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.2659029380301945e-10
+        },
+        "gaps": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.097966327914037e-11
+        }
+      },
+      "rpsb6-cpu": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 6.59383658785373e-10
+        },
+        "states": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 7.280505087692291e-10
+        },
+        "gaps": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.637978807091713e-12
+        }
+      },
+      "rpsb6-cpu-4": {
+        "rhf": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 6.821210263296962e-12
+        },
+        "states": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.217781679471955e-11
+        },
+        "gaps": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.092726157978177e-12
+        }
+      }
+    },
+    "diagnostic": {
+      "naphthalene-cpu": {
+        "rhf": {
+          "checked": 3,
+          "failed": 3,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.251432983437553e-09
+        },
+        "states": {
+          "checked": 9,
+          "failed": 9,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.039748091599904e-09
+        },
+        "gaps": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.029310053330846e-11
+        }
+      }
+    }
+  },
+  "errors": []
+}

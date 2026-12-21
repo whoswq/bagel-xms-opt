@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/util/cuda/runtime.cuh>
 #include <src/multi/casscf/cuda/casscf.h>
+#include <src/pt2/nevpt2/cuda/factors.h>
 #include <src/multi/casscf/cuda/plan.h>
 #include <algorithm>
 #include <chrono>

@@ -1,0 +1,13 @@
+q=17 o=0 a=4 v=9 tile=5 resident=1 max_abs=6.93889e-18 device=0 fused=0 fp64=9 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=1 o=1 a=1 v=1 tile=1 resident=1 max_abs=0 device=0 fused=0 fp64=7 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=13 o=3 a=2 v=7 tile=2 resident=0 max_abs=1.04083e-17 device=0 fused=0 fp64=43 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=11 o=5 a=3 v=9 tile=4 resident=1 max_abs=1.38778e-16 device=0 fused=0 fp64=30 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=27 o=4 a=5 v=3 tile=1 resident=1 max_abs=2.77556e-17 device=0 fused=0 fp64=51 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=31 o=7 a=10 v=33 tile=33 resident=1 max_abs=1.77636e-14 device=0 fused=0 fp64=7 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=19 o=5 a=4 v=7 tile=3 resident=1 max_abs=5.55112e-17 device=0 fused=0 fp64=30 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=17 o=0 a=4 v=9 tile=5 resident=1 max_abs=6.93889e-18 device=1 fused=3 fp64=3 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=11 o=5 a=3 v=9 tile=4 resident=1 max_abs=1.38778e-16 device=0 fused=9 fp64=12 ozaki=0 probes=0 reuse=0 ozaki_error=0 abs_fallback=0
+q=257 o=7 a=3 v=31 tile=12 resident=0 max_abs=7.95808e-13 device=1 fused=7 fp64=0 ozaki=10 probes=6 reuse=2 ozaki_error=5.48229e-16 abs_fallback=0
+q=31 o=7 a=10 v=33 tile=33 resident=1 max_abs=1.77636e-14 device=0 fused=2 fp64=0 ozaki=3 probes=3 reuse=0 ozaki_error=2.00684e-16 abs_fallback=0
+q=17 o=1 a=17 v=2 tile=2 resident=1 max_abs=3.46945e-18 device=1 fused=0 fp64=0 ozaki=7 probes=5 reuse=0 ozaki_error=1.2762e-16 abs_fallback=0
+auto max_abs=0 probes=1 fp64=9 ozaki=6 reuse=3 ratio=9.59686 ozaki_error=8.70521e-16 native_s=0.120265 auto_s=0.0437783

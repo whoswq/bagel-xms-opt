@@ -53,6 +53,10 @@ class Determinants : public Determinants_base<FCIString>,
     void load(Archive& ar, const unsigned int) {
       // links will be re-initialized by the space object
       ar >> boost::serialization::base_object<Determinants_base<FCIString>>(*this);
+      // These derived fields are absent from the archive. Leaving the
+      // default (1,1) size here underallocates batched RDM workspaces.
+      size_ = lena() * lenb();
+      compress_ = phia_ != phia_uncompressed_ || phib_ != phib_uncompressed_;
     }
 
   public:

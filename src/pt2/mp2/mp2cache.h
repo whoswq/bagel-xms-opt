@@ -129,7 +129,7 @@ class MP2Cache_ {
                   = std::vector<std::vector<std::tuple<int,int,MP2Tag<DataType>,MP2Tag<DataType>>>>())
      : naux_(naux), nocc_(nocc), nvirt_(nvirt), fullt_(fullt), tasks_(tasks), cachetable_(mpi__->size()), myrank_(mpi__->rank()) {
 
-      assert(naux_ == fullt->naux());
+      assert((!nocc_ && !fullt) || (fullt && naux_ == fullt->naux()));
 
       // if not specified make a list for static distribution of ij
       if (tasks_.empty()) {

@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <src/pt2/nevpt2/cuda/external.h>
+#include <src/util/cuda/runtime.cuh>
+#include <cmath>
+#ifdef BAGEL_GEMMUL8
+#include <gemmul8.hpp>
+#endif
+
+namespace bagel { namespace gpu { namespace nevpt2_ozaki {
+
+#ifdef BAGEL_GEMMUL8
+namespace detail {
+constexpr unsigned blocks=128, threads=256;
+constexpr size_t validation_bytes=3*blocks*sizeof(double);
+
+// Scaling squares row norms. Keep unusual exponent ranges on DGEMM and
+// never let a NaN pass through integer quantization undetected.
+static __global__ void screen(size_t n,const double* data,int* bad) {
+  bool invalid=false;
+  for (size_t i=blockIdx.x*blockDim.x+threadIdx.x;i<n;i+=blockDim.x*gridDim.x) {
+    const double v=fabs(data[i]);
+    invalid|=!(v<=0x1p400) || (v!=0. && v<0x1p-400);
+  }
+  if (__syncthreads_or(invalid) && !threadIdx.x) atomicExch(bad,1);
+}
+
+// Compare all entries of the first product for each distinct shape.
+// A fixed reduction order keeps diagnostics reproducible.
+static __global__ void compare(size_t n,const double* ref,const double* test,double* out) {
+  double x=0.,y=0.,d=0.;
+  const unsigned t=threadIdx.x;
+  for (size_t i=blockIdx.x*blockDim.x+t;i<n;i+=blockDim.x*gridDim.x) {
+    const double a=ref[i],b=test[i];
+    x+=a*a; y+=b*b; d+=(a-b)*(a-b);
+  }
+  __shared__ double sum[3][threads];
+  sum[0][t]=x; sum[1][t]=y; sum[2][t]=d;
+  __syncthreads();
+  for (unsigned r=threads/2;r;r/=2) {
+    if (t<r) {
+#pragma unroll
+      for (int j=0;j<3;++j) sum[j][t]+=sum[j][t+r];
+    }
+    __syncthreads();
+  }
+  if (!t)
+    for (int j=0;j<3;++j) out[3*blockIdx.x+j]=sum[j][0];
+}
+
+struct Event {
+  cudaEvent_t e{};
+  Event() { check(cudaEventCreate(&e)); }
+  Event(const Event&)=delete;
+  Event& operator=(const Event&)=delete;
+  ~Event() { cudaEventDestroy(e); }
+  void record() { check(cudaEventRecord(e)); }
+  float since(const Event& start) const {
+    float ms;
+    check(cudaEventElapsedTime(&ms,start.e,e));
+    return ms;
+  }
+};
+} // namespace detail
+#endif
+
+// One route per CUDA invocation. Inputs and outputs are dense, column major,
+// with B untransposed, alpha=1, beta=0 or 1. The handle uses the default
+// stream and host scalars. Budget excludes the caller's permanent buffers.
+class Route {
+  int mode_;
+  size_t budget_;
+  Buffer<unsigned char> work_;
+#ifdef BAGEL_GEMMUL8
+  struct Shape {
+    int m,n,k;
+    cublasOperation_t op;
+    bool enabled;
+  };
+  vector<Shape> shapes_;
+  const double* saved_=nullptr;
+  size_t saved_shape_=0;
+  bool supported_=false;
+  double min_work_=5.e8;
+
+  bool safe(const double* a,size_t na,const double* b,size_t nb) {
+    auto flag=reinterpret_cast<int*>(work_.p);
+    check(cudaMemsetAsync(flag,0,sizeof(int)));
+    if (na) detail::screen<<<detail::blocks,detail::threads>>>(na,a,flag);
+    detail::screen<<<detail::blocks,detail::threads>>>(nb,b,flag);
+    check(cudaGetLastError());
+    int bad;
+    check(cudaMemcpy(&bad,flag,sizeof(int),cudaMemcpyDeviceToHost));
+    device_traffic().d2h+=sizeof(int);
+    return !bad;
+  }
+  bool valid(size_t count,const double* ref,const double* test) {
+    auto scratch=reinterpret_cast<double*>(work_.p);
+    detail::compare<<<detail::blocks,detail::threads>>>(count,ref,test,scratch);
+    check(cudaGetLastError());
+    double sums[3*detail::blocks];
+    check(cudaMemcpy(sums,scratch,sizeof(sums),cudaMemcpyDeviceToHost));
+    device_traffic().d2h+=sizeof(sums);
+    double x=0.,y=0.,d=0.;
+    for (unsigned i=0;i<detail::blocks;++i) {
+      x+=sums[3*i]; y+=sums[3*i+1]; d+=sums[3*i+2];
+    }
+    if (!std::isfinite(x+y+d)) return false;
+    const double scale=std::sqrt(std::max(x,y));
+    const double err=std::sqrt(d)/std::max(1.,scale);
+    stats.ozaki_error=std::max(stats.ozaki_error,err);
+    if (err>1.e-12) return false;
+    stats.ozaki_abs_fallback+=std::sqrt(d)>1.e-12*scale;
+    return true;
+  }
+#endif
+
+public:
+  Nevpt2GemmStats stats;
+  Route(int mode,size_t scratch_bytes):mode_(mode),budget_(scratch_bytes) {
+    if (mode<0 || mode>2) throw runtime_error("invalid NEVPT2 Ozaki mode");
+#ifdef BAGEL_GEMMUL8
+    if (mode && scratch_bytes) {
+      int device,major,minor;
+      check(cudaGetDevice(&device));
+      check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
+      check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
+      supported_=(10*major+minor>=75);
+#if defined(BAGEL_NEVPT2_GPU_LAUNCH_MACS) && defined(BAGEL_NEVPT2_GPU_L2) && defined(BAGEL_NEVPT2_GPU_SM) && defined(BAGEL_NEVPT2_GPU_MIB)
+      cudaDeviceProp d{};
+      check(cudaGetDeviceProperties(&d,device));
+      // A trial includes encoding, CRT, validation and the reference
+      // multiply. Keep the portable prior when the target has changed.
+      if (d.multiProcessorCount==BAGEL_NEVPT2_GPU_SM && d.l2CacheSize==BAGEL_NEVPT2_GPU_L2 &&
+          d.totalGlobalMem/(1024*1024)==BAGEL_NEVPT2_GPU_MIB)
+        min_work_=std::max(1.e6,64.*BAGEL_NEVPT2_GPU_LAUNCH_MACS);
+#endif
+    }
+#endif
+  }
+  size_t bytes() const { return work_.count; }
+
+  // same_left is an explicit lifetime guarantee. Pointer identity alone is
+  // insufficient because streamed tiles overwrite the same storage.
+  void gemm(cublasHandle_t h,cublasOperation_t op,int m,int n,int k,
+            const double* a,const double* b,double* c,bool add=false,bool same_left=false) {
+    const double one=1.,beta=add ? 1. : 0.;
+    const int lda=op==CUBLAS_OP_N ? m : k;
+    auto native=[&] {
+      check(cublasDgemm(h,op,CUBLAS_OP_N,m,n,k,&one,a,lda,b,k,&beta,c,m));
+      ++stats.fp64_calls;
+    };
+#ifdef BAGEL_GEMMUL8
+    const bool reuse=same_left && saved_==a;
+    saved_=nullptr;
+    const size_t count=size_t(m)*n;
+    // Avoid the probe cost on skinny contractions and small edge panels.
+    // An INT8 dot of length <= 65536 fits in INT32 even at magnitude 128.
+    if (!supported_ || k>65536 || std::max(m,n)>65535 ||
+        (mode_==1 && (std::min(m,n)<128 || k<512 || double(count)*k<min_work_)))
+      return native();
+
+    size_t s=0;
+    for (;s<shapes_.size();++s) {
+      const auto& t=shapes_[s];
+      if (t.m==m && t.n==n && t.k==k && t.op==op) break;
+    }
+    const bool trial=s==shapes_.size();
+    if (trial) shapes_.push_back({m,n,k,op,false});
+    else if (!shapes_[s].enabled) return native();
+
+    // The alignment of the GEMMul8 region is invariant across all calls.
+    // The trial output lives after it and can be recycled for other shapes.
+    auto candidate=[&](void* work,double* out,bool loaded) {
+      return gemmul8::gemm<double>(h,op,CUBLAS_OP_N,m,n,k,&one,a,lda,b,k,&beta,
+                                   out,m,18,true,work,nullptr,nullptr,true,false,loaded,false);
+    };
+    const double query=candidate(nullptr,c,false).at(0);
+    const size_t tail=detail::validation_bytes+(trial ? count*sizeof(double) : 0);
+    if (!(query>0. && query<1.e12) || tail>budget_ || query>budget_-tail) return native();
+    const size_t aligned=(size_t(query)+255)&~size_t(255);
+    if (aligned>budget_-tail) return native();
+    const size_t need=tail+aligned;
+    const bool loaded=reuse && s==saved_shape_ && need<=work_.count;
+    work_.resize(need);
+    auto ws=work_.p+detail::validation_bytes;
+    if (!trial) {
+      if (!safe(a,loaded ? 0 : size_t(m)*k,b,size_t(n)*k)) return native();
+      candidate(ws,c,loaded);
+      check(cudaGetLastError());
+      stats.ozaki_reuse+=loaded;
+    } else {
+      auto tmp=reinterpret_cast<double*>(work_.p+work_.count-count*sizeof(double));
+      if (add) check(cudaMemcpyAsync(tmp,c,count*sizeof(double),cudaMemcpyDeviceToDevice));
+      detail::Event start,middle,stop;
+      start.record();
+      if (!safe(a,size_t(m)*k,b,size_t(n)*k)) return native();
+      candidate(ws,tmp,false);
+      check(cudaGetLastError());
+      middle.record();
+      native();
+      stop.record();
+      const bool pass=valid(count,c,tmp); // synchronous, includes the stop event
+      const float ozaki=middle.since(start),fp64=stop.since(middle);
+      if (!stats.ozaki_probes && ozaki>0) stats.ozaki_ratio=fp64/ozaki;
+      ++stats.ozaki_probes;
+      if (!pass) ++stats.ozaki_rejected;
+      if (!pass || (mode_==1 && !(ozaki>0 && ozaki<fp64))) return;
+      // Commit only a validated product. Keep the FP64 result on rejection.
+      check(cudaMemcpyAsync(c,tmp,count*sizeof(double),cudaMemcpyDeviceToDevice));
+      --stats.fp64_calls;
+      shapes_[s].enabled=true;
+    }
+    ++stats.ozaki_calls;
+    saved_=a;
+    saved_shape_=s;
+#else
+    (void)same_left;
+    native();
+#endif
+  }
+};
+
+} } } // namespace bagel::gpu::nevpt2_ozaki

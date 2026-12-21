@@ -39,8 +39,8 @@ void NEVPT2<double>::compute_rdm() {
     sort_indices<0,2,1,3,0,1,1,1>(r2->data(), tmp->data(), nact_, nact_, nact_, nact_);
     rdm2_ = tmp;
   }
-  // rdm 3 and 4
-  {
+  // Projected densities require the active integrals, built after Fock.
+  if (!projected_) {
     auto tmp3 = make_shared<MatType>(nact_*nact_*nact_, nact_*nact_*nact_, true);
     auto tmp4 = make_shared<MatType>(nact_*nact_*nact_*nact_, nact_*nact_*nact_*nact_, true);
     shared_ptr<const RDM<3>> r3;
@@ -94,7 +94,7 @@ void NEVPT2<complex<double>>::compute_rdm() {
 
 template<typename DataType>
 void NEVPT2<DataType>::compute_asrdm() {
-  assert(rdm1_ && rdm2_ && rdm3_ && rdm4_);
+  assert(rdm1_ && rdm2_ && rdm3_ && (rdm4_ || gram_));
   auto id2 = [this](                          const int k, const int l) { return         (        (k+nact_*l)); };
   auto id3 = [this](             const int j, const int k, const int l) { return         (j+nact_*(k+nact_*l)); };
   auto id4 = [this](const int i, const int j, const int k, const int l) { return i+nact_*(j+nact_*(k+nact_*l)); };
@@ -128,6 +128,11 @@ void NEVPT2<DataType>::compute_asrdm() {
         blas::ax_plus_y_n(fac2, ardm2->element_ptr(0, id2(j,i)), nact_*nact_, srdm3->element_ptr(id3(0,0,k),id3(k,j,i)));
       }
   sort_indices<0,2,1,3,1,1,-1,1>(ardm3->data(), srdm3->data(), nact_*nact_, nact_, nact_, nact_*nact_);
+  ardm2_ = ardm2;
+  ardm3_ = ardm3;
+  srdm2_ = srdm2;
+  srdm3_ = srdm3;
+  if (projected_) return;
   shared_ptr<MatType> ardm4 = rdm4_->clone();
   for (int h = 0; h != nact_; ++h)
     for (int g = 0; g != nact_; ++g)
@@ -147,11 +152,7 @@ void NEVPT2<DataType>::compute_asrdm() {
                 blas::ax_plus_y_n(1.0, rdm4_->element_ptr(id4(0,c,e,g),id4(b,d,f,h)), nact_, ardm4->element_ptr(id4(0,b,c,d),id4(e,f,g,h)));
             }
           }
-  ardm2_ = ardm2;
-  ardm3_ = ardm3;
   ardm4_ = ardm4;
-  srdm2_ = srdm2;
-  srdm3_ = srdm3;
 }
 
 
@@ -164,10 +165,12 @@ void NEVPT2<DataType>::compute_hrdm() {
   const double fac2 = is_same<DataType,double>::value ? 2.0 : 1.0;
 
   shared_ptr<MatType> unit = rdm1_->clone(); unit->unit();
-  shared_ptr<MatType> hrdm2 = rdm2_->copy();
+  shared_ptr<MatType> hrdm2 = optimized_ ? rdm2_->clone() : rdm2_->copy();
   shared_ptr<const MatType> hrdm1 = make_shared<MatType>(*unit*fac2 - *rdm1_);
 
-  for (int i = 0; i != nact_; ++i) {
+  if (optimized_) {
+    mrpt::hrdm2(nact_,real_ptr(rdm1_->data()),real_ptr(rdm2_->data()),real_ptr(hrdm2->data()));
+  } else for (int i = 0; i != nact_; ++i) {
     for (int j = 0; j != nact_; ++j) {
       blas::ax_plus_y_n(fac2, hrdm1->element_ptr(0,i), nact_, hrdm2->element_ptr(nact_*j, i+nact_*j));
       blas::ax_plus_y_n(1.0, rdm1_->element_ptr(0,i), nact_, hrdm2->element_ptr(nact_*j, j+nact_*i));

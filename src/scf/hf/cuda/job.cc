@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/scf/hf/cuda/job.h>
+#include <src/casopt/pt2_handoff.h>
 #include <src/scf/hf/cuda/resident.h>
 #include <src/scf/hf/cuda/options.h>
 #include <src/wfn/geometry.h>
@@ -35,13 +36,21 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     throw runtime_error("CUDA requires a molecular spherical DF-RHF single point with a fitting basis and GPU Fock");
 
   shared_ptr<const PTree> guess, cas;
+  bool host_pt2=false, adjacent=false;
   for (++it; it != blocks.end(); ++it) {
     auto block = *it;
     const auto title = to_lower(block->get<string>("title", ""));
     if (!guess && !cas && title == "active_guess") guess = block;
     else if (!cas && title == "casscf") cas = block;
+    else if (cas && title == "nevpt2") {
+      host_pt2=host_pt2 || !adjacent || !casopt::accepts_packed(*block);
+    } else if (cas && title == "save_ref") {
+      adjacent=false;
+      continue;
+    }
     else if (!guess || cas || (title != "print" && title != "save_ref"))
-      throw runtime_error("CUDA expects hf, optional active_guess with print/save_ref, then optional casscf");
+      throw runtime_error("CUDA expects hf, optional active_guess with print/save_ref, then optional casscf with save_ref or nevpt2");
+    adjacent=title=="casscf";
   }
   if (option(*hf, "compensated_df", false))
     throw runtime_error("hf.compensated_df selects the CPU reference only");
@@ -108,7 +117,9 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     host = HostDF::Immediate;
     // Spectral reuse changes the auxiliary representation for all CAS
     // transforms. Opt into it explicitly to preserve legacy trajectories.
-    if (cfg.pipeline && option(opt, "reuse_cas_df", metric_inverse != MetricInverse::Spectral) &&
+    // A single adjacent, compatible NEVPT2 can consume the device store.
+    // Reserve host DF for all other PT2 sequences, including extra roots.
+    if (!host_pt2 && cfg.pipeline && option(opt, "reuse_cas_df", metric_inverse != MetricInverse::Spectral) &&
         metric_inverse != MetricInverse::ProjectedCholesky &&
         cas->get<string>("casscf_opt.df_store", "packed_whitened") == "packed_whitened" &&
         cas->get<string>("casscf_opt.hessian", "df_projected") == "df_projected" &&
