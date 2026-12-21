@@ -2,7 +2,7 @@
 
 **这套 CAS(8,8) 对第三个单重态的描述依赖选轨道的方式。扩大到 CAS(10,10) 后，仍有一个弥散方向会显著改变小能隙。** 在优化好的 SA3-CAS(10,10) 轨道上补回这一方向，只重解 CI，$E_2-E_1$ 就从 0.00076741 增至 0.00242581 Eh。当前数据不足以认定任一空间的激发能已经收敛。
 
-对象为[合成 TPE 单体 ta](../../energy_suite.json)，176 个电子，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT。编号 $S_0,S_1,\ldots$ 表示每次计算按能量升序排列的单重态。比较不同空间时另看多电子重叠。下文区分三种实验。
+对象为[合成 TPE 单体 ta](../../diagnostic_inputs.json)，176 个电子，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT。编号 $S_0,S_1,\ldots$ 表示每次计算按能量升序排列的单重态。比较不同空间时另看多电子重叠。下文区分三种实验。
 
 - 从 [SA2 的 CPU C、CPU D、GPU D](../../abcd/results.md) 及 [SA3 的两次 GPU 计算](../gpu/README.md)读取终态，分析自然占据数与轨道成分。
 - 给定一套轨道，扩大组态空间，只重解 CI。原 CI 空间严格嵌入新空间，可直接检查能隙变化与根的对应关系。
@@ -132,7 +132,7 @@ $$ u_i\propto CC^{\mathsf T}S c_i,\qquad v_a\propto (I-CC^{\mathsf T}S-AA^{\math
 | SA3 GPU (8,8) | +2.50 至 +2.67 ×10⁻⁹ | +1.72×10⁻¹⁰ | −1.29×10⁻¹⁰ |
 | SA3 GPU (10,10) | +2.45 至 +2.47 ×10⁻⁹ | +5.80×10⁻¹² | −1.89×10⁻¹¹ |
 
-偏移取本地 CASCI 减原 `CAS_FINAL`。各态总能量及 SA3(8,8) 两个相邻能隙的偏差超过项目 $10^{-10}$ Eh 门限。这个独立模型可用于检验根序和空间敏感性，不能替代同一物理设置下的 CPU/GPU 精度验收。
+偏移取本地 CASCI 减原 `CAS_FINAL`。按现行 $10^{-9}$ Eh 绝对门限，各态总能量偏差超限，表中的相邻能隙偏差都在门限内。这个独立模型可用于检验根序和空间敏感性，不能替代同一物理设置下的 CPU/GPU 精度验收。
 
 [固定 CI](fixed_ci.py)用默认初猜解四根，再用独立随机初猜解五根。采用自旋对称的行列式表示，并逐根复查 $\langle\hat S^2\rangle$ 和未加移位的残差。全部五根试验的最大 $\langle\hat S^2\rangle$ 为 $7.12\times10^{-16}$ 以内，最大残差范数为 $9.81\times10^{-10}$ Eh。两次求解的前四根最大能量差为 $3.41\times10^{-12}$ Eh 以内。嵌套空间按占据位串直接嵌入，非嵌套的 8 与 11 轨道比较采用[完整行列式重叠](../compare.py)。全部根的能量、自然占据数、重叠和残差保存在 [fixed_ci.json](fixed_ci.json)。其中 `candidate_projection` 依次为 83、81、84、113、119 投影后、归一化前的范数平方。
 
@@ -140,7 +140,7 @@ $$ u_i\propto CC^{\mathsf T}S c_i,\qquad v_a\propto (I-CC^{\mathsf T}S-AA^{\math
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
-root=/home/cbwang/bagel-opt-gpu
+root=$BAGEL_WORK
 src=tools/gpu/research/casscf/sa3/active
 abc=$root/abcd-1220
 sa3=$root/sa3-1220/gpu

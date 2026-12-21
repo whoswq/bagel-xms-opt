@@ -74,7 +74,7 @@ done
 touch "$study/rhf/cpu-high.ready" "$study/rhf/gpu-high.ready"
 ```
 
-运行 [ABCD 队列](README.md)后可用 CPU A 快照中的 `overlap.bin` 作为共同的 `rhf/overlap.bin`。原实验使用先前导出的同一矩阵，分析时要求每个快照目录内的矩阵与之逐元素相同。在有 NumPy 的工作站上复查时，只需下载四份 RHF 输入、日志、轨道、AO 重叠矩阵及各组的 `run.log` 和 `snapshots`。原始实验目录为 `/home/cbwang/bagel-opt-gpu/abcd-1220`。分析程序不会调用 BAGEL。
+运行 [ABCD 队列](README.md)后可用 CPU A 快照中的 `overlap.bin` 作为共同的 `rhf/overlap.bin`。原实验使用先前导出的同一矩阵，分析时要求每个快照目录内的矩阵与之逐元素相同。在有 NumPy 的工作站上复查时，只需下载四份 RHF 输入、日志、轨道、AO 重叠矩阵及各组的 `run.log` 和 `snapshots`。原始实验目录为 `$BAGEL_WORK/abcd-1220`。分析程序不会调用 BAGEL。
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1

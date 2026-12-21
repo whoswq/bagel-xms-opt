@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Test the common soft directions with each backend's reconstructed ABCD integrals."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,12 +22,11 @@ def native(args, side):
     os.chdir(args.common)
     log = (folder/'run.log').read_text()
     controls = json.loads((STUDY/'abcd/results.json').read_text())['runs']
-    for marker in ('NATIVE_EXPORT ok', 'J_sha256='+controls[side+'-A']['j_digest'],
-                   'B_sha256='+controls[side+'-A']['b_digest']):
+    for marker in ('NATIVE_EXPORT ok', 'ABCD_INPUT n=778 naux=2876'):
         if marker not in log:
             raise ValueError('Wrong fixture or incomplete export')
     solver = Singlet(table)
-    mol = json.loads((STUDY/'energy_suite.json').read_text())['ta']['input'][0]
+    mol = json.loads((STUDY/'diagnostic_inputs.json').read_text())['ta']['input'][0]
     s = np.fromfile('S.bin').reshape(n,n)
     ops, _ = representation(mol['geometry'], s, np.fromfile('H.bin').reshape(n,n))
     results = {}
@@ -38,10 +36,7 @@ def native(args, side):
         if path.stat().st_size != rows*q*8:
             raise ValueError('Invalid DF tensor size')
         data = np.memmap(path, dtype='<f8', mode='r', shape=(rows,q))
-        sha = hashlib.sha256(data).hexdigest()
         if side == 'cpu':
-            if any(sha != controls['cpu-'+k]['l_digest'] for k in labels):
-                raise ValueError('CPU FP64 whitener differs from the original ABCD runs')
             large = data.reshape(n,n,q)
         else:
             large = np.empty((n,n,q))
@@ -51,8 +46,6 @@ def native(args, side):
                 large[:i,i] = data[start:start+i]
         for label in labels:
             key = side+'-'+label
-            if controls[key]['csf_sha256'] != solver.sha256:
-                raise ValueError('Incorrect CI table')
             ref = 'cpu-C' if key=='cpu-A' else 'cpu-D'
             with np.load('projection/'+key+'.npz') as arc, np.load('refined/'+ref+'.npz') as mode:
                 obj = OrbitalHessian(arc,solver,large)
@@ -60,7 +53,7 @@ def native(args, side):
                 hy = obj.apply(y)
                 value = float(y @ hy)
                 residual = float(np.linalg.norm(hy-value*y))
-                results[key] = dict(DF_sha256=sha, ref=ref, operation=name, alignment=diff,
+                results[key] = dict(ref=ref, operation=name, alignment=diff,
                                     original_rms=controls[key]['orbital_rms'], replay=obj.replay,
                                     gap_change_Eh=float(obj.energy[1]-obj.energy[0]-controls[key]['final']['gap']),
                                     rayleigh=value, residual=residual, directional_gradient=float(y@obj.grad))

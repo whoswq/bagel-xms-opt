@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from benchmark import STEP_ENERGY_ATOL_EH, STEP_ENERGY_RTOL, check_energy, check_step_energy, parse
+from benchmark import STEP_ENERGY_ATOL_EH, STEP_ENERGY_RTOL, check_step_energy, parse
 
 MACRO = re.compile(r'^\s*(\d+)\s+0\s+(-[\d.]+)\s+([\d.eE+-]+)\s+([\d.]+)\s*$', re.M)
 
@@ -234,6 +234,7 @@ def compare_snapshots(ref, test, c):
 
 def short_report(paths):
     runs = {}
+    first = None
     for path in paths:
         data, hf, current = short_run(path)
         if not runs:

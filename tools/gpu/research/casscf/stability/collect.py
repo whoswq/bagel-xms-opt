@@ -1,6 +1,5 @@
 """Collect stability diagnostics, checking finite differences and independent paths."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import numpy as np
@@ -31,8 +30,12 @@ def collect(root,study):
             key=side+'-'+case
             path=study/side/case/'snapshots'
             mo=(path/'final.mo').read_bytes()
-            ci=(path/'final.ci').read_bytes()
+            ci = np.fromfile(path/'final.ci', dtype='<f8')
+            if ci.size != 2*70*70 or not np.isfinite(ci).all():
+                raise ValueError('Invalid SA2 CI snapshot '+key)
             orig=chol@np.frombuffer(mo,dtype='<f8').reshape(92,778).T
+            if not np.isfinite(orig).all():
+                raise ValueError('Invalid MO snapshot '+key)
             reduced=load(root/'all'/(key+'.json'))
             full=load(root/'full'/(key+'.json'))
             check=load(root/'validation'/(key+'.json'))
@@ -46,8 +49,7 @@ def collect(root,study):
                     or max(abs(np.array(audit['energy'])-full['replay']['energy']))>1.e-9):
                 raise ValueError('Unreliable re-evaluation '+key)
             small=reduced['tests'][0]
-            output['cases'][key]=dict(mo_sha256=hashlib.sha256(mo).hexdigest(),
-                                      ci_sha256=hashlib.sha256(ci).hexdigest(),
+            output['cases'][key]=dict(
                                       snapshot_orthogonality=float(abs(orig.T@orig-np.eye(92)).max()),
                                       projected=reduced,full_survey=full,mode_check=check,
                                       fd_projected=validate(small['samples'],small),

@@ -57,10 +57,10 @@ $$ H_{\rm relaxed}=H_{\rm fixed}-J^\mathsf T R J,\qquad R=\frac{2}{3}\sum_{i=0}^
 
 ## 复核
 
-研究机上的 `root` 为 `/home/cbwang/bagel-opt-gpu`。以下命令在空输出目录中运行。依赖 NumPy、SciPy、已存档的闭壳和活性 MO、行列式 CI 系数及 AO 积分。首次测试为两种维度分别生成了诊断程序，整理后共用[同一个入口](../stability/stationary.py)。
+研究机上的 `root` 为 `$BAGEL_WORK`。以下命令在空输出目录中运行。依赖 NumPy、SciPy、已存档的闭壳和活性 MO、行列式 CI 系数及 AO 积分。首次测试为两种维度分别生成了诊断程序，整理后共用[同一个入口](../stability/stationary.py)。
 
 ```bash
-here="$root/next/tools/gpu/research/casscf/sa3"
+here="$root/source/tools/gpu/research/casscf/sa3"
 python="$root/gpu4study/py/bin/python"
 run="$root/sa3-1220/gpu"
 common="$root/stability-1220"

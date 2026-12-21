@@ -1,6 +1,5 @@
 """CI-relaxed orbital Hessian for the SA3 study and its ten-orbital SA2 control."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -89,11 +88,7 @@ class Averaged(Refined):
             rms=rms,
             iteration=int(step),
             orthogonality=self.orth,
-            csf_sha256=solver.sha256,
-            snapshot_sha256={
-                file: hashlib.sha256((src / file).read_bytes()).hexdigest()
-                for file in (name + '.mo', name + '.ci')
-            },
+            snapshot=name,
         )
         if macro is not None:
             self.replay['intermediate'] = True

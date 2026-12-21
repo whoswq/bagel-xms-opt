@@ -2,7 +2,7 @@
 
 **从原子初猜开始，SA3-CAS(8,8) 用时 97.68 s，SA3-CAS(10,10) 用时 169.00 s。** 在原活性空间加入 83 和 113 号轨道后，收敛时的 $S_2-S_1$ 能隙从 0.01310908 Eh 降至 0.00076741 Eh，约为原来的 1/17。这里按每步能量顺序编号，单凭能量不能判断不同活性空间中的同序态具有相同的电子结构。
 
-体系取自[原基准](../../energy_suite.json)的 TPE 合成单体，基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT，778 个球谐 AO、2876 个辅助函数。单卡 NVIDIA GeForce RTX 3090 24 GiB（GPU0），主机 Intel Xeon Silver 4310，使用物理核 8–11 共 4 核。两次计算串行，各一次。时间含 RHF、CASSCF 与研究版的轨道、CI 快照写出。只计算能量。
+体系取自[诊断输入](../../diagnostic_inputs.json)的 TPE 合成单体，基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT，778 个球谐 AO、2876 个辅助函数。单卡 NVIDIA GeForce RTX 3090 24 GiB（GPU0），主机 Intel Xeon Silver 4310，使用物理核 8–11 共 4 核。两次计算串行，各一次。时间含 RHF、CASSCF 与研究版的轨道、CI 快照写出。只计算能量。
 
 ## 初态和收敛结果
 
@@ -24,7 +24,7 @@
 | $E_2-E_0$ / Eh | 0.211454225094 | 0.214858156489 |
 | **$E_2-E_1$ / Eh** | **0.013109078428** | **0.000767411512** |
 
-两次 SA3 和控制组都在 23 步收敛 RHF，总能量为 −996.30033638090572 Eh，残差 $8.4001\times10^{-11}$。与先前[补偿 CPU-D 的 RHF](../../abcd/results.json)相差 $-5.46\times10^{-12}$ Eh。以下两组 CASSCF 输入改变了活性空间，两组能量之差反映不同模型的结果。另见[8 核 CPU 与 GPU 的 SA3-CAS(8,8) 逐态对照](../seeds/README.md)。十轨道空间只做了 CPU 的固定轨道重解与稳定性检查。
+两次 SA3 和控制组都在 23 步收敛 RHF，总能量为 −996.30033638090572 Eh，残差 $8.4001\times10^{-11}$。与先前[补偿 CPU-D 的 RHF](../../abcd/results.json)相差 $-5.46\times10^{-12}$ Eh。以下两组 CASSCF 输入改变了活性空间，两组能量之差反映不同模型的结果。另见[8 核 CPU 与 GPU 的 SA3-CAS(8,8) 逐态对照](../seeds/README.md)。此处的十轨道 CPU 测试只覆盖固定轨道重解和稳定性检查。后续的[独立 CPU 精修](../cpu/README.md)使用 CPU D 起点。
 
 ## 耗时和自适应精度
 
@@ -82,7 +82,7 @@ RHF 表列准备阶段的分项计时。CASSCF 迭代总计来自 `CASOPT_PROF.t
 | CAS(8,8) | [配置](full/input.json) | [CSV](full/trajectory.csv) | [JSON](full/results.json) |
 | CAS(10,10) | [配置](expanded/input.json) | [CSV](expanded/trajectory.csv) | [JSON](expanded/results.json) |
 
-集群目录为 `/home/cbwang/bagel-opt-gpu/sa3-1220/gpu`。两次计算共用 `build/measure`，以 `fast-spectral-1220/build/linkv2.sh` 增量链接。研究用 [solver.py](solver.py) 从 [ABCD 诊断器](../../abcd/generate.py)生成三态输出，仅增加诊断，未修改生产算法。初态和终态的完整列主序 FP64 轨道保存在 `initial.bin`、`final.bin`。每个宏步的占据轨道及三态行列式系数保存在 `snapshots/`，同时保留 AO 重叠矩阵和自旋串次序。
+集群目录为 `$BAGEL_WORK/sa3-1220/gpu`。两次计算共用 `build/measure`，以 `fast-spectral-1220/build/linkv2.sh` 增量链接。研究用 [solver.py](solver.py) 从 [ABCD 诊断器](../../abcd/generate.py)生成三态输出，仅增加诊断，未修改生产算法。初态和终态的完整列主序 FP64 轨道保存在 `initial.bin`、`final.bin`。每个宏步的占据轨道及三态行列式系数保存在 `snapshots/`，同时保留 AO 重叠矩阵和自旋串次序。
 
 在集群的上述目录中，令 `here` 为本报告所在源码目录的绝对路径，即可重新核验已有结果，输出目录须为新目录。绘图只读取对应的 CSV。
 

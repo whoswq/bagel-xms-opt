@@ -33,4 +33,4 @@ python3 tools/csf_table/generate_bgcsf.py --norb 10 --nelec 12 --out cas12-10.bg
 | [04_namd_session_atom_following.json](04_namd_session_atom_following.json) | `Fulvene \| SA3-CAS(6,6)-XMSCASPT2 / cc-pvdz (DF:cc-pvdz-jkfit)` | Persistent in-memory 2-frame `namd_session` using strict **Atomic-Following Orbital Transfer (`load_ref` with `continue_geom: false`, 原子随动轨道传递)**, Cayley/ASPC MO extrapolation, Givens CI transport, roofline-gated physical PT2 amplitude transport, Z-CASSCF transport, and `zthresh = 1e-10`. |
 | [05_namd_self_test.json](05_namd_self_test.json) | Minimal built-in self-test (`sto-3g`) | Verifies `cross_ovlp_calls == 0`, 3rd-order Cayley MO extrapolation, 4-index amplitude rotation invariance, and `sigma_min` fallback guards. |
 
-For every parameter's defaults and bounds, see [docs/xms_opt/JSON_REFERENCE.md](../../docs/xms_opt/JSON_REFERENCE.md).
+For every parameter's defaults and bounds, see [docs/xms-opt/JSON_REFERENCE.md](../../docs/xms-opt/JSON_REFERENCE.md).

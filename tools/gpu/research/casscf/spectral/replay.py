@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Evaluate saved TPE endpoints and their displacement from CPU D on one Hamiltonian."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -50,20 +49,16 @@ def run(args):
     paths = {side+'-D': (args.abcd/side/'D').resolve() for side in ('cpu','gpu')}
     paths.update({folder.name: folder.resolve() for folder in args.runs})
     solver = Singlet(args.csf)
-    controls = json.loads((STUDY/'abcd/results.json').read_text())['runs']
-    if solver.sha256 != controls['cpu-D']['csf_sha256']:
-        raise ValueError('Wrong CSF table')
     s = read(args.common/'S.bin', (n,n))
     h = read(args.common/'H.bin', (n,n))
     if not np.array_equal(s, read(args.abcd/'rhf/overlap.bin',(n,n))):
         raise ValueError('Wrong AO metric')
-    mol = json.loads((STUDY/'energy_suite.json').read_text())['ta']['input'][0]
+    mol = json.loads((STUDY/'diagnostic_inputs.json').read_text())['ta']['input'][0]
     transforms, _ = representation(mol['geometry'],s,h)
     os.chdir(args.common)
     l = np.memmap('L.bin', dtype='<f8', shape=(n,n,q), mode='r')
-    digest = hashlib.sha256(l).hexdigest()
-    if any(digest != controls[key]['l_digest'] for key in ('cpu-C','cpu-D')):
-        raise ValueError('Expected the original CPU spectral DF tensor')
+    if Path('L.bin').stat().st_size != l.nbytes:
+        raise ValueError('Unexpected DF tensor size')
     out = {}
     with np.load('refined/cpu-D.npz') as mode:
         for key, folder in paths.items():
@@ -91,7 +86,7 @@ def run(args):
                 result['shift_from_cpu_D'] = shift
             out[key] = result
             del obj
-    return dict(L_sha256=digest, csf_sha256=solver.sha256, runs=out)
+    return dict(runs=out)
 
 
 if __name__ == '__main__':

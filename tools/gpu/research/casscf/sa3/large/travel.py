@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Project actual late SA3 macro displacements on a CI-relaxed low orbital mode."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -15,9 +14,6 @@ def analyze(run, mode, meta, steps):
     src = run/'snapshots'
     ref = report['replay']
     start = ref['iteration']
-    for name, sha in ref['snapshot_sha256'].items():
-        if hashlib.sha256((src/name).read_bytes()).hexdigest() != sha:
-            raise ValueError('Unexpected reference MO or CI snapshot')
     d = np.load(mode)
     s = np.fromfile(src/'overlap.bin',dtype='<f8').reshape(778,778)
     dual = d['coeff'].T @ s

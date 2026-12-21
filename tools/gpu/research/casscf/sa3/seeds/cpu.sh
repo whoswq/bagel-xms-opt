@@ -27,7 +27,7 @@ if not cas['abcd_spectral'] or cas['nstate']!=2 or cas['nact']!=8 or cas['casscf
 cas['nstate']=3
 Path('input.json').write_text(json.dumps(data,indent=2))
 PY
-sha256sum "$exe" input.json >before.sha256
+
 exec 9>"$lock"
 flock 9
 trap 'echo $? >exit.txt' EXIT
@@ -37,5 +37,5 @@ grep -q 'Second-order optimization converged.' run.log
 grep -q '^ABCD_FINAL ' run.log
 grep -q '^ABCD_WHITE ' run.log
 if grep -q 'EXCEPTION RAISED' run.log; then exit 2; fi
-sha256sum run.log initial.bin final.bin snapshots/{final.mo,final.ci,alpha.txt,beta.txt,overlap.bin} >after.sha256
+
 date -Is

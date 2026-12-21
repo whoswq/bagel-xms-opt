@@ -5,7 +5,6 @@
 #include <src/wfn/reference.h>
 #include <src/mat1e/overlap.h>
 #include <src/util/f77.h>
-#include <openssl/sha.h>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -17,15 +16,6 @@ CasDFLease abcd_lease(const double*, const double*, const double*, int, int, dou
 }
 namespace abcd {
 
-inline std::string digest(const double* x, size_t count) {
-  unsigned char hash[SHA256_DIGEST_LENGTH];
-  if (!SHA256(reinterpret_cast<const unsigned char*>(x), count*sizeof(double), hash))
-    throw std::runtime_error("ABCD input hashing failed");
-  std::ostringstream s;
-  for (unsigned char h : hash) s << std::hex << std::setfill('0') << std::setw(2) << int(h);
-  return s.str();
-}
-
 // Real, single-rank research fixture. Replace raw B by W B and data2 by I.
 // Later raw and packed transforms then use one consistent auxiliary basis.
 class Fit final : public detail::LocalFit {
@@ -36,8 +26,7 @@ class Fit final : public detail::LocalFit {
         block_[0]->size()!=size_t(naux_)*nindex1_*nindex2_)
       throw std::runtime_error("ABCD needs a local complete DF tensor");
     std::cout << "ABCD_INPUT n=" << nindex1_ << " naux=" << naux_
-              << " J_sha256=" << digest(data2_->data(),data2_->size())
-              << " B_sha256=" << digest(block_[0]->data(),block_[0]->size()) << std::endl;
+              << " J_elements=" << data2_->size() << " B_elements=" << block_[0]->size() << std::endl;
   }
 
   std::shared_ptr<DFDist> device(double cutoff, double fraction, bool spectral) const {
@@ -83,7 +72,7 @@ class Fit final : public detail::LocalFit {
     std::vector<double> m(qq), mh, ml;
     if (!spectral) {
       dgemm_("N","T",q,q,q,1.,v,q,v,q,0.,m.data(),q);
-      std::cout << "ABCD_SYMMETRIC sha256=" << digest(m.data(),m.size()) << std::endl;
+      std::cout << "ABCD_SYMMETRIC n=" << naux_ << std::endl;
     } else {
       mh.resize(qq);
       ml.resize(qq);
@@ -130,7 +119,7 @@ class Fit final : public detail::LocalFit {
         width=0;
       }
     }
-    std::cout << "ABCD_WHITE sha256=" << digest(raw,block_[0]->size()) << std::endl;
+    std::cout << "ABCD_WHITE elements=" << block_[0]->size() << std::endl;
   }
 };
 
@@ -150,7 +139,7 @@ inline std::shared_ptr<Reference> prepare(std::shared_ptr<const Geometry> g,
   id.unit();
   const double defect=(*c % s * *c - id).rms();
   if (!(defect<=1.e-10)) throw std::runtime_error("Invalid ABCD RHF orbital orthogonality");
-  std::cout << "ABCD_MO sha256=" << digest(c->data(),c->size())
+  std::cout << "ABCD_MO elements=" << c->size()
             << " orthogonality_rms=" << std::scientific << defect << std::fixed << std::endl;
   std::ofstream out;
   out.exceptions(std::ios::badbit | std::ios::failbit);

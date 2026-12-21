@@ -1,0 +1,527 @@
+{
+  "dz": {
+    "before": {
+      "device": {
+        "name": "NVIDIA GeForce RTX 3090"
+      },
+      "launches": 395347,
+      "kernel_sum_s": 14.982008789000002,
+      "selected": {
+        "sytrd4_cta": {
+          "calls": 2387,
+          "seconds": 2.810612277
+        }
+      },
+      "top": [
+        {
+          "kernel": "void sytrd4_cta<sytrd_params<double, (int)16, (int)32, (int)128, (int)32, (int)0, (int)1, (int)2>, (int)1>(int, T1::data_type *, int, T1::pod_type *, T1::pod_type *, T1::data_type *, int)",
+          "calls": 1057,
+          "seconds": 2.4883259690000004
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_64x32_16x4_tn_align1>(T1::Params)",
+          "calls": 1159,
+          "seconds": 1.233434445
+        },
+        {
+          "kernel": "void bagel::gpu::ci_matrix::spmm<(int)5>(int, const uint2 *, const unsigned short *, const double *, const double *, double *)",
+          "calls": 1465,
+          "seconds": 1.198514182
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::load_mma::multiply<(int)32, (int)64, (bool)1, (int)8, (bool)1, (int)4, (int)13, bagel::gpu::oz2::load_mma::ShortEncoder<(int)13>>(const double *, const short *, const uint2 *, std::conditional<T6==(int)0, unsigned int *, bagel::gpu::oz2::load_mma::FinalOutput>::type, int, int, int, int, int, int, bagel::gpu::oz2::imul::Divisors)",
+          "calls": 527,
+          "seconds": 1.042189201
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_tn_align1>(T1::Params)",
+          "calls": 6617,
+          "seconds": 0.551611517
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_128x64_128x3_tn_align16>(T1::Params)",
+          "calls": 3658,
+          "seconds": 0.525900995
+        },
+        {
+          "kernel": "void ormtr_gerc<double, (int)5, (int)3, (int)1>(int, const T1 *, int, int, T1 *, unsigned long, const T1 *, int, const T1 *)",
+          "calls": 111300,
+          "seconds": 0.463418321
+        },
+        {
+          "kernel": "bagel::gpu::ci_dav::reduce_ritz(double *, double *, int)",
+          "calls": 1244,
+          "seconds": 0.404371262
+        },
+        {
+          "kernel": "void ormtr_gemv_c<double, (int)4>(int, int, const T1 *, unsigned long, const T1 *, int, T1 *)",
+          "calls": 111300,
+          "seconds": 0.4040687
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_nn_align1>(T1::Params)",
+          "calls": 15733,
+          "seconds": 0.339284007
+        }
+      ],
+      "trace": "dz-trace",
+      "log_sha256": "90415356fe7396e8287cf499f04a7fe816e68b38fa24484ea26cadc9afc1b796",
+      "input_sha256": "e6bcd8a584adade85c245d28dcad269843882b4619fac72ed8213c92488848ca",
+      "plan": [
+        [
+          "incremental",
+          "split",
+          "fused"
+        ]
+      ],
+      "calibration": "sm=82 l2_bytes=6291456 copy_GBs=778.26 fp64_GFLOPs=480.95 int8_GOPs=164495.10 launch_us=4.53"
+    },
+    "after": {
+      "device": {
+        "name": "NVIDIA GeForce RTX 3090"
+      },
+      "launches": 109024,
+      "kernel_sum_s": 8.521775766000001,
+      "selected": {
+        "sytrd4_cta": {
+          "calls": 565,
+          "seconds": 0.11650906800000001
+        }
+      },
+      "top": [
+        {
+          "kernel": "void bagel::gpu::oz2::load_mma::multiply<(int)32, (int)64, (bool)1, (int)8, (bool)1, (int)4, (int)13, bagel::gpu::oz2::load_mma::ShortEncoder<(int)13>>(const double *, const short *, const uint2 *, std::conditional<T6==(int)0, unsigned int *, bagel::gpu::oz2::load_mma::FinalOutput>::type, int, int, int, int, int, int, bagel::gpu::oz2::imul::Divisors)",
+          "calls": 527,
+          "seconds": 1.056446558
+        },
+        {
+          "kernel": "void bagel::gpu::ci_matrix::spmm<(int)5>(int, const uint2 *, const unsigned short *, const double *, const double *, double *)",
+          "calls": 955,
+          "seconds": 0.801028823
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_128x64_128x3_tn_align16>(T1::Params)",
+          "calls": 3658,
+          "seconds": 0.5289364160000001
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_tn_align1>(T1::Params)",
+          "calls": 5310,
+          "seconds": 0.49881149900000005
+        },
+        {
+          "kernel": "bagel::gpu::ci_dav::reduce_ritz(double *, double *, int)",
+          "calls": 1465,
+          "seconds": 0.421961179
+        },
+        {
+          "kernel": "bagel::gpu::ci_dav::low_ritz(const double *, double *, double *, int)",
+          "calls": 1465,
+          "seconds": 0.34276927100000004
+        },
+        {
+          "kernel": "void bagel::gpu::cas_raw_half<(int)16, (bool)0>(const double *, const double *, unsigned long, const double *, double *, int, int, int, int, int)",
+          "calls": 62,
+          "seconds": 0.316335079
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_nn_align1>(T1::Params)",
+          "calls": 13911,
+          "seconds": 0.295984635
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::reduction::streamed::multiply<(int)64, (int)3>(const double *, int, int, int, const short *, const uint2 *, int *, int)",
+          "calls": 530,
+          "seconds": 0.21805174300000002
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_256x128_64x3_tn_align16>(T1::Params)",
+          "calls": 959,
+          "seconds": 0.18654615500000002
+        }
+      ],
+      "trace": "dz-new-trace",
+      "log_sha256": "bdc68a5ab2ea4d22c8de2fe09ae1541529afb8b387788af7da8af99a7b3e178a",
+      "input_sha256": "e6bcd8a584adade85c245d28dcad269843882b4619fac72ed8213c92488848ca",
+      "plan": [
+        [
+          "incremental",
+          "split",
+          "fused"
+        ]
+      ],
+      "calibration": "sm=82 l2_bytes=6291456 copy_GBs=773.19 fp64_GFLOPs=481.22 int8_GOPs=165624.23 launch_us=4.53"
+    }
+  },
+  "rpsb6": {
+    "before": {
+      "device": {
+        "name": "NVIDIA GeForce RTX 3090"
+      },
+      "launches": 128537,
+      "kernel_sum_s": 44.008906729,
+      "selected": {
+        "ci_sigma::diagonal": {
+          "calls": 32,
+          "seconds": 6.876725086
+        }
+      },
+      "top": [
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_64x32_16x4_nn_align1>(T1::Params)",
+          "calls": 952,
+          "seconds": 13.624540479
+        },
+        {
+          "kernel": "bagel::gpu::ci_sigma::diagonal(int, int, bagel::gpu::ci_sigma::Csr, const double *, const double *, double *)",
+          "calls": 32,
+          "seconds": 6.876725086
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::load_mma::multiply<(int)32, (int)96, (bool)1, (int)12, (bool)1, (int)4, (int)13, bagel::gpu::oz2::load_mma::ShortEncoder<(int)13>>(const double *, const short *, const uint2 *, std::conditional<T6==(int)0, unsigned int *, bagel::gpu::oz2::load_mma::FinalOutput>::type, int, int, int, int, int, int, bagel::gpu::oz2::imul::Divisors)",
+          "calls": 286,
+          "seconds": 4.357695734
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_256x128_64x3_tn_align16>(T1::Params)",
+          "calls": 2879,
+          "seconds": 1.48705594
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_128x64_128x3_tn_align16>(T1::Params)",
+          "calls": 3792,
+          "seconds": 1.435883669
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_64x64_16x4_tn_align1>(T1::Params)",
+          "calls": 330,
+          "seconds": 1.13113318
+        },
+        {
+          "kernel": "void bagel::gpu::cas_raw_half<(int)16, (bool)0>(const double *, const double *, unsigned long, const double *, double *, int, int, int, int, int)",
+          "calls": 33,
+          "seconds": 1.0707887040000001
+        },
+        {
+          "kernel": "void bagel::gpu::ci_gram::partial<(bool)1>(int, int, int, const double *, unsigned long, const double *, unsigned long, double *, int)",
+          "calls": 33,
+          "seconds": 0.8268115540000001
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_tn_align1>(T1::Params)",
+          "calls": 3174,
+          "seconds": 0.7823136
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::reduction::streamed::multiply<(int)96, (int)3>(const double *, int, int, int, const short *, const uint2 *, int *, int)",
+          "calls": 865,
+          "seconds": 0.774815896
+        }
+      ],
+      "trace": "rpsb6-trace",
+      "log_sha256": "c830de0819ae349fc6f34f42b6f41dcbd946880cd273a5eeddc6ef6d86c5017c",
+      "input_sha256": "94e48a1db1e66823b2138fff206be4de05f0163f6e38f001a99c000dcd90a070",
+      "plan": [
+        [
+          "incremental",
+          "split",
+          "fused"
+        ]
+      ],
+      "calibration": "sm=82 l2_bytes=6291456 copy_GBs=747.65 fp64_GFLOPs=484.89 int8_GOPs=167471.24 launch_us=7.11"
+    },
+    "after": {
+      "device": {
+        "name": "NVIDIA GeForce RTX 3090"
+      },
+      "launches": 79043,
+      "kernel_sum_s": 32.546590359,
+      "selected": {
+        "ci_sigma::diagonal": {
+          "calls": 32,
+          "seconds": 0.756852442
+        }
+      },
+      "top": [
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_64x32_16x4_nn_align1>(T1::Params)",
+          "calls": 797,
+          "seconds": 10.724776891000001
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::load_mma::multiply<(int)32, (int)96, (bool)1, (int)12, (bool)1, (int)4, (int)13, bagel::gpu::oz2::load_mma::ShortEncoder<(int)13>>(const double *, const short *, const uint2 *, std::conditional<T6==(int)0, unsigned int *, bagel::gpu::oz2::load_mma::FinalOutput>::type, int, int, int, int, int, int, bagel::gpu::oz2::imul::Divisors)",
+          "calls": 285,
+          "seconds": 4.374387328
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_256x128_64x3_tn_align16>(T1::Params)",
+          "calls": 2879,
+          "seconds": 1.488563386
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_128x64_128x3_tn_align16>(T1::Params)",
+          "calls": 3787,
+          "seconds": 1.4440473610000002
+        },
+        {
+          "kernel": "void bagel::gpu::cas_raw_half<(int)16, (bool)0>(const double *, const double *, unsigned long, const double *, double *, int, int, int, int, int)",
+          "calls": 33,
+          "seconds": 1.0821358920000002
+        },
+        {
+          "kernel": "void bagel::gpu::ci_gram::partial<(bool)1>(int, int, int, const double *, unsigned long, const double *, unsigned long, double *, int)",
+          "calls": 33,
+          "seconds": 0.830550541
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::reduction::streamed::multiply<(int)96, (int)3>(const double *, int, int, int, const short *, const uint2 *, int *, int)",
+          "calls": 862,
+          "seconds": 0.777048034
+        },
+        {
+          "kernel": "bagel::gpu::ci_sigma::diagonal(int, int, bagel::gpu::ci_sigma::Csr, const double *, const double *, double *, unsigned char *)",
+          "calls": 32,
+          "seconds": 0.756852442
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::project::packed::packed_product<(int)6, (bool)1>(const uint4 *, const uint2 *, unsigned int *, int, int, int, bagel::gpu::oz2::imul::Divisors)",
+          "calls": 287,
+          "seconds": 0.6809009690000001
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_tn_align1>(T1::Params)",
+          "calls": 2793,
+          "seconds": 0.66960847
+        }
+      ],
+      "trace": "rpsb6-new-trace",
+      "log_sha256": "5fbe7023e7aa40d2b394324d212e56cb31abbb1fc982a5e2cb630844f2e8d1a9",
+      "input_sha256": "94e48a1db1e66823b2138fff206be4de05f0163f6e38f001a99c000dcd90a070",
+      "plan": [
+        [
+          "incremental",
+          "split",
+          "cublas"
+        ]
+      ],
+      "calibration": "sm=82 l2_bytes=6291456 copy_GBs=751.31 fp64_GFLOPs=481.20 int8_GOPs=161647.25 launch_us=53.92"
+    }
+  },
+  "oxirane": {
+    "before": {
+      "device": {
+        "name": "NVIDIA GeForce RTX 3090"
+      },
+      "launches": 186844,
+      "kernel_sum_s": 11.106723148,
+      "selected": {},
+      "top": [
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_64x32_16x4_tn_align1>(T1::Params)",
+          "calls": 1642,
+          "seconds": 5.3715104380000005
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_tn_align1>(T1::Params)",
+          "calls": 15244,
+          "seconds": 1.3105326190000002
+        },
+        {
+          "kernel": "bagel::gpu::cas_aux_rows(const double *, const int *, double *, int, int)",
+          "calls": 1641,
+          "seconds": 0.652592841
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_32x32_16x5_nn_align1>(T1::Params)",
+          "calls": 39953,
+          "seconds": 0.6090098460000001
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884gemm_64x32_16x4_nn_align1>(T1::Params)",
+          "calls": 1496,
+          "seconds": 0.463059321
+        },
+        {
+          "kernel": "void gemmSN_kernel_int32<(int)256, (int)32, (int)4, (int)8, (int)8, (int)1, (bool)1, (int)8, cublasGemvTensorStridedBatched<const signed char>, cublasGemvTensorStridedBatched<const int>, cublasGemvTensorStridedBatched<int>>(cublasGemmSmallNParams<T9, T10, T11, int>)",
+          "calls": 3013,
+          "seconds": 0.284813539
+        },
+        {
+          "kernel": "bagel::gpu::ci_tr::rfo(int, int, double, const double *, const double *, const double *, const double *, double *, bagel::gpu::ci_tr::Result *)",
+          "calls": 1450,
+          "seconds": 0.257904943
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_d884syrk_lower_32x32_16x5_tn_align1>(T1::Params)",
+          "calls": 147,
+          "seconds": 0.202863321
+        },
+        {
+          "kernel": "void gemmul8::scaling::fast::scaling_colwise<double, (gemmul8::Backend)0, (unsigned int)13, (cublasFillMode_t)2, (cublasDiagType_t)0, (bool)0, (bool)0, unsigned int, const double *, unsigned long, gemmul8::common::matptr_type<signed char, (bool)0>, unsigned long, unsigned long, short *>(T8...)",
+          "calls": 3283,
+          "seconds": 0.14089372
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_128x64_128x3_tn_align16>(T1::Params)",
+          "calls": 3747,
+          "seconds": 0.13439615400000002
+        }
+      ],
+      "trace": "oxirane-trace",
+      "log_sha256": "07cde6fb2b889ffe0eb983aaf16189104ac1a7d8a93afc484026eaf2a79345fb",
+      "input_sha256": "5cdbc7760550c456dbea31f84a7b1ed52a4a205757449aaca0835cdec41b6d62",
+      "plan": [
+        [
+          "incremental",
+          "split",
+          "cublas"
+        ]
+      ],
+      "calibration": "sm=82 l2_bytes=6291456 copy_GBs=628.22 fp64_GFLOPs=484.86 int8_GOPs=170719.75 launch_us=9.97"
+    }
+  },
+  "tpe": {
+    "before": {
+      "device": {
+        "name": "NVIDIA GeForce RTX 3090"
+      },
+      "launches": 38755,
+      "kernel_sum_s": 13.484485604000001,
+      "selected": {},
+      "top": [
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_256x128_64x3_tn_align16>(T1::Params)",
+          "calls": 3499,
+          "seconds": 3.1380246130000002
+        },
+        {
+          "kernel": "void gemmul8::scaling::fast::scaling_colwise<double, (gemmul8::Backend)0, (unsigned int)20, (cublasFillMode_t)2, (cublasDiagType_t)0, (bool)0, (bool)0, unsigned int, const double *, unsigned long, gemmul8::common::matptr_type<signed char, (bool)0>, unsigned long, unsigned long, short *>(T8...)",
+          "calls": 1356,
+          "seconds": 1.8808765120000002
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_128x64_128x3_tn_align16>(T1::Params)",
+          "calls": 5917,
+          "seconds": 1.32576946
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::load_mma::multiply<(int)32, (int)96, (bool)1, (int)12, (bool)1, (int)2, (int)13, bagel::gpu::oz2::load_mma::ShortEncoder<(int)13>>(const double *, const short *, const uint2 *, std::conditional<T6==(int)0, unsigned int *, bagel::gpu::oz2::load_mma::FinalOutput>::type, int, int, int, int, int, int, bagel::gpu::oz2::imul::Divisors)",
+          "calls": 24,
+          "seconds": 1.129468356
+        },
+        {
+          "kernel": "bagel::gpu::rhf::oz2::inflate(const double *, int, const int *, int, double *)",
+          "calls": 348,
+          "seconds": 0.5559524410000001
+        },
+        {
+          "kernel": "void bagel::gpu::cas_raw_half<(int)16, (bool)0>(const double *, const double *, unsigned long, const double *, double *, int, int, int, int, int)",
+          "calls": 3,
+          "seconds": 0.312832482
+        },
+        {
+          "kernel": "void gemmul8::undo_scaling::undo_scaling_kernel_special<double, (gemmul8::Backend)0, (unsigned int)20, (cublasFillMode_t)2, (bool)0, (int)1, (int)0, (bool)0, (bool)1, (bool)0, (bool)0>(unsigned int, unsigned int, const std::conditional<gemmul8::common::isComplex, gemmul8::common::backend_traits<T2>::midx2, gemmul8::common::backend_traits<T2>::mid>::type *, unsigned long, unsigned long, T1 *, unsigned long, gemmul8::undo_scaling::crt_tail<T2>, const short *, const short *)",
+          "calls": 504,
+          "seconds": 0.27288138
+        },
+        {
+          "kernel": "void gemv2T_kernel_val<int, int, double, double, double, double, (int)128, (int)16, (int)4, (int)4, (bool)0, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<double>, double>>(T13, T6, T6)",
+          "calls": 528,
+          "seconds": 0.27058765100000004
+        },
+        {
+          "kernel": "void gemv2N_kernel<int, int, double, double, double, double, (int)128, (int)1, (int)2, (int)2, (int)1, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<double>, double>>(T13)",
+          "calls": 529,
+          "seconds": 0.256500024
+        },
+        {
+          "kernel": "_Z10sytrd4_gpuI12sytrd_paramsIdLi32ELi8ELi512ELi32ELi16ELi1ELi2EEEviPNT_9data_typeEiiPNS2_8pod_typeES4_iiiiS4_PjS4_S4_iii",
+          "calls": 348,
+          "seconds": 0.184520081
+        }
+      ],
+      "trace": "tpe-trace",
+      "log_sha256": "7536c7a1d3c77371a6a73a0c1ff850e9de0f23e2919313b46644deb62cdbf80e",
+      "input_sha256": "ef5eed1dee0f8588da1fb31abb12a25aeba80a9ff7898f2c0b136acd27e9d30d",
+      "plan": [
+        [
+          "incremental",
+          "split",
+          "fused"
+        ]
+      ],
+      "calibration": "sm=82 l2_bytes=6291456 copy_GBs=762.97 fp64_GFLOPs=484.24 int8_GOPs=166162.47 launch_us=6.79"
+    },
+    "after": {
+      "device": {
+        "name": "NVIDIA GeForce RTX 3090"
+      },
+      "launches": 38936,
+      "kernel_sum_s": 13.539278502,
+      "selected": {},
+      "top": [
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_256x128_64x3_tn_align16>(T1::Params)",
+          "calls": 3499,
+          "seconds": 3.139583362
+        },
+        {
+          "kernel": "void gemmul8::scaling::fast::scaling_colwise<double, (gemmul8::Backend)0, (unsigned int)20, (cublasFillMode_t)2, (cublasDiagType_t)0, (bool)0, (bool)0, unsigned int, const double *, unsigned long, gemmul8::common::matptr_type<signed char, (bool)0>, unsigned long, unsigned long, short *>(T8...)",
+          "calls": 1356,
+          "seconds": 1.897632688
+        },
+        {
+          "kernel": "void cutlass::Kernel2<cutlass_80_tensorop_i16832gemm_s8_128x64_128x3_tn_align16>(T1::Params)",
+          "calls": 5917,
+          "seconds": 1.338802611
+        },
+        {
+          "kernel": "void bagel::gpu::oz2::load_mma::multiply<(int)32, (int)96, (bool)1, (int)12, (bool)1, (int)2, (int)13, bagel::gpu::oz2::load_mma::ShortEncoder<(int)13>>(const double *, const short *, const uint2 *, std::conditional<T6==(int)0, unsigned int *, bagel::gpu::oz2::load_mma::FinalOutput>::type, int, int, int, int, int, int, bagel::gpu::oz2::imul::Divisors)",
+          "calls": 24,
+          "seconds": 1.133078029
+        },
+        {
+          "kernel": "bagel::gpu::rhf::oz2::inflate(const double *, int, const int *, int, double *)",
+          "calls": 348,
+          "seconds": 0.5560036340000001
+        },
+        {
+          "kernel": "void bagel::gpu::cas_raw_half<(int)16, (bool)0>(const double *, const double *, unsigned long, const double *, double *, int, int, int, int, int)",
+          "calls": 3,
+          "seconds": 0.31380312400000004
+        },
+        {
+          "kernel": "void gemmul8::undo_scaling::undo_scaling_kernel_special<double, (gemmul8::Backend)0, (unsigned int)20, (cublasFillMode_t)2, (bool)0, (int)1, (int)0, (bool)0, (bool)1, (bool)0, (bool)0>(unsigned int, unsigned int, const std::conditional<gemmul8::common::isComplex, gemmul8::common::backend_traits<T2>::midx2, gemmul8::common::backend_traits<T2>::mid>::type *, unsigned long, unsigned long, T1 *, unsigned long, gemmul8::undo_scaling::crt_tail<T2>, const short *, const short *)",
+          "calls": 504,
+          "seconds": 0.272984222
+        },
+        {
+          "kernel": "void gemv2T_kernel_val<int, int, double, double, double, double, (int)128, (int)16, (int)4, (int)4, (bool)0, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<double>, double>>(T13, T6, T6)",
+          "calls": 528,
+          "seconds": 0.272183182
+        },
+        {
+          "kernel": "void gemv2N_kernel<int, int, double, double, double, double, (int)128, (int)1, (int)2, (int)2, (int)1, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<const double>, cublasGemvTensorStridedBatched<double>, double>>(T13)",
+          "calls": 529,
+          "seconds": 0.25619325200000004
+        },
+        {
+          "kernel": "_Z10sytrd4_gpuI12sytrd_paramsIdLi32ELi8ELi512ELi32ELi16ELi1ELi2EEEviPNT_9data_typeEiiPNS2_8pod_typeES4_iiiiS4_PjS4_S4_iii",
+          "calls": 348,
+          "seconds": 0.18633881000000002
+        }
+      ],
+      "trace": "tpe-final-trace",
+      "log_sha256": "1729ec180d9f65f2d7ab9025587819018854cbaa62ddf21de553f8ecfdf89512",
+      "input_sha256": "39f4df4e4909ebc928a0920cfd0d436b21ddfc4cb297fad1629a950aebe8d724",
+      "plan": [
+        [
+          "incremental",
+          "split",
+          "cublas"
+        ]
+      ],
+      "calibration": "sm=82 l2_bytes=6291456 copy_GBs=782.42 fp64_GFLOPs=481.21 int8_GOPs=162712.80 launch_us=7.02 launch_min_us=6.98 launch_max_us=54.73"
+    }
+  }
+}

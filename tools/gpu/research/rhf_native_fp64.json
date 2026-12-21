@@ -1,6 +1,6 @@
 {
   "date": "2026-12-20",
-  "input": "casscf/energy_suite.json ta.input[0:2]",
+  "input": "casscf/diagnostic_inputs.json ta.input[0:2]",
   "gpu_options": {
     "enabled": true,
     "device": 0,
@@ -43,7 +43,7 @@
   "gpu_work": "S, T, V, two- and three-center integrals, metric DSYEVD + DSYRK, DGEMM whitening, DGEMV Coulomb, DGEMM + DSYRK exchange, AO orthogonalization, orbital products, diagonalization, DIIS, energy and residual",
   "host_work": "Atomic density guess, T + V addition, nuclear repulsion, scheduling, cutoff and convergence control, orbital export, reporting",
   "build": "Incremental CUDA build linked with GEMMul8. A diagnostic copy of rhf_cuda.cc exports the unmodified orbitals after resident convergence.",
-  "cluster_path": "/home/cbwang/bagel-opt-gpu/rhf-native-1220",
+  "cluster_path": "rhf-native-1220",
   "cluster_scripts": {
     "env.sh": "e091f451febae731ca623329289dd32939d287b5c079382a119198dfac513de8",
     "build.sh": "a23497cf6366d34ea64a1c78f321dfd7fb85d4ac3e7db65e4e56c4f0451e8b3e",

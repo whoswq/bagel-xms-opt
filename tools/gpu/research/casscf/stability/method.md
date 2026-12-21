@@ -48,7 +48,7 @@ $$ k(h)=\frac{E(+h)+E(-h)-2E(0)}{h^2},\qquad k_{\rm ext}=\frac{4k(h/2)-k(h)}{3}.
 
 ## 复算
 
-原始工作目录为 `/home/cbwang/bagel-opt-gpu/stability-1220`，大矩阵与二进制留在集群。集群沿用已构建静态库增量链接，具体链接记录在该目录的 `link.sh`。独立复算需要完成 CUDA 构建的 BAGEL、libcrypto、NumPy 和 SciPy。计算阶段只启用 CPU。`src` 为本目录绝对路径，`study` 为完整的 [ABCD 目录](../abcd/README.md)，`out` 指向一个新目录，`table` 为同一份 `cas8.bgcsf`。所有路径用绝对路径。线程与绑核配置在运行脚本外设置，原测量使用物理核 0–7，NumPy 2.5.5、SciPy 1.18.1。
+原始工作目录为 `$BAGEL_WORK/stability-1220`，大矩阵与二进制留在集群。集群沿用已构建静态库增量链接，具体链接记录在该目录的 `link.sh`。独立复算需要完成 CUDA 构建的 BAGEL、NumPy 和 SciPy。计算阶段只启用 CPU。`src` 为本目录绝对路径，`study` 为完整的 [ABCD 目录](../abcd/README.md)，`out` 指向一个新目录，`table` 为同一份 `cas8.bgcsf`。所有路径用绝对路径。线程与绑核配置在运行脚本外设置，原测量使用物理核 0–7，NumPy 2.5.5、SciPy 1.18.1。
 
 ```bash
 set -e

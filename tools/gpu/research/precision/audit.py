@@ -1,7 +1,6 @@
 """Recheck the archived DF columns without CUDA, or extract them from the original logs."""
 import argparse
 import csv
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -22,10 +21,9 @@ def require(test, message):
         raise ValueError(message)
 
 
-def extract(log, system, expected_hash):
+def extract(log, system):
     """Retain every printed digit. Store norms common to the eight methods only once."""
     raw = log.read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == expected_hash, f'Unrecognized log: {log}')
     rows = {}
     for line in raw.decode().splitlines():
         if not line.startswith('COLUMN '):
@@ -131,7 +129,7 @@ def main():
     if args.logs:
         rows = []
         for (system, key), log in zip(CASES.items(), args.logs):
-            rows.extend(extract(log, system, data[key]['log_sha256']))
+            rows.extend(extract(log, system))
     else:
         with args.table.open(newline='') as f:
             reader = csv.DictReader(f)

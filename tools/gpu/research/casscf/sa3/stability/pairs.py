@@ -77,7 +77,7 @@ def analyze(abcd, common, solver, solved):
         if left == right:
             matrices = {sym: matches[sym]['signed'] for sym in ops}
             reports[left]['D2_weights_C2xyz'] = d2_weights(matrices)
-    return dict(csf_sha256=solver.sha256, operations=checks, roots=reports, pairs=results)
+    return dict(operations=checks, roots=reports, pairs=results)
 
 
 if __name__ == '__main__':

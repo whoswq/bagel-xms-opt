@@ -74,9 +74,9 @@
 
 ## 环境与复现
 
-在 Xeon Silver 4310 上绑定物理核 0–7，单 MPI 进程，8 个 OpenMP 和 MKL 线程，CUDA 12.9、cuSOLVER、GEMMul8、单张 RTX 3090。README 的 32 核 Xeon Gold 6338 数据属于不同机器和并行配置。集群本次工作目录为 `/home/cbwang/bagel-opt-gpu/ox-ci-1219`，`efn_cpu`、`efn_gpu` 保存最终完整对照的输入、日志和导出文件，`final1` 到 `final3` 为独立 GPU 测试。
+在 Xeon Silver 4310 上绑定物理核 0–7，单 MPI 进程，8 个 OpenMP 和 MKL 线程，CUDA 12.9、cuSOLVER、GEMMul8、单张 RTX 3090。README 的 32 核 Xeon Gold 6338 数据属于不同机器和并行配置。集群本次工作目录为 `$BAGEL_WORK/ox-ci-1219`，`efn_cpu`、`efn_gpu` 保存最终完整对照的输入、日志和导出文件，`final1` 到 `final3` 为独立 GPU 测试。
 
-完成启用 SMITH、CUDA、cuSOLVER 和 GEMMul8 的[项目构建](../../../README.md)后，在仓库根目录使用以下命令。将路径替换为已生成的 CSF 表和编译目录。旧版 GPU 对照来自本次更新前的可执行文件，脚本默认只运行当前版本。脚本会额外保存每一步轨道更新计时，原始示例保持不变。
+完成启用 SMITH、CUDA、cuSOLVER 和 GEMMul8 的[项目构建](../../../../../docs/gpu/REFERENCE.md)后，在仓库根目录使用以下命令。将路径替换为已生成的 CSF 表和编译目录。旧版 GPU 对照来自本次更新前的可执行文件，脚本默认只运行当前版本。脚本会额外保存每一步轨道更新计时，原始示例保持不变。
 
 ```sh
 bash tools/gpu/research/build.sh build-gpu ox-driver efn

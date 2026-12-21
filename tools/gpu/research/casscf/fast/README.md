@@ -98,9 +98,9 @@ D20R 相对 CPU-D 的两态误差方向相反。等权平均后只差 $-8.82\tim
 
 ## 复核与复现
 
-[逐宏步数据](trajectory.csv)列出两态能量、能隙、轨道和 CI 残差、梯度比、步长、微步数、精度决定及计时样本数。[汇总数据](results.json)保留二进制和快照指纹、设备探测结果、半正则化复核值、分项计时及逐项误差。中间宏步按相同编号对齐，按[项目验收规定](../../../README.md#accuracy-criteria)记录最大绝对偏差和超限次数，独立收敛时两端的轨道并不完全相同。
+[逐宏步数据](trajectory.csv)列出两态能量、能隙、轨道和 CI 残差、梯度比、步长、微步数、精度决定及计时样本数。[汇总数据](results.json)保留二进制和快照指纹、设备探测结果、半正则化复核值、分项计时及逐项误差。中间宏步按相同编号对齐，按[项目验收规定](../../../../../docs/gpu/REFERENCE.md#accuracy-criteria)记录最大绝对偏差和超限次数，独立收敛时两端的轨道并不完全相同。
 
-集群的原始对照在 `/home/cbwang/bagel-opt-gpu/abcd-1220`，加速实验在同级 `fast-casscf-1220/{D18,D20,D20R}`。每个新实验目录保留 `input.json`、`run.log`、`time.txt`、`initial.bin`、`snapshots/` 和 SHA-256 清单。实测 D18 直接使用原 `abcd-1220/build/cas`，D20 重新编译白化单元，保留控制组的 `dispatch.o` 和 `solver.o`，链接清单见 `fast-casscf-1220/build/link.sh`。D20R 使用 `buildR/`，保留 D20 的白化和输入解析目标文件，替换求解器以读取新增开关。求解器源文件与 `generate.py solver` 的输出逐字节相同，沿用同一版 `CasDFLease` 接口。
+集群的原始对照在 `$BAGEL_WORK/abcd-1220`，加速实验在同级 `fast-casscf-1220/{D18,D20,D20R}`。每个新实验目录保留 `input.json`、`run.log`、`time.txt`、`initial.bin`、`snapshots/` 和 SHA-256 清单。实测 D18 直接使用原 `abcd-1220/build/cas`，D20 重新编译白化单元，保留控制组的 `dispatch.o` 和 `solver.o`，链接清单见 `fast-casscf-1220/build/link.sh`。D20R 使用 `buildR/`，保留 D20 的白化和输入解析目标文件，替换求解器以读取新增开关。求解器源文件与 `generate.py solver` 的输出逐字节相同，沿用同一版 `CasDFLease` 接口。
 
 `fast` 指本目录，`abcd` 指已完成的 ABCD 实验目录，`study` 指加速实验目录。已有原始日志及输入中的 CSF 表时，可用下面的命令新建报告目录 `out`。绘图只依赖 CSV 和 Matplotlib。
 

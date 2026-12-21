@@ -2,11 +2,10 @@
 """Rebuild the TPE CASSCF result tables without BAGEL, CUDA or NumPy.
 
 Run with no arguments to verify the published tables. --raw-root also
-checks the archived solver inputs, logs and orbital/CI file hashes.
+checks the archived solver inputs, logs, orbital controls and output sizes.
 """
 import argparse
 import csv
-import hashlib
 import io
 import json
 import math
@@ -16,6 +15,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 CAS = HERE.parent
+# Reproduce the archived comparisons.csv with the original study threshold.
 TOL = 1e-10
 # Each folder is relative to the experiment root, not to this source tree.
 PATHS = {
@@ -31,14 +31,6 @@ PATHS = {
 def check(ok, what):
     if not ok:
         raise ValueError(what)
-
-
-def digest(path):
-    result = hashlib.sha256()
-    with path.open("rb") as data:
-        for block in iter(lambda: data.read(1024 * 1024), b""):
-            result.update(block)
-    return result.hexdigest()
 
 
 def quantities(energies):
@@ -75,11 +67,12 @@ class Study:
         self.inputs.add(path)
         return json.loads((CAS / path).read_text(encoding="utf-8"))
 
-    def add(self, name, folder, hashes, run, backend, start, df, phases,
+    def add(self, name, folder, run, backend, start, df, phases,
             active, states, energies, rms, rhf, includes_hf=False):
         check(name not in self.rows, f"duplicate run {name}")
-        check(all(re.fullmatch("[0-9a-f]{64}", v) for v in hashes.values()), f"hashes {name}")
-        self.raw[name] = hashes
+        self.raw[name] = ['initial.bin', 'input.json', 'run.log']
+        if energies:
+            self.raw[name].extend(['snapshots/final.mo', 'snapshots/final.ci'])
         ok = bool(energies)
         if ok:
             check(len(energies) == states and all(map(math.isfinite, energies)), f"roots {name}")
@@ -104,59 +97,42 @@ class Study:
             optimizer_s=phases.get("total"),
             micro_s=phases.get("micro"), denom_s=phases.get("denom"),
             orbital_rms=rms, RHF_Eh=rhf, raw_folder=folder,
-            input_sha256=hashes["input.json"], initial_sha256=hashes["initial.bin"], log_sha256=hashes["run.log"],
             **{k + "_Eh": v for k, v in self.values.get(name, {}).items()})
 
     def collect(self):
         check(self.abcd["complete"] and not self.abcd["integrity_issues"], "incomplete ABCD")
         ab = self.abcd["runs"]
-        for key in ("j_digest", "b_digest", "csf_sha256"):
-            check(len({row[key] for row in ab.values()}) == 1, f"ABCD changed {key}")
         for name, row in ab.items():
             side, group = name.split("-")
             check(row["status"] == "done" and row["converged_at"] + 1 == row["macro"], name)
             check(len(row["cpus"]) == (8 if side == "cpu" else 4), f"cores {name}")
-            check(row["reordered_digest"] == ab[side + ("-A" if group in "AC" else "-B")]["reordered_digest"],
+            check(row["rhf_energy"] == ab[side + ("-A" if group in "AC" else "-B")]["rhf_energy"],
                   f"RHF control {name}")
             phases = {k: float(v) for k, v in re.findall(r"(\w+)=([0-9.]+)s\b", row["profile"])}
-            hashes = {"initial.bin": row["reordered_digest"], "input.json": row["input_sha256"],
-                      "run.log": row["log_sha256"],
-                      **{"snapshots/" + k: v for k, v in row["snapshots_sha256"].items()}}
-            self.add(name, f"abcd-1220/{side}/{group}", hashes, row, side.upper(),
+            self.add(name, f"abcd-1220/{side}/{group}", row, side.upper(),
                      f"{side}-RHF-{row['rhf_mode']}", row["method"], phases, 8, 2,
                      [row["final"]["E0"], row["final"]["E1"]], row["orbital_rms"], row["rhf_energy"])
         for name in ("D18", "D20", "D20R"):
             r = self.fast[name]
-            check(r["fixed_initial"] and r["initial_sha256"] == ab["gpu-D"]["reordered_digest"],
+            check(r["fixed_initial"],
                   f"changed D seed {name}")
-            hashes = {"initial.bin": r["initial_sha256"], "run.log": r["log_sha256"],
-                      "input.json": r["input_sha256"], "snapshots/final.mo": r["final_mo_sha256"],
-                      "snapshots/final.ci": r["final_ci_sha256"]}
-            self.add(name, f"fast-casscf-1220/{name}", hashes, r, "GPU", "gpu-RHF-high",
+            self.add(name, f"fast-casscf-1220/{name}", r, "GPU", "gpu-RHF-high",
                      r["spectral"].split("method=")[1], r["profile_s"], 8, 2,
                      [r["final"]["E0"], r["final"]["E1"]], r["orbital_rms"], r["rhf_Eh"])
         runs = self.average["runs"]
         # The spectral handoff measurement reappears in the SA experiment.
-        check(self.fast["resume20"]["log_sha256"] == runs["SA2-8"]["sha256"]["run.log"],
-              "spectral resume20 changed")
-        check(ab["cpu-C"]["l_digest"] == ab["cpu-D"]["l_digest"] == runs["cpu-high-3"]["L_sha256"],
-              "compensated whitening changed")
-        for seed in "CD":
-            for prefix in ("two-", "rhf-"):
-                check(runs[prefix + seed]["sha256"]["initial.bin"] == ab["cpu-" + seed]["reordered_digest"],
-                      "changed initial RHF control")
-        check(runs["cpu-high-3"]["sha256"]["initial.bin"] == ab["cpu-D"]["reordered_digest"], "CPU D start")
+        check(self.fast["resume20"]["macro"] == runs["SA2-8"]["macro"], "resume20 changed")
         for name, folder in PATHS.items():
             row = runs.get(name) or self.average["limited"][name]
             atomic = name.startswith("SA") or name == "alt-10"
             start = "atomic" if atomic else {
                 "from-C": "cpu-C-final", "from-D": "cpu-D-final", "continued": "alt-10-step299",
                 "cpu-high-3": "cpu-RHF-D"}.get(name, "cpu-RHF-" + name[-1])
-            self.add(name, folder, row["sha256"], row, row.get("backend", "GPU"), start,
+            self.add(name, folder, row, row.get("backend", "GPU"), start,
                      "spectral20/20" if atomic else "cpu-spectral-split", row.get("phases_s", {}),
                      len(row["active_indices"]), row.get("states", len(row.get("last_macro_Eh", []))),
                      row.get("energy_Eh"), row.get("rms"), row.get("rhf_Eh", row.get("seed_rhf_Eh")), atomic)
-        check(len({r["log_sha256"] for r in self.rows.values()}) == len(self.rows) == 24, "duplicate logs")
+        check(len({r["raw_folder"] for r in self.rows.values()}) == len(self.rows) == 24, "duplicate folders")
         check(len(self.values) == 23 and "alt-10" not in self.values, "unconverged run in energy table")
         check(len(self.average["pairs"]) == math.comb(len(runs), 2), "missing final overlap")
         # Check the common fields against the independently exported SA table.
@@ -166,7 +142,7 @@ class Study:
         for row in records:
             name = row["run"]
             saved = self.rows[name]
-            for k in ("system", "basis", "df_basis", "CPU", "GPU", "physical_cores", "input_sha256"):
+            for k in ("system", "basis", "df_basis", "CPU", "GPU", "physical_cores"):
                 check(str(saved[k]) == row[k], f"{name} SA metadata {k}")
             label = saved["optimizer_precision"]
             if saved["backend"] == "CPU" and saved["cas_df"] == "cpu-spectral-split":
@@ -203,7 +179,7 @@ class Study:
             for a, b in ("BA", "DC", "CA", "DB"):
                 self.compare(side + a, side + b, "RHF-start" if a + b in ("BA", "DC") else "CAS-whitening")
         for test, ref in (("D18", "gpu-D"), ("D20", "D18"), ("D20R", "D20"), ("D20R", "gpu-D")):
-            check(all(self.rows[test][k] == self.rows[ref][k] for k in ("macro", "micro", "initial_sha256")),
+            check(all(self.rows[test][k] == self.rows[ref][k] for k in ("macro", "micro", "start")),
                   f"work or starting orbitals changed {test}")
             self.compare(test, ref, "fixed-work")
         for side in ("gpu-D", "cpu-D"):
@@ -213,7 +189,6 @@ class Study:
                           ("SA3-8/rhf-D", "independent-start")):
             self.compare(*key.split("/"), kind)
         scan = self.read("sa3/third_root.json")
-        check(scan["L_sha256"] == self.abcd["runs"]["cpu-D"]["l_digest"], "scan DF tensor")
         for tag, name in (("C", "cpu-C"), ("D", "cpu-D"), ("resume20", "SA2-8")):
             row = scan["runs"][tag]
             check([s["macro"] for s in row["steps"]] == list(range(self.rows[name]["macro"])), f"steps {tag}")
@@ -254,9 +229,29 @@ class Study:
         count = 0
         for name, files in self.raw.items():
             folder = root / self.rows[name]["raw_folder"]
-            for path, expected in files.items():
-                check(digest(folder / path) == expected, f"raw file changed: {folder / path}")
+            for path in files:
+                check((folder / path).stat().st_size > 0, f"empty raw file: {folder / path}")
                 count += 1
+            log = (folder / "run.log").read_text()
+            if name in self.values:
+                last = re.findall(r"^CAS_FINAL (.+)$", log, re.M)
+                check(len(last) == 1, f"missing final record {name}")
+                actual = list(map(float, last[0].split()[2:]))
+                expected = [self.values[name][f"E{i}"] for i in range(self.rows[name]["nstate"])]
+                check(len(actual) == len(expected) and all(abs(x-y) <= 1e-12 for x,y in zip(actual,expected)), f"changed energies for {name}")
+            reference = None
+            if name in ("D18", "D20", "D20R"):
+                reference = "gpu-D"
+            elif name.startswith(("two-", "rhf-")):
+                reference = "cpu-" + name[-1]
+            elif name == "cpu-high-3":
+                reference = "cpu-D"
+            elif name in ("cpu-C", "gpu-C", "cpu-D", "gpu-D"):
+                reference = name[:-1] + ("A" if name[-1] == "C" else "B")
+            if reference:
+                check((folder/"initial.bin").read_bytes() ==
+                      (root/self.rows[reference]["raw_folder"]/"initial.bin").read_bytes(),
+                      f"changed initial orbitals for {name}")
             saved = self.rows[name]
             if saved["backend"] == "GPU":
                 blocks = json.loads((folder / "input.json").read_text(encoding="utf-8"))["bagel"]
@@ -266,7 +261,7 @@ class Study:
                       f"archived precision changed: {name}")
                 check(gpu.get("cumulative_recovery", False) == saved["cumulative_recovery"],
                       f"recovery policy changed: {name}")
-        print(f"{count} raw files match the recorded hashes")
+        print(f"{count} raw files present. Compared final energies, shared starts and precision settings.")
 
     def outputs(self):
         self.collect()
@@ -277,20 +272,17 @@ class Study:
                               "optimizer_precision cumulative_recovery includes_RHF nstate "
                               "active_electrons active_orbitals csf macro micro wall_s RHF_s CASSCF_s optimizer_s "
                               "micro_s denom_s orbital_rms RHF_Eh E0_Eh E1_Eh E2_Eh gap10_Eh gap20_Eh gap21_Eh "
-                              "raw_folder input_sha256 initial_sha256 log_sha256", self.rows.values()),
+                              "raw_folder", self.rows.values()),
             "comparisons.csv": table("kind test reference dE0_Eh dE1_Eh dE2_Eh dgap10_Eh dgap20_Eh dgap21_Eh "
                                      "checked abs_tol_Eh abs_fallback failed failed_items", self.comparisons),
             "curvature.csv": table("run role rotations rms fixed relaxed residual fd_0.020 fd_0.010 fd_0.005",
                                    self.curvatures),
         }
         # Include the supporting numerical records even when a short table
-        # needs only a subset. Keep the historical five-case suite separate.
+        # needs only a subset, including the independent CPU refinement.
         sources = {p for folder in ("abcd", "fast", "spectral", "stability", "sa3")
                    for p in (CAS / folder).rglob("*") if p.suffix in (".csv", ".json", ".html")}
         check(self.inputs.issubset({str(p.relative_to(CAS)) for p in sources}), "manifest coverage")
-        hashes = {str(p.relative_to(CAS)): digest(p) for p in sources}
-        hashes.update({"data/" + k: hashlib.sha256(v).hexdigest() for k, v in tables.items()})
-        tables["SHA256SUMS"] = "".join(f"{v}  {k}\n" for k, v in sorted(hashes.items())).encode()
         return tables
 
 

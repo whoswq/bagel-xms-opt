@@ -28,7 +28,7 @@ if [[ "$mode" == seed || "$mode" == seed2 || "$mode" == cpu ]]; then
   if [[ "$mode" == cpu ]]; then options+=(--cpu); fi
   python3 -B "$here/../seeds/dispatch.py" "${options[@]}" >dispatch.cc
   "${compile[@]}" "-I$cuda/include" -c dispatch.cc -o dispatch.o
-  LIBS+=(-lcrypto)
+
 else
   "${compile[@]}" -c "$repo/src/run_bagel.cc" -o dispatch.o
 fi
@@ -37,4 +37,3 @@ mapfile -t archives < <(find "$src" -name 'libbagel_*.a' ! -name libbagel_cuda.a
   dispatch.o solver.o "$src/cuda_df.o" "$src/cuda_integrals.o" "$src/cuda_scf.o" \
   "$src/cuda_ci.o" "$src/cuda_backend.o" -Wl,--start-group "${archives[@]}" \
   -Wl,--end-group -lcusolver "${LIBS[@]}"
-sha256sum solver.cc solver.o dispatch.o measure >build.sha256

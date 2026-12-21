@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Prepare canonical, pre-set_active FP64 RHF coefficients for paired CAS jobs."""
 import argparse
-import hashlib
 import json
 from math import isqrt
 from pathlib import Path
@@ -32,7 +31,7 @@ def inputs(folder):
     """Write the four two-block inputs, keeping the archived molecule and SCF settings."""
     folder.mkdir(parents=True, exist_ok=False)
     for name in ('cpu-fp64', 'cpu-high', 'gpu-fp64', 'gpu-high'):
-        mol, hf = json.loads((HERE/'energy_suite.json').read_text())['ta']['input'][:2]
+        mol, hf = json.loads((HERE/'diagnostic_inputs.json').read_text())['ta']['input'][:2]
         if name.startswith('cpu'):
             mol.pop('gpu')
             if name == 'cpu-high':
@@ -63,15 +62,12 @@ def canonical(initial, cas):
 
 
 def restore(folder, output):
-    """Restore archived ta-cpu-1 only after verifying all input and MO bytes."""
-    case = json.loads((HERE/'energy_suite.json').read_text())['ta']
-    ref = json.loads((HERE.parent/'rhf_whitening.json').read_text())['historical_conventional_cpu']
-    for name, key in [('input.json', 'input_sha256'), ('run.log', 'log_sha256')]:
-        if hashlib.sha256((folder/name).read_bytes()).hexdigest() != ref[key]:
-            raise ValueError('Unrecognized CPU reference ' + name)
+    """Restore the canonical MO matrix only if it appears in the RHF archive."""
+    case = json.loads((HERE/'diagnostic_inputs.json').read_text())['ta']
+    mol = json.loads((folder/'input.json').read_text())['bagel'][0]
+    if any(mol[k] != case['input'][0][k] for k in ('basis','df_basis','geometry')):
+        raise ValueError('Unexpected reference geometry or basis')
     initial = (folder/'initial.bin').read_bytes()
-    if hashlib.sha256(initial).hexdigest() != case['cpu_orbital_sha256']:
-        raise ValueError('Unexpected CAS orbital digest')
     mo = canonical(initial, case['input'][-1])
     archive = (folder/'start.archive').read_bytes()
     offset = archive.find(mo)
@@ -80,7 +76,7 @@ def restore(folder, output):
     for suffix, name in [('.json', 'input.json'), ('.log', 'run.log')]:
         output.with_suffix(suffix).write_bytes((folder/name).read_bytes())
     output.with_suffix('.bin').write_bytes(mo)
-    print(f'archive_offset={offset} bytes={len(mo)} sha256={hashlib.sha256(mo).hexdigest()}')
+    print(f'archive_offset={offset} bytes={len(mo)}')
 
 
 if __name__ == '__main__':

@@ -1,19 +1,20 @@
 """Check shared-reference CPU/GPU CASSCF runs, including every root and pairwise gap."""
 import argparse
-import hashlib
 from itertools import combinations
 import json
 import math
 from pathlib import Path
 import re
 from statistics import median
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from benchmark import check_energy, check_step_energy
 
 if __package__:
     from .full_inputs import cases, inputs
-    from .summary import check_energy, check_step_energy
 else:
     from full_inputs import cases, inputs
-    from summary import check_energy, check_step_energy
 
 
 def checks(cpu, gpu, *, intermediate=False):
@@ -35,11 +36,11 @@ def checks(cpu, gpu, *, intermediate=False):
     return result
 
 
-def digest(path):
+def orbital_bytes(path):
     raw = path.read_bytes()
     if not raw:
         raise ValueError(f'empty file {path}')
-    return hashlib.sha256(raw).hexdigest()
+    return raw
 
 
 def verify_input(folder, blocks):
@@ -117,7 +118,7 @@ def summarize(root, mol, method, source):
     nao = int(re.search(r'Number of basis functions:\s*(\d+)', log)[1])
     naux = int(re.search(r'Number of auxiliary basis functions:\s*(\d+)', log)[1])
     runs = []
-    coefficients = set()
+    coefficients = None
     sides = ('cpu', 'gpu')
     suffixes = sorted({f.name[3:] for f in root.iterdir() if re.fullmatch(r'(cpu|gpu)\d*', f.name)})
     if not suffixes:
@@ -126,17 +127,18 @@ def summarize(root, mol, method, source):
         pair = {}
         for side in sides:
             folder = root / (side + suffix)
-            coefficients.add(digest(folder / 'initial.bin'))
+            raw = orbital_bytes(folder / 'initial.bin')
+            if coefficients is not None and raw != coefficients:
+                raise ValueError(f'initial orbitals differ in {root}')
+            coefficients = raw
             pair[side] = parse_run(folder, side, blocks[side])
-        if len(coefficients) != 1:
-            raise ValueError(f'initial orbitals differ in {root}')
         for stage in ['first', 'final']:
             pair[stage] = checks(*(pair[side][stage+'_Eh'] for side in sides), intermediate=stage == 'first')
         runs.append(pair)
     seconds = {side: median(r[side]['casscf_s'] for r in runs) for side in sides}
     return dict(source=source, basis=mol['basis'], df_basis=mol['df_basis'], nao=nao, naux=naux,
                 nstate=method['nstate'], nclosed=method['nclosed'], nact=method['nact'],
-                archive_sha256=digest(prep / 'start.archive'), initial_sha256=coefficients.pop(),
+                archive_bytes=(prep / 'start.archive').stat().st_size, initial_bytes=len(coefficients),
                 casscf_median_s=seconds, speedup=seconds['cpu']/seconds['gpu'], runs=runs)
 
 

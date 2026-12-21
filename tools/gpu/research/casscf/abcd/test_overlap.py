@@ -20,7 +20,7 @@ class TestOrbitals(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)/'rhf'
             inputs(root)
-            ref = json.loads((HERE.parent/'energy_suite.json').read_text())['ta']['input'][:2]
+            ref = json.loads((HERE.parent/'diagnostic_inputs.json').read_text())['ta']['input'][:2]
             ref[0].pop('gpu')
             for mode in ('cpu-fp64', 'cpu-high', 'gpu-fp64', 'gpu-high'):
                 mol, hf = json.loads((root/(mode+'.json')).read_text())['bagel']

@@ -1,6 +1,6 @@
 {
   "date": "2026-12-20",
-  "input": "casscf/energy_suite.json ta.input[0:2]",
+  "input": "casscf/diagnostic_inputs.json ta.input[0:2]",
   "cpu": "Intel Xeon Silver 4310 @ 2.10 GHz",
   "cores": "0-7",
   "gpu": "NVIDIA GeForce RTX 3090",
@@ -9,13 +9,13 @@
   "energy_unit": "Eh",
   "threshold": 1e-10,
   "energy_atol": 1e-10,
-  "cluster_path": "/home/cbwang/bagel-opt-gpu/metric-refine-1220",
+  "cluster_path": "metric-refine-1220",
   "gpu_executable": "v2/bagel",
   "gpu_sha256": "3282abef0755f1826f8e908533f4b90fa35c757b46f955eca033db64d919acdd",
   "cpu_executable": "cpu/check",
   "cpu_sha256": "36c6c09425b59fd5462439fefefa8ba9422fe19dd09c871ec483638b7d5655bf",
   "prior": "rhf_whitening.json",
-  "prior_sha256": "a5a8da9f5952ec61b3d34218b0a18c375cc4c198d3191c7faac5d14d1776ce58",
+  "prior_sha256": "8de13f57166f34e0794fc6bbe948b876f6626a4fdc3f753ff56b62525ad25ab6",
   "references_Eh": {
     "conventional": -996.3003363959951,
     "compensated": -996.300336430294,

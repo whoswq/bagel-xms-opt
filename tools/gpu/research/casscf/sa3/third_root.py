@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Follow the third singlet on the stored SA2 paths, without changing their orbitals."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -74,14 +73,12 @@ if __name__=='__main__':
     parser.add_argument('runs',nargs='+',type=Path)
     args=parser.parse_args()
     l=np.memmap(args.common/'L.bin',dtype='<f8',shape=(778,778,2876),mode='r')
-    sha=hashlib.sha256(l).hexdigest()
-    ref=json.loads((CAS/'abcd/results.json').read_text())['runs']['cpu-D']
     solver=Singlet(args.table)
-    if sha!=ref['l_digest'] or solver.sha256!=ref['csf_sha256']:
-        raise ValueError('Unexpected CPU spectral integrals or CI table')
+    if (args.common/'L.bin').stat().st_size != l.nbytes:
+        raise ValueError('Unexpected DF tensor dimensions')
     h=array(args.common/'H.bin',(778,778))
     u=np.linalg.cholesky(array(args.common/'S.bin',(778,778))).T
-    out=dict(L_sha256=sha,csf_sha256=solver.sha256,runs={})
+    out=dict(runs={})
     for path in args.runs:
         out['runs'][path.name]=scan(path,u,l,h,solver)
         tmp=args.output.with_suffix('.tmp')

@@ -4,7 +4,6 @@ import argparse
 from array import array
 from collections import Counter, defaultdict
 import csv
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -19,10 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "abcd"))
 from summary import FIELDS, TOL, pair, progress
 
 
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def match(pattern, log):
     found, = re.findall(pattern, log)
     return found
@@ -35,30 +30,24 @@ def validated_run(folder, control, projection, log, recovery):
     if data != json.loads(accelerated_input(control / "input.json", recovery)):
         raise ValueError("Unexpected change in the accelerated input")
     control_status = json.loads((control / "status.json").read_text())
-    if digest(folder / "initial.bin") != control_status["initial_sha256"]:
+    if (folder / "initial.bin").read_bytes() != (control / "initial.bin").read_bytes():
         raise ValueError("Reordered orbitals changed")
-    if digest(Path(data["bagel"][-1]["csf_table"])) != control_status["csf_sha256"]:
-        raise ValueError("CSF table changed")
+    if not Path(data["bagel"][-1]["csf_table"]).is_file():
+        raise ValueError("Missing CSF table")
     for name in ("alpha.txt", "beta.txt", "overlap.bin"):
-        if digest(folder / "snapshots" / name) != digest(control / "snapshots" / name):
+        if (folder / "snapshots" / name).read_bytes() != (control / "snapshots" / name).read_bytes():
             raise ValueError(f"Changed determinant order or AO overlap in {name}")
     method = match(r"ABCD_METRIC side=gpu .* method=(\S+)", log)
     if method != f"spectral20/{projection}" or "CUDA_CASSCF OzakiII-18 trial_moduli=13" not in log:
         raise ValueError("Unexpected DF precision")
-    binary, recorded_input = (line.split()[0] for line in (folder / "before.sha256").read_text().splitlines())
-    if digest(folder / "input.json") != recorded_input:
-        raise ValueError("Input changed after launch")
-    if projection == 18 and binary != control_status["binary_sha256"]:
-        raise ValueError("D18 must use the same binary as GPU D")
     macros, micros = map(int, match(r"ABCD_FINAL macro=(\d+) micro=(\d+)", log))
     wall, max_rss = (folder / "time.txt").read_text().split()
-    # Use the same convergence and J, B, MO digest checks as ABCD. The
+    # Use the same convergence checks as ABCD. The
     # temporary manifest does not mutate either experiment's archive.
     status = {k: control_status[k] for k in (
-        "rhf_sha256", "rhf_mode", "rhf_energy", "rhf_residual", "csf_sha256",
-        "initial_sha256", "j_sha256", "b_sha256", "rank", "spectral")}
+        "rhf_mode", "rhf_energy", "rhf_residual", "rank", "spectral")}
     status.update(side="gpu", status="done", macro=macros, micro=micros,
-                  binary_sha256=binary, wall_s=float(wall))
+                  wall_s=float(wall))
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "input.json").write_text(json.dumps(data))
@@ -114,8 +103,6 @@ def read_run(folder, control=None, projection=None, recovery=False):
     run = validated_run(folder, control, projection, log, recovery) if projection else progress(folder)
     if run["status"] != "done" or sum(s["micro"] for s in run["steps"].values()) != run["micro"]:
         raise ValueError(f"Incomplete macro or micro log in {folder}")
-    run["digest"] = {name: digest(folder / name) for name in (
-        "input.json", "run.log", "snapshots/final.mo", "snapshots/final.ci", "snapshots/overlap.bin")}
     run["orbital_target"] = json.loads((folder / "input.json").read_text())["bagel"][-1]["thresh"]
     run["cpu_threads"] = int(match(r"using (\d+) threads per process", log))
     if "CUDA_CAS_DEVICE " in log:
@@ -148,7 +135,7 @@ def first_change(left, right, study, control, label):
     for kind in ("mo", "ci"):
         def different(i):
             name = f"{i}.{kind}"
-            return digest(study / control / "snapshots" / name) != digest(study / label / "snapshots" / name)
+            return (study / control / "snapshots" / name).read_bytes() != (study / label / "snapshots" / name).read_bytes()
         result[f"snapshot_{kind}"] = next((i for i in steps if different(i)), None)
     # Raw coefficient differences have a phase convention. Only use them
     # to test bitwise agreement, not to diagnose state character.
@@ -163,7 +150,7 @@ def comparisons(runs, study):
     for i, label in enumerate(runs):
         for control in list(runs)[:i]:
             reference, trial = runs[control], runs[label]
-            for key in ("j_digest", "b_digest", "csf_sha256", "df_rank", "orbital_target", "optimizer"):
+            for key in ("df_rank", "orbital_target", "optimizer"):
                 if reference[key] != trial[key]:
                     raise ValueError(f"Control field {key} changed between {control} and {label}")
             report = pair(reference, trial)

@@ -7,7 +7,6 @@ orbital basis, before the natural-orbital rotation or after the final re-solve.
 """
 import argparse
 from dataclasses import dataclass
-import hashlib
 import itertools
 import json
 import math
@@ -126,10 +125,7 @@ def rhf(folder, root, cas):
         (e, r, k), = re.findall(rb'RHF_RESULT energy=(\S+) residual=(\S+) iterations=(\d+)', log)
         if not math.isfinite(float(e)) or not 0 <= float(r) < 1.e-10:
             raise ValueError(f'Unconverged RHF input: {name}')
-        runs[name] = dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                          input_sha256=hashlib.sha256(path.with_suffix('.json').read_bytes()).hexdigest(),
-                          log_sha256=hashlib.sha256(log).hexdigest(),
-                          energy_Eh=float(e), residual=float(r), iterations=int(k),
+        runs[name] = dict(energy_Eh=float(e), residual=float(r), iterations=int(k),
                           orthogonality_rms=float(rms))
     pairs = {}
     for a, b in itertools.combinations(data, 2):
@@ -138,8 +134,7 @@ def rhf(folder, root, cas):
                                  closed_sin_max=angle(x[:, inactive], y[:, inactive]),
                                  active_sin_max=angle(x[:, sel], y[:, sel]),
                                  best_match_1based=(np.abs(x[:, sel].T @ y).argmax(axis=1)+1).tolist())
-    return dict(overlap_sha256=hashlib.sha256((folder/'overlap.bin').read_bytes()).hexdigest(),
-                active_1based=cas['active'], runs=runs, pairs=pairs)
+    return dict(active_1based=cas['active'], runs=runs, pairs=pairs)
 
 
 class Trajectory:
@@ -188,11 +183,12 @@ def study(folder, cas, rhf_only=False):
             raise ValueError(f'AO metric differs in {sub}')
         tag = f'{backend}-{letter}'
         mode = 'fp64' if letter in 'AC' else 'high'
-        expected = reference['runs'][f'{backend}-{mode}']['sha256']
-        if 'ABCD_MO sha256=' + expected not in (sub/'run.log').read_text():
+        expected = folder/'rhf'/f'{backend}-{mode}.bin'
+        spec = json.loads((sub/'input.json').read_text())['bagel'][-1]
+        if Path(spec['abcd_mo']).read_bytes() != expected.read_bytes():
             raise ValueError(f'Unexpected RHF orbitals in {sub}')
         run = trajectories[tag] = Trajectory(sub, root, cas)
-        last = None
+        prev = last = None
         out['within'][tag] = []
         for k in run.steps:
             current = run.read(k)
@@ -224,5 +220,5 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path, help='directory containing rhf/, cpu/ and gpu/')
     parser.add_argument('--rhf-only', action='store_true', help='write the four input fingerprints and subspaces')
     args = parser.parse_args()
-    cases = json.loads(Path(__file__).resolve().parents[1].joinpath('energy_suite.json').read_text())
+    cases = json.loads(Path(__file__).resolve().parents[1].joinpath('diagnostic_inputs.json').read_text())
     print(json.dumps(study(args.folder, cases['ta']['input'][-1], args.rhf_only), indent=2, allow_nan=False))

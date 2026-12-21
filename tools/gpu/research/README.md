@@ -11,7 +11,7 @@
 
 - 评价数值算法时，先用[高精度点积](precision/README.md)核对算子，再看[第 0 步](rhf_initial.md)、[固定对称逆平方根](rhf_whitening.md)和[独立谱白化](metric_spectral.md)。[原生 FP64](rhf_native_fp64.json)提供性能和复现基线。
 - 比较 CASSCF 时，[ABCD 对照](casscf/abcd/README.md)分离起始轨道和白化的影响。[对称性与曲率](casscf/stability/README.md)检验解的等价性和局部稳定性。[活性空间研究](casscf/sa3/README.md)追踪态成分。TPE 适合的活性空间和平均态数仍需研究。
-- 复现计时时，先查[计算范围](casscf/README.md)。[五套体系能量基准](casscf/energy_suite.md)记录早期程序的表现。[CUDA 开发说明](../../../src/multi/casscf/cuda/README.md)和[运行指南](../README.md)对应整理后的实现。
+- [单卡性能基准](casscf/stable/README.md)集中维护八个体系的输入、收敛设置、计时和能量验收。构建与运行见 [CUDA 开发说明](../../../docs/gpu/casscf/INTERNALS.md)和[运行指南](../../../docs/gpu/REFERENCE.md)。
 
 下文保留早期 RHF 优化的配置和计时。各组 SCF 阈值、导出内容和度量算法有差别，不能跨表直接计算加速比。
 
@@ -25,7 +25,7 @@
 
 **历史精度边界。** 融合优化与原 GPU 实现的 16 组能量对照均通过，`failed=0`、`abs_fallback=0`。[原 GPU 与 CPU 参考的差异](rhf_ozaki2.md)及当时四种 GPU 度量求解选项相对 CPU 求逆的超限记录均予保留。
 
-[CASSCF 研究目录](casscf/README.md)收录五套体系的完整能量基准、诊断程序和历史测量。[SA2-CASSCF 短程基准](casscf/archive/tpe_short.md)按宏迭代对齐能量、能隙与耗时。[实测数据](casscf/archive/assessment.json)中的 `scheduling_and_encoding` 记录了优化前、仅改编码、同时改编码和主机调度的交叉对照。[构建指南](../README.md)说明 DF-RHF 和 DF-CASSCF 的启用方式。请将生成的输入、二进制、日志、轨迹和 SQLite 文件放在源码树外的独立目录。项目内仅保存复算工具、必要的测试和汇总结果。
+[CASSCF 研究目录](casscf/README.md)收录诊断程序和历史测量。[SA2-CASSCF 固定步数诊断](casscf/archive/tpe_short.md)按宏迭代对齐能量、能隙与耗时。[实测数据](casscf/archive/assessment.json)中的 `scheduling_and_encoding` 记录了优化前、仅改编码、同时改编码和主机调度的交叉对照。[构建指南](../../../docs/gpu/REFERENCE.md)说明 DF-RHF 和 DF-CASSCF 的启用方式。请将生成的输入、二进制、日志、轨迹和 SQLite 文件放在源码树外的独立目录。项目内仅保存复算工具、必要的测试和汇总结果。
 
 ## RHF 回归检查
 

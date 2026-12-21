@@ -10,7 +10,7 @@
 
 ## 研究对象与比较尺度
 
-研究使用[项目基准 `ta`](energy_suite.md#体系输入与初态)的合成 TPE 单体，未找到最初 README 表格所用的原始坐标。固定核构型，中性，176 个电子，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个球谐原子轨道（AO）和 2,876 个辅助函数。密度拟合（DF）度量保留 2,874 个方向。这里计算总能量与能隙，轨道梯度和 Hessian 反映电子波函数的变化，不涉及核梯度、非绝热耦合或 CASPT2。
+研究使用[诊断输入 `ta`](diagnostic_inputs.json)的合成 TPE 单体，未找到最初 README 表格所用的原始坐标。固定核构型，中性，176 个电子，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个球谐原子轨道（AO）和 2,876 个辅助函数。密度拟合（DF）度量保留 2,874 个方向。这里计算总能量与能隙，轨道梯度和 Hessian 反映电子波函数的变化，不涉及核梯度、非绝热耦合或 CASPT2。
 
 CPU 作业使用 Intel Xeon Silver 4310 的 8 个物理核（0–7），单卡作业使用 NVIDIA GeForce RTX 3090 24 GiB（GPU0）和同一主机的 4 个物理核（8–11）。除另行说明的固定轨道分析外，计时均取单次实测。ABCD 的两端队列并行，GPU 作业在同一张卡上依次执行。墙钟时间包含初始化、诊断与快照，不含排队及事后分析。分别列出从原子初猜开始的完整流程和读取已存轨道的计算。
 
@@ -24,7 +24,7 @@ $$ H_{\rm CAS}(C)c_i=E_i c_i,\qquad \bar E_m=\frac{1}{m}\sum_{i=0}^{m-1}E_i,\qqu
 
 [二阶优化器](../../../../src/multi/casscf/cassecond.cc)由平均约化密度矩阵（RDM）求轨道梯度，在微迭代中近似求解增广 Hessian 方程。以反对称矩阵 $\kappa$ 表示轨道转角，则 $C_{\rm new}=C\exp(\kappa)$。这一步同时改变下一次 CI 的哈密顿矩阵和待优化的方向。微步何时停止、接受多大的转角，都可能改变后续路径。不同 $m$ 对应不同目标，不能按平均能量高低给 SA2 和 SA3 排优劣。
 
-RHF 残差阈值为 $10^{-10}$，CASSCF 轨道梯度 RMS 阈值为 $10^{-8}$，最多 300 个宏步。宏步和微步编号均从 0 起，表中步数为实际次数。能量和能隙均以 Eh 计。按[项目验收标准](../../README.md#accuracy-criteria)，两端都需收敛，逐态能量以及各自先算出的每个能隙分别比较，绝对差不得超过 $10^{-10}$ Eh。平均能量只作诊断。未收敛的同编号宏步用 $\max(10^{-10}\max(\lvert a\rvert,\lvert b\rvert),10^{-12}\ \mathrm{Eh})$ 作偏差提示线，超限次数不计入终态验收。
+RHF 残差阈值为 $10^{-10}$，CASSCF 轨道梯度 RMS 阈值为 $10^{-8}$，最多 300 个宏步。宏步和微步编号均从 0 起，表中步数为实际次数。能量和能隙均以 Eh 计。原实验要求两端都收敛，逐态能量以及各自先算出的每个能隙分别比较，绝对差不得超过 $10^{-10}$ Eh。平均能量只作诊断。未收敛的同编号宏步用 $\max(10^{-10}\max(\lvert a\rvert,\lvert b\rvert),10^{-12}\ \mathrm{Eh})$ 作偏差提示线，超限次数不计入终态验收。[现行单卡基准](stable/README.md)另按[项目精度规则](../../../../docs/gpu/REFERENCE.md#accuracy-criteria)执行，收敛能量与能隙的绝对门限为 $10^{-9}$ Eh。
 
 ### RHF 的差异怎样进入 CASSCF
 
@@ -47,7 +47,7 @@ $$ \sin\theta_{\max}=\lVert Q_b-Q_a(Q_a^{\mathsf T}Q_b)\rVert_2. $$
 
 ## 固定一个因素，改变另一个因素
 
-[历史度量切换试验](energy_suite.md#度量切换试验及优化顺序)中，两次 RHF 都用 23 步，后续 SA2-CAS(8,8) 却分别用 14 和 85 个宏步。度量切换还影响数据准备的顺序。为分开初态和积分的影响，[ABCD 实验](abcd/README.md)在 CPU、GPU 上分别完成下列四组独立轨道优化。
+为分开初态和积分的影响，[ABCD 实验](abcd/README.md)在 CPU、GPU 上分别完成下列四组独立轨道优化。
 
 | 组别 | 本后端 RHF 轨道 | CASSCF 白化 | 同端单因素比较 |
 |---|---|---|---|
@@ -147,7 +147,7 @@ $$ D^\sigma_{IK}(g)=\det[(C_I^\sigma)^{\mathsf T}S T_g\widetilde C_K^\sigma],\qq
 | C | 4.167e−3 | 1.976e−3 | 6.142e−3 | 1.096e−3 | 0.9826961133785 | 0.8190818210786 |
 | D | 1.849e−8 | 1.866e−8 | 3.714e−8 | 8.464e−11 | 0.9999999999997 | 0.9999999999992 |
 
-四组的同序匹配均优于交换匹配。D 的两个交叉重叠都约为 $2.63\times10^{-8}$。按项目门限，四组各自两态和能隙的 **12 项比较全部超限**，`failed=12`、`abs_fallback=0`。D 的平均能量差虽在 $10^{-10}$ Eh 内，两个单态的有符号差却分别为 $+1.849\times10^{-8}$ 和 $-1.866\times10^{-8}$ Eh。取平均时相消，计算能隙时相加。
+四组的同序匹配均优于交换匹配。D 的两个交叉重叠都约为 $2.63\times10^{-8}$。按当时的门限，四组各自两态和能隙的 **12 项比较全部超限**，`failed=12`、`abs_fallback=0`。D 的平均能量差虽在 $10^{-10}$ Eh 内，两个单态的有符号差却分别为 $+1.849\times10^{-8}$ 和 $-1.866\times10^{-8}$ Eh。取平均时相消，计算能隙时相加。
 
 $$ \delta\bar E_2=\tfrac12(\delta E_0+\delta E_1)=-8.464\times10^{-11}\ \mathrm{Eh},\qquad \delta\Delta_{10}=\delta E_1-\delta E_0=-3.714\times10^{-8}\ \mathrm{Eh}. $$
 
@@ -373,16 +373,16 @@ $$ \lvert M^{(3,4)}\rvert \simeq \begin{pmatrix}0.00001 & 0.99197 \\ 0.99181 & 0
 
 ## 数据与复核
 
-[数据归档](data/README.md)按日志摘要核对 24 次运行，保留 23 个收敛结果与 1 条达到宏步上限的轨迹。[逐态能量与耗时](data/runs.csv)、[配对差值与超限项](data/comparisons.csv)和[曲率与有限差分](data/curvature.csv)可由已保存的数值记录重新生成。归档检查只验证记录和汇总是否一致，超限项仍按原结果报告。
+[数据归档](data/README.md)按运行记录核对 24 次运行，保留 23 个收敛结果与 1 条达到宏步上限的轨迹。[逐态能量与耗时](data/runs.csv)、[配对差值与超限项](data/comparisons.csv)和[曲率与有限差分](data/curvature.csv)可由已保存的数值记录重新生成。归档检查只验证记录和汇总是否一致，超限项仍按原结果报告。
 
 - [RHF 精度实验](../rhf_precision.md)记录白化点积、度量重构和独立收敛的控制条件。[ABCD 归档](abcd/results.json)的 `runs` 提供轨道摘要、收敛能量和末步变化，`pairs` 提供跨端差值，`contrasts` 提供同端单因素比较。
 - [固定初态加速数据](fast/results.json)和[独立 GPU 交接结果](spectral/results.json)区分优化器计时与进程时间。[原白化复核](spectral/native.json)和[共同积分重解](stability/results.json)分别检查两种积分条件。
 - [态数与空间研究](sa3/README.md)提供[逐态计时与能量](sa3/benchmark.csv)、[配对和精度记录](sa3/results.json)、[固定轨道诊断](sa3/active/README.md)及[原始快照复核步骤](sa3/reproduce.md)。
 
-ABCD 原始日志和快照位于集群 `/home/cbwang/bagel-opt-gpu/abcd-1220`。将 `study` 指向该目录或按[文件说明](abcd/overlap.md#复算)准备的本地副本，在仓库根目录执行下列命令可重新汇总。命令只读取已有轨迹。
+ABCD 原始日志和快照位于集群 `$BAGEL_WORK/abcd-1220`。将 `study` 指向该目录或按[文件说明](abcd/overlap.md#复算)准备的本地副本，在仓库根目录执行下列命令可重新汇总。命令只读取已有轨迹。
 
 ```bash
-study=/home/cbwang/bagel-opt-gpu/abcd-1220
+study=$BAGEL_WORK/abcd-1220
 abc=tools/gpu/research/casscf/abcd
 out=$(mktemp -d)
 python3 -B "$abc/summary.py" "$study" --json "$out/summary.json"

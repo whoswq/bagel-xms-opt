@@ -15,8 +15,8 @@ export OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=0 I_MPI_FABRICS=shm
 mkdir "$2"
 cd "$2"
 mkdir snapshots
-python3 -B "$here/compare.py" input "${@:4}" >input.json
-sha256sum "$app" input.json >before.sha256
+python3 -B "$here/compare.py" input "${@:4}" | python3 -B "$here/../study_input.py" >input.json
+
 exec 8>"$lock"
 flock 8
 trap 'echo "$?" >exit.txt' EXIT
@@ -27,4 +27,3 @@ grep -q 'CUDA_CAS_LEASE .*host_copy=0 prewhitened=1' run.log
 grep -q 'ABCD_FINAL ' run.log
 grep -q 'Second-order optimization converged.' run.log
 if grep -q 'EXCEPTION RAISED' run.log; then exit 2; fi
-sha256sum run.log initial.bin snapshots/{final.mo,final.ci,alpha.txt,beta.txt} >after.sha256

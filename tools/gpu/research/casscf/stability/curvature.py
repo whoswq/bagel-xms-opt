@@ -63,8 +63,6 @@ def derivatives(f,v,nc,p,q):
 class Endpoint:
     def __init__(self,archive,solver):
         self.ci=solver
-        if str(archive['csf_sha256'])!=solver.sha256:
-            raise ValueError('Wrong CSF table')
         self.nc=nc=int(archive['nc'])
         self.nv=int(archive['nv'])
         self.h=h=archive['h']
@@ -89,7 +87,7 @@ class Endpoint:
                         replay_delta=(self.energy-archive['original']).tolist(),overlap=self.overlap.tolist(),
                         orbital_rms_original=float(archive['input_rms']),energy_rdm_defect=self.rdm_energy-self.baseline,
                         eig_residual=res.tolist(),E2_minus_E1=float(self.w[2]-self.w[1]),
-                        orthogonality=float(archive['orthogonality']),L_sha256=str(archive['L_sha256']))
+                        orthogonality=float(archive['orthogonality']))
         labels=np.repeat([0,1,2],[nc,8,self.nv])
         self.p,self.q=np.where(labels[:,None]>labels[None,:])
 
@@ -117,8 +115,6 @@ class Endpoint:
 
     def displaced(self,angle,k):
         u=la.expm(angle*k)
-        c=u[:,:self.nc]
-        a=u[:,self.a]
         # Rebuild all active orbitals and the retained closed-shell potential
         # directly from the rotated DF integrals, independent of the Hessian.
         n=self.n

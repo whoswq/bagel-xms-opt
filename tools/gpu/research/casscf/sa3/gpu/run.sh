@@ -5,6 +5,7 @@ if [[ $# != 4 || -z ${CUDA_VISIBLE_DEVICES:-} || $CUDA_VISIBLE_DEVICES == *,* ]]
   echo 'Usage: CUDA_VISIBLE_DEVICES=... bash run.sh EXECUTABLE INPUT_JSON NEW_RUN_DIR GPU_LOCK' >&2
   exit 2
 fi
+here=$(cd "$(dirname "$0")" && pwd)
 exe=$(realpath "$1")
 input=$(realpath "$2")
 lock=$(realpath -m "$4")
@@ -15,17 +16,8 @@ export OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=0 I_MPI_FABRICS=shm
 mkdir "$3"
 cd "$3"
 mkdir snapshots
-cp "$input" input.json
-python3 -B - <<'PY'
-import json
-import shutil
-from pathlib import Path
+python3 -B "$here/../../study_input.py" --copy-seed < "$input" >input.json
 
-cas = json.loads(Path("input.json").read_text())["bagel"][-1]
-if "abcd_mo" in cas:
-    shutil.copyfile(cas["abcd_mo"], "seed.bin")
-PY
-sha256sum "$exe" input.json >before.sha256
 exec 9>"$lock"
 flock 9
 trap 'echo $? >exit.txt' EXIT
@@ -37,4 +29,4 @@ files=(run.log initial.bin snapshots/{final.mo,final.ci,alpha.txt,beta.txt})
 if [[ $(python3 -c 'import json;print(json.load(open("input.json"))["bagel"][-1]["nstate"])') == 3 ]]; then
   files+=(final.bin snapshots/overlap.bin)
 fi
-sha256sum "${files[@]}" >after.sha256
+for file in "${files[@]}"; do test -s "$file"; done

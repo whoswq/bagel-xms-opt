@@ -1,6 +1,6 @@
 {
   "date": "2026-12-20",
-  "input": "casscf/energy_suite.json ta.input[0:2]",
+  "input": "casscf/diagnostic_inputs.json ta.input[0:2]",
   "cpu": "Intel Xeon Silver 4310 @ 2.10 GHz",
   "cores": "0-7",
   "gpu": "NVIDIA GeForce RTX 3090",

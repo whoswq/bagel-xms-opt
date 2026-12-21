@@ -31,3 +31,7 @@ __pycache__/
 ENERGY.out
 FORCE_*.out
 NACME_*.out
+
+# Developer-specific environment and editor settings
+/AGENTS.local.md
+/.vscode/

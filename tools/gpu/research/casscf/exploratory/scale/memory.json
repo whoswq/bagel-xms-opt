@@ -1,0 +1,119 @@
+{
+  "checks": {
+    "generator_orbitals": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "archived_cas10_contributions": 159839936
+  },
+  "tables": [
+    {
+      "file": "cas6.bgcsf",
+      "norb": 6,
+      "u_nnz": 570,
+      "ordered_e_nnz": 4018
+    },
+    {
+      "file": "cas8.bgcsf",
+      "norb": 8,
+      "u_nnz": 9898,
+      "ordered_e_nnz": 81680
+    },
+    {
+      "file": "cas10-10.bgcsf",
+      "norb": 10,
+      "u_nnz": 195216,
+      "ordered_e_nnz": 1652408
+    },
+    {
+      "file": "cas14-14.bgcsf",
+      "norb": 14,
+      "u_nnz": 96941130,
+      "ordered_e_nnz": 685917766
+    }
+  ],
+  "naphthalene": {
+    "norb": 10,
+    "nelec": 10,
+    "roots": 13,
+    "ndet": 63504,
+    "ncsf": 19404,
+    "pairs": 55,
+    "u_nnz": 195216,
+    "ordered_e_nnz": 1652408,
+    "symmetric_csr_nnz": 1652408,
+    "hamiltonian_contributions": 159839936,
+    "explicit_h_passes_index_limits": false,
+    "bytes": {
+      "bgcsf_file": 37849992,
+      "host_u_ut_e": 40700568,
+      "host_symmetric": 24097780,
+      "host_symmetric_build_extra": 17075528,
+      "host_diagonal_plan": 8537760,
+      "host_team_one_lane": 8848224,
+      "host_rdm_one_root": 15523200,
+      "gpu_ci_floor": 2278451456,
+      "gpu_ci_estimate": 2350794688,
+      "gpu_sigma_b_w": 223999776,
+      "gpu_rdm_ordered": 201801600,
+      "gpu_sigma_b_w_plus_ordered": 425801376
+    },
+    "GiB": {
+      "bgcsf_file": 0.035251,
+      "host_u_ut_e": 0.037905,
+      "host_symmetric": 0.022443,
+      "host_symmetric_build_extra": 0.015903,
+      "host_diagonal_plan": 0.007951,
+      "host_team_one_lane": 0.008241,
+      "host_rdm_one_root": 0.014457,
+      "gpu_ci_floor": 2.121973,
+      "gpu_ci_estimate": 2.189348,
+      "gpu_sigma_b_w": 0.208616,
+      "gpu_rdm_ordered": 0.187942,
+      "gpu_sigma_b_w_plus_ordered": 0.396558
+    }
+  },
+  "stilbene": {
+    "norb": 14,
+    "nelec": 14,
+    "roots": 3,
+    "ndet": 11778624,
+    "ncsf": 2760615,
+    "pairs": 105,
+    "u_nnz": 96941130,
+    "ordered_e_nnz": 685917766,
+    "symmetric_csr_nnz": 685917766,
+    "hamiltonian_contributions": 210051555764,
+    "explicit_h_passes_index_limits": false,
+    "bytes": {
+      "bgcsf_file": 13745036064,
+      "host_u_ut_e": 15002558568,
+      "host_symmetric": 9390471496,
+      "host_symmetric_build_extra": 4637833208,
+      "host_diagonal_plan": 2318916600,
+      "host_team_one_lane": 2363086440,
+      "host_rdm_one_root": 4328644320,
+      "gpu_ci_floor": 121548273920,
+      "gpu_ci_estimate": 152087100720,
+      "gpu_sigma_b_w": 13979754360,
+      "gpu_rdm_ordered": 12985932960,
+      "gpu_sigma_b_w_plus_ordered": 26965687320
+    },
+    "GiB": {
+      "bgcsf_file": 12.801062,
+      "host_u_ut_e": 13.972221,
+      "host_symmetric": 8.745558,
+      "host_symmetric_build_extra": 4.319319,
+      "host_diagonal_plan": 2.159659,
+      "host_team_one_lane": 2.200796,
+      "host_rdm_one_root": 4.031364,
+      "gpu_ci_floor": 113.200651,
+      "gpu_ci_estimate": 141.64215,
+      "gpu_sigma_b_w": 13.019661,
+      "gpu_rdm_ordered": 12.094093,
+      "gpu_sigma_b_w_plus_ordered": 25.113753
+    }
+  }
+}

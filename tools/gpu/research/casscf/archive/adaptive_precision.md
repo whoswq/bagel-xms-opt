@@ -20,15 +20,15 @@ SA2 自适应三次进程耗时为 3.77、3.75、3.81 s。原配置使用 Ozaki 
 
 ## 最终能量验收
 
-按[项目门限](../../../README.md#accuracy-criteria)逐次检查 RHF、每个态的总能量及两两能隙。表中为三次自适应结果对既有八核 CPU 参考的最大绝对误差，单位为 Eh。两套 trans-Stilbene 采用此前重建的坐标，在相同输入下分别从原子密度猜测开始，CPU 和 GPU 的 RHF 轨道有数值差异。
+按原实验的绝对门限 $10^{-10}$ Eh 逐次检查 RHF、每个态的总能量及两两能隙。表中为三次自适应结果对既有八核 CPU 参考的最大绝对误差，单位为 Eh。两套 trans-Stilbene 采用此前重建的坐标，在相同输入下分别从原子密度猜测开始，CPU 和 GPU 的 RHF 轨道有数值差异。
 
 | 对照及基组 | RHF | 各态 | 两两能隙 | 通过 |
 |---|---:|---:|---:|---:|
-| [SA2-CAS(6,6)，cc-pVTZ / cc-pVTZ-JKFIT](stilbene_tz_resident.md) | 5.18×10⁻¹¹ | 3.37×10⁻¹¹ | 9.89×10⁻¹² | 12 / 12 |
-| [SA5-CAS(10,10)，cc-pVDZ / cc-pVDZ-JKFIT](stilbene_energy.md) | 8.05×10⁻¹¹ | 7.12×10⁻¹¹ | 2.96×10⁻¹² | 48 / 48 |
-| [SA8-CAS(12,10)，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT](oxazole_energy.md) | — | 4.97×10⁻¹¹ | 4.72×10⁻¹¹ | 108 / 108 |
+| SA2-CAS(6,6)，cc-pVTZ / cc-pVTZ-JKFIT | 5.18×10⁻¹¹ | 3.37×10⁻¹¹ | 9.89×10⁻¹² | 12 / 12 |
+| SA5-CAS(10,10)，cc-pVDZ / cc-pVDZ-JKFIT | 8.05×10⁻¹¹ | 7.12×10⁻¹¹ | 2.96×10⁻¹² | 48 / 48 |
+| SA8-CAS(12,10)，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT | — | 4.97×10⁻¹¹ | 4.72×10⁻¹¹ | 108 / 108 |
 
-SA5 原配置三次 RHF 误差约 1.35×10⁻¹⁰ Eh，均超过当前绝对门限。单独将交换计算由 12 模提高到 14 模仍有约 1.13×10⁻¹⁰ Eh 偏差。使用 CPU 参考度量求逆的自适应作业改为 GPU FP64 白化，收敛点用 14 模交换重新计算 Fock、能量和残差，沿用白化张量。原配置和自适应配置的五个 CASSCF 终态及十个能隙均通过。
+SA5 原配置三次 RHF 误差约 1.35×10⁻¹⁰ Eh，均超过当时的绝对门限。单独将交换计算由 12 模提高到 14 模仍有约 1.13×10⁻¹⁰ Eh 偏差。使用 CPU 参考度量求逆的自适应作业改为 GPU FP64 白化，收敛点用 14 模交换重新计算 Fock、能量和残差，沿用白化张量。原配置和自适应配置的五个 CASSCF 终态及十个能隙均通过。
 
 ## 调度与保护
 
@@ -40,6 +40,6 @@ SA5 原配置三次 RHF 误差约 1.35×10⁻¹⁰ Eh，均超过当前绝对门
 
 ## 复现
 
-在原有的 `molecule.gpu` 中加入 `"adaptive_precision": true`。从存档启动的 Oxazole 在 `casscf_opt.gpu` 中设置同一选项。默认关闭，`adaptive_scf` 和 `adaptive_casscf` 可以分别覆盖。见[配置说明](../../../README.md#adaptive-precision)。
+在原有的 `molecule.gpu` 中加入 `"adaptive_precision": true`。从存档启动的 Oxazole 在 `casscf_opt.gpu` 中设置同一选项。默认关闭，`adaptive_scf` 和 `adaptive_casscf` 可以分别覆盖。见[配置说明](../../../../../docs/gpu/REFERENCE.md#adaptive-precision)。
 
-[逐次计时与能量](adaptive_precision.json)记录程序、输入和 CSF 表的 SHA-256，以及保留的未通过实验。集群目录为 `/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219`。计时程序为 `ap4/link`。每个计时子目录包含 `input.json`、`run.log` 和 `time.txt`。三个 CPU 参考分别取自 `stilbene_tz_resident.json` 的 `cpu`、`stilbene_energy.json` 的 `cpu_diagnostic` 及 `oxazole_energy_repeat.json` 的 `cpu`。旧版试验目录以 `ap2-` 开头，未计入正式计时。
+[逐次计时与能量](adaptive_precision.json)记录程序、输入和 CSF 表的 SHA-256，以及保留的未通过实验。集群目录为 `$BAGEL_WORK/stilbene-sa2-tz-energy-1219`。计时程序为 `ap4/link`。每个计时子目录包含 `input.json`、`run.log` 和 `time.txt`。三组 CPU 参照的原始文件名仅用于追溯当时的计算。旧版试验目录以 `ap2-` 开头，未计入正式计时。

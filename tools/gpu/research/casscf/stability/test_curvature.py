@@ -22,7 +22,7 @@ def check(path):
     out=np.r_[c,nc+8:n]
     fc=h+2*np.einsum('ijpp->ij',v[:,:,:nc,:nc])-np.einsum('ipjp->ij',v[:,:nc,:,:nc])
     w,z,_,_=ci.solve(fc[np.ix_(a,a)],v[np.ix_(a,a,a,a)])
-    obj=Endpoint(dict(nc=nc,nv=nv,h=h,L=L,L_sha256='synthetic',frozen=0.,csf_sha256=ci.sha256,
+    obj=Endpoint(dict(nc=nc,nv=nv,h=h,L=L,frozen=0.,
                       ci=ci.p.T@z[:,:2],input_rms=0.,original=w[:2],orthogonality=0.),ci)
     obj.diagonalize()
     f=h@obj.d.T+v.reshape(n,-1)@obj.g.reshape(n,-1).T

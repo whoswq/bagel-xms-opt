@@ -1,6 +1,5 @@
 """Benchmark GPU4PySCF 1.9.4 in a fresh process against a BAGEL TPE input."""
 import argparse
-from hashlib import sha256
 from importlib.metadata import version
 import json
 from pathlib import Path
@@ -45,7 +44,7 @@ if args.budget is not None:
 
 def basis(name):
     payload = (args.basis_dir/(name + '.json')).read_bytes()
-    report[name] = sha256(payload).hexdigest()
+    report[name] = {'file': name + '.json', 'bytes': len(payload)}
     raw = json.loads(payload)
     return {atom: [['spdfghi'.index(sh['angular']), *map(list, zip(sh['prim'], *sh['cont'], strict=True))]
                    for sh in raw[atom]] for atom in ('C', 'H')}

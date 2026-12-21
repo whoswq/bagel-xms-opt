@@ -6,7 +6,7 @@
 
 ## 计算条件
 
-使用[项目基准 `ta`](../energy_suite.json) 的 TPE 合成单体。未找到最初 README 表格对应的原始坐标，本研究只比较这份固定构型。中性、176 个电子，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个球谐 AO，2,876 个辅助函数，DF 度量保留 2,874 个方向。只测能量。这里的轨道梯度和 Hessian 用来检查电子波函数的驻点，不涉及核坐标梯度、振动、NAC 或 CASPT2。
+使用[诊断输入 `ta`](../diagnostic_inputs.json) 的 TPE 合成单体。未找到最初 README 表格对应的原始坐标，本研究只比较这份固定构型。中性、176 个电子，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个球谐 AO，2,876 个辅助函数，DF 度量保留 2,874 个方向。只测能量。这里的轨道梯度和 Hessian 用来检查电子波函数的驻点，不涉及核坐标梯度、振动、NAC 或 CASPT2。
 
 每步按能量升序编号单重态 $S_0,S_1,\ldots$，记 $\Delta_{ij}=E_i-E_j$。SA2 和 SA3 优化的函数分别为 $(E_0+E_1)/2$ 与 $(E_0+E_1+E_2)/3$，不能跨权重用平均能量高低判断哪套更好。RHF 残差阈值 $10^{-10}$，CASSCF 轨道梯度 RMS 阈值 $10^{-8}$。原活性轨道为 80、86、87、88、104、109、111、112，编号从 1 开始。主扩展保留这八条，增加 83 和 113，备选将 83 换成 81。两个空间分别有 1,764 和 19,404 个单重态 CSF。[轨道筛选依据与偏向](active/README.md)给出了每条候选轨道的投影。
 
@@ -102,4 +102,4 @@ SA2 的 C 解比 D 解平均能量高 0.00109552 Eh。用同一个 $C_{2z}$ 操�
 
 十轨道主解在同一套 BAGEL 积分上重解 CI，三根最大能量差 $3.87\times10^{-12}$ Eh。另用 PySCF 独立构造积分并重解，$\Delta_{21}$ 差约 $1.89\times10^{-11}$ Eh，总能量有约 $2.5\times10^{-9}$ Eh 的共同偏移。八轨道对应的独立 CI 能隙差也有超过 $10^{-10}$ Eh 的项。这些是固定轨道诊断。十轨道空间未做完整的 CPU 轨道优化，未作跨端能量验收。
 
-原始输入与每步 MO、CI 位于集群 `/home/cbwang/bagel-opt-gpu` 下的 `abcd-1220`、`fast-spectral-1220/resume20` 和 `sa3-1220`。研究记录包括[状态配对与能量](results.json)、[固定轨道重解](third_root.json)、[CPU 稳定性明细](stability/results.json)和[复算步骤](reproduce.md)。
+原始输入与每步 MO、CI 位于集群 `$BAGEL_WORK` 下的 `abcd-1220`、`fast-spectral-1220/resume20` 和 `sa3-1220`。研究记录包括[状态配对与能量](results.json)、[固定轨道重解](third_root.json)、[CPU 稳定性明细](stability/results.json)和[复算步骤](reproduce.md)。

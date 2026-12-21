@@ -46,7 +46,7 @@ J 在另一条流上执行。新版本 J 耗时 19.14 ms，其中 12.24 ms 与�
 
 - TPE 能量从 −996.30033648851213 变为 −996.30033648851349 Eh，绝对差约 1.36e−12 Eh，容差约 9.96e−10 Eh。新残差为 6.93e−13。16 组 GPU 终能量对照均保持原迭代次数，最大绝对差 1.82e−12 Eh，`failed=0`，`abs_fallback=0`。范围包括低显存、主机轨道更新、水簇和 12、13、14 模。13 模修正了首次编码的指数数组分配，用仅含公开头文件的 GEMMul8 路径作参照。
 - [半变换测试](check_rhf_half.cu)逐元素核对 24908664 个输出，覆盖筛选零元、非整块尾部和 1024 附近的约简分支。[Gram 测试](rhf_gram.cu)在 16 个形状下各检查四种缩放与累加组合，包括上三角保持不变。
-- 依照[构建指南](../README.md)和[原基线复算命令](rhf_ozaki2.md)生成输入。使用 `gpu.pipeline=true`、`gpu.resident_scf=true`、`gpu.ozaki2_exchange_moduli=12`。TPE 稳态日志应显示 `CUDA_CODEC rank=88` 与 `fused_cols=96`。只提供公开头文件或设备能力不足时保留库路径。三种编译检查分别覆盖仅提供公开头文件、关闭 GEMMul8 和编译 SM75 目标，性能数据仅来自 RTX 3090。
+- 依照[构建指南](../../../docs/gpu/REFERENCE.md)和[原基线复算命令](rhf_ozaki2.md)生成输入。使用 `gpu.pipeline=true`、`gpu.resident_scf=true`、`gpu.ozaki2_exchange_moduli=12`。TPE 稳态日志应显示 `CUDA_CODEC rank=88` 与 `fused_cols=96`。只提供公开头文件或设备能力不足时保留库路径。三种编译检查分别覆盖仅提供公开头文件、关闭 GEMMul8 和编译 SM75 目标，性能数据仅来自 RTX 3090。
 
 在项目根目录设置 `GEMMUL8_ROOT` 和输出目录 `out` 后，可独立运行内核测试。根据测试卡调整目标架构。
 

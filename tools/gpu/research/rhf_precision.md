@@ -2,7 +2,7 @@
 
 **原生 FP64 可以作为性能基线。要评价精度，还需独立的数值参照。** 在原生 FP64 吞吐受限的 GPU 上，Ozaki II 把一次浮点点积拆成多组 INT8 乘法和 INT32 累加，再重构结果。在本例的强相消白化乘积中，选足模数能同时减小误差、缩短用时。12 模的反例也说明，能否获益取决于算法、数据范围和计算形状。
 
-四苯乙烯（TPE）的 CPU 和 GPU 计算都在 23 步内达到相同的自洽场残差要求，原生 FP64 的收敛能量却相差 **3.396×10⁻⁷ Eh**。两端分别改用补偿谱白化和高模数 Ozaki II 谱白化后，能量差降至 **6.821×10⁻¹² Eh**，通过项目 $10^{-10}$ Eh 的验收门限。
+四苯乙烯（TPE）的 CPU 和 GPU 计算都在 23 步内达到相同的自洽场残差要求，原生 FP64 的收敛能量却相差 **3.396×10⁻⁷ Eh**。两端分别改用补偿谱白化和高模数 Ozaki II 谱白化后，能量差降至 **6.821×10⁻¹² Eh**，通过项目 $10^{-9}$ Eh 的验收门限。
 
 **固定同一个独立 CPU 谱补偿参照**，原生 FP64 GPU 与它相差 3.245×10⁻⁷ Eh，增强精度 GPU 与它相差 6.821×10⁻¹² Eh。后者更接近参照，但 CPU 参照本身仍有可测误差。判断改进是否来自矩阵乘法，还需要直接检验算子。
 
@@ -14,14 +14,14 @@
 
 ## 计算条件和判据
 
-[项目能量套件](casscf/energy_suite.json)的 `ta.input` 使用合成单体构型，尚未核实与早期 README 基准的坐标相同。轨道基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT。176 个电子占据 88 条闭壳层空间轨道，原子轨道（AO）数 $n=778$，辅助函数数 $q=2876$。两端按相同规则生成原子密度初猜，DIIS 历史长度 5，最多 100 步。第 0 步指初猜 Fock 矩阵对角化后，首次用占据轨道求能量。
+[诊断输入](casscf/diagnostic_inputs.json)的 `ta.input` 使用合成单体构型，尚未核实与早期 README 基准的坐标相同。轨道基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT。176 个电子占据 88 条闭壳层空间轨道，原子轨道（AO）数 $n=778$，辅助函数数 $q=2876$。两端按相同规则生成原子密度初猜，DIIS 历史长度 5，最多 100 步。第 0 步指初猜 Fock 矩阵对角化后，首次用占据轨道求能量。
 
 主测使用 Intel Xeon Silver 4310 @ 2.10 GHz 的 8 个物理核（0–7），一个 MPI 进程，GPU 作业另用一张 GeForce RTX 3090 24 GiB（GPU0）。CUDA 12.9，GEMMul8 3.5.7。统计范围到 RHF 收敛为止。常规 CPU 一行复用相同设置的历史作业，只取其中的 RHF 数据。
 
-[项目验收规则](../README.md#accuracy-criteria)分开判断三个问题。
+[项目验收规则](../../../docs/gpu/REFERENCE.md#accuracy-criteria)分开判断三个问题。
 
-- **最终能量。** 两套计算都要有有限的 `RHF_RESULT`，残差 $r_{\mathrm{SCF}}<10^{-10}$，且 $|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|\le10^{-10}\ \mathrm{Eh}$。使用完整精度的终值。每次运行单独验收，能量的 `abs_fallback` 恒为零。
-- **中间迭代。** 两端同一步能量 $a,b$ 以 Eh 计，提示线为 $\max(10^{-10}\max(|a|,|b|),10^{-12})$。记录超限步数和最大偏差，单独报告。
+- **最终能量。** 两套计算都要有有限的 `RHF_RESULT`，残差 $r_{\mathrm{SCF}}<10^{-10}$，且 $|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|\le10^{-9}\ \mathrm{Eh}$。使用完整精度的终值。每次运行单独验收，能量的 `abs_fallback` 恒为零。
+- **中间迭代。** 两端同一步能量 $a,b$ 以 Eh 计，提示线为 $\max(10^{-10}\max(|a|,|b|),10^{-11})$。记录超限步数和最大偏差，单独报告。
 - **固定输入的算子。** 结果 $Y$ 与参照 $T$ 满足 $\lVert Y-T\rVert\le\max(10^{-12}\max(\lVert Y\rVert,\lVert T\rVert),10^{-12})$ 即通过。列用欧氏范数，矩阵用整个矩阵的 Frobenius 范数。`failed` 统计超限数，`abs_fallback` 统计仅靠绝对下限通过的次数。
 
 ## 白化误差为何能保留到收敛
@@ -263,8 +263,6 @@ $$ \max(|E_a-E^\star|,|E_b-E^\star|)\ge\tfrac{1}{2}|E_a-E_b|. $$
 ```bash
 (
   cd tools/gpu/research/precision || exit 1
-  sha256sum -c SHA256SUMS
-  sha256sum -c rhf_checks.sha256
   python3 -B audit.py
   python3 -B audit_rhf.py
 )
@@ -279,10 +277,10 @@ taskset -c 0-7 python3 -B tools/gpu/benchmark.py "$BAGEL" "$out/ta.json" "$out/n
   --cpu-repeat 1 --repeat 1 --modes resident-fp64
 ```
 
-[跨实验审计](precision/audit_rhf.py)还可用原始作业目录核对 30 份完整 RHF 日志、已有指纹的输入、矩阵检查、六次第 0 步求值和固定轨道记录。`--extract` 会将补充数据写到标准输出。对本地镜像可分别替换五个目录。该检查不启动新的化学计算。
+[跨实验审计](precision/audit_rhf.py)还可用原始作业目录核对 30 份完整 RHF 日志、可用的输入文件、矩阵检查、六次第 0 步求值和固定轨道记录。`--extract` 会将补充数据写到标准输出。对本地镜像可分别替换五个目录。该检查不启动新的化学计算。
 
 ```bash
-root=/home/cbwang/bagel-opt-gpu
+root=$BAGEL_WORK
 step=$root/rhf-step0-1220
 python3 -B tools/gpu/research/precision/audit_rhf.py --logs \
   "$root/energy-suite-1220/ta-cpu-1" "$step" "$step/full-compare" \

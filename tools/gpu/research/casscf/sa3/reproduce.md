@@ -1,17 +1,17 @@
 # 复算 TPE 的态平均和活性空间对照
 
-只计算四套主方案的能量时，按[标准程序输入示例](../../../README.md#tpe-state-averaging-inputs)运行即可。检查现有数据的摘要和数值表时，使用[离线核对程序](../data/README.md)。下文用于从轨道、CI 和日志重建研究记录。
+只计算四套主方案的能量时，按[标准程序输入示例](../../../../../docs/gpu/REFERENCE.md#tpe-state-averaging-inputs)运行即可。检查现有运行记录和数值表时，使用[离线核对程序](../data/README.md)。下文用于从轨道、CI 和日志重建研究记录。
 
-所有路径以集群项目目录为基准。保留 ABCD 和五套体系基准的原始输入、CSF 表、快照与积分，新增测量写入空目录。单卡串行运行，GPU 编号和 CPU 亲和性掩码只代表本次分配。普通运行不需要诊断程序。
+所有路径以集群项目目录为基准。复用 ABCD 的[诊断输入](../diagnostic_inputs.json)、CSF 表、快照与积分，新增测量写入空目录。单卡串行运行，GPU 编号和 CPU 亲和性掩码只代表本次分配。普通运行不需要诊断程序。
 
 ## 离线重建报告
 
 要求 NumPy、SciPy。`base` 下包含 `sa3-1220` 和 `fast-spectral-1220`，每次运行需要 `input.json`、`run.log`、`run.time`、`exit.txt`、`initial.bin` 及 `snapshots/` 中的轨道、CI 和自旋串。重启实验还保留 `seed.bin`。分析仅读取文件，预先存档的 `stability-1220/H.bin` 用于检验分子对称操作。
 
 ```bash
-root=/home/cbwang/bagel-opt-gpu
+root=$BAGEL_WORK
 base=$root
-here="$root/next/tools/gpu/research/casscf/sa3"
+here="$root/source/tools/gpu/research/casscf/sa3"
 common="$base/stability-1220"
 python="$root/gpu4study/py/bin/python"
 out=$(mktemp -d)
@@ -30,7 +30,7 @@ $$ M_{ij}=\langle D_i^L,A D_j^R B^\mathsf T\rangle_F. $$
 
 ## 重解原 SA2 轨迹的第三根
 
-[扫描程序](third_root.py)先检查三中心张量与 CSF 表的 SHA-256。每个宏步只计算活性有效单电子积分和活性双电子积分，求能隙时共同的闭壳标量相消。验证两根与存档 CI 的配对以及原始能隙。原始路径有拒步或末态未收敛时中止，以免错误拼接轨迹。
+[扫描程序](third_root.py)先检查三中心张量的字节数和 CSF 表结构。每个宏步只计算活性有效单电子积分和活性双电子积分，求能隙时共同的闭壳标量相消。验证两根与存档 CI 的配对以及原始能隙。原始路径有拒步或末态未收敛时中止，以免错误拼接轨迹。
 
 ```bash
 export OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8
@@ -67,7 +67,7 @@ taskset -c 8-11 bash "$here/gpu/run.sh" "$out/three/measure" "$out/alt.json" "$g
 
 ### 两对初猜
 
-[准备脚本](seeds/prepare.py)使用 CPU C、D 的两份存档。默认保留 SA2 收敛时双占据和活性区的 92 列，用原稳定性检查的正交补补齐虚轨道。`--initial` 读取 CPU C、D 刚进入 CASSCF 时已经重排的 778 列 RHF 轨道，核对 ABCD 存档的 SHA-256。四个重启输入中的 `active=85…92` 都指已经重排的列，不再按 RHF 原始编号选第二次。使用共同的 CPU 谱补偿积分，RHF 能量作为初猜元数据输入。
+[准备脚本](seeds/prepare.py)使用 CPU C、D 的两份存档。默认保留 SA2 收敛时双占据和活性区的 92 列，用原稳定性检查的正交补补齐虚轨道。`--initial` 读取 CPU C、D 刚进入 CASSCF 时已经重排的 778 列 RHF 轨道，检查矩阵形状和轨道正交性。四个重启输入中的 `active=85…92` 都指已经重排的列，不再按 RHF 原始编号选第二次。使用共同的 CPU 谱补偿积分，RHF 能量作为初猜元数据输入。
 
 ```bash
 mkdir -p "$out/input" "$out/sa3-1220/seeds"
@@ -103,7 +103,7 @@ taskset -c 8-11 bash "$here/gpu/run.sh" "$out/restart/measure" \
 
 ### 独立 CPU 轨道优化
 
-[CPU 对照](seeds/cpu.sh)从原 CPU D 的 RHF 轨道开始，只将输入的态数改为 3。CPU 重新生成二、三中心积分并做补偿谱白化。比较程序要求重排后的轨道和完整白化张量的 SHA-256 都与 ABCD 的 CPU D 相同。
+[CPU 对照](seeds/cpu.sh)从原 CPU D 的 RHF 轨道开始，只将输入的态数改为 3。CPU 重新生成二、三中心积分并做补偿谱白化。比较程序直接核对重排后的轨道与 ABCD 的 CPU D 初态，并检查白化日志。重新生成的张量未作全量逐字节比较。
 
 ```bash
 mkdir -p "$out/sa3-1220/cpu"

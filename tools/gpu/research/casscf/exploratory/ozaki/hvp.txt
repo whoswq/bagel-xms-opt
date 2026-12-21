@@ -1,0 +1,55 @@
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB, 10 MiB
+2026-12-20T10:52:25Z
+WROTE mode.full.image
+WROTE mode.split.image
+WROTE mode.0.image
+WROTE mode.12.image
+WROTE mode.13.image
+WROTE mode.14.image
+WROTE mode.15.image
+WROTE mode.16.image
+WROTE mode.18.image
+WROTE mode.20.image
+WROTE mode.reduce12.image
+WROTE mode.reduce13.image
+WROTE mode.reduce14.image
+WROTE mode.reduce15.image
+WROTE mode.reduce16.image
+WROTE mode.project12.image
+WROTE mode.project13.image
+WROTE mode.project14.image
+WROTE mode.project15.image
+WROTE mode.project16.image
+WROTE mode.half12.image
+WROTE mode.half13.image
+WROTE mode.half14.image
+WROTE mode.half15.image
+WROTE mode.half16.image
+WROTE gradient.full.image
+WROTE gradient.split.image
+WROTE gradient.0.image
+WROTE gradient.12.image
+WROTE gradient.13.image
+WROTE gradient.14.image
+WROTE gradient.15.image
+WROTE gradient.16.image
+WROTE gradient.18.image
+WROTE gradient.20.image
+WROTE gradient.reduce12.image
+WROTE gradient.reduce13.image
+WROTE gradient.reduce14.image
+WROTE gradient.reduce15.image
+WROTE gradient.reduce16.image
+WROTE gradient.project12.image
+WROTE gradient.project13.image
+WROTE gradient.project14.image
+WROTE gradient.project15.image
+WROTE gradient.project16.image
+WROTE gradient.half12.image
+WROTE gradient.half13.image
+WROTE gradient.half14.image
+WROTE gradient.half15.image
+WROTE gradient.half16.image
+DONE hvp
+2026-12-20T10:53:20Z

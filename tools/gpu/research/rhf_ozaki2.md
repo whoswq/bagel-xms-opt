@@ -96,7 +96,7 @@ J 流共运行 19.52 ms，其中 11.33 ms 与主流重叠。剩余 8.19 ms 几�
 
 重新运行 [CPU 预白化驱动](packed_cpu.cc)，TPE 能量为 −996.30033646283118 Eh。常驻 12 模为 −996.30033648851213 Eh，差 2.5681e−8 Eh，超过约 9.9630e−10 Eh 的容差。常驻 14 模和 GPU 原生 FP64 对 CPU 的差分别为 2.5753e−8 和 2.5141e−8 Eh。汇总中的 19 个 TPE GPU 结果逐一对 CPU 比较，`abs_fallback=0`、`failed=19`。常驻 12 模和 GPU FP64 的能量差 5.40e−10 Eh 通过相互对照。仅增加模数没有消除跨后端差异。水分子以同一 CPU 驱动对照常驻 12 模，18 轮收敛，能量差 4.26e−14 Eh，`abs_fallback=0`、`failed=0`。以上只核对最终能量。
 
-从仓库根目录按[构建指南](../README.md)准备相同的 GEMMul8 配置。令 `BAGEL` 指向 CUDA 可执行文件，`GEMMUL8_ROOT` 指向 compact 版本，在源码树外保存输出。将 `tpe1-resident.json` 中的显存比例和交换模数改成上表的值可复测各组。dense 对照从 `tpe1-pipeline.json` 关闭 `pipeline`，保留 `reference_metric=true`，FP64 再关闭 `ozaki2` 并指定 `df_storage=dense`。
+从仓库根目录按[构建指南](../../../docs/gpu/REFERENCE.md)准备相同的 GEMMul8 配置。令 `BAGEL` 指向 CUDA 可执行文件，`GEMMUL8_ROOT` 指向 compact 版本，在源码树外保存输出。将 `tpe1-resident.json` 中的显存比例和交换模数改成上表的值可复测各组。dense 对照从 `tpe1-pipeline.json` 关闭 `pipeline`，保留 `reference_metric=true`，FP64 再关闭 `ozaki2` 并指定 `df_storage=dense`。
 
 ```sh
 export CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=12 MKL_NUM_THREADS=12

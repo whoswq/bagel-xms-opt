@@ -19,7 +19,7 @@ def export(src, output):
               'includes_RHF','CPU','physical_cores','GPU','precision','macro','micro','wall_s','RHF_s',
               'CASSCF_s',*[f'opt_{p}_s' for p in PHASES],'peak_device_GiB','peak_host_GiB',
               'RHF_Eh','E0_Eh','E1_Eh','E2_Eh','mean_Eh','gap10_Eh','gap21_Eh','orbital_RMS',
-              'protected_hvp','fp32_hvp','fp32_vc','fp32_va','input_sha256','run_sha256']
+              'protected_hvp','fp32_hvp','fp32_vc','fp32_va']
     with output.open('w',newline='') as stream:
         writer = csv.DictWriter(stream,fieldnames=fields)
         writer.writeheader()
@@ -36,8 +36,7 @@ def export(src, output):
                        GPU='NVIDIA GeForce RTX 3090 (GPU0)' if gpu else '',
                        precision='adaptive Ozaki II / FP64' if gpu else 'FP64 / compensated spectral DF',
                        macro=r['macro'],micro=r['micro'],wall_s=r['wall_s'],
-                       peak_host_GiB=round(r['peak_host_kiB']/2**20,4),
-                       input_sha256=r['sha256']['input.json'],run_sha256=r['sha256']['run.log'])
+                       peak_host_GiB=round(r['peak_host_kiB']/2**20,4))
             if ok:
                 e=r['energy_Eh']
                 row.update(RHF_s=r['method_s'].get('HF'),CASSCF_s=r['method_s']['CASSCF'],

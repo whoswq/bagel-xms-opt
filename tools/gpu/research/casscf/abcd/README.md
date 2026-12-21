@@ -15,13 +15,13 @@
 
 ## 固定条件
 
-沿用[基准归档](../energy_suite.json)中的 `ta` 合成构型和活性轨道编号。TPE，SA2-CAS(8,8)，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个球谐 AO，2876 个辅助函数，84 个双占据轨道，活性轨道按 1 起始编号为 80、86、87、88、104、109、111、112。单重态 CSF 维数 1764。RHF 收敛阈值为 $10^{-10}$，轨道梯度 RMS 阈值为 $10^{-8}$，最多 300 个宏步。各组均使用 `casscf_opt.enabled=true`、`optimizer_model=auto`、投影 DF Hessian 和自适应微步数。控制器仍会根据迭代状态和计时作决策，宏步数和所选分支可变化。
+沿用[诊断输入](../diagnostic_inputs.json)中的 `ta` 合成构型和活性轨道编号。TPE，SA2-CAS(8,8)，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个球谐 AO，2876 个辅助函数，84 个双占据轨道，活性轨道按 1 起始编号为 80、86、87、88、104、109、111、112。单重态 CSF 维数 1764。RHF 收敛阈值为 $10^{-10}$，轨道梯度 RMS 阈值为 $10^{-8}$，最多 300 个宏步。各组均使用 `casscf_opt.enabled=true`、`optimizer_model=auto`、投影 DF Hessian 和自适应微步数。控制器仍会根据迭代状态和计时作决策，宏步数和所选分支可变化。
 
-[RHF 轨道导出](../rhf_orbitals.py)在活性空间重排之前保存全体原始 MO。[RHF 精度实验](../../rhf_precision.md)给出两端独立路径。CPU 采用 FP64 或谱分解配合补偿乘积，GPU 采用原生 FP64 或谱校正及 Ozaki II 白化。GPU 增强 RHF 还沿用该组的自适应选项。A/C、B/D 分别复用同一个文件，检查原始轨道与重排后 `initial.bin` 的 SHA-256。CPU 常规轨道也可从原基准 `start.archive` 与 `initial.bin` 逐字节核验后恢复。
+[RHF 轨道导出](../rhf_orbitals.py)在活性空间重排之前保存全体原始 MO。[RHF 精度实验](../../rhf_precision.md)给出两端独立路径。CPU 采用 FP64 或谱分解配合补偿乘积，GPU 采用原生 FP64 或谱校正及 Ozaki II 白化。GPU 增强 RHF 还沿用该组的自适应选项。A/C、B/D 分别复用同一个文件，直接比较原始轨道与各自对应的文件，再比较同一起点重排后的 `initial.bin`。CPU 常规轨道也可从原基准 `start.archive` 与 `initial.bin` 逐字节核验后恢复。
 
 ## 控制 CASSCF 白化的方式
 
-两端以同一套主机积分代码分别生成未经变换的度量矩阵 $J$ 和三中心积分 $B$，核验全量 SHA-256。只保留 $\lambda_i>10^{-8}$ 的 2874 个方向。令 $J=U\Lambda U^\mathsf T$，$D_{ii}=\lambda_i^{-1/2}$，舍弃方向置零。
+两端以同一套主机积分代码分别生成未经变换的度量矩阵 $J$ 和三中心积分 $B$。复算时核对维度、保留秩和白化方法。只保留 $\lambda_i>10^{-8}$ 的 2874 个方向。令 $J=U\Lambda U^\mathsf T$，$D_{ii}=\lambda_i^{-1/2}$，舍弃方向置零。
 
 - 常规组构造 $M=UDU^\mathsf T$，计算 $L=MB$。CPU 用 DSYEV、DGEMM，GPU 用 cuSOLVER 的 DSYEVD、cuBLAS 的 DSYRK 与 DGEMM。
 - CPU 增强组用相同的 DSYEV 求解器，分拆 $U^\mathsf T$ 与 $B$ 的高低位，先累加高位乘积，再加入两个余项，最后乘 $D$。实现见 [prepare.h](prepare.h)。
@@ -33,7 +33,7 @@
 
 ## 复现与进度
 
-集群工作目录为 `/home/cbwang/bagel-opt-gpu/abcd-1220`。CPU 用物理核 0–7，GPU0 的主机线程用物理核 8–11。两条队列分开加锁，GPU 队列还持有工作目录上一级的 `.gpu0.lock`。已启动的实验用现有 CUDA 编译对象增量链接，链接清单位于 `build/link.sh`。新建独立实验时可用 [build.sh](build.sh) 链接开启 CUDA、cuSOLVER、GEMMul8 的完整构建，需 OpenSSL 的 libcrypto 和开发头文件。按[初态导出流程](overlap.md#复算)准备 `rhf/` 后，在工作目录 `$study` 中运行。这里 `abc` 是仓库里本目录的绝对路径。
+集群工作目录为 `$BAGEL_WORK/abcd-1220`。CPU 用物理核 0–7，GPU0 的主机线程用物理核 8–11。两条队列分开加锁，GPU 队列还持有 `$BAGEL_WORK/.gpu0.lock`。已启动的实验用现有 CUDA 编译对象增量链接，链接清单位于 `build/link.sh`。新建独立实验时可用 [build.sh](build.sh) 链接开启 CUDA、cuSOLVER、GEMMul8 的完整构建。按[初态导出流程](overlap.md#复算)准备 `rhf/` 后，在工作目录 `$study` 中运行。这里 `abc` 是仓库里本目录的绝对路径。
 
 ```bash
 cd "$study"
@@ -42,7 +42,7 @@ bash "$abc/build.sh" "$CUDA_BUILD" build
 
 核实 `rhf/` 下的四组输入、日志及轨道长度 4,842,272 字节。CSF 表路径由 `ta` 输入给出。重叠分析还需将任一组的 `snapshots/overlap.bin` 放在 `rhf/overlap.bin`。
 
-在集群已有目录中仅需查看进度，使用 `python3 "$abc/summary.py"`。以下命令用于新实验或断点续跑。若某组进程报错，队列停止并保留日志，修复后重启对应队列。已成功且输入和二进制指纹相同的组会跳过，未完成组会归档旧目录并从原 RHF 开始。
+在集群已有目录中仅需查看进度，使用 `python3 "$abc/summary.py"`。以下命令用于新实验或断点续跑。若某组进程报错，队列停止并保留日志，修复后重启对应队列。已成功且输入、运行条件、程序和 CSF 表的文件记录均与本次一致的组会跳过。文件记录包括名称、大小和修改时间。旧格式的已完成结果请保留并另建目录复测，未完成组会归档旧目录并从原 RHF 开始。
 
 ```bash
 nohup python3 -u "$abc/queue.py" cpu --cores 0-7 </dev/null >>cpu-driver.log 2>&1 &
@@ -52,4 +52,4 @@ nohup python3 -u "$abc/summary.py" --json summary.json --watch 20 </dev/null >>s
 
 [summary.py](summary.py) 定期原子更新 `summary.json`，全部完成或某个进程失败后退出。每组的 `run.log`、`status.json`、`input.json` 和 `snapshots/` 保存在 `cpu/A` 至 `gpu/D`。`runs` 的 `steps` 按原始宏步号记录试探态能量、轨道与 CI 残差、拒步、微步数、第一次 $\lambda\ne1$ 的微步和 `update` 中的最终步长、最大分量、$\lambda$、信赖域开关及半径。`tr=false` 也可能出现 $\lambda\ne1$。`pairs` 是同字母 CPU/GPU 的能量比较，`contrasts` 是同端单因素差，`cpu_A_minus_original` 对比旧基准。
 
-正式能量取 `CAS_FINAL`（对应 BAGEL 返回的 `energy_` 和单组状态的 `before_semi`），半正则化之后的 `ABCD_FINAL` 仅作复核。按[项目规则](../../../README.md#accuracy-criteria)，分别对 $E_0$、$E_1$ 和各端先算出的 $E_1-E_0$ 检查 $10^{-10}$ Eh 绝对误差。中间宏步只统计诊断提示，双方试探分支不同的步另列。RHF 另按独立实验验收。`complete` 说明八组是否均完成，`integrity_issues` 必须为空才可解释精度比较。使用 [overlap.py](overlap.py) 复查态与轨道，见[分析说明](overlap.md)。
+正式能量取 `CAS_FINAL`（对应 BAGEL 返回的 `energy_` 和单组状态的 `before_semi`），半正则化之后的 `ABCD_FINAL` 仅作复核。按本次实验的原始门限，分别对 $E_0$、$E_1$ 和各端先算出的 $E_1-E_0$ 检查 $10^{-10}$ Eh 绝对误差。新运行的终值按[当前验收规范](../../../../../docs/gpu/VALIDATION.md)比较。中间宏步只统计诊断提示，双方试探分支不同的步另列。RHF 另按独立实验验收。`complete` 说明八组是否均完成，`integrity_issues` 必须为空才可解释精度比较。使用 [overlap.py](overlap.py) 复查态与轨道，见[分析说明](overlap.md)。

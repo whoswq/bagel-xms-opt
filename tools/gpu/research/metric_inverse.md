@@ -48,7 +48,7 @@ CPU 和 GPU 的截断都删除 2 个方向。GPU 最大被删本征值约为 7.5
 
 ## 复算
 
-按[构建说明](../README.md)配置 cuSOLVER 和 GEMMul8。由 `python3 -B tools/gpu/inputs.py "$out"` 生成输入，在 `tpe1-resident.json` 的 `molecule.gpu` 中轮换表中四种 `metric_inverse`，打开 `profile`。用 [analyze.py](analyze.py) 解析计时。实验模式会直接使用 GPU 投影，包括秩亏情形。删除该选项即可恢复原路径。
+按[构建说明](../../../docs/gpu/REFERENCE.md)配置 cuSOLVER 和 GEMMul8。由 `python3 -B tools/gpu/inputs.py "$out"` 生成输入，在 `tpe1-resident.json` 的 `molecule.gpu` 中轮换表中四种 `metric_inverse`，打开 `profile`。用 [analyze.py](analyze.py) 解析计时。实验模式会直接使用 GPU 投影，包括秩亏情形。删除该选项即可恢复原路径。
 
 在项目根目录执行以下命令可单独对比矩阵。令 `CUDA_BUILD` 指向完成编译的目录，`GEMMUL8_ROOT` 指向所用的库。导出程序只生成二中心矩阵及 CPU 逆平方根，不构造三中心积分。
 

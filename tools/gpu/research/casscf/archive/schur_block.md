@@ -12,7 +12,7 @@
 | Oxazole SA8 | 5 | 0.655 → 0.544 | 1.82 → **1.76** | 2.44 → **2.38** | 16 / 140 |
 | Oxazole SA8，另开自适应 FCI 门限 | 3 | 0.640 → 0.535 | 1.73 → **1.66** | 2.34 → **2.29** | 16 / 139 |
 
-[SA5-CAS(10,10)](stilbene_energy.md) 沿用此前重建的构型、cc-pVDZ 和 cc-pVDZ-JKFIT，每次从原子密度初猜开始，RHF 中位数从 1.61 s 到 1.60 s。[Oxazole SA8-CAS(12,10)](oxazole_energy.md) 采用 aug-cc-pVDZ 和 aug-cc-pVDZ-JKFIT，加载相同的 RHF 存档，进程含读档，未重算 RHF。最后一行两组都开启 `casscf_opt.adaptive_fci_thresh`，只调整早期 FCI 内层门限。所有作业止于 CASSCF 能量。
+SA5-CAS(10,10) 沿用此前重建的构型、cc-pVDZ 和 cc-pVDZ-JKFIT，每次从原子密度初猜开始，RHF 中位数从 1.61 s 到 1.60 s。Oxazole SA8-CAS(12,10) 采用 aug-cc-pVDZ 和 aug-cc-pVDZ-JKFIT，加载相同的 RHF 存档，进程含读档，未重算 RHF。最后一行两组都开启 `casscf_opt.adaptive_fci_thresh`，只调整早期 FCI 内层门限。所有作业止于 CASSCF 能量。
 
 ## 收敛和精度
 
@@ -36,4 +36,4 @@
 * 指定 `gpu.schur_block=false` 或显式指定 `casscf_opt.ci_krylov_recycle` 可保留原回收方式。独立测试 SA5 的 16 维回收设置时，新块没有启用。SA2 小空间继续走全谱求解，完整进程 3.81 s。
 * Oxazole 将预算降到 8% 后使用隐式算子，截断 4 次。将相对门限改为 4×10⁻⁵ 后有一次 FP64 重算，无截断。改为 10⁻⁶ 后仅用原精度求解 Schur，32 次都达到迭代上限。上述作业单独检查，未合并到主要计时表。
 
-集群目录为 `/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219`。程序为 `sk3/link`。数据文件中各组的 `folder` 指向保存 `input.json`、`run.log` 和 `time.txt` 的子目录。相同的重复测量字段只在组内保存一次。
+集群目录为 `$BAGEL_WORK/stilbene-sa2-tz-energy-1219`。程序为 `sk3/link`。数据文件中各组的 `folder` 指向保存 `input.json`、`run.log` 和 `time.txt` 的子目录。相同的重复测量字段只在组内保存一次。

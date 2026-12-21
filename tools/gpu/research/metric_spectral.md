@@ -1,12 +1,12 @@
 # TPE 的 GPU 度量逆平方根与谱白化
 
-2026-12-20。**单卡 RHF 模块从 10.23 s 降至 5.12 s，进程墙钟从 10.78 s 降至 5.65 s。** 新路径在 GPU 上生成两中心积分、求解特征对并校正白化残差。三次独立收敛得到 −996.30033638090708 Eh。与新做的谱分解补偿 CPU 相差 6.82×10⁻¹² Eh，与[原补偿 CPU](rhf_whitening.md)仍相差 4.94×10⁻⁸ Eh。后者超过 10⁻¹⁰ Eh，故 `gpu.metric_inverse="spectral"` 保持显式启用，原有默认值和验收阈值不变。
+2026-12-20。**单卡 RHF 模块从 10.23 s 降至 5.12 s，进程墙钟从 10.78 s 降至 5.65 s。** 新路径在 GPU 上生成两中心积分、求解特征对并校正白化残差。三次独立收敛得到 −996.30033638090708 Eh。与新做的谱分解补偿 CPU 相差 6.82×10⁻¹² Eh，与[原补偿 CPU](rhf_whitening.md)仍相差 4.94×10⁻⁸ Eh。后者超过 10⁻⁹ Eh，故 `gpu.metric_inverse="spectral"` 保持显式启用，保持原有默认值。
 
 [逐次结果](metric_spectral.json)包含每个作业的输入和日志摘要、耗时、能量、显存及三种 CPU 对照。前三组重构试验和两组谱白化均用 CPU 原始度量作了同输入对照。下文将重构舍入、白化关系和最终能量分开检查。
 
 ## 计算条件和独立收敛
 
-使用[能量套件](casscf/energy_suite.json)中 `ta.input` 的前两个输入块。TPE 采用项目生成的单体构型，未确认与最初 README 的坐标相同。轨道基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT，176 电子，88 个双占轨道，778 个 AO，2876 个辅助函数。计时覆盖从原子初猜到 RHF 收敛的计算，不含 SA2-CAS(8,8)、微扰、梯度和 NAC。
+使用[诊断输入](casscf/diagnostic_inputs.json)中 `ta.input` 的前两个输入块。TPE 采用项目生成的单体构型，未确认与最初 README 的坐标相同。轨道基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT，176 电子，88 个双占轨道，778 个 AO，2876 个辅助函数。计时覆盖从原子初猜到 RHF 收敛的计算，不含 SA2-CAS(8,8)、微扰、梯度和 NAC。
 
 硬件为一张 GeForce RTX 3090 24 GiB 和 Intel Xeon Silver 4310 @ 2.10 GHz。单 MPI 进程绑定 0–7 共 8 个物理核，OpenMP 和 MKL 均用 8 线程。CUDA 12.9，GEMMul8 3.5.7。全部主测作业用 5 组 DIIS 历史，最大 100 步，残差阈值 10⁻¹⁰，各自从原子初猜出发，无共享收敛轨道。三组 CPU 结果均取单次计算。常规 CPU 和原补偿 CPU 沿用[原始记录](rhf_whitening.json)。新补偿 CPU 使用相同的输入文件，单独编译研究程序。
 
@@ -111,7 +111,7 @@ $$ \lVert A-T\rVert_F \leq \max\bigl(10^{-12}\max(\lVert A\rVert_F,\lVert T\rVer
 
 ## 复算
 
-沿用[构建指南](../README.md)中带 cuSOLVER 和 GEMMul8 的构建环境。`CUDA_BUILD` 为编译完成的构建树，`BAGEL` 为相应可执行程序，`out` 为新的输出目录，均用绝对路径。以下命令在仓库根目录执行。研究程序仅替换独立可执行文件中的 RHF 实现。
+沿用[构建指南](../../../docs/gpu/REFERENCE.md)中带 cuSOLVER 和 GEMMul8 的构建环境。`CUDA_BUILD` 为编译完成的构建树，`BAGEL` 为相应可执行程序，`out` 为新的输出目录，均用绝对路径。以下命令在仓库根目录执行。研究程序仅替换独立可执行文件中的 RHF 实现。
 
 ```bash
 export CUDA_VISIBLE_DEVICES=0 I_MPI_FABRICS=shm OMP_NUM_THREADS=8 MKL_NUM_THREADS=8
@@ -121,7 +121,7 @@ mkdir -p "$out"
 python3 - "$out/ta.json" <<'PY'
 from pathlib import Path
 import json, sys
-blocks = json.loads(Path("tools/gpu/research/casscf/energy_suite.json").read_text())["ta"]["input"][:2]
+blocks = json.loads(Path("tools/gpu/research/casscf/diagnostic_inputs.json").read_text())["ta"]["input"][:2]
 blocks[0]["gpu"].update(metric_inverse="spectral", reference_metric=False, ozaki2_metric_moduli=18)
 Path(sys.argv[1]).write_text(json.dumps({"bagel": blocks}, indent=2))
 PY
@@ -132,12 +132,12 @@ taskset -c 0-7 python3 -B tools/gpu/benchmark.py "$BAGEL" "$out/ta.json" "$out/r
 
 检查 `results.json` 中的 `cpu_reference=spectral_compensated_df`。去掉 `--cpu-binary` 会改用常规构建的原补偿 CPU，预期本例会报告超限。基准脚本在首次失败时停止。为了保留失败对照，本次主测逐个文件独立运行，再用 `benchmark.py` 的解析、后端检查和绝对能量门限逐项复核。设置 `reference_metric=true` 即固定 CPU 两中心积分。对称重构试验分别设置 `metric_inverse=fp64` 和 `metric_inverse=ozaki2_gemm`，后者用 18 或 20 模。
 
-集群原始目录为 `/home/cbwang/bagel-opt-gpu/metric-refine-1220`。`cpu/spectral.*` 为新 CPU 记录，`measured/` 为正式 GPU 记录，`v2/bagel` 为测量程序。集群使用增量对象链接，`cpu/link.sh` 和 `v2/link.sh` 保留链接方式。`gram/` 保存固定 $X$ 的重构检查，`actual/` 保存插桩导出的 GPU 度量与因子。原始数据及中间矩阵留在集群，仓库内保存摘要和校验值。
+集群原始目录为 `$BAGEL_WORK/metric-refine-1220`。`cpu/spectral.*` 为新 CPU 记录，`measured/` 为正式 GPU 记录，`v2/bagel` 为测量程序。集群使用增量对象链接，`cpu/link.sh` 和 `v2/link.sh` 保留链接方式。`gram/` 保存固定 $X$ 的重构检查，`actual/` 保存插桩导出的 GPU 度量与因子。原始数据及中间矩阵留在集群，仓库内保存摘要和校验值。
 
 以下命令复核独立残差。可用项目 CUDA 构建树的 `NVCCFLAGS`。主机需支持 `__float128` 并提供 MKL。`raw.bin` 为列主序 FP64 原始度量，以其下三角为准。因子文件为列主序 $V^{\mathsf T}$ 后接 $D$ 的对角元素。无参运行还会检查负、零、恰好等于截断值的特征值和奇数阶边界。
 
 ```bash
-study=/home/cbwang/bagel-opt-gpu/metric-refine-1220
+study=$BAGEL_WORK/metric-refine-1220
 read -r -a flags <<<"$(sed -n 's/^NVCCFLAGS = //p' "$CUDA_BUILD/src/Makefile")"
 nvcc -O3 "${flags[@]}" -I. tools/gpu/research/check_spectral.cu \
   -lcusolver "$GEMMUL8_ROOT/lib/libgemmul8.a" -lcublasLt -lcublas -o "$out/check_spectral"

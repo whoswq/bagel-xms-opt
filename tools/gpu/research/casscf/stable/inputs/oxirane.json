@@ -1,0 +1,68 @@
+{
+  "bagel": [
+    {
+      "title": "molecule",
+      "basis": "aug-cc-pvtz",
+      "df_basis": "aug-cc-pvtz-jkfit",
+      "angstrom": true,
+      "geometry": [
+        {"atom": "C", "xyz": [0.0, 0.73158, -0.375674]},
+        {"atom": "O", "xyz": [0.0, 0.0, 0.86095]},
+        {"atom": "C", "xyz": [0.0, -0.73158, -0.375674]},
+        {"atom": "H", "xyz": [0.919568, 1.268821, -0.594878]},
+        {"atom": "H", "xyz": [-0.919568, 1.268821, -0.594878]},
+        {"atom": "H", "xyz": [-0.919568, -1.268821, -0.594878]},
+        {"atom": "H", "xyz": [0.919568, -1.268821, -0.594878]}
+      ],
+      "gpu": {
+        "enabled": true,
+        "device": 0,
+        "profile": true,
+        "integrals": true,
+        "pipeline": true,
+        "resident_scf": true,
+        "reference_metric": true,
+        "ozaki2": true,
+        "ozaki2_metric_moduli": 20,
+        "ozaki2_exchange_moduli": 20,
+        "reuse_cas_df": true,
+        "memory_fraction": 0.95
+      }
+    },
+    {
+      "title": "hf",
+      "charge": 0,
+      "thresh": 1e-11,
+      "maxiter": 100,
+      "report_scf": true
+    },
+    {
+      "title": "active_guess",
+      "nelec": 6,
+      "nact": 7,
+      "threshold": 0.2,
+      "targets": [
+        {"type": "lone_pair", "atom": 2, "direction": [1, 0, 0], "hybrid": "p"},
+        {"type": "sigma", "atoms": [1, 2]},
+        {"type": "sigma", "atoms": [2, 3]}
+      ],
+      "diagnostics": "guess.json"
+    },
+    {
+      "title": "casscf",
+      "charge": 0,
+      "nspin": 0,
+      "nstate": 3,
+      "ci_basis": "csf",
+      "csf_table": "cas6-7.bgcsf",
+      "thresh": 1e-10,
+      "maxiter": 200,
+      "thresh_fci": 1e-10,
+      "maxiter_fci": 100,
+      "thresh_micro": 1e-10,
+      "thresh_microstep": 0.0001,
+      "maxiter_micro": 100,
+      "casscf_opt": {"enabled": true, "profile": true}
+    }
+  ]
+}

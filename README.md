@@ -1,209 +1,49 @@
-# BAGEL — Accelerated Exact XMS-CASPT2 / DF-CASSCF / Native CSF & Atom-Following NAMD (`v1.0.0`)
+# BAGEL for CPU XMS-CASPT2 and single-GPU electronic structure
 
-A standalone, self-contained **BAGEL 1.2.0** acceleration fork targeting multi-core CPU workstations and HPC compute nodes for **exact** SS-SR XMS-CASPT2 **energies (`E`)**, **analytic nuclear gradients (`F`)**, **analytic full nonadiabatic coupling matrix elements (`NACME`, `N`)**, **multi-root transition dipole moments (`SPEC`)**, and **consecutive-step nonadiabatic molecular dynamics (`NAMD`)**.
+This fork of BAGEL 1.2.0 accelerates XMS-CASPT2 on multicore CPUs and develops single-GPU support for closed-shell DF-RHF and state-averaged DF-CASSCF. The GPU path can prepare the CASSCF reference for a CPU XMS-CASPT2 calculation.
 
----
+## CPU XMS-CASPT2
 
-## Core Design Guarantees
+Start with the **[CPU XMS-CASPT2 optimization guide](docs/xms-opt/README.md)** for the implementation, build requirements, and performance overview. The CPU workflow covers energies, analytic nuclear gradients, nonadiabatic couplings, transition dipoles, and molecular dynamics.
 
-1. **Exact Mathematical Equivalence to Upstream BAGEL `main`**
-   - Zero integral, amplitude, or active-space truncations. Every optimization reproduces upstream BAGEL 1.2.0 (`main`) SS-SR XMS-CASPT2 equations within tight numerical tolerances (`|dE_pt2| <= 1e-9 Eh`, `|dF| <= 5e-8 Eh/a0`, `|dN| <= 1.4e-7`, `|dTDM| == 0.0`, and explicit final `Z_TRUE_RESIDUAL <= zthresh`).
-2. **Pure JSON Configuration (Zero Non-OMP Environment Variables, Zero `LD_PRELOAD`)**
-   - Every optimization knob is controlled strictly via JSON blocks (`"casscf_opt"`, `"smith_opt"`, `"namd"`, `"namd_session"`). Standard `OMP_*` / `MKL_*` threading variables are the only environment settings required.
-3. **Strict Atomic-Following Orbital Transfer (`load_ref` with `continue_geom: false`, 原子随动轨道传递)**
-   - Across reaction paths and NAMD trajectories, atomic orbital centers move strictly with their nuclei via the atomic-following Löwdin symmetric orthogonal mapping $C_{\text{new}} = S_{\text{new}}^{-1/2} S_{\text{old}}^{1/2} C_{\text{old}}$ and multi-step block-Procrustes Cayley Grassmann extrapolation.
-   - Fixed-geometry cross-geometry AO overlaps (`MixedBasis<OverlapBatch>` / `intor_cross`) are **hard-forbidden** (`allow_cross_overlap: false`, runtime invariant `cross_ovlp_calls == 0`).
-4. **Universal Multi-System & Multi-Architecture Generalization**
-   - Validated across small, medium, and large molecules (`Fulvene`, `Nitromethane`, `Oxirane`, `Oxazole`, `trans-Stilbene`, `TPE`), active spaces from `CAS(6,6)` to `CAS(12,10)`, `2–8` electronic states, basis sets up to `cc-pVTZ` and `aug-cc-pVDZ` (`778` AOs), and both single-socket Ice Lake (`32 cores`) and dual-socket Haswell (`24 cores`) CPUs.
+| Task | Documentation |
+| --- | --- |
+| Build BAGEL and run a first calculation | [Quick start](docs/xms-opt/QUICKSTART.md) |
+| Configure CASSCF, SMITH, and dynamics | [JSON parameter reference](docs/xms-opt/JSON_REFERENCE.md) |
+| Choose a calculation or adapt an input | [XMS-CASPT2 examples](examples/xms_opt/README.md) · [Active orbital selection](examples/active_guess/README.md) |
+| Compare CPU architectures and thread counts | [Benchmarks and scaling](docs/xms-opt/BENCHMARKS.md) |
+| Trace an optimization to its implementation | [Release notes and development history](docs/xms-opt/CHANGELOG_AND_COMMITS.md) |
 
----
+### Run the fulvene example
 
-## Headline Performance Summary
-
-Full scaling curves (`2–32 cores`), stage-by-stage breakdowns, and NAMD trajectory tables are documented in [docs/xms_opt/BENCHMARKS.md](docs/xms_opt/BENCHMARKS.md).
-
-### Single-Socket Intel Xeon Gold 6338 (`32 cores`, AVX-512, 250 GiB RAM)
-
-| System & Method Specification | Task | `feat/general-opt` (`32 cores`) | `feat/wave5-universal` (`32 cores`) | **`feat/wave6-universal-opt` (`v1.0.0`, `32 cores`)** | Separate `E / F / N` (`32 cores`) | Speedup vs `feat/general-opt` (`feat/xms-caspt2-opt`) |
-| :--- | :--- | ---: | ---: | ---: | :--- | :--- |
-| `Oxazole \| SA8-CAS(12,10)-XMSCASPT2 / aug-cc-pvdz (DF:aug-cc-pvdz-jkfit)` | `E+F` | `31.59 s` | `14.25 s` | **`12.14 s`** (`8.5 GiB`) | `E 7.25 / F 2.69 s` | **`2.60×`** (**`14.1×`** vs `170.71 s`) |
-| `Oxazole \| SA8-CAS(12,10)-XMSCASPT2 / aug-cc-pvdz (DF:aug-cc-pvdz-jkfit)` | `E+F+N` | `43.63 s` | `17.83 s` | **`15.85 s`** (`8.9 GiB`) | `E 7.13 / F+N 5.01 s` | **`2.75×`** |
-| `Oxazole \| SA8-CAS(12,10)-XMSCASPT2 / aug-cc-pvdz (DF:aug-cc-pvdz-jkfit)` | `SPEC4` | `48.41 s` | `21.73 s` | **`18.46 s`** (`8.8 GiB`) | `E 7.25 / 4×TDM [1.67, 1.43, 1.35, 1.50] s` | **`2.62×`** |
-| `trans-Stilbene \| SA5-CAS(10,10)-XMSCASPT2 / cc-pvdz (DF:cc-pvdz-jkfit)` | `E+F` | `121.79 s` | `41.25 s` | **`37.72 s`** (`23.0 GiB`) | `E 24.31 / F 10.86 s` | **`3.23×`** |
-| `trans-Stilbene \| SA5-CAS(10,10)-XMSCASPT2 / cc-pvdz (DF:cc-pvdz-jkfit)` | `E+F+N` | `155.48 s` | `53.31 s` | **`49.64 s`** (`34.1 GiB`) | `E 24.39 / LamBatch 9.68 / F+N rest 11.93 s` | **`3.13×`** |
-| `trans-Stilbene \| SA2-CAS(6,6)-XMSCASPT2 / cc-pvtz (DF:cc-pvtz-jkfit)` | `E+F+N` | `348.68 s` | `112.44 s` | **`93.28 s`** (`59.5 GiB`) | `E 46.01 / F+N 44.68 s` | **`3.74×`** |
-| `TPE \| SA2-CAS(8,8)-XMSCASPT2 / 6-31g (DF:cc-pvdz-jkfit)` | `E+F+N` | `352.18 s` | `98.27 s` | **`95.88 s`** (`29.0 GiB`) | `E 58.43 / LamBatch 9.36 / F+N rest 25.85 s` | **`3.67×`** |
-| `TPE \| SA2-CAS(8,8)-XMSCASPT2 / aug-cc-pvdz (DF:aug-cc-pvdz-jkfit)` | `E+F` | OOM/ENOSPC | `914.15 s` | **`887.86 s`** (`185.1 GiB`) | `E 699.04 / F 180.89 s` (`PT2_Den 6.08×`) | **Unlocked** (`SMITH+Grad 1.315×` vs Wave 5) |
-
-### Dual-Socket Intel Xeon E5-2678 v3 (`24 cores`, AVX2, 64 GiB RAM) vs Upstream BAGEL 1.2.0 (`main`)
-
-| System & Method Specification (`E+F+N`) | Upstream `main` (`24 cores`) | `feat/xms-caspt2-opt` (`24 cores`) | `feat/wave5-universal` (`24 cores`) | Speedup vs `main` |
-| :--- | ---: | ---: | ---: | :--- |
-| `Fulvene \| SA3-CAS(6,6)-XMSCASPT2 / cc-pvdz (DF:cc-pvdz-jkfit)` | `88.07 s` (`E 9.66 / F 37.81 / N 38.20`) | `11.94 s` | **`5.54 s`** (`E 2.03 / F 1.28 / N 1.21 s`) | **`15.91×`** (`N: 31.6×`) |
-| `Oxirane \| SA3-CAS(6,6)-XMSCASPT2 / aug-cc-pvtz (DF:aug-cc-pvtz-jkfit)` | `209.53 s` (`E 96.41 / F 53.31 / N 57.29`) | `87.41 s` | **`24.18 s`** (`E 16.89 / F 3.06 / N 3.10 s`) | **`8.66×`** (`N: 18.5×`) |
-| `Oxazole \| SA8-CAS(12,10)-XMSCASPT2 / aug-cc-pvdz (DF:aug-cc-pvdz-jkfit)` | **OOM** (`>37 GiB` @ 4-RDM) | `193.60 s` | **`39.55 s`** (`E 23.16 / F 7.44 / N 7.74 s`, `8.96 GiB`) | **OOM → PASS** (`4.90×` vs Wave 1) |
-| `trans-Stilbene \| SA5-CAS(10,10)-XMSCASPT2 / cc-pvdz (DF:cc-pvdz-jkfit)` | `>900 s` (timeout) | `398.08 s` | **`104.74 s`** (`E 53.12 / F 24.57 / N 25.26 s`) | **`>8.6×`** (`3.80×` vs Wave 1) |
-| `TPE \| SA2-CAS(8,8)-XMSCASPT2 / 6-31g (DF:cc-pvdz-jkfit)` | `>900 s` (timeout) | `>900 s` | **`245.57 s`** (`E 153.10 / F 44.93 / N 44.36 s`) | **`>3.7×`** |
-
----
-
-## Key Architectural Highlights (Waves 1–6)
-
-- **SMITH3 / SS-SR XMS-CASPT2 (`src/smith/`)**:
-  - Auto-generated V2 fused tensor kernels (`generated_v2/`, `smith_v2_runtime.h`, `tools/sequant_pass/`) with V2 plan caching and persistent single-region OpenMP dispatch.
-  - Pure-orthogonal `A1` inter-sector PT2 residual (`orth_residual: "auto"`), condition-gated verification (`orth_residual_verify_cond: 1e12`), exact `aibj` Schur elimination (`aibj_schur: "auto"`), W-orthonormal lambda Krylov recycling (`lambda_recycle`), and exact multi-RHS Block-LinearRM `lambda_batch: "auto"`.
-  - Single-pass fused `den1 + vden1` and direct BLAS-3 tile-parallel `direct4` Phase-2 density kernels (`fast_density_deci: true`, accelerating `PT2_Den` by **`2.87×–6.50×`** universally).
-  - `Heff <-> deci3` fusion (`heff_deci3_fusion`), unified 8-sector state-parallel `dshift`, canonical 3-pair `RDM4F` / `direct4` + `CI_contr` fusion, zero-weight spectator state skipping, exact orthogonal `T1` norm (`orthogonal_norm: "auto"`), and automatic `ciderivative=false` pruning (`nocider_prune: true`).
-- **DF-CASSCF & Multi-Target Analytic Gradients / NACME (`src/casopt/`, `src/multi/casscf/`, `src/grad/`)**:
-  - `packed_whitened` DF store (auto-budgeted from cgroup/RAM headroom), `df_projected` Hessian, `active_cache`, and coupled `CsfRelaxedCISchur` macro-optimizer (`optimizer_model: "auto"`).
-  - Multi-lane (`L = 1..8`) SIMD Native CSF `Z-CASSCF`, batched DF orbital / `Yrs` construction, exact multi-RHS Block-FGMRES `CPCASSCF::solve_batch` (`z_batch: "auto"`), and single-pass multi-target `GradInt` batching (`GradEval::compute_batch`).
-  - Intermediate CASSCF CI vector dumps to `casscf.log` suppressed by default (`print_ci_all_iters: false`, converged step only).
-- **Native Singlet CSF CI Backend (`src/ci/fci/native_csf/`, `tools/csf_table/`)**:
-  - Precomputed sparse `BGCSF01` spin-adapted excitation tables (`CAS(10,10): 63,504 det -> 19,404 CSF`; `CAS(12,10): 44,100 det -> 13,860 CSF`) propagating end-to-end through SA-CASSCF, RDMs, direct 4-RDM VJP, CI derivatives, and Z-CASSCF.
-- **Single-Rank Local RMA, Two-Level State Parallelism & Memory Residency (`src/util/parallel/`)**:
-  - Zero-MPI local heap/scratch storage (`local_rma: true`), automatic `outer_teams × inner_threads` two-level scheduling (`state_parallel: "auto"`) with per-thread `mkl_set_num_threads_local`, and an anonymous 2 MB THP + `O_TMPFILE` scratch pool with cgroup-aware memory residency planning (`memory_residency: "auto"`, `rma_scratch.anon_thp: "auto"`).
-- **Persistent Atom-Following NAMD Acceleration (`src/util/namd/`)**:
-  - Persistent in-memory `namd_session` and sidecar file `load_ref` / `save_ref` workflows combining **Atomic-Following Orbital Transfer (`load_ref` with `continue_geom: false`, 原子随动轨道传递)**, block-Procrustes Cayley Grassmann extrapolation (`aspc` / `lagrange`), Givens active-orbital CI transport, roofline-gated physical PT2 amplitude transport, Z-CASSCF transport, and strict FP64 residual acceptance gates (`residual_accept_ratio: 0.85`).
-
----
-
-## Build Instructions
-
-The [Oxazole CASSCF energy benchmark](tools/gpu/research/casscf/archive/oxazole_energy.md) measures full convergence from the same saved RHF orbitals and compares the automatic GPU schedule with an eight-core CPU run.
-
-The [Oxazole SA8 benchmark](tools/gpu/research/casscf/archive/oxazole.md) compares eight CPU cores with a single GPU for the CASSCF reference and reports full XMS-CASPT2 energy, gradient and NAC timings.
-
-See the [single-GPU DF-RHF and DF-CASSCF guide](tools/gpu/README.md) for CUDA builds and supported inputs. The [five-case CASSCF energy benchmark](tools/gpu/research/casscf/energy_suite.md) compares a single GPU with eight CPU cores, including RHF. The [CASSCF research index](tools/gpu/research/casscf/README.md) links the operator checks, input generators and earlier measurements.
-
-The [single-GPU RHF optimization notes](tools/gpu/research/README.md) show how fused Ozaki II kernels reduced TPE monomer runtime from 9.38 to 7.47 s on one RTX 3090. Standalone RHF defaults to CPU metric inversion.
-
-### Evaluating numerical accuracy beyond native FP64
-
-The [DF-RHF study](tools/gpu/research/rhf_precision.md) uses independent references to test when low-precision hardware can improve accuracy. On a project-generated TPE geometry with aug-cc-pVDZ / aug-cc-pVDZ-JKFIT, 18-modulus Ozaki II on INT8 units gave smaller whitening errors than native CPU and GPU FP64 for [all 93 nonzero sampled columns](tools/gpu/research/precision/columns.csv) against binary128 dot products. The choice of modulus count matters. A native FP64 run is a useful performance baseline, but agreement with it alone cannot establish numerical accuracy.
-
-Across independent RHF runs, the CPU–GPU energy difference was 3.396e−7 Eh for native FP64 and 6.821e−12 Eh for compensated CPU and [high-modulus GPU spectral whitening](tools/gpu/research/metric_spectral.md). The latter difference measures reproducibility with a second implementation. The [RHF checks](tools/gpu/research/precision/audit_rhf.py) preserve the remaining discrepancies.
-
-### CASSCF convergence, state averaging and the active space
-
-The [separate CASSCF study](tools/gpu/research/casscf/research.md) compares initial orbitals, whitening, state averaging and active orbitals on the same geometry. With fixed integrals on one GPU, switching between two close RHF starts changed the first excitation energy by 0.006142 Eh in SA2-CAS(8,8) and 2.49e−11 Eh in SA3-CAS(8,8). More distant starts led to additional SA3 solutions. Enlarging the space to CAS(10,10) changed the character of the excited states. The number of averaged states and the active space for TPE remain open questions.
-
-The [archived data](tools/gpu/research/casscf/data/README.md) distinguish fixed-work timings from independent runs including RHF. See the [CUDA module guide](src/multi/casscf/cuda/README.md) for scheduling, numerical safeguards and tests.
-
-### Prerequisites
-- C++11 compiler with OpenMP 4.5+ (tested on GCC 8.5, GCC 10.2, and GCC 13.3)
-- MPI library (Intel MPI or OpenMPI)
-- Boost (with `boost_mpi` and `boost_serialization`, e.g. Boost 1.76–1.88)
-- Intel MKL (recommended) or compatible BLAS/LAPACK
-- Python 3 + NumPy + SciPy (only needed when generating `.bgcsf` tables for `ci_basis: "csf"`)
-
-### Building with `scripts/build_local.sh`
+From the repository root, follow the [build instructions](docs/xms-opt/README.md#build-instructions) to set up MPI, Boost, and MKL. Set `BOOST_DIR` to your Boost installation. The following commands build the CPU version and run a [three-state fulvene calculation](examples/xms_opt/01_single_point_efn_det.json) with an excited-state gradient and a nonadiabatic coupling.
 
 ```bash
-chmod +x scripts/build_local.sh
-BOOST_DIR=/opt/boost_mpi MPI_IMPL=intel JOBS=4 ./scripts/build_local.sh
-```
-
-> **OpenMP Runtime Note**: `scripts/build_local.sh` passes `-Wl,--as-needed` so GCC + Intel MKL toolchains link exclusively against `libiomp5.so` without loading a second `libgomp.so.1` runtime. Verify with `ldd install/bin/BAGEL | grep -E 'iomp|gomp'`.
-
-Build outputs are installed to `./install/`:
-- `./install/bin/BAGEL`
-- `./install/lib/libbagel.so.0`
-- `./install/share/*.json` (all bundled basis and DF-basis definitions)
-
----
-
-## Quickstart
-
-### 1. Runtime Threading (Pure JSON — Zero Non-OMP Env Vars)
-
-```bash
-export PATH="$PWD/install/bin:$PATH"
+ENABLE_CUDA=0 bash scripts/build_local.sh
 export LD_LIBRARY_PATH="$PWD/install/lib:${LD_LIBRARY_PATH:-}"
-export OMP_NUM_THREADS=16
-export MKL_NUM_THREADS=16
-export OMP_DYNAMIC=FALSE
-export MKL_DYNAMIC=FALSE
-export OMP_PROC_BIND=close
-export OMP_PLACES=cores
-export OMP_STACKSIZE=1G
-export OMP_MAX_ACTIVE_LEVELS=2
-
-BAGEL examples/xms_opt/01_single_point_efn_det.json
+export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OMP_STACKSIZE=1G
+install/bin/BAGEL examples/xms_opt/01_single_point_efn_det.json
 ```
 
-### 2. Optional: Generate a Native Singlet CSF Table (`BGCSF01`)
+## Single-GPU DF-RHF and DF-CASSCF
 
-For singlet active spaces (`nspin = 0`, recommended for `CAS(8,8)` and larger):
+The [GPU developer guide](docs/gpu/README.md) covers [DF-RHF](docs/gpu/rhf/README.md) and [DF-CASSCF](docs/gpu/casscf/README.md). See the [build and test instructions](docs/gpu/DEVELOPMENT.md) and [current validation status](docs/gpu/STATUS.md) before running benchmarks.
 
-```bash
-python3 tools/csf_table/generate_bgcsf.py --norb 10 --nelec 12 --out cas12-10.bgcsf
-```
+For the same physical inputs, each converged RHF energy, state energy, and reported energy gap must agree with the CPU reference within **1e-9 Hartree**. The [validation rules](docs/gpu/VALIDATION.md) distinguish this comparison from solver convergence and intermediate iteration diagnostics.
 
-### 3. Minimal Production JSON Block (`E+F+N`)
+- [Eight-system benchmark and inputs](tools/gpu/research/casscf/stable/README.md)
+- [DF-RHF precision study and reproduction package](papers/df-rhf-precision/reproduce/README.md)
+- [Design decisions](docs/gpu/DECISION.md) and [roadmap](docs/gpu/ROADMAP.md)
 
-Setting `"casscf_opt": {"enabled": true}` and `"smith_opt": {"enabled": true}` activates the complete certified Wave 6 optimization stack with safe automatic memory and parallelism budgets:
+## Upstream BAGEL
 
-```json
-{
-  "title": "forces",
-  "export": true,
-  "grads": [
-    { "title": "force", "target": 1, "ciderivative": true, "maxziter": 400 },
-    { "title": "nacme", "target": 0, "target2": 1, "nacmtype": "full", "ciderivative": true, "maxziter": 400 }
-  ],
-  "method": [
-    {
-      "title": "caspt2",
-      "nstate": 8,
-      "nact": 10,
-      "nclosed": 12,
-      "nspin": 0,
-      "charge": 0,
-      "ci_basis": "csf",
-      "csf_table": "cas12-10.bgcsf",
-      "thresh": 1e-8,
-      "zthresh": 1e-8,
-      "casscf_opt": { "enabled": true },
-      "smith_opt": { "enabled": true },
-      "smith": {
-        "method": "caspt2",
-        "ms": true,
-        "xms": true,
-        "sssr": true,
-        "shift": 0.2,
-        "shift_imag": true,
-        "frozen": true
-      }
-    }
-  ]
-}
-```
+See the [original BAGEL manual](docs/origin/index.html) and [upstream README](README).
 
-### 4. Cross-Geometry Orbital Transfer
-
-Always use **Atomic-Following Orbital Transfer (`load_ref` with `continue_geom: false`, 原子随动轨道传递)** or a persistent `"title": "namd_session"` block:
-
-```json
-{ "title": "load_ref", "file": "previous_step", "continue_geom": false }
-```
-
----
-
-## Documentation & Examples
-
-- **Complete JSON Parameter Reference Manual**: [docs/xms_opt/JSON_REFERENCE.md](docs/xms_opt/JSON_REFERENCE.md)
-- **Multi-Architecture Benchmark & Scaling Compendium**: [docs/xms_opt/BENCHMARKS.md](docs/xms_opt/BENCHMARKS.md)
-- **Release Notes (`v1.0.0`) & Wave 1–6 Commit History**: [docs/xms_opt/CHANGELOG_AND_COMMITS.md](docs/xms_opt/CHANGELOG_AND_COMMITS.md)
-- **Validated Example JSON Templates**: [examples/xms_opt/README.md](examples/xms_opt/README.md)
-- **Concise Quick Reference**: [README_XMS_OPT.md](README_XMS_OPT.md)
-
----
-
-## Upstream Attribution, Citation & License
+## Attribution, citation, and license
 
 This work is a fork of **BAGEL** (Brilliantly Advanced General Electronic-structure Library, upstream 1.2.0 maintained by QSimulate, [http://www.nubakery.org](http://www.nubakery.org)) and is distributed under the **GNU General Public License v3.0 or later (`GPLv3+`)** — see [COPYING](COPYING) and upstream [README](README).
 
-If you use this software in published research, please cite upstream BAGEL:
+Please cite upstream BAGEL when publishing results obtained with this software.
 
 > "BAGEL, Brilliantly Advanced General Electronic-structure Library. http://www.nubakery.org under the GNU General Public License."
 >

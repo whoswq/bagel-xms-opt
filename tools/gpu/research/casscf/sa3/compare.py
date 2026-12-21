@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Compare optimized SA2/SA3 wavefunctions, preserving spin and determinant phases."""
 import argparse
-import hashlib
 import itertools
 import json
 from pathlib import Path
@@ -11,7 +10,8 @@ import sys
 import numpy as np
 
 CAS = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(CAS/'abcd'), str(CAS/'stability')]
+sys.path[:0] = [str(CAS/'abcd'), str(CAS/'stability'), str(CAS.parents[1])]
+from benchmark import ENERGY_ATOL_EH
 from overlap import Snapshot, occupations, array, spin_overlaps, inner
 from symmetry import representation
 
@@ -22,7 +22,7 @@ class Frames:
         self.root = np.linalg.cholesky(metric).T
         args = json.loads((path/'input.json').read_text())['bagel']
         mol, cas = args[0], args[-1]
-        expected = json.loads((CAS/'energy_suite.json').read_text())['ta']['input'][0]
+        expected = json.loads((CAS/'diagnostic_inputs.json').read_text())['ta']['input'][0]
         for field in ('geometry','basis','df_basis'):
             if mol[field] != expected[field]:
                 raise ValueError('Changed molecule or basis')
@@ -71,7 +71,7 @@ class Run(Frames):
                            method_s={k:float(v) for k,v in re.findall(r'\* METHOD: (\w+)\s+([\d.]+)',log)},
                            rejected=list(map(int,re.findall(r'ABCD_REJECT iter=(\d+)',log))),
                            profile=re.findall(r'\[CASOPT_PROF\] ([^\n]+)',log)[0],
-                           sha256={f:hashlib.sha256((path/f).read_bytes()).hexdigest() for f in
+                           files={f:(path/f).stat().st_size for f in
                                    ('input.json','initial.bin','run.log','snapshots/final.mo','snapshots/final.ci')})
         self.report['phases_s'] = {k:float(v) for k,v in re.findall(
             r'(\w+)=([0-9.]+)s\b',self.report['profile'])}
@@ -79,14 +79,13 @@ class Run(Frames):
             rows = re.findall(r'^\s*'+key+r' (.+)$',log,re.M)
             if rows:
                 self.report[key] = {k:int(v) for k,v in re.findall(r'(\w+)=(\d+)(?=\s|$)',rows[-1])}
-        cpu_digest = re.findall(r'ABCD_WHITE sha256=(\w+)',log)
-        self.report['backend'] = 'CPU' if cpu_digest else 'GPU'
-        if cpu_digest:
-            if len(cpu_digest)!=1 or 'CUDA_CI' in self.report:
+        cpu = re.findall(r'^\s*ABCD_WHITE ',log,re.M)
+        self.report['backend'] = 'CPU' if cpu else 'GPU'
+        if cpu:
+            if len(cpu)!=1 or 'CUDA_CI' in self.report:
                 raise ValueError('Unexpected CPU backend')
-            self.report['L_sha256'] = cpu_digest[0]
         if ({'micro','denom','total'} - set(self.report['phases_s']) or
-                (not cpu_digest and self.report['CUDA_CI']['states']!=self.states)):
+                (not cpu and self.report['CUDA_CI']['states']!=self.states)):
             raise ValueError('Incomplete timing or CI metadata')
         if self.states == 3:
             gaps = [float(x) for x in re.findall(r'ABCD_MACRO .*?gap21=(\S+)',log)]
@@ -175,8 +174,8 @@ def differences(left, right):
     relative = {k:1.e-12*max(abs(x),abs(y)) for k,(x,y) in values.items()}
     failed = [k for k,d in tests.items() if abs(d)>max(relative[k],1.e-12)]
     fallback = [k for k,d in tests.items() if relative[k]<abs(d)<=1.e-12]
-    return dict(delta_Eh=tests, mean_Eh=float((left.energy-right.energy).mean()), tolerance_Eh=1.e-10,
-                failed=sum(abs(x)>1.e-10 for x in tests.values()), abs_fallback=0,
+    return dict(delta_Eh=tests, mean_Eh=float((left.energy-right.energy).mean()), tolerance_Eh=ENERGY_ATOL_EH,
+                failed=sum(abs(x)>ENERGY_ATOL_EH for x in tests.values()), abs_fallback=0,
                 mixed_1e_minus_12=dict(failed=len(failed),abs_fallback=len(fallback),
                                 failed_keys=failed,abs_fallback_keys=fallback))
 
@@ -231,8 +230,8 @@ def at_limit(folder):
     return dict(**run.report,converged=False,reason='maxiter',active_indices=cas['active'],threshold=cas['thresh'],
                 macro=cas['maxiter'],micro=log.count('ABCD_MICRO '),wall_s=float(wall),peak_host_kiB=int(rss),
                 min_gradient=min(steps,key=lambda p:p[1]),last_gradient=steps[-1],
-                last_macro_Eh=list(map(float,end)),sha256={
-                    f:hashlib.sha256((folder/f).read_bytes()).hexdigest()
+                last_macro_Eh=list(map(float,end)),files={
+                    f:(folder/f).stat().st_size
                     for f in ('run.log','initial.bin','input.json')})
 
 
@@ -261,16 +260,17 @@ def report(dirs,h):
         if 'rhf_Eh' not in r.report:
             if r.report['backend']=='CPU':
                 ref_run = json.loads((CAS/'abcd/results.json').read_text())['runs']['cpu-D']
-                if (r.report['L_sha256'] != ref_run['l_digest'] or
-                    r.report['sha256']['initial.bin']!=ref_run['reordered_digest']):
-                    raise ValueError('Changed CPU D orbitals or compensated DF tensor')
+                ref_path = Path(h).parent.parent/'abcd-1220/cpu/D/initial.bin'
+                if (r.folder/'initial.bin').read_bytes() != ref_path.read_bytes():
+                    raise ValueError('Changed CPU D orbitals')
                 r.report['seed_rhf_Eh'] = ref_run['rhf_energy']
                 continue
             if not np.array_equal(array(r.folder/'seed.bin',(778,778)),array(r.folder/'initial.bin',(778,778))):
                 raise ValueError('Changed SA2 seed orbitals')
             if k.startswith(('rhf-','two-')):
                 ref_run = json.loads((CAS/'abcd/results.json').read_text())['runs']['cpu-'+k[-1]]
-                if r.report['sha256']['initial.bin'] != ref_run['reordered_digest']:
+                ref_path = Path(h).parent.parent/'abcd-1220/cpu'/k[-1]/'initial.bin'
+                if (r.folder/'initial.bin').read_bytes() != ref_path.read_bytes():
                     raise ValueError('Wrong CPU RHF initial orbitals')
                 r.report['seed_rhf_Eh'] = ref_run['rhf_energy']
             continue

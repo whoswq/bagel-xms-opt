@@ -6,8 +6,8 @@
 
 单卡 RTX 3090，Xeon Silver 4310 物理核 0–7，单进程，OpenMP 和 MKL 各 8 线程。使用相同可执行文件交错启动独立进程。只算能量，止于 CASSCF。各列独立取中位数，单位为秒。CASSCF 与 RHF 取 BAGEL 的 METHOD 计时，CI/RDM 和微迭代取 CASOPT_PROF，完整进程用 GNU time。
 
-* [Oxazole SA8-CAS(12,10)](oxazole_energy.md) 用 aug-cc-pVDZ 和 aug-cc-pVDZ-JKFIT，共 13,860 个 CSF。全部作业加载同一份 RHF 存档，进程时间含读档，不含生成 RHF 轨道。已核对存档和 CSF 表的 SHA-256。
-* [trans-Stilbene SA5-CAS(10,10)](stilbene_energy.md) 用 cc-pVDZ 和 cc-pVDZ-JKFIT，共 19,404 个 CSF。[SA2-CAS(6,6)](stilbene_tz_resident.md) 用 cc-pVTZ 和 cc-pVTZ-JKFIT，共 175 个 CSF。两组沿用此前重建的几何与原子密度初猜，每次重新计算 RHF。
+* Oxazole SA8-CAS(12,10) 用 aug-cc-pVDZ 和 aug-cc-pVDZ-JKFIT，共 13,860 个 CSF。全部作业加载同一份 RHF 存档，进程时间含读档，不含生成 RHF 轨道。已核对存档和 CSF 表的 SHA-256。
+* trans-Stilbene SA5-CAS(10,10) 用 cc-pVDZ 和 cc-pVDZ-JKFIT，共 19,404 个 CSF。SA2-CAS(6,6) 用 cc-pVTZ 和 cc-pVTZ-JKFIT，共 175 个 CSF。两组沿用此前重建的几何与原子密度初猜，每次重新计算 RHF。
 * 所有基线保留[上一版 RHF 和 DF 自适应策略](adaptive_precision.md)，仅设 `adaptive_davidson=false` 和 `adaptive_schur=false`。新版在 `gpu.adaptive_precision=true` 下自动启用这两项调度。二者都可单独覆盖。全局自适应开关默认关闭。
 
 ## 分项计时
@@ -54,4 +54,4 @@ Oxazole 五次新版 CASSCF 为 1.92、1.81、1.85、1.87、1.84 s。只开 Davi
 
 ## 复查
 
-集群目录为 `/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219`。定版程序为 `cp7/link`。各次输入、输出和进程计时分别保存在 JSON 中 `folder` 所指子目录的 `input.json`、`run.log` 和 `time.txt`。每组所有重复都相同的字段只在组内保存一次。读取 `CUDA_CI_PRECISION` 时，`dav_images` 记录 Davidson 混合精度向量数，`trial_images` 记录 Schur 混合精度向量数，`checks` 和 `retries` 按整次 Schur 调用计数。
+集群目录为 `$BAGEL_WORK/stilbene-sa2-tz-energy-1219`。定版程序为 `cp7/link`。各次输入、输出和进程计时分别保存在 JSON 中 `folder` 所指子目录的 `input.json`、`run.log` 和 `time.txt`。每组所有重复都相同的字段只在组内保存一次。读取 `CUDA_CI_PRECISION` 时，`dav_images` 记录 Davidson 混合精度向量数，`trial_images` 记录 Schur 混合精度向量数，`checks` 和 `retries` 按整次 Schur 调用计数。

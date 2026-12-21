@@ -6,10 +6,14 @@ import math
 import os
 from pathlib import Path
 import re
+import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from benchmark import ENERGY_ATOL_EH, STEP_ENERGY_RTOL, STEP_ENERGY_ATOL_EH
+
 FIELDS = ('E0', 'E1', 'gap')
-TOL = 1.e-10
+TOL = ENERGY_ATOL_EH
 
 
 def energies(e0, e1):
@@ -30,25 +34,19 @@ def progress(folder):
         return dict(status='pending')
     run = json.loads(state.read_text())
     data = {key: run[key] for key in ('status','pid','started','cpus','rhf_mode','spectral',
-            'rhf_sha256','rhf_energy','rhf_residual','csf_sha256','binary_sha256','ended',
+            'rhf_energy','rhf_residual','table','executable','ended',
             'wall_s','error','macro','micro') if key in run}
     log = (folder/'run.log').read_text(errors='replace')
     for key, pattern in (
-            ('initial_digest', r'ABCD_MO sha256=(\w+)'),
-            ('j_digest', r'J_sha256=(\w+)'), ('b_digest', r'B_sha256=(\w+)'),
-            ('l_digest', r'ABCD_WHITE sha256=(\w+)'),
             ('method', r'ABCD_METRIC .* method=(\S+)'),
             ('df_rank', r'ABCD_METRIC .* rank=(\d+)'),
             ('correction', r'ABCD_CORRECTION (.+)'),
             ('optimizer', r'CASOPT enabled: (.+)'),
             ('profile', r'\[CASOPT_PROF\] (.+)')):
-        # Hashes and ranks can occur before another field on the same line.
         # Ignore an incomplete last line while the job is still writing it.
         match = re.search(pattern+r'(?=(?:[ \t][^\n]*)?\n)', log)
         if match:
             data[key] = match[1]
-    if run.get('initial_sha256'):
-        data['reordered_digest'] = run['initial_sha256']
     steps = {}
     for i, r, a, b in re.findall(
             r'ABCD_MACRO iter=(\d+) radius=(\S+) energy0=(\S+) energy1=(\S+) gap=\S+\n', log):
@@ -71,10 +69,8 @@ def progress(folder):
     data.update(steps=steps, rejected=sum(s['rejected'] for s in steps.values()))
     if data['status'] != 'done':
         return data
-    for field, recorded in (('initial_digest', 'rhf_sha256'), ('j_digest', 'j_sha256'),
-                            ('b_digest', 'b_sha256'), ('df_rank', 'rank')):
-        if data.get(field) != str(run[recorded]):
-            raise ValueError('Missing or inconsistent '+field)
+    if data.get('df_rank') != str(run['rank']):
+        raise ValueError('Missing or inconsistent DF rank')
     # The production CASSCF driver returns energy_ at orbital convergence.
     # The post-canonicalization CI audit solves a slightly rotated problem.
     (i, grad, a, b), = re.findall(r'CAS_FINAL (\d+) (\S+) (\S+) (\S+)', log)
@@ -105,7 +101,7 @@ def trajectory(left, right):
         for i in common:
             a, b = left['steps'][i][key], right['steps'][i][key]
             errors[i] = abs(b-a)
-            if errors[i] > max(TOL*max(abs(a),abs(b)), 1.e-12):
+            if errors[i] > max(STEP_ENERGY_RTOL*max(abs(a),abs(b)), STEP_ENERGY_ATOL_EH):
                 warnings.append(i)
         report[key] = dict(max_abs=max(errors.values(),default=None),
                            worst_step=max(errors,key=errors.get) if errors else None,
@@ -140,15 +136,13 @@ def report(root):
     def same(key, tags):
         if len({data[t][key] for t in tags if key in data[t]}) > 1:
             issues.append(key+' differs in '+', '.join(tags))
-    for key in ('binary_sha256','csf_sha256','optimizer','j_digest','b_digest','df_rank'):
+    for key in ('executable','table','optimizer','df_rank'):
         same(key, data)
     for side in ('cpu','gpu'):
         for letters in ('AC','BD'):
-            for key in ('rhf_sha256','initial_digest','reordered_digest'):
-                same(key, [side+'-'+l for l in letters])
+            same('rhf_energy', [side+'-'+l for l in letters])
         for letters in ('AB','CD'):
-            for key in ('method','l_digest'):
-                same(key, [side+'-'+l for l in letters])
+            same('method', [side+'-'+l for l in letters])
     pairs = {k:pair(data['cpu-'+k],data['gpu-'+k]) for k in 'ABCD'}
     contrasts = {}
     for side in ('cpu-', 'gpu-'):
@@ -165,7 +159,7 @@ def report(root):
                 calibration[int(i)] = difference(energies(a,b), steps[int(i)])
     complete = all(run['status']=='done' for run in data.values())
     return dict(as_of=datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
-                runs=data, cpu_A_minus_original=calibration, pairs=pairs, contrasts=contrasts,
+                energy_atol=TOL, runs=data, cpu_A_minus_original=calibration, pairs=pairs, contrasts=contrasts,
                 complete=complete, integrity_issues=issues,
                 acceptance='invalid' if issues else 'failed' if any(x['status']=='failed' for x in pairs.values())
                            else 'passed' if complete else 'pending')

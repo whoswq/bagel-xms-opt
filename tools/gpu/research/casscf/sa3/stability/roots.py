@@ -83,7 +83,4 @@ def projected(solver, archive):
     w, z, _, res = solver.solve(f[a, a], v)
     report, det = record(solver, w, z, core, res, archive['ci'])
     report['delta'] = (core + w[:2] - archive['original']).tolist()
-    report['L_sha256'] = str(archive['L_sha256'])
-    if str(archive['csf_sha256']) != solver.sha256:
-        raise ValueError('Wrong singlet table')
     return archive['coeff'][:, :92], det, report

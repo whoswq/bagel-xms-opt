@@ -1,0 +1,118 @@
+{
+  "bagel": [
+    {
+      "title": "molecule",
+      "basis": "aug-cc-pvtz",
+      "df_basis": "aug-cc-pvtz-jkfit",
+      "angstrom": true,
+      "geometry": [
+        {
+          "atom": "C",
+          "xyz": [
+            0.0,
+            0.73158,
+            -0.375674
+          ]
+        },
+        {
+          "atom": "O",
+          "xyz": [
+            0.0,
+            0.0,
+            0.86095
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            0.0,
+            -0.73158,
+            -0.375674
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            0.919568,
+            1.268821,
+            -0.594878
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            -0.919568,
+            1.268821,
+            -0.594878
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            -0.919568,
+            -1.268821,
+            -0.594878
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            0.919568,
+            -1.268821,
+            -0.594878
+          ]
+        }
+      ],
+      "gpu": {
+        "enabled": true,
+        "device": 0,
+        "profile": true,
+        "verify": false,
+        "integrals": true,
+        "df_storage": "auto",
+        "ozaki2": true,
+        "reference_metric": false,
+        "pipeline": true,
+        "ozaki2_exchange_moduli": 20,
+        "memory_fraction": 0.95,
+        "adaptive_precision": false,
+        "metric_inverse": "spectral",
+        "reuse_cas_df": true,
+        "ozaki2_metric_moduli": 20
+      }
+    },
+    {
+      "title": "hf",
+      "thresh": 1e-10,
+      "maxiter": 100,
+      "diis_size": 5,
+      "report_scf": true
+    },
+    {
+      "title": "casscf",
+      "nstate": 3,
+      "nact": 7,
+      "nclosed": 9,
+      "ci_basis": "csf",
+      "csf_table": "cas6-7.bgcsf",
+      "nspin": 0,
+      "charge": 0,
+      "thresh": 1e-08,
+      "maxiter": 300,
+      "maxiter_fci": 100,
+      "casscf_opt": {
+        "enabled": true,
+        "profile": true
+      },
+      "active": [
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        17
+      ]
+    }
+  ]
+}

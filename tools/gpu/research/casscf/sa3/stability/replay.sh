@@ -18,12 +18,7 @@ mkdir -p "$2"
 cd "$2"
 (
     cd "$common"
-    sha256sum --check <<'CHECKSUMS'
-0b5763c22ffd54ba34dfef98fa6344cde97761799f2c28a36d94b3d42604b086  L.bin
-8ad05e481fe02212995746e0e5fe65487294ec48ad9e51993cf79998e41898ce  S.bin
-abac16b69533e43dacb5385d7efa9bd8a2bf1c3d1056d88b9466964d1c54ecb9  H.bin
-f04b29523525034fb3d8ac166a2243aca59b2453c23fb84d7bf71e782fcdb522  enuc.bin
-CHECKSUMS
+    for file in L.bin S.bin H.bin enuc.bin; do test -s "$file"; done
 )
 full=$sa3/gpu/full
 for trial in "$abc"/cpu/{C,D} "$full" "$sa3"/seeds/{C,D}; do

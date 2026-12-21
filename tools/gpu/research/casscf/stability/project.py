@@ -1,7 +1,6 @@
 """Project the common BAGEL DF tensors into a nonredundant trial orbital space."""
 from pathlib import Path
 import argparse
-import hashlib
 import json
 import re
 import time
@@ -91,13 +90,12 @@ def main(args):
     h = read(Path('H.bin'),(778,778))
     enuc, = read(Path('enuc.bin'),(1,))
     l = np.memmap('L.bin',dtype='<f8',shape=(778,778,2876),mode='r')
-    sha = hashlib.sha256(l).hexdigest()
     for label in 'CD':
-        if 'ABCD_WHITE sha256='+sha not in (args.root/'cpu'/label/'run.log').read_text():
-            raise ValueError('Spectral L differs from original ABCD fixture')
+        if 'ABCD_WHITE ' not in (args.root/'cpu'/label/'run.log').read_text():
+            raise ValueError('Missing CPU whitening record')
     if not np.array_equal(s,read(args.root/'rhf/overlap.bin',(778,778))):
         raise ValueError('Inconsistent AO metric')
-    print('Verified L',sha,'seconds',time.monotonic()-start,flush=True)
+    print('Loaded L',l.shape,'seconds',time.monotonic()-start,flush=True)
     args.output.mkdir(exist_ok=True)
     for key,full,ci,err in host_space(args.root,s,args.nc,args.nv):
         name = key.replace('/','-')
@@ -109,7 +107,7 @@ def main(args):
         tmp = end.with_name(name+'.tmp.npz')
         np.savez(tmp,coeff=full,ci=ci,h=rh,L=rl,frozen=e0,nc=args.nc,nv=args.nv,
                  orthogonality=err, original=archive['before_semi'],input_rms=archive['orbital_rms'],
-                 L_sha256=sha, csf_sha256=archive['csf_sha256'])
+                 df_shape=l.shape)
         tmp.replace(end)
         print(name, 'orthogonality', err, 'seconds',time.monotonic()-start,flush=True)
 

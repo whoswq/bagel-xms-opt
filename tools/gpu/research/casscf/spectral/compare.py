@@ -2,7 +2,6 @@
 """Generate the TPE input or compare converged fast paths against both D endpoints."""
 import argparse
 from collections import Counter
-from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -18,17 +17,13 @@ from symmetry import representation
 
 
 def inputs(cumulative):
-    spec = json.loads((STUDY/'energy_suite.json').read_text())['ta']['input']
+    spec = json.loads((STUDY/'diagnostic_inputs.json').read_text())['ta']['input']
     gpu = spec[0]['gpu']
     gpu.update(reference_metric=False, metric_inverse='spectral',
                reuse_cas_df=True, ozaki2_metric_moduli=20)
     if cumulative:
         gpu['cumulative_recovery'] = True
     return {'bagel': spec}
-
-
-def digest(path):
-    return sha256(path.read_bytes()).hexdigest()
 
 
 def match(pattern, log):
@@ -79,14 +74,14 @@ def analyze(base, h, runs):
     for side in ('cpu', 'gpu'):
         path = base/side/'D'
         ref = ds[side+'-D']
-        if ref['log_sha256'] != digest(path/'run.log'):
+        if (path/'run.log').read_text().count('ABCD_MICRO ') != ref['micro']:
             raise ValueError(f'Control log mismatch for {path}')
         refs[side] = trajectory(path, root, cas)
         records[side] = macro_energies((path/'run.log').read_text())
-    out = dict(energy_atol_Eh=TOL, H_sha256=digest(h), S_sha256=digest(base/'rhf/overlap.bin'),
-               runs={})
+    out = dict(energy_atol_Eh=TOL, runs={})
     for folder in runs:
         data = json.loads((folder/'input.json').read_text())
+        data['bagel'][-1]['csf_table'] = Path(data['bagel'][-1]['csf_table']).name
         log = (folder/'run.log').read_text()
         traj = trajectory(folder, root, cas)
         n, rms, a, b = match(r'CAS_FINAL (\d+) (\S+) (\S+) (\S+)', log)
@@ -99,10 +94,7 @@ def analyze(base, h, runs):
                 or 'failed=0' not in match(r'CUDA_CAS_ERI (.+)', log)):
             raise ValueError(f'Invalid solver or CASSCF data in {folder}')
         fixed = 'abcd_mo' in data['bagel'][-1]
-        sha = digest(folder/'initial.bin')
-        stats = dict(fixed_initial=fixed, initial_sha256=sha, log_sha256=digest(folder/'run.log'),
-                     input_sha256=digest(folder/'input.json'), final_mo_sha256=digest(folder/'snapshots/final.mo'),
-                     final_ci_sha256=digest(folder/'snapshots/final.ci'), macro=int(macro), micro=int(micro),
+        stats = dict(fixed_initial=fixed, macro=int(macro), micro=int(micro),
                      rejected=sorted(traj.rejected), orbital_rms=float(rms), final=final, after_semi=energies(x, y),
                      last_step_Eh=difference(steps[-2], final), profile_s=profile(log),
                      method_s={k: float(v) for k,v in re.findall(r'\* METHOD: (\w+)\s+([\d.]+)', log)},
@@ -116,8 +108,7 @@ def analyze(base, h, runs):
             stats['cumulative_recovery'] = test['casscf_opt']['gpu'].get('cumulative_recovery', False)
             if any(test[k] != value for k, value in cas.items() if k != 'casscf_opt'):
                 raise ValueError('CASSCF settings differ from the original TPE input')
-            if (sha != ds['gpu-D']['reordered_digest'] or
-                    any(ds['gpu-D'][k] not in log for k in ('rhf_sha256', 'j_digest', 'b_digest'))):
+            if (folder/'initial.bin').read_bytes() != (base/'gpu/D/initial.bin').read_bytes():
                 raise ValueError('Mismatched fixed input')
             stats['spectral'] = match(r'ABCD_METRIC (.+)', log)
             stats['correction'] = match(r'ABCD_CORRECTION (.+)', log)

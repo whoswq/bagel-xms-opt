@@ -1,0 +1,86 @@
+{
+  "strip": {
+    "folder": "strip/production/dz-gpu-1",
+    "casscf_s": 8.93,
+    "log_sha256": "c43a051c522b513c069f961017676f84577ca36928eed8ee9b008477ab7afbcf",
+    "cpu_log_sha256": "6327bab23abd021e68e90d4256462d049b7f8cac33f9ade1c1e4a7e9668dbe02",
+    "input_sha256": "e6bcd8a584adade85c245d28dcad269843882b4619fac72ed8213c92488848ca",
+    "rhf_rms": 7.847382478818184e-12,
+    "orbital_rms_printed": 8.63e-11,
+    "final_ci_rms": 4.983876261305564e-12,
+    "eri_norm_error": 5.99536e-16,
+    "checks": {
+      "rhf": {
+        "count": 1,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 2.2737367544323206e-12
+      },
+      "states": {
+        "count": 5,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 5.7980287238024175e-11
+      },
+      "gaps": {
+        "count": 10,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 7.503331289626658e-12
+      }
+    },
+    "rhf_Eh": -537.170001417108,
+    "states_Eh": [
+      -537.2670478809013,
+      -537.0936687824563,
+      -537.0562138912074,
+      -537.0471068677128,
+      -537.027801908805
+    ]
+  },
+  "parallel": {
+    "folder": "parallel/production-dz",
+    "casscf_s": 8.83,
+    "log_sha256": "db8424562676d495b48db7633cce27fd8c8380cf3d7c8b00655204ae5847aec3",
+    "cpu_log_sha256": "6327bab23abd021e68e90d4256462d049b7f8cac33f9ade1c1e4a7e9668dbe02",
+    "input_sha256": "e6bcd8a584adade85c245d28dcad269843882b4619fac72ed8213c92488848ca",
+    "rhf_rms": 7.847382478818184e-12,
+    "orbital_rms_printed": 8.63e-11,
+    "final_ci_rms": 4.984155302437757e-12,
+    "eri_norm_error": 5.99536e-16,
+    "checks": {
+      "rhf": {
+        "count": 1,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 2.2737367544323206e-12
+      },
+      "states": {
+        "count": 5,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 5.638867150992155e-11
+      },
+      "gaps": {
+        "count": 10,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 7.617018127348274e-12
+      }
+    },
+    "rhf_Eh": -537.170001417108,
+    "states_Eh": [
+      -537.2670478808992,
+      -537.0936687824546,
+      -537.0562138912059,
+      -537.0471068677112,
+      -537.0278019088034
+    ]
+  }
+}

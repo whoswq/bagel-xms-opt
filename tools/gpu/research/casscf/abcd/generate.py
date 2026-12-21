@@ -21,7 +21,7 @@ def dispatch():
                                        thread_budget::available_extra_worker_bytes(0,0));
         return;
       }''')
-    key = '      if (dodf && !cur_geom->df()'
+    key = '      if (!export_guess && dodf && !cur_geom->df()'
     cc = replace(cc, key, r'''      if (title=="casscf" && itree->get_child_optional("abcd_mo")) {
         if (cur_ref) throw runtime_error("ABCD cannot replace a live RHF");
         cur_ref=abcd::prepare(cur_geom,itree);

@@ -4,7 +4,7 @@
 
 ## 测量条件
 
-沿用[五套能量基准](casscf/energy_suite.md)中 TPE SA2-CAS(8,8) 的[合成单体构型](../inputs.py)，轨道基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT。分子共有 778 个 AO、2,876 个辅助函数和 88 个双占轨道。下文 TPE 作业只跑 RHF，未进入 CASCI 或 CASSCF。
+沿用[诊断输入](casscf/diagnostic_inputs.json)中 TPE SA2-CAS(8,8) 的[合成单体构型](../inputs.py)，轨道基组 aug-cc-pVDZ，辅助基组 aug-cc-pVDZ-JKFIT。分子共有 778 个 AO、2,876 个辅助函数和 88 个双占轨道。下文 TPE 作业只跑 RHF，未进入 CASCI 或 CASSCF。
 
 - 单卡 NVIDIA GeForce RTX 3090，24 GiB。CPU 为 Intel Xeon Silver 4310 @ 2.10 GHz。CPU 和 GPU 作业均绑定 8 个物理核，编号 0–7，单 MPI rank，OpenMP 和 MKL 各 8 线程。
 - CUDA 12.9，GEMMul8 3.5.7。各端从原子密度独立构造初猜，DIIS 历史长度 5，RHF 残差门限 10⁻¹⁰。第 0 步指初猜 Fock 对角化后，用占据轨道第一次计算总能量。
@@ -66,6 +66,6 @@ $$ E_{\mathrm{el}}=\operatorname{Tr}(Dh)+2\sum_Q (\operatorname{Tr} U_Q)^2-\sum_
 
 [GPU 白化](../../../src/gpu/ozaki2.cuh)按工作区缩小列块。如果连一列的编码都放不下，高风险矩阵使用 GPU 端补偿点积。强制限制工作区的[回归测试](check_rhf_half.cu)覆盖了求和相消、乘积残差和零列。其余四套 GPU RHF 终值与改动前逐项一致。重构后的 [CASSCF CUDA 模块](../../../src/multi/casscf/cuda/)通过 90 项小张量、23 项数据交接、80 项调度检查。Oxazole SA8-CAS(12,10) 完整运行仍为 16 个宏步、140 个微步，8 个态与原 GPU 日志的 17 位有效数字一致。
 
-复查时取 [energy_suite.json](casscf/energy_suite.json) 中 `ta.input` 的前两个块。保留 `hf.report_scf=true`，读取 `RHF_INITIAL` 和 `RHF_RESULT`。GPU 采用 `adaptive_precision=true`、`reference_metric=true`、`pipeline=true`，显存预算比例为 0.95。CPU 输入移除 `molecule.gpu`。增强精度 CPU 另加 `hf.compensated_df=true`。仅核对第 0 步时设 `maxiter=1`，程序按未收敛结束，只读取初始能量。
+复查时取 [diagnostic_inputs.json](casscf/diagnostic_inputs.json) 中 `ta.input` 的前两个块。保留 `hf.report_scf=true`，读取 `RHF_INITIAL` 和 `RHF_RESULT`。GPU 采用 `adaptive_precision=true`、`reference_metric=true`、`pipeline=true`，显存预算比例为 0.95。CPU 输入移除 `molecule.gpu`。增强精度 CPU 另加 `hf.compensated_df=true`。仅核对第 0 步时设 `maxiter=1`，程序按未收敛结束，只读取初始能量。
 
-集群工作目录为 `/home/cbwang/bagel-opt-gpu/rhf-step0-1220/`。初次探针记录在 `tacpu.log`、`tagpu.log`、`tam14.log`、`taoz.log` 和 `taoz14.log`。固定输入复核见 `cmp.log`、`proj.log`、`proj2.log` 及其对应的源文件。新版程序在 `fix/bagel`，单步补偿 CPU 记录为 `fix/tastable.log`，配对计时为 `fix/before.log` 和 `fix/after.log`。CUDA 模块检查见 `cascheck/fix-*.log`。
+集群工作目录为 `$BAGEL_WORK/rhf-step0-1220/`。初次探针记录在 `tacpu.log`、`tagpu.log`、`tam14.log`、`taoz.log` 和 `taoz14.log`。固定输入复核见 `cmp.log`、`proj.log`、`proj2.log` 及其对应的源文件。新版程序在 `fix/bagel`，单步补偿 CPU 记录为 `fix/tastable.log`，配对计时为 `fix/before.log` 和 `fix/after.log`。CUDA 模块检查见 `cascheck/fix-*.log`。

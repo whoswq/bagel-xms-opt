@@ -99,7 +99,7 @@ seedD 低模上残余一阶导为 $5.95\times10^{-7}$ Eh/rad。沿该方向取�
 [replay.sh](replay.sh) 读取既有的 SA2 公共积分、投影档及 SA3 终态和轨迹快照，向单独目录写入诊断数据。先运行 [test_sa3.py](test_sa3.py) 检查合成体系的一、二阶导数、冗余旋转，以及人为简并的等权根对转动不变性。随后重解 CI，搜索曲率，验证位移和受控插值。集群下可执行
 
 ```bash
-cd /home/cbwang/bagel-opt-gpu
+cd $BAGEL_WORK
 bash next/tools/gpu/research/casscf/sa3/stability/replay.sh "$PWD" "$PWD/sa3-1220/stability-replay"
 ```
 

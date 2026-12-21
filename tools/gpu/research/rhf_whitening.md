@@ -1,6 +1,6 @@
 # TPE 的 DF 白化精度与完整 RHF 对照
 
-2026-12-20。**在这套 TPE 输入上，18 模 Ozaki II 白化同时改善了舍入精度和运行时间。** 用同一份 FP64 输入对照 binary128 点积，原生 CPU、GPU 各有 45/96 列超限，18 模全部通过。两端从原子初猜各自迭代至收敛，GPU 与补偿 CPU 的总能量相差 1.046×10⁻¹¹ Eh，通过 10⁻¹⁰ Eh 的绝对误差验收。各次能量、残差、计时、输入和日志校验值见[逐次结果](rhf_whitening.json)。
+2026-12-20。**在这套 TPE 输入上，18 模 Ozaki II 白化同时改善了舍入精度和运行时间。** 用同一份 FP64 输入对照 binary128 点积，原生 CPU、GPU 各有 45/96 列超限，18 模全部通过。两端从原子初猜各自迭代至收敛，GPU 与补偿 CPU 的总能量相差 1.046×10⁻¹¹ Eh，通过 10⁻⁹ Eh 的绝对误差验收。各次能量、残差、计时、输入和日志校验值见[逐次结果](rhf_whitening.json)。
 
 [精度专题](precision/README.md)给出了每个 AO 对的配对误差图、原生 CPU 和 GPU 超限列的交集，以及不依赖集群的复核方法。
 
@@ -66,7 +66,7 @@ $$ \lVert X-R\rVert \leq \max\bigl(10^{-12}\max(\lVert X\rVert,\lVert R\rVert),1
 
 ## 补偿 CPU 和当前 GPU 的独立收敛
 
-本次沿用[五套体系输入](casscf/energy_suite.json)的 `ta` 项。TPE 采用[项目生成的单体坐标](../inputs.py)，没有原始 README 构型可供核对。轨道基组为 aug-cc-pVDZ，辅助基组为 aug-cc-pVDZ-JKFIT。体系有 176 个电子，88 个双占轨道、778 个 AO 和 2876 个辅助函数。只运行 molecule 和 hf，未进入 SA2-CAS(8,8) 或后续微扰、梯度与 NAC 计算。
+本次沿用[诊断输入](casscf/diagnostic_inputs.json)的 `ta` 项。TPE 采用[项目生成的单体坐标](../inputs.py)，没有原始 README 构型可供核对。轨道基组为 aug-cc-pVDZ，辅助基组为 aug-cc-pVDZ-JKFIT。体系有 176 个电子，88 个双占轨道、778 个 AO 和 2876 个辅助函数。只运行 molecule 和 hf，未进入 SA2-CAS(8,8) 或后续微扰、梯度与 NAC 计算。
 
 CPU 为 Intel Xeon Silver 4310 @ 2.10 GHz，GPU 为单张 GeForce RTX 3090，24 GiB。两端使用同一可执行程序、单 MPI 进程，均绑定物理核 0–7，OpenMP 和 MKL 各 8 线程。GPU 使用 CUDA 12.9、GEMMul8 3.5.7 和 0.95 显存预算比例。CPU 运行时另一个物理核做过短时诊断编译和小体系检查，主测 CPU 和 GPU 作业串行。两端分别从原子密度构造初猜，DIIS 历史长度 5，最多 100 步，SCF 残差要求小于 10⁻¹⁰，不交换轨道。CPU 用时超过 200 秒，只测一次。GPU 重新启动三个独立进程，逐次检查能量，各时间项分别取中位数。
 
@@ -107,7 +107,7 @@ CPU 在构造分子时就计算 DF，GPU 推迟了部分准备工作。CPU Fock 
 
 ## 复算方法
 
-从仓库根目录运行。使用启用 CUDA、cuSOLVER 和 GEMMul8 的[构建环境](../README.md)。`BAGEL`、`CUDA_BUILD` 分别为可执行程序和对应构建树的绝对路径，`out` 指向新的输出目录。绑定核编号可以按节点拓扑调整。若只复核算子，可先从输入去掉 `molecule.gpu`，直接将这个 CPU 输入交给检查程序。
+从仓库根目录运行。使用启用 CUDA、cuSOLVER 和 GEMMul8 的[构建环境](../../../docs/gpu/REFERENCE.md)。`BAGEL`、`CUDA_BUILD` 分别为可执行程序和对应构建树的绝对路径，`out` 指向新的输出目录。绑定核编号可以按节点拓扑调整。若只复核算子，可先从输入去掉 `molecule.gpu`，直接将这个 CPU 输入交给检查程序。
 
 ```bash
 export CUDA_VISIBLE_DEVICES=0 I_MPI_FABRICS=shm OMP_NUM_THREADS=8 MKL_NUM_THREADS=8
@@ -117,7 +117,7 @@ mkdir -p "$out"
 python3 - "$out/rhf.json" <<'PY'
 from pathlib import Path
 import json, sys
-cases = json.loads(Path("tools/gpu/research/casscf/energy_suite.json").read_text())
+cases = json.loads(Path("tools/gpu/research/casscf/diagnostic_inputs.json").read_text())
 Path(sys.argv[1]).write_text(json.dumps({"bagel": cases["ta"]["input"][:2]}, indent=2))
 PY
 taskset -c 0-7 python3 -B tools/gpu/benchmark.py "$BAGEL" "$out/rhf.json" "$out/runs" \
@@ -130,4 +130,4 @@ grep -E '^(SAMPLE|CHECK|PANEL)' "$out/whitening.log"
 
 - [基准脚本](../benchmark.py)仅在 CPU 输入设置 `hf.compensated_df=true`，检查日志是否出现 `CPU RHF compensated DF reference`。GPU 日志应出现 `CUDA_SCF_WHITEN reference=1 method=ozaki2`、`moduli=18/12/12` 和 `verify_moduli=14`。用 `RHF_RESULT` 检查残差和最终能量，不能用只打印八位小数的逐步输出。逐次比较的阈值为绝对差 10⁻¹⁰ Eh。单独核对 `RHF_INITIAL` 可区分初始偏差和末步偏差。
 - 检查程序要求主机编译器支持 IEEE binary128。`COLUMN` 行给出方法、AO 索引、列误差、参考范数、结果范数和绝对乘积的列范数。`CHECK` 分开报告各列及整个样本矩阵的误差。当前白化的 18 模及显存不足时使用的补偿路径必须都通过，否则返回非零。其他模数和原生 FP64 作为独立对照保留失败数。省略面板列数可跳过计时。
-- 本次集群目录为 `/home/cbwang/bagel-opt-gpu/rhf-step0-1220/`。配对计时取自 `fix/before.log` 和 `fix/after.log`。本轮在 `full-compare/` 直接执行 `fix/bagel`，保存了 `cpu`、`gpu`、`gpu2`、`gpu3` 的输入、日志、进程计时以及 `whitening.log`。检查程序按增量构建方式链接与主程序相同的 DF 和 Geometry 对象。Oxazole 的小规模对照在 `full-compare/probe-build/ox-check.log`。旧版第 0 步和固定轨道对照见[初始能量调查](rhf_initial.md)。
+- 本次集群目录为 `$BAGEL_WORK/rhf-step0-1220/`。配对计时取自 `fix/before.log` 和 `fix/after.log`。本轮在 `full-compare/` 直接执行 `fix/bagel`，保存了 `cpu`、`gpu`、`gpu2`、`gpu3` 的输入、日志、进程计时以及 `whitening.log`。检查程序按增量构建方式链接与主程序相同的 DF 和 Geometry 对象。Oxazole 的小规模对照在 `full-compare/probe-build/ox-check.log`。旧版第 0 步和固定轨道对照见[初始能量调查](rhf_initial.md)。

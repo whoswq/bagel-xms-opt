@@ -1,0 +1,253 @@
+"""Render the five paper figures using only the CSV tables from analyze.py."""
+from pathlib import Path
+import csv
+import matplotlib as mpl
+
+mpl.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.ticker import LogFormatterMathtext, NullLocator, MultipleLocator
+
+root = Path(__file__).resolve().parents[1]
+dest = root / "figures"
+dest.mkdir(exist_ok=True)
+mpl.rcParams.update(
+    {
+        "font.size": 9,
+        "axes.labelsize": 9.4,
+        "axes.titlesize": 10.2,
+        "font.family": "DejaVu Sans",
+        "mathtext.fontset": "dejavusans",
+        "axes.linewidth": 1.05,
+        "pdf.fonttype": 42,
+        "xtick.direction": "in",
+        "ytick.direction": "in",
+        "xtick.top": True,
+        "ytick.right": True,
+        "xtick.labelsize": 8.3,
+        "ytick.labelsize": 8.3,
+        "legend.frameon": False,
+        "legend.fontsize": 8.4,
+        "lines.linewidth": 1.35,
+        "lines.markersize": 5.0,
+        "lines.markeredgewidth": 1.15,
+        "lines.markerfacecolor": "white",
+        "axes.spines.top": True,
+        "axes.spines.right": True,
+    }
+)
+blue = "#185998"
+orange = "#bd501d"
+green = "#00776d"
+violet = "#7c4697"
+grey = "#4b5563"
+
+
+def data(name, **filters):
+    with (root / "results" / (name + ".csv")).open() as f:
+        return [r for r in csv.DictReader(f) if all(r[k] == v for k, v in filters.items())]
+
+
+def numbers(rows, key):
+    return [float(r[key]) for r in rows]
+
+
+def pair(a, b):
+    fig = plt.figure(figsize=(7.0, 2.96))
+    ax = [fig.add_axes([x / 7.0, 0.57 / 2.96, 2.57 / 7.0, 1.94 / 2.96]) for x in (0.73, 4.29)]
+    for i, (p, title) in enumerate(zip(ax, [a, b])):
+        p.set_title(("(a)  ", "(b)  ")[i] + title, loc="left", pad=8, fontweight="bold")
+        p.tick_params(which="major", length=4)
+        p.tick_params(which="minor", length=2.2)
+    return fig, *ax
+
+
+def save(fig, name):
+    fig.savefig(dest / (name + ".pdf"), metadata={"CreationDate": None})
+    fig.savefig(dest / (name + ".png"), dpi=600)
+    plt.close(fig)
+
+
+def logaxis(p, which, low, high, exponents):
+    getattr(p, "set_" + which + "scale")("log")
+    axis = getattr(p, which + "axis")
+    axis.set_ticks([10.0**k for k in exponents])
+    axis.set_major_formatter(LogFormatterMathtext())
+    axis.set_minor_locator(NullLocator())
+    getattr(p, "set_" + which + "lim")(low, high)
+
+
+def cutoff(p, t):
+    p.axhline(t, color=violet, ls=(0, (4, 2.5)), lw=1.1, zorder=0)
+
+
+def counts(p):
+    p.set_ylim(-5, 100)
+    p.set_yticks([0, 24, 48, 72, 96])
+    p.set_ylabel("Columns rejected (of 96)")
+
+
+fig, l, r = pair("TPE whitening", "TPE total energy")
+for key, lab, col, mk in [
+    ("cpu_fp64", "CPU FP64", orange, "s"),
+    ("gpu_fp64", "GPU FP64", blue, "o"),
+    ("reference", "Rounded binary128", green, "^"),
+]:
+    v = data("sweep", system="TPE", method=key)
+    l.plot(
+        numbers(v, "tolerance"),
+        numbers(v, "failed_min"),
+        marker=mk,
+        color=col,
+        label=lab,
+        ms=6.3 if mk == "s" else 4.1,
+        ls="--" if mk == "s" else "-",
+    )
+logaxis(l, "x", 5e-16, 2e-10, range(-15, -9))
+counts(l)
+l.set_xlabel("Column tolerance parameter")
+l.legend(loc="upper right", borderaxespad=0.3, handlelength=1.55)
+l.annotate("45", (1e-12, 45), xytext=(-6, -14), textcoords="offset points", weight="bold")
+for gpu, x in [("native", 0), ("device", 1)]:
+    y = [float(data("comparisons", gpu=gpu, cpu=c)[0]["abs_Eh"]) for c in ("cpu", "spectral")]
+    r.plot([x - 0.1, x + 0.1], y, color="#acb4ba", lw=1.5)
+    for i, (col, mk, lab) in enumerate([(orange, "s", "CPU FP64"), (green, "^", "CPU spectral")]):
+        r.plot(
+            x - 0.1 + i * 0.2, y[i], marker=mk, color=col, ms=6.6, ls="", label=lab if not x else None
+        )
+cutoff(r, 1e-10)
+r.set_xlim(-0.5, 1.5)
+logaxis(r, "y", 1.3e-12, 2e-6, range(-12, -5))
+r.set_xticks([0, 1], ["GPU FP64", "GPU spectral"])
+r.set_ylabel(r"$|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|$ ($E_{\mathrm{h}}$)")
+r.legend(loc="lower left", handletextpad=0.25)
+save(fig, "reference")
+
+fig, l, r = pair("Tetraphenylethene", "Oxazole")
+for p, s in zip([l, r], ["TPE", "Oxazole"]):
+    v = [a for a in data("column_errors", system=s) if a["chi"]]
+    for m, col, mk, lab in [
+        ("cpu_fp64", orange, "s", "CPU FP64"),
+        ("gpu_fp64", blue, "o", "GPU FP64"),
+        ("ozaki18", green, "^", "Ozaki II, 18"),
+    ]:
+        p.plot(
+            numbers(v, "chi"),
+            numbers(v, m + "_rel"),
+            marker=mk,
+            ms=3.4,
+            ls="",
+            mfc="none",
+            mew=0.78,
+            color=col,
+            label=lab,
+            alpha=0.82,
+        )
+    x = [10, 1e6]
+    p.plot(x, [2**-53 * y for y in x], ls=(0, (3, 2)), color="#151515", lw=1, label=r"$u\chi_j$")
+    logaxis(p, "x", 10, 1e6, range(1, 7))
+    logaxis(p, "y", 9e-21, 1.5e-10, range(-20, -9, 2))
+    p.set_ylabel("Relative column error")
+    p.set_xlabel(r"Cancellation ratio $\chi_j$")
+l.legend(loc="lower left", ncol=2, fontsize=7.7, columnspacing=0.9, handlelength=1.4, handletextpad=0.4)
+save(fig, "cancellation")
+
+fig, l, r = pair("Sample matrix", "Individual columns")
+for s, color, mk in [("TPE", blue, "o"), ("Oxazole", orange, "s")]:
+    d = data("methods", system=s)
+    v = [a for a in d if a["method"].startswith("ozaki")]
+    k = [int(x["method"][5:]) for x in v]
+    for p, key in [(l, "relative"), (r, "failed")]:
+        p.plot(k, numbers(v, key), color=color, marker=mk, label=s, ms=6 if s == "TPE" else 4)
+        p.set_xticks(k)
+        p.set_xlim(11.5, 20.5)
+        p.set_xlabel("Number of moduli")
+        p.axhline(
+            float(next(t[key] for t in d if t["method"] == "gpu_fp64")),
+            color=color,
+            ls=(0, (4, 3)),
+            lw=1,
+        )
+logaxis(l, "y", 2e-20, 5e-8, range(-19, -7, 2))
+l.set_ylabel("Relative Frobenius error")
+l.legend(loc="lower left")
+counts(r)
+r.legend(loc="upper right")
+save(fig, "moduli")
+
+fig, l, r = pair("Whitening residual", "Energy difference")
+
+
+def categories(p, ys, labels, colors):
+    p.set_xlim(-0.55, len(ys) - 0.45)
+    for j, (y, col) in enumerate(zip(ys, colors)):
+        p.plot(
+            j,
+            y,
+            marker="s" if col == orange else "o" if col == blue else "^",
+            ms=7.0,
+            color=col,
+            ls="",
+            mew=1.6,
+        )
+    p.set_xticks(range(len(ys)), labels, fontsize=8.0)
+    p.tick_params(axis="x", length=0, pad=6)
+
+
+v = [
+    float(data("defects", case=k)[0]["relative"])
+    for k in ["cpuVD", "gpuVD", "factors.bin", "device-residual"]
+]
+categories(l, v, ["CPU\nraw", "GPU\nraw", "GPU\nrefined", "GPU\nrefined"], [orange, blue, green, green])
+logaxis(l, "y", 5e-14, 2e-6, range(-13, -5))
+l.set_ylabel("Relative Frobenius residual")
+cutoff(l, 1e-12)
+l.text(1, -0.21, "CPU metric", ha="center", va="top", fontsize=8, transform=l.get_xaxis_transform())
+l.text(3, -0.21, "GPU metric", ha="center", va="top", fontsize=8, transform=l.get_xaxis_transform())
+v = [float(data("paths", case=k)[0]["delta"]) for k in ["fp", "g18", "g20", "shared-1", "device-1"]]
+categories(r, v, ["FP64", "18", "20", "CPU V", "GPU V"], [orange, blue, blue, green, green])
+logaxis(r, "y", 1.2e-12, 2e-6, range(-12, -5))
+r.set_ylabel(r"$|E-E_{\mathrm{CPU,spec}}|$ ($E_{\mathrm{h}}$)")
+cutoff(r, 1e-10)
+for p, x in [(l, 2.5), (r, 2.5)]:
+    p.axvline(x, color="#adb5bd", lw=0.85, ls=":")
+r.text(1, -0.17, "Reconstruction", ha="center", va="top", fontsize=8, transform=r.get_xaxis_transform())
+r.text(3.5, -0.17, "Projection", ha="center", va="top", fontsize=8, transform=r.get_xaxis_transform())
+save(fig, "metric")
+
+fig, l, r = pair("Before convergence", "At convergence")
+for i, (key, color, mk, label) in enumerate(
+    [
+        ("native", orange, "s", "Native"),
+        ("symmetric", blue, "o", "Symmetric"),
+        ("spectral", green, "^", "Spectral"),
+    ]
+):
+    d = data("trajectories", pair=key)
+    l.plot(
+        numbers(d, "step"),
+        [v * 1e9 for v in numbers(d, "delta")],
+        marker=mk,
+        ms=3.6,
+        color=color,
+        label=label,
+        lw=1.15,
+    )
+    v = abs(float(data("diagnostics", pair=key)[0]["final_signed_Eh"]))
+    r.plot(i, v, ls="", marker=mk, color=color, ms=6.4, mew=1.55)
+    r.annotate(f"{v:.3g}", (i, v), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=8)
+l.set_ylim(-190, 490)
+l.set_xlim(-0.6, 21.6)
+l.xaxis.set_major_locator(MultipleLocator(3))
+l.set_yticks([-100, 0, 100, 200, 300, 400])
+l.set_xlabel("SCF iteration")
+l.set_ylabel(r"$E_{\mathrm{GPU}}-E_{\mathrm{CPU}}$ (n$E_{\mathrm{h}}$)")
+l.axhspan(-10, 10, color="0.90", zorder=0)
+l.legend(
+    loc="center", bbox_to_anchor=(0.50, 0.58), ncol=2, fontsize=7.8, handlelength=1.3, columnspacing=0.9
+)
+logaxis(r, "y", 1.4e-12, 4e-6, range(-12, -5))
+cutoff(r, 1e-10)
+r.set_xlim(-0.54, 2.54)
+r.set_xticks([0, 1, 2], ["Native", "Symmetric", "Spectral"])
+r.set_ylabel(r"$|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|$ ($E_{\mathrm{h}}$)")
+save(fig, "trajectory")

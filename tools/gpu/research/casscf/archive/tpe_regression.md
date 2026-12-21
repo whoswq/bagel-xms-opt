@@ -39,7 +39,7 @@ TPE 只有 1,764 个 CSF 和两个根，AO 有 778 个，辅助基函数有 2,87
 
 以上是每组 GPU 版本之间的比较。本轮优化前后的第 3 步能隙未通过 10⁻¹² Eh 门限，按之前要求单列。未重新测 CPU、核梯度、NAC 或 XMS-CASPT2。
 
-[逐次结果和可执行文件校验值](tpe_regression.json)对应集群目录 `/home/cbwang/bagel-opt-gpu/tpe-regression-1219`。三组日志 `tpe`、`previous`、`current` 分别使用 `cas-iter/ah10`、`ox-ci-1219/efn2`、`ox-fast-1219/a10`，计时均用 `MACRO_WALL`。在测试目录下可用现有脚本复核主要比较。
+[逐次结果和可执行文件校验值](tpe_regression.json)对应集群目录 `$BAGEL_WORK/tpe-regression-1219`。三组日志 `tpe`、`previous`、`current` 分别使用 `cas-iter/ah10`、`ox-ci-1219/efn2`、`ox-fast-1219/a10`，计时均用 `MACRO_WALL`。在测试目录下可用现有脚本复核主要比较。
 
 ```bash
 python3 -B ../next/tools/gpu/research/casscf/iteration.py \

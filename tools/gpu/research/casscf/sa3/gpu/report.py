@@ -3,15 +3,10 @@
 import argparse
 from collections import Counter
 import csv
-import hashlib
 import json
 import math
 from pathlib import Path
 import re
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def one(pattern, text):
@@ -89,7 +84,7 @@ def compare_expansion(folder, smaller, n):
     left, right = columns(smaller), columns(folder)
     if left != right:
         raise ValueError("Initial RHF coefficients differ beyond an orbital reordering")
-    return dict(added=added, matching_columns=n, sorted_columns_sha256=hashlib.sha256(b"".join(left)).hexdigest())
+    return dict(added=added, matching_columns=n)
 
 
 def analyze(folder, reference):
@@ -141,14 +136,11 @@ def analyze(folder, reference):
                   profile_s={k: float(v) for k, v in re.findall(r"(\w+)=([.\d]+)s\b", profile)},
                   guard_counts=dict(Counter(r["guard"] for r in rows if r["guard"])),
                   gemm_choices=dict(Counter(re.findall(r"CUDA_CAS_GEMM .* selected=(\w+)", log))),
-                  sha256={name: digest(folder / name) for name in (
+                  files={name: (folder / name).stat().st_size for name in (
                       "input.json", "run.log", "initial.bin", "final.bin", "snapshots/overlap.bin",
                       "snapshots/final.mo", "snapshots/final.ci", "snapshots/alpha.txt", "snapshots/beta.txt")})
-    if (folder / "before.sha256").exists():
-        exe, saved = (line.split()[0] for line in (folder / "before.sha256").read_text().splitlines())
-        if saved != result["sha256"]["input.json"]:
-            raise ValueError("Input changed after launch")
-        result["sha256"]["binary"] = exe
+    if not all(result['files'].values()):
+        raise ValueError('Empty input or output file')
     if reference:
         ref = json.loads((reference / "input.json").read_text())
         ref["bagel"][-1]["nstate"] = 3
@@ -157,12 +149,11 @@ def analyze(folder, reference):
         other = (reference / "run.log").read_text()
         _, _, e0, e1 = one(r"CAS_FINAL (\d+) (\S+) (\S+) (\S+)", other)
         macros, micros = one(r"ABCD_FINAL macro=(\d+) micro=(\d+)", other)
-        result["control"] = dict(input_sha256=digest(reference / "input.json"),
-                                 log_sha256=digest(reference / "run.log"), macros=int(macros), micros=int(micros),
+        result["control"] = dict(macros=int(macros), micros=int(micros),
                                  E0=float(e0), E1=float(e1), gap10=float(e1)-float(e0),
                                  wall_s=float((reference / "run.time").read_text().split()[0]),
                                  method_s={k: float(v) for k, v in re.findall(r"\* METHOD: (\w+)\s+([.\d]+)", other)},
-                                 same_initial_mo=digest(reference / "initial.bin") == result["sha256"]["initial.bin"],
+                                 same_initial_mo=(reference / "initial.bin").read_bytes() == (folder / "initial.bin").read_bytes(),
                                  delta_rhf_Eh=float(ehf)-float(one(r"RHF_RESULT energy=(\S+)", other)))
     return result, rows
 

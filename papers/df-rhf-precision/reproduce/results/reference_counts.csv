@@ -1,0 +1,7 @@
+system,reference,failed,abs_fallback
+TPE,cpu_fp64,45,36
+TPE,gpu_fp64,45,36
+TPE,reference,0,0
+Oxazole,cpu_fp64,15,23
+Oxazole,gpu_fp64,6,26
+Oxazole,reference,0,0

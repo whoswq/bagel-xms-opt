@@ -1,0 +1,16 @@
+[
+  "casscf/abcd/rhf_subspaces.json",
+  "casscf/diagnostic_inputs.json",
+  "check_spectral.cc",
+  "check_spectral.cu",
+  "check_whitening.cc",
+  "check_whitening.cu",
+  "metric_reference.py",
+  "metric_spectral.json",
+  "metric_spectral.md",
+  "precision/columns.csv",
+  "precision/rhf_controls.json",
+  "rhf_initial.md",
+  "rhf_native_fp64.json",
+  "rhf_whitening.json"
+]

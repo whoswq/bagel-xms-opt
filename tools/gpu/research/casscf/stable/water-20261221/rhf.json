@@ -1,0 +1,45 @@
+{
+  "cpu_reference": "conventional",
+  "energy_atol_Eh": 1e-10,
+  "diagnostic_rtol": null,
+  "median_seconds": {
+    "cpu": 0.41351523622870445,
+    "dense": 0.7335653398185968
+  },
+  "speedup": {
+    "cpu": 1.0,
+    "dense": 0.5637060719512218
+  },
+  "abs_fallback": 0,
+  "failed": 0,
+  "runs": [
+    {
+      "mode": "cpu",
+      "run": 0,
+      "seconds": 0.41351523622870445,
+      "energy": -76.04140121307313,
+      "residual": 9.291217043011725e-13,
+      "iterations": 18,
+      "peak_df_bytes": null,
+      "jk_seconds": null,
+      "checks": 0,
+      "abs_fallback": 0,
+      "failed": 0,
+      "error": 0.0
+    },
+    {
+      "mode": "dense",
+      "run": 0,
+      "seconds": 0.7335653398185968,
+      "energy": -76.04140121307488,
+      "residual": 9.257166121338713e-13,
+      "iterations": 18,
+      "peak_df_bytes": 4471588,
+      "jk_seconds": 0.019577904,
+      "checks": 62,
+      "abs_fallback": 0,
+      "failed": 0,
+      "error": 1.7479351299698465e-12
+    }
+  ]
+}

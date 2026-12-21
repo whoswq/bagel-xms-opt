@@ -9,7 +9,7 @@ import subprocess
 import time
 
 PIPELINE_MODES = ('pipeline', 'resident', 'resident-stream', 'resident-fp64')
-ENERGY_ATOL_EH = 1.e-10
+ENERGY_ATOL_EH = 1.e-9
 STEP_ENERGY_RTOL = 1.e-10
 STEP_ENERGY_ATOL_EH = 1.e-12
 

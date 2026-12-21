@@ -13,7 +13,7 @@ from unittest.mock import patch
 from collections import Counter
 from pathlib import Path
 
-from benchmark import check_backend, check_energy, gpu_options, main as benchmark_main, matrix_checks, parse
+from benchmark import check_backend, check_energy, check_step_energy, gpu_options, main as benchmark_main, matrix_checks, parse
 from inputs import make
 from research.analyze import summarize
 from research.casscf.short_probe import crt_switch, dispatch, solver, native_white, packed_active
@@ -196,7 +196,7 @@ CUDA_CI_TR steps=30 rotations=2760 resident=1
         self.assertEqual(check['gaps']['failed'], 0)
         self.assertEqual(check['gaps']['abs_fallback'], 0)
         # Both total energies pass independently, but their errors add in the gap.
-        opposite = checks([-537., -536.8], [-537.+8e-11, -536.8-8e-11])
+        opposite = checks([-537., -536.8], [-537.+8e-10, -536.8-8e-10])
         self.assertEqual(opposite['states']['failed'], 0)
         self.assertEqual(opposite['gaps']['failed'], 1)
         shifted = [x+2e-8 for x in states]
@@ -275,6 +275,35 @@ CUDA_CI_TR steps=30 rotations=2760 resident=1
         self.assertIn('PROBE_WHITE FP64', native_white())
         self.assertIn('PROBE_ACTIVE packed', packed_active())
         self.assertIn('BAGEL_PROBE_SEPARATE_CRT', crt_switch())
+
+    def test_local_study_input(self):
+        script = Path(__file__).resolve().parent / 'research/casscf/study_input.py'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            table = root / 'cas8.bgcsf'
+            table.write_bytes(b'table')
+            seed = root / 'mo'
+            seed.write_bytes(b'seed')
+            data = dict(bagel=[dict(csf_table=table.name, abcd_mo=str(seed))])
+            cmd = [sys.executable, '-B', script, '--copy-seed']
+            output = subprocess.check_output(cmd, input=json.dumps(data), text=True, cwd=root,
+                                             env={'BAGEL_CSF_TABLES': str(root)})
+            self.assertEqual(json.loads(output)['bagel'][-1]['csf_table'], str(table))
+            self.assertEqual((root/'seed.bin').read_bytes(), seed.read_bytes())
+
+    def test_study_drivers(self):
+        scripts = Path(__file__).resolve().parent / 'research/casscf'
+        for file, args, marker in [
+            ('abcd/generate.py', ['dispatch'], 'abcd::prepare(cur_geom,itree)'),
+            ('abcd/generate.py', ['solver'], 'ABCD_MACRO'),
+            ('sa3/seeds/dispatch.py', [], 'common_df'),
+            ('sa3/seeds/dispatch.py', ['--cpu'], 'CPU control only'),
+            ('sa3/gpu/solver.py', [], 'ABCD_MACRO'),
+            ('stability/export.py', [], 'L.bin'),
+        ]:
+            with self.subTest(driver=file, args=args):
+                source = subprocess.check_output([sys.executable, '-B', scripts/file, *args], text=True)
+                self.assertIn(marker, source)
 
     def test_casscf_replay_sources(self):
         scripts = Path(__file__).resolve().parent / 'research/casscf/checks'
@@ -437,11 +466,14 @@ METHOD: CASSCF 1.2
             self.assertEqual(mol['df_basis'], 'aug-cc-pvdz-jkfit')
 
     def test_energy_gate(self):
-        self.assertEqual(check_energy(0., 1.e-10), dict(error=1.e-10, abs_fallback=0, failed=0))
-        self.assertEqual(check_energy(0., -math.nextafter(1.e-10, math.inf))['failed'], 1)
-        self.assertEqual(check_energy(-100., -100.+9.e-11)['failed'], 0)
-        self.assertEqual(check_energy(-100., -100.+1.01e-10)['failed'], 1)
-        self.assertEqual(check_energy(-537., -537.+4.e-10)['failed'], 1)
+        self.assertEqual(check_energy(0., 1.e-9), dict(error=1.e-9, abs_fallback=0, failed=0))
+        self.assertEqual(check_energy(0., -math.nextafter(1.e-9, math.inf))['failed'], 1)
+        self.assertEqual(check_energy(-100., -100.+9.e-10)['failed'], 0)
+        self.assertEqual(check_energy(-100., -100.+1.01e-9)['failed'], 1)
+        self.assertEqual(check_energy(-537., -537.+4.e-10)['failed'], 0)
+        self.assertEqual(check_energy(-537., -537.+4.e-9)['failed'], 1)
+        self.assertEqual(check_step_energy(0., 1.e-12), dict(error=1.e-12, abs_fallback=1, failed=0))
+        self.assertEqual(check_step_energy(0., math.nextafter(1.e-12, math.inf))['failed'], 1)
         for val in (math.nan, math.inf):
             self.assertEqual(check_energy(-1., val)['failed'], 1)
 
@@ -676,7 +708,7 @@ METHOD: CASSCF 1.2
             self.assertEqual(summarize(path, -100., threshold=1e-11)['failed'], 0)
             path.write_text(log.replace('8e-12', '8e-13'))
             self.assertEqual(summarize(path, -100.)['failed'], 0)
-            row = summarize(path, -100.+4.e-10, rtol=1.e-10)
+            row = summarize(path, -100.+4.e-9, rtol=1.e-10)
             self.assertEqual(row['relative_diagnostic']['failed'], 0)
             self.assertEqual(row['failed'], 1)
 

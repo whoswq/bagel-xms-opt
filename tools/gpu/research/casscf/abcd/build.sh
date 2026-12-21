@@ -25,5 +25,4 @@ mapfile -t archives < <(find "$src" -name 'libbagel_*.a' ! -name libbagel_cuda.a
 "${CXX[@]}" "${CXXFLAGS[@]}" "${LDFLAGS[@]}" -o cas "$src/main.o" "$src/.libs/static.o" \
   dispatch.o solver.o gpu_white.o "$src/cuda_integrals.o" "$src/cuda_scf.o" \
   "$src/cuda_ci.o" "$src/cuda_backend.o" -Wl,--start-group "${archives[@]}" \
-  -Wl,--end-group -lcrypto -lcusolver "${LIBS[@]}"
-sha256sum cas
+  -Wl,--end-group -lcusolver "${LIBS[@]}"

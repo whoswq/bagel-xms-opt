@@ -4,7 +4,7 @@
 
 ## 比较方法
 
-沿用[归档输入](../energy_suite.json)的 `ta` 合成 TPE 构型。两态等权 SA2-CAS(8,8)，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个 AO，2876 个辅助函数，84 个双占据轨道和 1764 个单重态 CSF。活性轨道编号为 80、86、87、88、104、109、111、112。RHF 残差阈值 $10^{-10}$，CASSCF 轨道梯度 RMS 阈值 $10^{-8}$。只求能量。CPU 参照使用 Intel Xeon Silver 4310 的 8 个物理核 0–7，单张 GeForce RTX 3090 24 GiB 使用 GPU0 和主机物理核 8–11。GPU 任务互斥运行。以下各测一次，不提供重复性统计。
+沿用[诊断输入](../diagnostic_inputs.json)的 `ta` 合成 TPE 构型。两态等权 SA2-CAS(8,8)，aug-cc-pVDZ / aug-cc-pVDZ-JKFIT，778 个 AO，2876 个辅助函数，84 个双占据轨道和 1764 个单重态 CSF。活性轨道编号为 80、86、87、88、104、109、111、112。RHF 残差阈值 $10^{-10}$，CASSCF 轨道梯度 RMS 阈值 $10^{-8}$。只求能量。CPU 参照使用 Intel Xeon Silver 4310 的 8 个物理核 0–7，单张 GeForce RTX 3090 24 GiB 使用 GPU0 和主机物理核 8–11。GPU 任务互斥运行。以下各测一次，不提供重复性统计。
 
 D 组来自 [ABCD 存档](../abcd/results.md)。固定初态的 [D18、D20、D20R](../fast/README.md) 读取同一份 GPU D 的 RHF 轨道，沿用同一份 CPU 原始二中心和三中心积分。核对原始矩阵及重排后初态的 SHA-256。三次快版都打开 CASSCF 的自适应路径。D18 沿用 18 模投影，D20 将该投影改为 20 模，D20R 再打开累计下降规则。
 
@@ -96,7 +96,7 @@ CPU B 在原程序的轨道梯度 RMS 略低于 $10^{-8}$。用[第 88 个宏步
 
 ```bash
 study=tools/gpu/research/casscf
-root=/home/cbwang/bagel-opt-gpu
+root=$BAGEL_WORK
 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 -B "$study/spectral/compare.py" compare \
   "$root/abcd-1220" "$root/stability-1220/H.bin" \
   "$root/fast-casscf-1220"/{D18,D20,D20R} "$root/fast-spectral-1220/resume20" \

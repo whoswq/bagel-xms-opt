@@ -7,10 +7,10 @@ from pathlib import Path
 from statistics import median
 
 if __package__:
-    from .full_summary import checks, digest, parse_run, profile_fields, verify_input
+    from .full_summary import checks, orbital_bytes, parse_run, profile_fields, verify_input
     from .oxazole import cases, coverage, inputs, samples
 else:
-    from full_summary import checks, digest, parse_run, profile_fields, verify_input
+    from full_summary import checks, orbital_bytes, parse_run, profile_fields, verify_input
     from oxazole import cases, coverage, inputs, samples
 
 
@@ -47,8 +47,8 @@ def production(folder, log, blocks):
 
 def report(root):
     cpu = parse_run(root/'cpu', 'cpu', fixture('cpu'))
-    initial = digest(root/'cpu'/'initial.bin')
-    data = dict(initial_sha256=initial, cpu=cpu)
+    initial = orbital_bytes(root/'cpu'/'initial.bin')
+    data = dict(initial_bytes=len(initial), cpu=cpu)
     for kind in ['gpu', 'adaptive', 'prod', 'prod_adaptive', 'prod_small', 'implicit', 'legacy']:
         single = kind in ('prod_small', 'implicit', 'legacy')
         folders = [root/kind] if single else [root/f'{kind}{i}' for i in range(1, 6)]
@@ -60,7 +60,7 @@ def report(root):
                 run = production(folder, log, blocks)
             else:
                 run = parse_run(folder, 'gpu', blocks)
-                if digest(folder/'initial.bin') != initial:
+                if orbital_bytes(folder/'initial.bin') != initial:
                     raise ValueError(f'initial orbitals changed in {folder}')
             run['coverage'] = coverage(log, run['macros'], run['micros'])
             run['device_samples'] = samples(folder)

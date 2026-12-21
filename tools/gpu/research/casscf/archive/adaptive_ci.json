@@ -1,6 +1,6 @@
 {
   "date": "2026-12-20",
-  "directory": "/home/cbwang/bagel-opt-gpu/stilbene-sa2-tz-energy-1219",
+  "directory": "stilbene-sa2-tz-energy-1219",
   "hardware": "1 x GeForce RTX 3090, Xeon Silver 4310 CPUs 0-7, one rank with 8 threads",
   "energy_atol_Eh": 1e-10,
   "reference_files": {

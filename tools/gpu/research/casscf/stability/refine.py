@@ -5,7 +5,7 @@ from pathlib import Path
 import time
 import numpy as np
 import scipy.linalg as la
-from full import OrbitalHessian, Singlet, n,q,nc,na,no,a
+from full import OrbitalHessian, Singlet, n,q
 
 
 def fixed_block(nc,d,g,fc,fo,f,xxaa,axax,xiaa):
@@ -99,6 +99,7 @@ def solve(op,dest,tol,maxiter):
     a=np.empty_like(b)
     seed=20261220
     rng=np.random.default_rng(seed)
+    residual = eig = None
     for k in range(maxiter):
         if k<2:
             t=op.pack(op.blockvec[:,k])

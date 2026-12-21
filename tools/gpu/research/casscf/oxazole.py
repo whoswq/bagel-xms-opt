@@ -8,11 +8,11 @@ from statistics import mean, median
 from pathlib import Path
 
 if __package__:
-    from .full_summary import checks, digest, parse_run, profile_fields, update_times
+    from .full_summary import checks, orbital_bytes, parse_run, profile_fields, update_times
     from .short_probe import ROOT, replace_once
     from .full_inputs import cases, inputs
 else:
-    from full_summary import checks, digest, parse_run, profile_fields, update_times
+    from full_summary import checks, orbital_bytes, parse_run, profile_fields, update_times
     from short_probe import ROOT, replace_once
     from full_inputs import cases, inputs
 
@@ -158,10 +158,10 @@ def compare(root, prefix='efn'):
     cpu, gpu = [efn_run(d, i == 1) for i, d in enumerate(folders)]
     if (cpu['macros'], cpu['micros']) != (gpu['macros'], gpu['micros']):
         raise ValueError('unequal iteration counts')
-    hashes = {digest(d/'initial.bin') for d in folders}
-    if len(hashes) != 1:
+    initial = orbital_bytes(folders[0]/'initial.bin')
+    if initial != orbital_bytes(folders[1]/'initial.bin'):
         raise ValueError('initial orbitals differ')
-    return dict(initial_sha256=hashes.pop(), cpu=cpu, gpu=gpu, speedup=cpu['wall_s']/gpu['wall_s'],
+    return dict(initial_bytes=len(initial), cpu=cpu, gpu=gpu, speedup=cpu['wall_s']/gpu['wall_s'],
                 accuracy=dict(**{k: checks(cpu[k+'_Eh'], gpu[k+'_Eh'], intermediate=k == 'first')
                                  for k in ('first', 'casscf', 'xms')},
                               **{k: vector_checks(cpu['vectors'][k], gpu['vectors'][k]) for k in ('force', 'nacme')}))
@@ -169,6 +169,7 @@ def compare(root, prefix='efn'):
 
 def report(root):
     result = compare(root)
+    initial = orbital_bytes(root/'efn_cpu'/'initial.bin')
     _, mol, job, source = next(c for c in cases() if c[0] == 'oxazole')
     blocks = inputs(mol, job)
     result['source'] = source
@@ -191,7 +192,7 @@ def report(root):
             monitor=samples(prod))
     if (root/'single').is_dir():
         d = root/'single'
-        if digest(d/'initial.bin') != result['initial_sha256']:
+        if orbital_bytes(d/'initial.bin') != initial:
             raise ValueError('unmatched single host thread reference')
         run = parse_run(d, 'gpu', blocks['gpu'], threads=1)
         result['one_host_thread'] = dict(casscf_s=run['casscf_s'], monitor=samples(d),
@@ -200,7 +201,7 @@ def report(root):
         side = 'cpu' if name == 'cpu' else 'gpu'
         runs = []
         for d in sorted(root.glob(name+'[0-9]*')):
-            if digest(d/'initial.bin') != result['initial_sha256']:
+            if orbital_bytes(d/'initial.bin') != initial:
                 raise ValueError(f'unmatched reference at {d}')
             run = parse_run(d, side, blocks[side])
             if (run['macros'], run['micros']) != (result['cpu']['macros'], result['cpu']['micros']):

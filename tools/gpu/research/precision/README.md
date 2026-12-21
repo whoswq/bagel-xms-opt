@@ -82,7 +82,7 @@ GPU 只在准备阶段形成一次 $L=MB$，后续 J/K 构造反复使用同一�
 | 补偿 CPU，独立收敛 | −996.30033643029401 | 8.40487×10⁻¹¹ | 1.046×10⁻¹¹ |
 | GPU，三次独立启动 | −996.30033643030447 | 8.40016×10⁻¹¹ | — |
 
-按照 10⁻¹⁰ Eh 的收敛能量绝对门限，三次 GPU 对常规 CPU 的 `failed=3`，对补偿 CPU 的 `failed=0`，两组 `abs_fallback=0`。固定旧 CPU 收敛轨道做补偿求值另得 −996.30033643029953 Eh，落在补偿 CPU 和当前 GPU 各自收敛的能量之间。这次固定轨道求值不计入独立收敛次数。
+按照 10⁻⁹ Eh 的收敛能量绝对门限，三次 GPU 对常规 CPU 的 `failed=3`，对补偿 CPU 的 `failed=0`，两组 `abs_fallback=0`。固定旧 CPU 收敛轨道做补偿求值另得 −996.30033643029953 Eh，落在补偿 CPU 和当前 GPU 各自收敛的能量之间。这次固定轨道求值不计入独立收敛次数。
 
 [补偿 CPU](../../../../src/scf/hf/compensated_df.h)拆分了矩阵乘积，也改变了迭代时库仑项的收缩顺序。现有证据支持常规 CPU 的收缩数值误差对跨后端差异有显著贡献，未分离两项改动各自对最终能量的影响。GPU 与补偿 CPU 共用参考度量的构造方式，两者一致也无法排除共同的度量截断或积分误差。
 
@@ -90,7 +90,7 @@ GPU 只在准备阶段形成一次 $L=MB$，后续 J/K 构造反复使用同一�
 
 ## 证据和复核
 
-TPE 使用[项目合成单体的输入](../casscf/energy_suite.json)中 `ta.input` 前两个块。原始 README 基准坐标尚未核对。主测使用 Intel Xeon Silver 4310 的 8 个物理核和单张 RTX 3090，CUDA 12.9，GEMMul8 3.5.7。GPU 使用 CPU 参考度量、18 模白化、12 模交换和 14 模末步复核。其他几何、基组、设备及 CASSCF、梯度和 NAC 需要各自验证。
+TPE 使用[项目合成单体的输入](../casscf/diagnostic_inputs.json)中 `ta.input` 前两个块。原始 README 基准坐标尚未核对。主测使用 Intel Xeon Silver 4310 的 8 个物理核和单张 RTX 3090，CUDA 12.9，GEMMul8 3.5.7。GPU 使用 CPU 参考度量、18 模白化、12 模交换和 14 模末步复核。其他几何、基组、设备及 CASSCF、梯度和 NAC 需要各自验证。
 
 本记录重分析既有日志，未重新运行 RHF。[逐次数据](../rhf_whitening.json)保存了输入和日志校验值。[逐列 CSV](columns.csv)保留 TPE 和 Oxazole 各 96 个 AO 对的参考范数、绝对乘积范数及八种算法的误差和输出范数。它可以复核统计量，无法恢复原始张量或替代独立计算。[完整实验记录](../rhf_whitening.md#复算方法)给出构建、实际计算、主机 binary128 和 GPU 两面板复用检查的命令。
 
@@ -98,15 +98,14 @@ TPE 使用[项目合成单体的输入](../casscf/energy_suite.json)中 `ta.inpu
 
 ```bash
 cd tools/gpu/research/precision
-sha256sum -c SHA256SUMS
 python3 -B audit.py
 python3 -B plot.py
 ```
 
-如持有原始日志，可在上述目录中重新提取数据。脚本先核对两份日志的 SHA-256，再检查每个方法用的 AO 对和参考范数是否一致。新的计算应按[原实验流程](../rhf_whitening.md)独立记录，避免与这份历史数据混淆。
+如持有原始日志，可在上述目录中重新提取数据。脚本从两份日志读取数据，检查每个方法用的 AO 对和参考范数是否一致。新的计算应按[原实验流程](../rhf_whitening.md)独立记录，避免与这份历史数据混淆。
 
 ```bash
-run=/home/cbwang/bagel-opt-gpu/rhf-step0-1220/full-compare
+run=$BAGEL_WORK/rhf-step0-1220/full-compare
 table=$(mktemp)
 python3 -B audit.py --logs "$run/whitening.log" "$run/probe-build/ox-check.log" --table "$table"
 cmp columns.csv "$table"

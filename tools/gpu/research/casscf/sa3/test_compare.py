@@ -14,6 +14,9 @@ class TestStates(unittest.TestCase):
         run = SimpleNamespace(states=3, energy=ref.energy+[0.,5.e-13,4.e-11])
         stats = differences(run,ref)
         self.assertEqual(stats['failed'],0)
+        self.assertEqual(stats['tolerance_Eh'], 1.e-9)
+        run.energy = ref.energy + [0., 7.e-10, -7.e-10]
+        self.assertEqual(differences(run, ref)['failed'], 1)
         mixed = stats['mixed_1e_minus_12']
         self.assertEqual(mixed['abs_fallback_keys'],['gap10'])
         self.assertEqual(mixed['failed_keys'],['gap20','gap21'])

@@ -4,7 +4,7 @@
 
 ## 环境和安装
 
-集群的独立工作目录为 `/home/cbwang/bagel-opt-gpu/gpu4study`，仓库位于相邻的 `next`。用系统 Python 3.12.3、CUDA 驱动 535.309.01、系统 CUDA 12.0 动态库和项目的 CUDA 12.9 运行时及 cuBLAS，单 RTX 3090。通过远端清华镜像下载的七个大体积 wheel 的 SHA-256 均与本机独立下载的 PyPI 包匹配。以下命令在独立工作目录执行，使用默认 PyPI 也可。系统未安装 ensurepip，因此使用系统 pip 的 `--python` 在独立环境内安装。
+集群的独立工作目录为 `$BAGEL_WORK/gpu4study`，仓库位于相邻的 `next`。用系统 Python 3.12.3、CUDA 驱动 535.309.01、系统 CUDA 12.0 动态库和项目的 CUDA 12.9 运行时及 cuBLAS，单 RTX 3090。通过远端清华镜像下载的七个大体积 wheel 的 SHA-256 均与本机独立下载的 PyPI 包匹配。以下命令在独立工作目录执行，使用默认 PyPI 也可。系统未安装 ensurepip，因此使用系统 pip 的 `--python` 在独立环境内安装。
 
 ```bash
 st=../next/tools/gpu/research

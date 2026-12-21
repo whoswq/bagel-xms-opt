@@ -18,7 +18,7 @@ mkdir "$3"
 cd "$3"
 mkdir snapshots
 python3 -B "$here/prepare.py" input.json --input "$control/input.json" "${@:5}"
-sha256sum "$app" input.json > before.sha256
+
 exec 9>"$lock"
 flock 9
 date -Is
@@ -27,5 +27,5 @@ date -Is
 grep -q '^ABCD_FINAL ' run.log
 cmp initial.bin "$control/initial.bin"
 cmp snapshots/overlap.bin "$control/snapshots/overlap.bin"
-sha256sum run.log initial.bin snapshots/{final.mo,final.ci,alpha.txt,beta.txt,overlap.bin} > after.sha256
+
 touch success

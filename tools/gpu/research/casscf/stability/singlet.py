@@ -1,5 +1,4 @@
 """Exact, spin-adapted active-space Hamiltonian and its linear coefficient map."""
-import hashlib
 import math
 import struct
 import numpy as np
@@ -9,7 +8,6 @@ import scipy.linalg as la
 
 class Singlet:
     def __init__(self, path, orbitals=8, pairs=4):
-        self.sha256=hashlib.sha256(path.read_bytes()).hexdigest()
         with path.open('rb') as f:
             magic,m,na,nb,nd,n,nz=struct.unpack('<8s6Q',f.read(56))
             det=math.comb(orbitals,pairs)**2

@@ -407,7 +407,7 @@
       "nact": 8,
       "nclosed": 84,
       "ci_basis": "csf",
-      "csf_table": "/home/cbwang/bagel-opt-gpu/cas-all-1219/tables/cas8.bgcsf",
+      "csf_table": "cas8.bgcsf",
       "active": [
         80,
         86,
