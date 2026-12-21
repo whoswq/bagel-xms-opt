@@ -82,7 +82,7 @@ def table_path(folder):
     return Path(json.loads((folder / 'input.json').read_text())['bagel'][-1]['csf_table'])
 
 
-def read_run(folder, name, gpu):
+def read_run(folder, name, gpu, extrapolate=False):
     meta = json.loads((folder / 'metadata.json').read_text())
     end = json.loads((folder / 'exit.json').read_text())
     times = (folder / 'time.txt').read_text().split()
@@ -102,7 +102,7 @@ def read_run(folder, name, gpu):
     mol, hf, guess, cas = spec['bagel']
     table = Path(cas['csf_table'])
     cas['csf_table'] = table.name
-    require(spec == template(name, gpu), 'Job differs from current benchmark input')
+    require(spec == template(name, gpu, extrapolate), 'Job differs from current benchmark input')
     require(job(name, gpu, table.parent)['bagel'][-1]['csf_table'] == str(table.resolve()), 'Unexpected table')
     if not legacy:
         require(file_record(table) == meta['table'], 'Changed CSF table')
@@ -136,11 +136,17 @@ def read_run(folder, name, gpu):
                     and float(t) in limits for num, its, rms, t in ci), 'CI residual or iteration limit')
     frames = re.findall(r'^STEP_RESULT (\d+) (.*)$', log, re.M)
     steps = {int(i): vector(row, n) for i, row in frames}
+    extrapolations = [int(i) for i in re.findall(r'CASOPT_ORBITAL_EXTRAPOLATION macro=(\d+)', log)]
+    require(extrapolate or not extrapolations, 'Unexpected extrapolated step')
     rejected = log.count('CASOPT trust-region rejected step')
     require(len(steps) == len(frames) == macros - rejected and list(steps) == sorted(steps)
             and all(all(map(math.isfinite, gaps(values))) for values in steps.values())
             and min(steps) == 0 and max(steps) == int(last) and steps.pop(int(last)) == states,
             'Incomplete macro trajectory or wrong final states')
+    # A small or inverted adjacent gap warrants inspection. Energy ordering
+    # alone cannot establish the identity of states across geometries.
+    trajectory_frames = [*steps.values(), states]
+    minimum_gap = min((b-a for row in trajectory_frames for a, b in zip(row, row[1:])), default=None)
     rms, ci_rms = map(float, one(rf'^STEP_RMS {last} (\S+) (\S+)$', log))
     require(rms == float(grad) and 0 <= ci_rms <= limits[0], 'Final macro residuals invalid')
     stages = {key: float(v) for key, v in re.findall(r'(\w+)=([\d.]+)s', profile)}
@@ -157,6 +163,8 @@ def read_run(folder, name, gpu):
         naux = int(one(r'Number of auxiliary basis functions:\s*(\d+)', log))
     require(nao > 0 and naux > 0, 'Empty orbital or auxiliary basis')
     run = dict(metadata=meta, wall_s=float(times[0]), threads=threads,
+               orbital_extrapolation=extrapolate, extrapolated_steps=len(extrapolations),
+               extrapolated_macros=extrapolations, minimum_adjacent_gap_Eh=minimum_gap,
                nao=nao, naux=naux, rhf_steps=int(it),
                rhf_Eh=float(e), rhf_rms=float(err), guess=initial, macros=macros, micros=micros,
                rejected=rejected, states_Eh=states, gaps_Eh=gaps(states), orbital_rms=rms,
@@ -207,7 +215,7 @@ def summarize(samples):
     return totals
 
 
-def case_report(root, name, minimum):
+def case_report(root, name, minimum, extrapolation=None):
     profile = CASES[name]
     n = template(name)['bagel'][-1]['nstate']
     runs, invalid, differences = {}, {}, []
@@ -218,7 +226,8 @@ def case_report(root, name, minimum):
             invalid[tag] = 'unfinished' if folder.is_dir() else 'missing'
             return None, {}
         try:
-            run, frames = read_run(folder, name, gpu)
+            enabled = extrapolation == 'both' or (gpu and extrapolation == 'gpu')
+            run, frames = read_run(folder, name, gpu, enabled)
             runs[tag] = run
             return run, frames
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError, struct.error) as error:
@@ -325,6 +334,7 @@ def case_report(root, name, minimum):
     else:
         status = '通过'
     return dict(status=status, energy_atol_Eh=FINAL_EH, accuracy_ok=accuracy_ok,
+                step_atol_Eh=STEP_ABS_EH, step_rtol=STEP_REL, fixed_tol=FIXED_TOL,
                 performance_ready=ready, invalid=invalid,
                 acceptance_references=official, diagnostic_references=diagnostics,
                 diagnostic_invalid=diagnostic_invalid,
@@ -366,11 +376,11 @@ def table(reports):
     return '\n'.join(rows)
 
 
-def audit(root, out, names, repeat=None):
+def audit(root, out, names, repeat=None, extrapolation=None):
     require(root.is_dir() and names and len(set(names)) == len(names), 'Invalid run directory or selection')
     reports, differences = {}, []
     for name in names:
-        reports[name], rows = case_report(root, name, repeat or CASES[name].repeats)
+        reports[name], rows = case_report(root, name, repeat or CASES[name].repeats, extrapolation)
         differences.extend(rows)
     out.mkdir(parents=True)
     write_report(out / 'results.json', reports)
@@ -410,10 +420,12 @@ def main():
     p.add_argument('--cases', choices=CASES, nargs='+')
     p.add_argument('--repeat', type=int, help='Minimum requested number of GPU samples for diagnostics')
     p.add_argument('--update-readme', action='store_true', help='Update the single table for all eight cases')
+    p.add_argument('--orbital-extrapolation', choices=['gpu', 'both'],
+                   help='Require extrapolation on GPU only or on both backends')
     args = p.parse_args()
-    if args.repeat is not None and args.repeat < 1 or args.update_readme and (args.cases or args.repeat):
+    if args.repeat is not None and args.repeat < 1 or args.update_readme and (args.cases or args.repeat or args.orbital_extrapolation):
         p.error('Use positive counts. Publishing requires the default full suite.')
-    reports = audit(args.root, args.out, args.cases or list(CASES), args.repeat)
+    reports = audit(args.root, args.out, args.cases or list(CASES), args.repeat, args.orbital_extrapolation)
     print(table(reports))
     if args.update_readme and all(r['performance_ready'] for r in reports.values()):
         update_readme(reports)

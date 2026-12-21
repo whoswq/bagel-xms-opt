@@ -1,12 +1,20 @@
 # 功能与验证状态
 
-更新于 2026-12-21。单卡 DF-RHF 和态平均 DF-CASSCF 已能从分子输入运行至收敛。**八例的 492 项正式终值比较全部通过。** 四苯乙烯的活性积分仍有 3 次超限。综合精度检查通过 7 例，性能复测另行判定。
+更新于 2026-12-21。单卡 DF-RHF 和态平均 DF-CASSCF 已能从分子输入运行至收敛。**八例新测的 492 项正式终值及 33 次活性积分完整张量核验全部通过。** 原始数据中四苯乙烯的三次失败保留在下方。
 
-## 当前构建回归
+## 轨道外推与算子回归
+
+[新一轮八例对照](../../tools/gpu/research/casscf/stable/profiling/orbital-20261221/README.md)比较同日改前、默认和开启外推的程序。四苯乙烯开启外推后三次均为 82 个宏步和 1,206 个微步。CASSCF 用时中位数 161.72 秒，改前单次 324.62 秒。三次活性积分的完整 Frobenius 误差均为 6.754e−16。改前样本出现积分回退，旧 CPU 参考缺少当前格式的程序记录，计时作为工程对照。
+
+轨道外推由 `casscf_opt.orbital_extrapolation` 显式开启，默认关闭。[技术决策](DECISION.md)与[论文对照](casscf/LITERATURE.md)分别说明数值保护和性能瓶颈。
+
+33 次 GPU 运行对照预先规定的 CPU 参考，36 项 RHF、153 项态能量及 303 项能隙最大绝对误差分别为 6.594e−10、7.567e−10 和 3.610e−10 Eh。各类 `failed` 和 `abs_fallback` 均为零。[完整记录](../../tools/gpu/research/casscf/stable/profiling/orbital-20261221/acceptance/results.json)包含逐步偏差、外推步与相邻态能隙。六例使用历史 CPU 参考，程序记录不全，全组性能审计退出码为 2。萘以 4 线程 CPU 正式验收。历史 8 线程 CPU 仅用于诊断，额外的 2 项 RHF 与 6 项态能量超限。
+
+## 更早的构建回归
 
 同日的 CPU 和 CUDA 构建回归均关闭 SMITH。水分子独立 RHF 的 62 项检查通过，终值差 1.748e−12 Eh。另用 SA5-CAS(8,8) 做 1 次 CPU 和 5 次 GPU 计算。80 项终值与 5 次积分检查全部通过。[重建条件与结果](../../tools/gpu/research/casscf/stable/water-20261221/README.md)记录了具体范围。本次调整终值门限后，八例均复用原始数据。
 
-## 现行门限复核
+## 按现行门限复核原始日志
 
 使用[八例输入](../../tools/gpu/research/casscf/stable/inputs/)和原始运行目录 `bench8-CQjGmW/runs`，包含完整的四苯乙烯 CPU 对照。按[现行终值门限](VALIDATION.md) 1e−9 Eh 重读同一批日志，未重跑电子结构计算。下表仅列正式 CPU 参考，能量单位为 Hartree。失败数累计所有复测和正式参考，活性积分按每次 GPU 运行独立统计。
 

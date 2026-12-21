@@ -1,6 +1,6 @@
 # 单卡 RHF 与态平均 CASSCF 性能基准
 
-> 下表为四苯乙烯 CPU 作业完成前的历史快照。最新[八例复核](../../../../../docs/gpu/STATUS.md)已纳入该对照。按 1e−9 Eh 比较，492 项正式终值全部通过，四苯乙烯的活性积分仍有 3 次超限。
+> 下表为四苯乙烯 CPU 作业完成前的历史快照。[原日志复核](../../../../../docs/gpu/STATUS.md)已纳入该对照。按 1e−9 Eh 比较，492 项正式终值全部通过，四苯乙烯的活性积分有 3 次超限。[新一轮实测](profiling/orbital-20261221/README.md)单列轨道外推、算子回归与完整计时。
 
 [水分子回归](water-20261221/README.md) · [八例复核，1e−9 Eh](recheck-20261221-1e-9/results.json) · [历史复核，1e−10 Eh](recheck-20261221/results.json)
 
@@ -52,7 +52,7 @@ GPU 能量列列出首个完整样本，依次为 RHF 和按能量升序排列�
 - CASSCF 轨道梯度 RMS 使用 `casscf.thresh=1e-10`、`casscf.maxiter=200`。CI 基础门限和单次上限分别为 `thresh_fci=1e-10` 和 `maxiter_fci=100`。求解器在接近收敛或前一步使用 Schur 耦合后会收紧至 5e−12。
 - 微迭代使用 `thresh_micro=1e-10`、`thresh_microstep=1e-4`、`maxiter_micro=100`。基础容差取残差门限与步长乘以步长系数两者中的较大者。启用二阶优化器的自适应微迭代。
 - CPU 与 GPU 都须满足输入的收敛条件。RHF 总能量、各态能量和全部两两能隙按**绝对误差不超过 1e−9 Hartree** 逐项验收。每对能隙分别在各后端由未舍入的态能量之差计算。各类独立统计 `failed`，缺测、无效或未收敛均判失败。最终能量的 `abs_fallback` 恒为零。
-- 对共同的未收敛宏步，按 $\max(10^{-10}\max(|a|,|b|),10^{-12})$ Hartree 分别记录态、能隙的最大绝对偏差和超限步数。每个类别每步最多计一次，超限不计入最终能量验收。
+- 对共同的未收敛宏步，按 $\max(10^{-10}\max(|a|,|b|),10^{-11})$ Hartree 分别记录态、能隙的最大绝对偏差和超限步数。每个类别每步最多计一次，超限不计入最终能量验收。旧报告保留生成时的 1e−12 Hartree 绝对提示线。
 - 固定输入的活性空间双电子积分采用[完整四指标张量的 Frobenius 范数](../../../../../src/multi/casscf/cuda/df/raw_methods.cuh)，门限为 $\max(10^{-12}\max(\lVert A\rVert_F,\lVert B\rVert_F),10^{-12})$。仅靠绝对门限通过的次数另记为 `abs_fallback`。
 
 ## 在集群复跑

@@ -1,0 +1,3399 @@
+{
+  "watertz": {
+    "same_outer_work": true,
+    "same_ci_work": true,
+    "same_solver": true,
+    "before": {
+      "samples": [
+        {
+          "tag": "watertz-gpu-1",
+          "wall_s": 1.35,
+          "casscf_s": 0.36,
+          "ci_rdm_s": 0.083,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.24,
+            "launch_min_us": 2.23,
+            "launch_max_us": 2.26
+          },
+          "max_rss_KiB": 686420,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.108544 direct_ms=0.031776 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-2",
+          "wall_s": 1.36,
+          "casscf_s": 0.35,
+          "ci_rdm_s": 0.079,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.19,
+            "launch_min_us": 2.16,
+            "launch_max_us": 2.19
+          },
+          "max_rss_KiB": 688516,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.09728 direct_ms=0.028672 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-3",
+          "wall_s": 1.34,
+          "casscf_s": 0.35,
+          "ci_rdm_s": 0.079,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.29,
+            "launch_min_us": 2.24,
+            "launch_max_us": 2.34
+          },
+          "max_rss_KiB": 688532,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.09808 direct_ms=0.029696 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-4",
+          "wall_s": 1.27,
+          "casscf_s": 0.35,
+          "ci_rdm_s": 0.08,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.85,
+            "launch_min_us": 1.85,
+            "launch_max_us": 1.97
+          },
+          "max_rss_KiB": 686056,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.099328 direct_ms=0.029696 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-5",
+          "wall_s": 1.35,
+          "casscf_s": 0.35,
+          "ci_rdm_s": 0.08,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.21,
+            "launch_max_us": 2.38
+          },
+          "max_rss_KiB": 691100,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.098304 direct_ms=0.029696 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118277360,
+          "modified_ns": 1797796869000146810
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "table": {
+          "name": "cas8.bgcsf",
+          "bytes": 2016288,
+          "modified_ns": 1797785034691885495
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB"
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-13
+        },
+        "states": {
+          "count": 25,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.679101716144942e-13
+        },
+        "gaps": {
+          "count": 50,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.268496584496461e-13
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "watertz-cpu": {
+          "rhf_Eh": -76.05453274263226,
+          "states_Eh": [
+            -76.08770883900614,
+            -75.81818977549825,
+            -75.74895984924532,
+            -75.73307019543984,
+            -75.66189936927765
+          ],
+          "threads": 4,
+          "macros": 9,
+          "micros": 48
+        }
+      },
+      "medians": {
+        "wall_s": 1.35,
+        "casscf_s": 0.35,
+        "ci_rdm_s": 0.08
+      }
+    },
+    "after": {
+      "samples": [
+        {
+          "tag": "watertz-gpu-1",
+          "wall_s": 1.12,
+          "casscf_s": 0.35,
+          "ci_rdm_s": 0.08,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.22,
+            "launch_max_us": 2.27
+          },
+          "max_rss_KiB": 636288,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.098464 direct_ms=0.029696 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-2",
+          "wall_s": 1.06,
+          "casscf_s": 0.34,
+          "ci_rdm_s": 0.078,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.84,
+            "launch_min_us": 1.76,
+            "launch_max_us": 1.86
+          },
+          "max_rss_KiB": 637960,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.098304 direct_ms=0.028672 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-3",
+          "wall_s": 1.06,
+          "casscf_s": 0.33,
+          "ci_rdm_s": 0.078,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.63,
+            "launch_min_us": 1.62,
+            "launch_max_us": 1.66
+          },
+          "max_rss_KiB": 638672,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.098304 direct_ms=0.028672 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-4",
+          "wall_s": 1.12,
+          "casscf_s": 0.35,
+          "ci_rdm_s": 0.08,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.17,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 637424,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.098304 direct_ms=0.029696 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "watertz-gpu-5",
+          "wall_s": 1.13,
+          "casscf_s": 0.35,
+          "ci_rdm_s": 0.08,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.19,
+            "launch_min_us": 2.16,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 637284,
+          "tracked_peak_bytes": 133627803,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=72558 native_ms=0.099264 direct_ms=0.029632 norm_error=1.63874e-14 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 9,
+          "iterations": 113,
+          "images": 532,
+          "steps": [
+            15,
+            9,
+            48,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118336824,
+          "modified_ns": 1797831017865289362
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas8.bgcsf",
+          "bytes": 2016288,
+          "modified_ns": 1797785034691885495
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-13
+        },
+        "states": {
+          "count": 25,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.679101716144942e-13
+        },
+        "gaps": {
+          "count": 50,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.268496584496461e-13
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "watertz-cpu": {
+          "rhf_Eh": -76.05453274263226,
+          "states_Eh": [
+            -76.08770883900614,
+            -75.81818977549825,
+            -75.74895984924532,
+            -75.73307019543984,
+            -75.66189936927765
+          ],
+          "threads": 4,
+          "macros": 9,
+          "micros": 48
+        }
+      },
+      "medians": {
+        "wall_s": 1.12,
+        "casscf_s": 0.35,
+        "ci_rdm_s": 0.08
+      }
+    },
+    "elapsed_ratios": {
+      "wall_s": 1.2053571428571428,
+      "casscf_s": 1.0,
+      "ci_rdm_s": 1.0
+    }
+  },
+  "fulvene": {
+    "same_outer_work": true,
+    "same_ci_work": true,
+    "same_solver": true,
+    "before": {
+      "samples": [
+        {
+          "tag": "fulvene-gpu-1",
+          "wall_s": 1.52,
+          "casscf_s": 0.25,
+          "ci_rdm_s": 0.042,
+          "solver": [],
+          "latency": {
+            "launch_us": 2.24,
+            "launch_min_us": 2.21,
+            "launch_max_us": 2.26
+          },
+          "max_rss_KiB": 694332,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-2",
+          "wall_s": 1.51,
+          "casscf_s": 0.25,
+          "ci_rdm_s": 0.042,
+          "solver": [],
+          "latency": {
+            "launch_us": 2.18,
+            "launch_min_us": 2.18,
+            "launch_max_us": 2.28
+          },
+          "max_rss_KiB": 698108,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-3",
+          "wall_s": 1.52,
+          "casscf_s": 0.25,
+          "ci_rdm_s": 0.041,
+          "solver": [],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.19,
+            "launch_max_us": 2.29
+          },
+          "max_rss_KiB": 692568,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-4",
+          "wall_s": 1.4,
+          "casscf_s": 0.24,
+          "ci_rdm_s": 0.04,
+          "solver": [],
+          "latency": {
+            "launch_us": 1.94,
+            "launch_min_us": 1.85,
+            "launch_max_us": 1.98
+          },
+          "max_rss_KiB": 694672,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-5",
+          "wall_s": 1.38,
+          "casscf_s": 0.24,
+          "ci_rdm_s": 0.04,
+          "solver": [],
+          "latency": {
+            "launch_us": 1.68,
+            "launch_min_us": 1.66,
+            "launch_max_us": 1.95
+          },
+          "max_rss_KiB": 696044,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118277360,
+          "modified_ns": 1797796869000146810
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "table": {
+          "name": "cas6.bgcsf",
+          "bytes": 106928,
+          "modified_ns": 1797785034704763620
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB"
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.8758328224066645e-12
+        },
+        "states": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.774847184307873e-12
+        },
+        "gaps": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 8.242295734817162e-13
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "fulvene-cpu": {
+          "rhf_Eh": -230.64184749701738,
+          "states_Eh": [
+            -230.72084082302044,
+            -230.57961283601142,
+            -230.5123364996438
+          ],
+          "threads": 4,
+          "macros": 5,
+          "micros": 34
+        }
+      },
+      "medians": {
+        "wall_s": 1.51,
+        "casscf_s": 0.25,
+        "ci_rdm_s": 0.041
+      }
+    },
+    "after": {
+      "samples": [
+        {
+          "tag": "fulvene-gpu-1",
+          "wall_s": 1.32,
+          "casscf_s": 0.25,
+          "ci_rdm_s": 0.042,
+          "solver": [],
+          "latency": {
+            "launch_us": 2.24,
+            "launch_min_us": 2.24,
+            "launch_max_us": 2.29
+          },
+          "max_rss_KiB": 645020,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-2",
+          "wall_s": 1.32,
+          "casscf_s": 0.25,
+          "ci_rdm_s": 0.042,
+          "solver": [],
+          "latency": {
+            "launch_us": 2.29,
+            "launch_min_us": 2.22,
+            "launch_max_us": 2.46
+          },
+          "max_rss_KiB": 647276,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-3",
+          "wall_s": 1.32,
+          "casscf_s": 0.25,
+          "ci_rdm_s": 0.042,
+          "solver": [],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.21,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 646156,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-4",
+          "wall_s": 1.32,
+          "casscf_s": 0.25,
+          "ci_rdm_s": 0.042,
+          "solver": [],
+          "latency": {
+            "launch_us": 2.23,
+            "launch_min_us": 2.22,
+            "launch_max_us": 2.26
+          },
+          "max_rss_KiB": 643684,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "fulvene-gpu-5",
+          "wall_s": 1.27,
+          "casscf_s": 0.24,
+          "ci_rdm_s": 0.04,
+          "solver": [],
+          "latency": {
+            "launch_us": 1.84,
+            "launch_min_us": 1.82,
+            "launch_max_us": 1.84
+          },
+          "max_rss_KiB": 644564,
+          "tracked_peak_bytes": 545808549,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 5,
+          "restarts": 0,
+          "solves": 5,
+          "iterations": 0,
+          "images": 0,
+          "steps": [
+            25,
+            5,
+            34,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118336824,
+          "modified_ns": 1797831017865289362
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas6.bgcsf",
+          "bytes": 106928,
+          "modified_ns": 1797785034704763620
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.8758328224066645e-12
+        },
+        "states": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.774847184307873e-12
+        },
+        "gaps": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 8.242295734817162e-13
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "fulvene-cpu": {
+          "rhf_Eh": -230.64184749701738,
+          "states_Eh": [
+            -230.72084082302044,
+            -230.57961283601142,
+            -230.5123364996438
+          ],
+          "threads": 4,
+          "macros": 5,
+          "micros": 34
+        }
+      },
+      "medians": {
+        "wall_s": 1.32,
+        "casscf_s": 0.25,
+        "ci_rdm_s": 0.042
+      }
+    },
+    "elapsed_ratios": {
+      "wall_s": 1.1439393939393938,
+      "casscf_s": 1.0,
+      "ci_rdm_s": 0.9761904761904762
+    }
+  },
+  "ox": {
+    "same_outer_work": true,
+    "same_ci_work": true,
+    "same_solver": true,
+    "before": {
+      "samples": [
+        {
+          "tag": "ox-gpu-1",
+          "wall_s": 2.66,
+          "casscf_s": 1.5,
+          "ci_rdm_s": 0.535,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.86,
+            "launch_min_us": 1.84,
+            "launch_max_us": 1.9
+          },
+          "max_rss_KiB": 715520,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-2",
+          "wall_s": 2.73,
+          "casscf_s": 1.5,
+          "ci_rdm_s": 0.534,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.84,
+            "launch_min_us": 1.81,
+            "launch_max_us": 1.84
+          },
+          "max_rss_KiB": 719048,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-3",
+          "wall_s": 2.7,
+          "casscf_s": 1.52,
+          "ci_rdm_s": 0.542,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.88,
+            "launch_min_us": 1.84,
+            "launch_max_us": 1.92
+          },
+          "max_rss_KiB": 712840,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-4",
+          "wall_s": 2.75,
+          "casscf_s": 1.52,
+          "ci_rdm_s": 0.542,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.81,
+            "launch_min_us": 1.79,
+            "launch_max_us": 1.82
+          },
+          "max_rss_KiB": 714256,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-5",
+          "wall_s": 2.77,
+          "casscf_s": 1.53,
+          "ci_rdm_s": 0.546,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.9,
+            "launch_min_us": 1.83,
+            "launch_max_us": 1.92
+          },
+          "max_rss_KiB": 720404,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118277360,
+          "modified_ns": 1797796869000146810
+        },
+        "cpus": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "8",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "8"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas12-10.bgcsf",
+          "bytes": 25982592,
+          "modified_ns": 1797785034691006510
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-13
+        },
+        "states": {
+          "count": 40,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.9818814911996014e-11
+        },
+        "gaps": {
+          "count": 140,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.666844688472338e-11
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "ox-cpu": {
+          "rhf_Eh": -244.64618110830818,
+          "states_Eh": [
+            -244.6880212024578,
+            -244.46218539891936,
+            -244.43340998613354,
+            -244.42626497561827,
+            -244.4128750521104,
+            -244.40803938232955,
+            -244.38998923813236,
+            -244.38322556269148
+          ],
+          "threads": 8,
+          "macros": 11,
+          "micros": 83
+        }
+      },
+      "medians": {
+        "wall_s": 2.73,
+        "casscf_s": 1.52,
+        "ci_rdm_s": 0.542
+      }
+    },
+    "after": {
+      "samples": [
+        {
+          "tag": "ox-gpu-1",
+          "wall_s": 2.7,
+          "casscf_s": 1.52,
+          "ci_rdm_s": 0.541,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.92,
+            "launch_min_us": 1.89,
+            "launch_max_us": 48.89
+          },
+          "max_rss_KiB": 714432,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-2",
+          "wall_s": 2.75,
+          "casscf_s": 1.51,
+          "ci_rdm_s": 0.542,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.81,
+            "launch_min_us": 1.79,
+            "launch_max_us": 1.93
+          },
+          "max_rss_KiB": 717436,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-3",
+          "wall_s": 2.72,
+          "casscf_s": 1.51,
+          "ci_rdm_s": 0.539,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.81,
+            "launch_min_us": 1.79,
+            "launch_max_us": 1.86
+          },
+          "max_rss_KiB": 716280,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-4",
+          "wall_s": 2.69,
+          "casscf_s": 1.51,
+          "ci_rdm_s": 0.541,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.8,
+            "launch_min_us": 1.79,
+            "launch_max_us": 1.82
+          },
+          "max_rss_KiB": 715360,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "ox-gpu-5",
+          "wall_s": 2.7,
+          "casscf_s": 1.51,
+          "ci_rdm_s": 0.539,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.81,
+            "launch_min_us": 1.79,
+            "launch_max_us": 1.81
+          },
+          "max_rss_KiB": 714796,
+          "tracked_peak_bytes": 2117699971,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 11,
+          "iterations": 199,
+          "images": 1333,
+          "steps": [
+            24,
+            11,
+            83,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118336824,
+          "modified_ns": 1797831017865289362
+        },
+        "cpus": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "8",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "8"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas12-10.bgcsf",
+          "bytes": 25982592,
+          "modified_ns": 1797785034691006510
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-13
+        },
+        "states": {
+          "count": 40,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.9818814911996014e-11
+        },
+        "gaps": {
+          "count": 140,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.666844688472338e-11
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "ox-cpu": {
+          "rhf_Eh": -244.64618110830818,
+          "states_Eh": [
+            -244.6880212024578,
+            -244.46218539891936,
+            -244.43340998613354,
+            -244.42626497561827,
+            -244.4128750521104,
+            -244.40803938232955,
+            -244.38998923813236,
+            -244.38322556269148
+          ],
+          "threads": 8,
+          "macros": 11,
+          "micros": 83
+        }
+      },
+      "medians": {
+        "wall_s": 2.7,
+        "casscf_s": 1.51,
+        "ci_rdm_s": 0.541
+      }
+    },
+    "elapsed_ratios": {
+      "wall_s": 1.011111111111111,
+      "casscf_s": 1.0066225165562914,
+      "ci_rdm_s": 1.0018484288354899
+    }
+  },
+  "dz": {
+    "same_outer_work": false,
+    "same_ci_work": false,
+    "same_solver": true,
+    "before": {
+      "samples": [
+        {
+          "tag": "dz-gpu-1",
+          "wall_s": 11.1,
+          "casscf_s": 8.69,
+          "ci_rdm_s": 2.871,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.21,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 749904,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 33,
+          "solves": 61,
+          "iterations": 1465,
+          "images": 6130,
+          "steps": [
+            24,
+            61,
+            529,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-2",
+          "wall_s": 10.95,
+          "casscf_s": 8.67,
+          "ci_rdm_s": 2.863,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.81,
+            "launch_min_us": 1.79,
+            "launch_max_us": 1.91
+          },
+          "max_rss_KiB": 754920,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 33,
+          "solves": 61,
+          "iterations": 1465,
+          "images": 6130,
+          "steps": [
+            24,
+            61,
+            529,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-3",
+          "wall_s": 11.26,
+          "casscf_s": 8.87,
+          "ci_rdm_s": 2.942,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.18,
+            "launch_min_us": 2.14,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 753232,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 33,
+          "solves": 61,
+          "iterations": 1465,
+          "images": 6130,
+          "steps": [
+            24,
+            61,
+            529,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-4",
+          "wall_s": 11.25,
+          "casscf_s": 8.86,
+          "ci_rdm_s": 2.935,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.16,
+            "launch_min_us": 2.15,
+            "launch_max_us": 2.18
+          },
+          "max_rss_KiB": 752208,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 33,
+          "solves": 61,
+          "iterations": 1465,
+          "images": 6130,
+          "steps": [
+            24,
+            61,
+            529,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-5",
+          "wall_s": 11.25,
+          "casscf_s": 8.85,
+          "ci_rdm_s": 2.931,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.26,
+            "launch_min_us": 2.24,
+            "launch_max_us": 2.32
+          },
+          "max_rss_KiB": 754440,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 33,
+          "solves": 61,
+          "iterations": 1465,
+          "images": 6130,
+          "steps": [
+            24,
+            61,
+            529,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118277360,
+          "modified_ns": 1797796869000146810
+        },
+        "cpus": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "8",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "8"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas10-10.bgcsf",
+          "bytes": 37849992,
+          "modified_ns": 1797785034703006735
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-12
+        },
+        "states": {
+          "count": 25,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 5.638867150992155e-11
+        },
+        "gaps": {
+          "count": 50,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 7.617018127348274e-12
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "dz-cpu": {
+          "rhf_Eh": -537.1700014171103,
+          "states_Eh": [
+            -537.267047880848,
+            -537.0936687824059,
+            -537.056213891152,
+            -537.0471068676549,
+            -537.0278019087494
+          ],
+          "threads": 8,
+          "macros": 61,
+          "micros": 529
+        }
+      },
+      "medians": {
+        "wall_s": 11.25,
+        "casscf_s": 8.85,
+        "ci_rdm_s": 2.931
+      }
+    },
+    "after": {
+      "samples": [
+        {
+          "tag": "dz-gpu-1",
+          "wall_s": 8.7,
+          "casscf_s": 6.28,
+          "ci_rdm_s": 2.117,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.29,
+            "launch_min_us": 2.27,
+            "launch_max_us": 2.35
+          },
+          "max_rss_KiB": 758968,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 10,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 30,
+          "solves": 42,
+          "iterations": 1062,
+          "images": 4522,
+          "steps": [
+            24,
+            42,
+            342,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-2",
+          "wall_s": 8.65,
+          "casscf_s": 6.26,
+          "ci_rdm_s": 2.107,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.26,
+            "launch_min_us": 2.21,
+            "launch_max_us": 49.38
+          },
+          "max_rss_KiB": 760408,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 10,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 30,
+          "solves": 42,
+          "iterations": 1062,
+          "images": 4522,
+          "steps": [
+            24,
+            42,
+            342,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-3",
+          "wall_s": 8.64,
+          "casscf_s": 6.25,
+          "ci_rdm_s": 2.108,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.18,
+            "launch_min_us": 2.16,
+            "launch_max_us": 2.26
+          },
+          "max_rss_KiB": 760176,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 10,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 30,
+          "solves": 42,
+          "iterations": 1062,
+          "images": 4522,
+          "steps": [
+            24,
+            42,
+            342,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-4",
+          "wall_s": 8.63,
+          "casscf_s": 6.24,
+          "ci_rdm_s": 2.102,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.21,
+            "launch_min_us": 2.21,
+            "launch_max_us": 2.27
+          },
+          "max_rss_KiB": 757020,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 10,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 30,
+          "solves": 42,
+          "iterations": 1062,
+          "images": 4522,
+          "steps": [
+            24,
+            42,
+            342,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "dz-gpu-5",
+          "wall_s": 8.48,
+          "casscf_s": 6.2,
+          "ci_rdm_s": 2.098,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.82,
+            "launch_min_us": 1.81,
+            "launch_max_us": 1.94
+          },
+          "max_rss_KiB": 758184,
+          "tracked_peak_bytes": 4950964529,
+          "probes": [],
+          "extrapolated_steps": 10,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 30,
+          "solves": 42,
+          "iterations": 1062,
+          "images": 4522,
+          "steps": [
+            24,
+            42,
+            342,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118336824,
+          "modified_ns": 1797831017865289362
+        },
+        "cpus": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "8",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "8"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas10-10.bgcsf",
+          "bytes": 37849992,
+          "modified_ns": 1797785034703006735
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-12
+        },
+        "states": {
+          "count": 25,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.687556843739003e-10
+        },
+        "gaps": {
+          "count": 50,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.609557097661309e-10
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "dz-cpu": {
+          "rhf_Eh": -537.1700014171103,
+          "states_Eh": [
+            -537.267047880848,
+            -537.0936687824059,
+            -537.056213891152,
+            -537.0471068676549,
+            -537.0278019087494
+          ],
+          "threads": 8,
+          "macros": 61,
+          "micros": 529
+        }
+      },
+      "medians": {
+        "wall_s": 8.64,
+        "casscf_s": 6.25,
+        "ci_rdm_s": 2.107
+      }
+    },
+    "elapsed_ratios": {
+      "wall_s": 1.3020833333333333,
+      "casscf_s": 1.416,
+      "ci_rdm_s": 1.3910773611770288
+    }
+  },
+  "oxirane": {
+    "same_outer_work": false,
+    "same_ci_work": false,
+    "same_solver": true,
+    "before": {
+      "samples": [
+        {
+          "tag": "oxirane-gpu-1",
+          "wall_s": 8.22,
+          "casscf_s": 6.92,
+          "ci_rdm_s": 0.387,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.79,
+            "launch_min_us": 1.79,
+            "launch_max_us": 1.81
+          },
+          "max_rss_KiB": 709468,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.73965 direct_ms=0.549888 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 146,
+          "iterations": 1197,
+          "images": 3313,
+          "steps": [
+            18,
+            146,
+            1472,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-2",
+          "wall_s": 8.4,
+          "casscf_s": 6.96,
+          "ci_rdm_s": 0.391,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.24,
+            "launch_min_us": 2.23,
+            "launch_max_us": 2.64
+          },
+          "max_rss_KiB": 700280,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.75091 direct_ms=0.536576 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 146,
+          "iterations": 1197,
+          "images": 3313,
+          "steps": [
+            18,
+            146,
+            1472,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-3",
+          "wall_s": 8.25,
+          "casscf_s": 6.92,
+          "ci_rdm_s": 0.387,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.84,
+            "launch_min_us": 1.84,
+            "launch_max_us": 1.9
+          },
+          "max_rss_KiB": 701852,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.75091 direct_ms=0.548096 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 146,
+          "iterations": 1197,
+          "images": 3313,
+          "steps": [
+            18,
+            146,
+            1472,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-4",
+          "wall_s": 8.33,
+          "casscf_s": 6.94,
+          "ci_rdm_s": 0.39,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.22,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 706784,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.75091 direct_ms=0.549888 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 146,
+          "iterations": 1197,
+          "images": 3313,
+          "steps": [
+            18,
+            146,
+            1472,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-5",
+          "wall_s": 8.36,
+          "casscf_s": 6.96,
+          "ci_rdm_s": 0.391,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.21,
+            "launch_min_us": 2.2,
+            "launch_max_us": 2.29
+          },
+          "max_rss_KiB": 706420,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.75296 direct_ms=0.548864 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 146,
+          "iterations": 1197,
+          "images": 3313,
+          "steps": [
+            18,
+            146,
+            1472,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118277360,
+          "modified_ns": 1797796869000146810
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas6-7.bgcsf",
+          "bytes": 406192,
+          "modified_ns": 1797785034704591500
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 7.105427357601002e-13
+        },
+        "states": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.4726887204451486e-12
+        },
+        "gaps": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.950617610826157e-12
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "oxirane-cpu": {
+          "rhf_Eh": -152.92772133993148,
+          "states_Eh": [
+            -152.96869925137477,
+            -152.74123558535638,
+            -152.7286000267825
+          ],
+          "threads": 4,
+          "macros": 137,
+          "micros": 1434
+        }
+      },
+      "medians": {
+        "wall_s": 8.33,
+        "casscf_s": 6.94,
+        "ci_rdm_s": 0.39
+      }
+    },
+    "after": {
+      "samples": [
+        {
+          "tag": "oxirane-gpu-1",
+          "wall_s": 5.18,
+          "casscf_s": 3.87,
+          "ci_rdm_s": 0.23,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.95,
+            "launch_min_us": 1.92,
+            "launch_max_us": 1.97
+          },
+          "max_rss_KiB": 704060,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.76832 direct_ms=0.55296 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 18,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 81,
+          "iterations": 654,
+          "images": 1822,
+          "steps": [
+            18,
+            81,
+            750,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-2",
+          "wall_s": 5.18,
+          "casscf_s": 3.78,
+          "ci_rdm_s": 0.222,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.16,
+            "launch_min_us": 2.16,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 702772,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.75066 direct_ms=0.550912 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 18,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 81,
+          "iterations": 654,
+          "images": 1822,
+          "steps": [
+            18,
+            81,
+            750,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-3",
+          "wall_s": 5.03,
+          "casscf_s": 3.76,
+          "ci_rdm_s": 0.22,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.85,
+            "launch_min_us": 1.82,
+            "launch_max_us": 14.42
+          },
+          "max_rss_KiB": 707764,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.74989 direct_ms=0.549888 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 18,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 81,
+          "iterations": 654,
+          "images": 1822,
+          "steps": [
+            18,
+            81,
+            750,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-4",
+          "wall_s": 5.03,
+          "casscf_s": 3.75,
+          "ci_rdm_s": 0.22,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.78,
+            "launch_min_us": 1.76,
+            "launch_max_us": 1.79
+          },
+          "max_rss_KiB": 699076,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.75174 direct_ms=0.553664 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 18,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 81,
+          "iterations": 654,
+          "images": 1822,
+          "steps": [
+            18,
+            81,
+            750,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "oxirane-gpu-5",
+          "wall_s": 5.03,
+          "casscf_s": 3.74,
+          "ci_rdm_s": 0.219,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 1.82,
+            "launch_min_us": 1.77,
+            "launch_max_us": 14.08
+          },
+          "max_rss_KiB": 699192,
+          "tracked_peak_bytes": 1701151885,
+          "probes": [
+            "CUDA_CAS_HALF_CACHE checked=1825280 native_ms=3.75091 direct_ms=0.549888 norm_error=1.60348e-13 abs_fallback=0 failed=0 selected=ozaki13"
+          ],
+          "extrapolated_steps": 18,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 0,
+          "solves": 81,
+          "iterations": 654,
+          "images": 1822,
+          "steps": [
+            18,
+            81,
+            750,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118336824,
+          "modified_ns": 1797831017865289362
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas6-7.bgcsf",
+          "bytes": 406192,
+          "modified_ns": 1797785034704591500
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 7.105427357601002e-13
+        },
+        "states": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 5.343281372915953e-12
+        },
+        "gaps": {
+          "count": 15,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 5.4569682106375694e-12
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "oxirane-cpu": {
+          "rhf_Eh": -152.92772133993148,
+          "states_Eh": [
+            -152.96869925137477,
+            -152.74123558535638,
+            -152.7286000267825
+          ],
+          "threads": 4,
+          "macros": 137,
+          "micros": 1434
+        }
+      },
+      "medians": {
+        "wall_s": 5.03,
+        "casscf_s": 3.76,
+        "ci_rdm_s": 0.22
+      }
+    },
+    "elapsed_ratios": {
+      "wall_s": 1.6560636182902584,
+      "casscf_s": 1.845744680851064,
+      "ci_rdm_s": 1.7727272727272727
+    }
+  },
+  "rpsb6": {
+    "same_outer_work": false,
+    "same_ci_work": false,
+    "same_solver": true,
+    "before": {
+      "samples": [
+        {
+          "tag": "rpsb6-gpu-1",
+          "wall_s": 37.63,
+          "casscf_s": 29.2,
+          "ci_rdm_s": 12.797,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.22,
+            "launch_max_us": 2.24
+          },
+          "max_rss_KiB": 2276856,
+          "tracked_peak_bytes": 15315978061,
+          "probes": [
+            "CUDA_CI_SIGMA sample_m=20992 n=79 k=78 blas_us=607.232 strip_us=437.248 error=0 selected=strip"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 8,
+          "solves": 32,
+          "iterations": 652,
+          "images": 1507,
+          "steps": [
+            28,
+            32,
+            287,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "rpsb6-gpu-2",
+          "wall_s": 37.65,
+          "casscf_s": 29.34,
+          "ci_rdm_s": 12.815,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.26,
+            "launch_min_us": 2.24,
+            "launch_max_us": 2.27
+          },
+          "max_rss_KiB": 2277072,
+          "tracked_peak_bytes": 15315978061,
+          "probes": [
+            "CUDA_CI_SIGMA sample_m=20992 n=79 k=78 blas_us=607.392 strip_us=437.248 error=0 selected=strip"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 8,
+          "solves": 32,
+          "iterations": 652,
+          "images": 1507,
+          "steps": [
+            28,
+            32,
+            287,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "rpsb6-gpu-3",
+          "wall_s": 38.58,
+          "casscf_s": 29.7,
+          "ci_rdm_s": 13.03,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.23,
+            "launch_min_us": 2.22,
+            "launch_max_us": 2.32
+          },
+          "max_rss_KiB": 2277636,
+          "tracked_peak_bytes": 15315978061,
+          "probes": [
+            "CUDA_CI_SIGMA sample_m=20992 n=79 k=78 blas_us=613.376 strip_us=441.344 error=0 selected=strip"
+          ],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 8,
+          "solves": 32,
+          "iterations": 652,
+          "images": 1507,
+          "steps": [
+            28,
+            32,
+            287,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118277360,
+          "modified_ns": 1797796869000146810
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas12-12.bgcsf",
+          "bytes": 715822152,
+          "modified_ns": 1797785050689306740
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.59383658785373e-10
+        },
+        "states": {
+          "count": 18,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 7.266862667165697e-10
+        },
+        "gaps": {
+          "count": 18,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.092726157978177e-12
+        },
+        "eri": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "rpsb6-cpu": {
+          "rhf_Eh": -868.1073953168177,
+          "states_Eh": [
+            -868.2376131772298,
+            -868.1108900885863,
+            -868.0720825996465
+          ],
+          "threads": 8,
+          "macros": 32,
+          "micros": 288
+        },
+        "rpsb6-cpu-4": {
+          "rhf_Eh": -868.1073953161515,
+          "states_Eh": [
+            -868.2376131765429,
+            -868.110890087898,
+            -868.0720825989642
+          ],
+          "threads": 4,
+          "macros": 32,
+          "micros": 288
+        }
+      },
+      "medians": {
+        "wall_s": 37.65,
+        "casscf_s": 29.34,
+        "ci_rdm_s": 12.815
+      }
+    },
+    "after": {
+      "samples": [
+        {
+          "tag": "rpsb6-gpu-1",
+          "wall_s": 23.88,
+          "casscf_s": 15.09,
+          "ci_rdm_s": 6.343,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.35,
+            "launch_min_us": 2.26,
+            "launch_max_us": 2.4
+          },
+          "max_rss_KiB": 2278576,
+          "tracked_peak_bytes": 15315978061,
+          "probes": [
+            "CUDA_CI_SIGMA sample_m=20992 n=79 k=78 blas_us=613.376 strip_us=441.344 error=0 selected=strip",
+            "CUDA_CI_OCCUPATION rows=226512 roots=3 pairs=78 off=66 full_us=17177.601 compact_us=13761.536 error=8.14e-16 selected=compact"
+          ],
+          "extrapolated_steps": 6,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 7,
+          "solves": 15,
+          "iterations": 365,
+          "images": 861,
+          "steps": [
+            28,
+            15,
+            132,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "rpsb6-gpu-2",
+          "wall_s": 23.42,
+          "casscf_s": 14.99,
+          "ci_rdm_s": 6.286,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.24,
+            "launch_min_us": 2.24,
+            "launch_max_us": 2.27
+          },
+          "max_rss_KiB": 2279664,
+          "tracked_peak_bytes": 15315978061,
+          "probes": [
+            "CUDA_CI_SIGMA sample_m=20992 n=79 k=78 blas_us=613.376 strip_us=441.344 error=0 selected=strip",
+            "CUDA_CI_OCCUPATION rows=226512 roots=3 pairs=78 off=66 full_us=17111.040 compact_us=13675.520 error=8.14e-16 selected=compact"
+          ],
+          "extrapolated_steps": 6,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 7,
+          "solves": 15,
+          "iterations": 365,
+          "images": 861,
+          "steps": [
+            28,
+            15,
+            132,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "rpsb6-gpu-3",
+          "wall_s": 23.36,
+          "casscf_s": 14.98,
+          "ci_rdm_s": 6.29,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.32,
+            "launch_min_us": 2.22,
+            "launch_max_us": 2.33
+          },
+          "max_rss_KiB": 2278172,
+          "tracked_peak_bytes": 15315978061,
+          "probes": [
+            "CUDA_CI_SIGMA sample_m=20992 n=79 k=78 blas_us=613.376 strip_us=441.344 error=0 selected=strip",
+            "CUDA_CI_OCCUPATION rows=226512 roots=3 pairs=78 off=66 full_us=17113.089 compact_us=13677.696 error=8.14e-16 selected=compact"
+          ],
+          "extrapolated_steps": 6,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 7,
+          "solves": 15,
+          "iterations": 365,
+          "images": 861,
+          "steps": [
+            28,
+            15,
+            132,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118336824,
+          "modified_ns": 1797831017865289362
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas12-12.bgcsf",
+          "bytes": 715822152,
+          "modified_ns": 1797785050689306740
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.59383658785373e-10
+        },
+        "states": {
+          "count": 18,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 7.566995918750763e-10
+        },
+        "gaps": {
+          "count": 18,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 5.161382432561368e-11
+        },
+        "eri": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "rpsb6-cpu": {
+          "rhf_Eh": -868.1073953168177,
+          "states_Eh": [
+            -868.2376131772298,
+            -868.1108900885863,
+            -868.0720825996465
+          ],
+          "threads": 8,
+          "macros": 32,
+          "micros": 288
+        },
+        "rpsb6-cpu-4": {
+          "rhf_Eh": -868.1073953161515,
+          "states_Eh": [
+            -868.2376131765429,
+            -868.110890087898,
+            -868.0720825989642
+          ],
+          "threads": 4,
+          "macros": 32,
+          "micros": 288
+        }
+      },
+      "medians": {
+        "wall_s": 23.42,
+        "casscf_s": 14.99,
+        "ci_rdm_s": 6.29
+      }
+    },
+    "elapsed_ratios": {
+      "wall_s": 1.6076003415883857,
+      "casscf_s": 1.9573048699132756,
+      "ci_rdm_s": 2.037360890302067
+    }
+  },
+  "naphthalene": {
+    "same_outer_work": true,
+    "same_ci_work": true,
+    "same_solver": true,
+    "before": {
+      "samples": [
+        {
+          "tag": "naphthalene-gpu-1",
+          "wall_s": 6.7,
+          "casscf_s": 2.38,
+          "ci_rdm_s": 0.203,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.26,
+            "launch_min_us": 2.21,
+            "launch_max_us": 2.29
+          },
+          "max_rss_KiB": 856608,
+          "tracked_peak_bytes": 19520516425,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 2,
+          "solves": 5,
+          "iterations": 144,
+          "images": 330,
+          "steps": [
+            19,
+            5,
+            26,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "naphthalene-gpu-2",
+          "wall_s": 6.69,
+          "casscf_s": 2.39,
+          "ci_rdm_s": 0.204,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.26,
+            "launch_min_us": 2.26,
+            "launch_max_us": 2.32
+          },
+          "max_rss_KiB": 858600,
+          "tracked_peak_bytes": 19520516425,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 2,
+          "solves": 5,
+          "iterations": 144,
+          "images": 330,
+          "steps": [
+            19,
+            5,
+            26,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118277360,
+          "modified_ns": 1797796869000146810
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas10-10.bgcsf",
+          "bytes": 37849992,
+          "modified_ns": 1797785034703006735
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.821210263296962e-13
+        },
+        "states": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.2659029380301945e-10
+        },
+        "gaps": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.097966327914037e-11
+        },
+        "eri": {
+          "count": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "naphthalene-cpu-4": {
+          "rhf_Eh": -383.47384028259916,
+          "states_Eh": [
+            -383.59167519100066,
+            -383.44198153763443,
+            -383.37616966037535
+          ],
+          "threads": 4,
+          "macros": 5,
+          "micros": 26
+        }
+      },
+      "medians": {
+        "wall_s": 6.695,
+        "casscf_s": 2.385,
+        "ci_rdm_s": 0.20350000000000001
+      }
+    },
+    "after": {
+      "samples": [
+        {
+          "tag": "naphthalene-gpu-1",
+          "wall_s": 6.7,
+          "casscf_s": 2.4,
+          "ci_rdm_s": 0.204,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.22,
+            "launch_min_us": 2.21,
+            "launch_max_us": 2.22
+          },
+          "max_rss_KiB": 851932,
+          "tracked_peak_bytes": 19520516425,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 2,
+          "solves": 5,
+          "iterations": 144,
+          "images": 330,
+          "steps": [
+            19,
+            5,
+            26,
+            0
+          ],
+          "log": "run.log"
+        },
+        {
+          "tag": "naphthalene-gpu-2",
+          "wall_s": 6.71,
+          "casscf_s": 2.4,
+          "ci_rdm_s": 0.206,
+          "solver": [
+            [
+              "incremental",
+              "split",
+              "fused"
+            ]
+          ],
+          "latency": {
+            "launch_us": 2.24,
+            "launch_min_us": 2.24,
+            "launch_max_us": 2.34
+          },
+          "max_rss_KiB": 854776,
+          "tracked_peak_bytes": 19520516425,
+          "probes": [],
+          "extrapolated_steps": 0,
+          "fallbacks": 0,
+          "dense_solves": 0,
+          "restarts": 2,
+          "solves": 5,
+          "iterations": 144,
+          "images": 330,
+          "steps": [
+            19,
+            5,
+            26,
+            0
+          ],
+          "log": "run.log"
+        }
+      ],
+      "metadata": {
+        "binary": {
+          "name": "probe",
+          "bytes": 118336824,
+          "modified_ns": 1797831017865289362
+        },
+        "cpus": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "platform": "Linux",
+        "machine": "x86_64",
+        "settings": {
+          "MKL_DYNAMIC": "FALSE",
+          "OMP_PLACES": "cores",
+          "OMP_WAIT_POLICY": "PASSIVE",
+          "OMP_PROC_BIND": "close",
+          "CUDA_VISIBLE_DEVICES": "0",
+          "OMP_DYNAMIC": "FALSE",
+          "OMP_MAX_ACTIVE_LEVELS": "2",
+          "OMP_NUM_THREADS": "4",
+          "OMP_STACKSIZE": "1G",
+          "MKL_NUM_THREADS": "4"
+        },
+        "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+        "table": {
+          "name": "cas10-10.bgcsf",
+          "bytes": 37849992,
+          "modified_ns": 1797785034703006735
+        }
+      },
+      "checks": {
+        "rhf": {
+          "count": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.821210263296962e-13
+        },
+        "states": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.2659029380301945e-10
+        },
+        "gaps": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.097966327914037e-11
+        },
+        "eri": {
+          "count": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "cpu_logs": {
+        "naphthalene-cpu-4": {
+          "rhf_Eh": -383.47384028259916,
+          "states_Eh": [
+            -383.59167519100066,
+            -383.44198153763443,
+            -383.37616966037535
+          ],
+          "threads": 4,
+          "macros": 5,
+          "micros": 26
+        }
+      },
+      "medians": {
+        "wall_s": 6.705,
+        "casscf_s": 2.4,
+        "ci_rdm_s": 0.205
+      }
+    },
+    "elapsed_ratios": {
+      "wall_s": 0.9985085756897838,
+      "casscf_s": 0.9937499999999999,
+      "ci_rdm_s": 0.9926829268292684
+    }
+  }
+}

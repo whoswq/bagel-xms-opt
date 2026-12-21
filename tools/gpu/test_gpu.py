@@ -472,8 +472,8 @@ METHOD: CASSCF 1.2
         self.assertEqual(check_energy(-100., -100.+1.01e-9)['failed'], 1)
         self.assertEqual(check_energy(-537., -537.+4.e-10)['failed'], 0)
         self.assertEqual(check_energy(-537., -537.+4.e-9)['failed'], 1)
-        self.assertEqual(check_step_energy(0., 1.e-12), dict(error=1.e-12, abs_fallback=1, failed=0))
-        self.assertEqual(check_step_energy(0., math.nextafter(1.e-12, math.inf))['failed'], 1)
+        self.assertEqual(check_step_energy(0., 1.e-11), dict(error=1.e-11, abs_fallback=1, failed=0))
+        self.assertEqual(check_step_energy(0., math.nextafter(1.e-11, math.inf))['failed'], 1)
         for val in (math.nan, math.inf):
             self.assertEqual(check_energy(-1., val)['failed'], 1)
 

@@ -7,6 +7,7 @@
 | 从分子输入如何进入轨道和 CI 优化 | [架构与交接](ARCHITECTURE.md) |
 | 算子、调度和内存由谁维护 | [实现索引](IMPLEMENTATION.md) · [接口细节](INTERNALS.md) |
 | 如何从水分子开始跑基准 | [测试](TESTING.md) |
+| Martínez 和 Song 的哪些方法适用于当前程序 | [论文、算子和分阶段计时对照](LITERATURE.md) |
 | 哪些改动有实测依据 | [性能记录](PERFORMANCE.md) |
 | 初态、白化或态序改变怎么办 | [研究记录与数据索引](../../../tools/gpu/research/casscf/README.md) |
 

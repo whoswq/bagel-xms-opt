@@ -109,11 +109,25 @@ def memory_stats(db):
     return result
 
 
-def kernels(path, match=()):
+def launch_times(db):
+    """Match runtime calls and kernels in a single-process Nsight trace."""
+    rows = db.execute("""
+        SELECT s.value, r.end-r.start, k.end-k.start
+        FROM CUPTI_ACTIVITY_KIND_RUNTIME AS r
+        JOIN CUPTI_ACTIVITY_KIND_KERNEL AS k ON k.correlationId=r.correlationId
+        JOIN StringIds AS s ON s.id=k.demangledName
+        ORDER BY r.end-r.start DESC LIMIT 10
+    """).fetchall()
+    require(rows and all(host >= 0 and gpu >= 0 for _, host, gpu in rows), 'Invalid CUDA launch times')
+    return [dict(kernel=kernel, host_ms=host/1.e6, device_ms=gpu/1.e6) for kernel, host, gpu in rows]
+
+
+def kernels(path, match=(), launches=False):
     # Entire trace, including RHF. Kernel sums can overlap and are not wall time.
     with sqlite3.connect(path.resolve(strict=True).as_uri() + '?mode=ro', uri=True) as db:
         device = trace_device(db)
         memory = memory_stats(db)
+        calls = launch_times(db) if launches else []
         rows = db.execute("""
             SELECT s.value, COUNT(*), SUM(k.end-k.start)
             FROM CUPTI_ACTIVITY_KIND_KERNEL AS k JOIN StringIds AS s ON k.demangledName=s.id
@@ -126,13 +140,13 @@ def kernels(path, match=()):
         require(pattern and hits, f'No kernel matches {pattern!r}')
         selected[pattern] = dict(calls=sum(r[1] for r in hits), seconds=sum(r[2] for r in hits)*1.e-9)
     return dict(device=device, memory=memory, launches=sum(r[1] for r in rows), kernel_sum_s=sum(r[2] for r in rows)*1.e-9,
-                selected=selected,
+                selected=selected, slowest_launches=calls,
                 top=[dict(kernel=k, calls=count, seconds=ns*1.e-9) for k, count, ns in rows[:10]])
 
 
-def measure(root, name, minimum):
-    require(name != 'tpe', 'TPE is limited to short traces')
-    report, _ = audit.case_report(root, name, minimum)
+def measure(root, name, minimum, extrapolate=False):
+    # Short TPE profiles cannot satisfy case_report's convergence checks.
+    report, _ = audit.case_report(root, name, minimum, 'gpu' if extrapolate else None)
     require(report['accuracy_ok'], f"{name}: {report['status']} {report['invalid']}")
     samples = []
     for tag, run in report['runs'].items():
@@ -151,11 +165,11 @@ def measure(root, name, minimum):
         rss = int((root / tag / 'time.txt').read_text().split()[3])
         require(rss > 0, f'Missing maximum RSS for {tag}')
         peak = re.findall(r'CUDA_CI rows=.*? peak_bytes=(\d+)', text)
-        probes = re.findall(r'CUDA_(?:CAS_HALF_CACHE|CI_SIGMA) .*', text)
+        probes = re.findall(r'CUDA_(?:CAS_HALF_CACHE|CI_SIGMA|CI_OCCUPATION) .*', text)
         samples.append(dict(tag=tag, wall_s=run['wall_s'], casscf_s=run['casscf_s'],
                             ci_rdm_s=run['stages_s']['fci_rdm'], solver=plan, latency=latency,
                             max_rss_KiB=rss, tracked_peak_bytes=int(peak[0]) if peak else None,
-                            probes=probes,
+                            probes=probes, extrapolated_steps=run['extrapolated_steps'],
                             fallbacks=text.count('CUDA_CI_DAVIDSON_FALLBACK '), dense_solves=dense,
                             restarts=int(restarts[0]) if restarts else None,
                             solves=int(counts[0]), iterations=int(counts[1]), images=int(counts[2]),
@@ -185,8 +199,9 @@ def compare(before, after):
                                 if after['medians'][k] > 0})
 
 
-def compare_runs(left, right, name, repeat):
-    before, after = (measure(root, name, repeat) for root in (left, right))
+def compare_runs(left, right, name, repeat, extrapolate=False):
+    before = measure(left, name, repeat)
+    after = measure(right, name, repeat, extrapolate)
     result = compare(before, after)
     for ref in before['cpu_logs']:
         require(same_file(left / ref / 'run.log', right / ref / 'run.log'),
@@ -207,10 +222,13 @@ def main():
     trace = commands.add_parser('kernels')
     trace.add_argument('sqlite', type=Path)
     trace.add_argument('--match', action='append', default=[], help='Sum kernels containing this literal text')
+    trace.add_argument('--launch-times', action='store_true', help='Include host and device times in a single-process trace')
     timing = commands.add_parser('compare')
     timing.add_argument('before', type=Path)
     timing.add_argument('after', type=Path)
-    timing.add_argument('--cases', nargs='+', choices=[k for k in CASES if k != 'tpe'], required=True)
+    timing.add_argument('--cases', nargs='+', choices=CASES, required=True)
+    timing.add_argument('--orbital-extrapolation', action='store_true',
+                        help='Require orbital extrapolation on the candidate GPU runs only')
     timing.add_argument('--repeat', type=int, default=3)
     for cmd in (generate, traces, trace, timing):
         cmd.add_argument('out', type=Path)
@@ -227,10 +245,10 @@ def main():
         result = dict(device=devices[0], before=left, after=right,
                       intermediate=audit.trajectory(left['steps_Eh'], right['steps_Eh']))
     elif args.command == 'kernels':
-        result = kernels(args.sqlite, args.match)
+        result = kernels(args.sqlite, args.match, args.launch_times)
     else:
         require(args.repeat >= 2 and len(set(args.cases)) == len(args.cases), 'Need repeated, unique cases')
-        result = {name: compare_runs(args.before, args.after, name, args.repeat)
+        result = {name: compare_runs(args.before, args.after, name, args.repeat, args.orbital_extrapolation)
                   for name in args.cases}
     write_report(args.out, result)
 

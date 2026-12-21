@@ -1,5 +1,13 @@
 # CASSCF 性能记录
 
+## 从 RHF 到完全收敛的八例
+
+[最新实验](../../../tools/gpu/research/casscf/stable/profiling/orbital-20261221/README.md)分列改前、关闭外推和开启外推三种计算。四苯乙烯开启外推后由 175 个宏步降到 82 个。关闭外推时，保留原始 DF 三角减少了主机内存占用，但压缩了设备端的缓存空间。用相同步数计时才能看到这项代价。
+
+小体系应把首次库调用、RHF 和 CASSCF 分开看。[文献和数据对照](LITERATURE.md)解释了水的两批历史记录，也区分了整条动力学轨迹、单点能量和单次算子计时。
+
+## 历史 CI 实验
+
 在 [CI 优化实验](../../../tools/gpu/research/casscf/stable/profiling/README.md)中，用相同 CPU 对照分别测试两个 GPU 版本。以下是单张 RTX 3090 上三次独立运行的 CASSCF 阶段中位数。
 
 | 体系 | 前后耗时 | 工作量变化 |

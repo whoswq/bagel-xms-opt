@@ -1,0 +1,649 @@
+{
+  "naphthalene": {
+    "status": "历史样本缺少可复核的程序记录",
+    "energy_atol_Eh": 1e-09,
+    "accuracy_ok": true,
+    "step_atol_Eh": 1e-11,
+    "step_rtol": 1e-10,
+    "fixed_tol": 1e-12,
+    "performance_ready": false,
+    "invalid": {},
+    "acceptance_references": [
+      "naphthalene-cpu-4"
+    ],
+    "diagnostic_references": [
+      "naphthalene-cpu"
+    ],
+    "diagnostic_invalid": {},
+    "cpu_complete": true,
+    "references": {
+      "naphthalene-cpu-4": {
+        "rhf": {
+          "count": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.821210263296962e-13
+        },
+        "states": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.2659029380301945e-10
+        },
+        "gaps": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.097966327914037e-11
+        }
+      },
+      "naphthalene-cpu": {
+        "rhf": {
+          "count": 2,
+          "failed": 2,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.251432983437553e-09
+        },
+        "states": {
+          "count": 6,
+          "failed": 6,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.039748091599904e-09
+        },
+        "gaps": {
+          "count": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.029310053330846e-11
+        }
+      }
+    },
+    "gpu_complete": 2,
+    "gpu_started": 2,
+    "gpu_steps": [
+      [
+        19,
+        5,
+        26,
+        0
+      ]
+    ],
+    "checks": {
+      "rhf": {
+        "count": 2,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 6.821210263296962e-13
+      },
+      "states": {
+        "count": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 1.2659029380301945e-10
+      },
+      "gaps": {
+        "count": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0,
+        "max_error_Eh": 3.097966327914037e-11
+      },
+      "eri": {
+        "count": 2,
+        "failed": 0,
+        "abs_fallback": 0,
+        "missing": 0
+      }
+    },
+    "gpu_timing_s": {
+      "wall_s": {
+        "median": 6.705,
+        "minimum": 6.7,
+        "maximum": 6.71
+      },
+      "hf_s": {
+        "median": 3.4299999999999997,
+        "minimum": 3.42,
+        "maximum": 3.44
+      },
+      "casscf_s": {
+        "median": 2.4,
+        "minimum": 2.4,
+        "maximum": 2.4
+      },
+      "active_guess_s": {
+        "median": 0.325,
+        "minimum": 0.32,
+        "maximum": 0.33
+      }
+    },
+    "runs": {
+      "naphthalene-cpu": {
+        "metadata": {
+          "binary": {
+            "name": "probe",
+            "bytes": 118336824,
+            "modified_ns": 1797831017865289362
+          },
+          "cpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "platform": "Linux",
+          "machine": "x86_64",
+          "settings": {
+            "MKL_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_WAIT_POLICY": "PASSIVE",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": "",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_MAX_ACTIVE_LEVELS": "2",
+            "OMP_NUM_THREADS": "8",
+            "OMP_STACKSIZE": "1G",
+            "MKL_NUM_THREADS": "8"
+          },
+          "table": {
+            "name": "cas10-10.bgcsf",
+            "bytes": 37849992,
+            "modified_ns": 1797785034703006735
+          }
+        },
+        "wall_s": 55.92,
+        "threads": 8,
+        "orbital_extrapolation": false,
+        "extrapolated_steps": 0,
+        "extrapolated_macros": [],
+        "minimum_adjacent_gap_Eh": 0.06581184507342641,
+        "nao": 644,
+        "naux": 1408,
+        "rhf_steps": 19,
+        "rhf_Eh": -383.4738402868499,
+        "rhf_rms": 4.502028003732991e-12,
+        "guess": {
+          "rhf_energy": -383.4738402868499,
+          "nelec": 10,
+          "nact": 10,
+          "nclosed": 29,
+          "active_occupied": 5,
+          "active_virtual": 5,
+          "external": 605,
+          "threshold": 0.2,
+          "occupied_candidates": 5,
+          "virtual_candidates": 5,
+          "orthogonality_error": 2.5344213553019064e-09,
+          "rotation_error": 1.3925314613509528e-13,
+          "density_error": 1.750592884424424e-14,
+          "seconds": 0.123833996,
+          "sources": [
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas"
+          ]
+        },
+        "macros": 5,
+        "micros": 26,
+        "rejected": 0,
+        "states_Eh": [
+          -383.591675195136,
+          -383.4419815417805,
+          -383.37616966452185
+        ],
+        "gaps_Eh": [
+          0.1496936533555413,
+          0.21550553061416622,
+          0.06581187725862492
+        ],
+        "orbital_rms": 2.006309502215771e-12,
+        "ci_rms": 4.350258865647476e-12,
+        "final_ci_rms": 4.350624018705335e-12,
+        "max_ci_steps": 56,
+        "tightest_ci_threshold": 5.0000000000000005e-12,
+        "stages_s": {
+          "setup": 2.821,
+          "fci_xform": 2.759,
+          "fci_rdm": 3.981,
+          "fock_q": 2.321,
+          "metric": 0.241,
+          "denom": 3.556,
+          "micro": 7.957,
+          "upd": 0.452,
+          "total": 24.545,
+          "semi": 1.144
+        },
+        "molecule_s": 2.24,
+        "hf_s": 25.57,
+        "active_guess_s": 0.13,
+        "casscf_s": 27.27
+      },
+      "naphthalene-cpu-4": {
+        "metadata": {
+          "platform": "Linux-6.17.0-35-generic-x86_64-with-glibc2.39",
+          "cpus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "settings": {
+            "MKL_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_WAIT_POLICY": "PASSIVE",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": "",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_MAX_ACTIVE_LEVELS": "2",
+            "OMP_NUM_THREADS": "4",
+            "OMP_STACKSIZE": "1G",
+            "MKL_NUM_THREADS": "4"
+          },
+          "legacy": true
+        },
+        "wall_s": 147.89,
+        "threads": 4,
+        "orbital_extrapolation": false,
+        "extrapolated_steps": 0,
+        "extrapolated_macros": [],
+        "minimum_adjacent_gap_Eh": 0.0658118450778602,
+        "nao": 644,
+        "naux": 1408,
+        "rhf_steps": 19,
+        "rhf_Eh": -383.47384028259916,
+        "rhf_rms": 4.52507804302779e-12,
+        "guess": {
+          "rhf_energy": -383.47384028259916,
+          "nelec": 10,
+          "nact": 10,
+          "nclosed": 29,
+          "active_occupied": 5,
+          "active_virtual": 5,
+          "external": 605,
+          "threshold": 0.2,
+          "occupied_candidates": 5,
+          "virtual_candidates": 5,
+          "orthogonality_error": 2.6769774063910807e-09,
+          "rotation_error": 1.397151848926566e-13,
+          "density_error": 1.6571523001175058e-14,
+          "seconds": 0.181256466,
+          "sources": [
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas"
+          ]
+        },
+        "macros": 5,
+        "micros": 26,
+        "rejected": 0,
+        "states_Eh": [
+          -383.59167519100066,
+          -383.44198153763443,
+          -383.37616966037535
+        ],
+        "gaps_Eh": [
+          0.14969365336622786,
+          0.21550553062530753,
+          0.06581187725907967
+        ],
+        "orbital_rms": 2.063258337519651e-12,
+        "ci_rms": 4.458493982730875e-12,
+        "final_ci_rms": 4.4606337519659505e-12,
+        "max_ci_steps": 50,
+        "tightest_ci_threshold": 5.0000000000000005e-12,
+        "stages_s": {
+          "setup": 8.204,
+          "fci_xform": 6.478,
+          "fci_rdm": 3.554,
+          "fock_q": 4.734,
+          "metric": 0.686,
+          "denom": 7.886,
+          "micro": 21.302,
+          "upd": 0.492,
+          "total": 54.104,
+          "semi": 2.624
+        },
+        "molecule_s": 5.77,
+        "hf_s": 80.0,
+        "active_guess_s": 0.19,
+        "casscf_s": 60.75
+      },
+      "naphthalene-gpu-1": {
+        "metadata": {
+          "binary": {
+            "name": "probe",
+            "bytes": 118336824,
+            "modified_ns": 1797831017865289362
+          },
+          "cpus": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "platform": "Linux",
+          "machine": "x86_64",
+          "settings": {
+            "MKL_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_WAIT_POLICY": "PASSIVE",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_MAX_ACTIVE_LEVELS": "2",
+            "OMP_NUM_THREADS": "4",
+            "OMP_STACKSIZE": "1G",
+            "MKL_NUM_THREADS": "4"
+          },
+          "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+          "table": {
+            "name": "cas10-10.bgcsf",
+            "bytes": 37849992,
+            "modified_ns": 1797785034703006735
+          }
+        },
+        "wall_s": 6.7,
+        "threads": 4,
+        "orbital_extrapolation": true,
+        "extrapolated_steps": 0,
+        "extrapolated_macros": [],
+        "minimum_adjacent_gap_Eh": 0.06581184507359694,
+        "nao": 644,
+        "naux": 1408,
+        "rhf_steps": 19,
+        "rhf_Eh": -383.4738402825985,
+        "rhf_rms": 4.4761581986129126e-12,
+        "guess": {
+          "rhf_energy": -383.4738402825985,
+          "nelec": 10,
+          "nact": 10,
+          "nclosed": 29,
+          "active_occupied": 5,
+          "active_virtual": 5,
+          "external": 605,
+          "threshold": 0.2,
+          "occupied_candidates": 5,
+          "virtual_candidates": 5,
+          "orthogonality_error": 3.820015337138228e-09,
+          "rotation_error": 1.3911552377949413e-13,
+          "density_error": 1.8629233039991772e-14,
+          "seconds": 0.324308412,
+          "sources": [
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas"
+          ]
+        },
+        "macros": 5,
+        "micros": 26,
+        "rejected": 0,
+        "states_Eh": [
+          -383.5916751910963,
+          -383.441981537761,
+          -383.3761696604848
+        ],
+        "gaps_Eh": [
+          0.1496936533352482,
+          0.21550553061149458,
+          0.06581187727624638
+        ],
+        "orbital_rms": 1.9805817786876296e-12,
+        "ci_rms": 4.434639666985179e-12,
+        "final_ci_rms": 4.435486100114555e-12,
+        "max_ci_steps": 58,
+        "tightest_ci_threshold": 5.0000000000000005e-12,
+        "stages_s": {
+          "setup": 0.126,
+          "fci_xform": 0.464,
+          "fci_rdm": 0.204,
+          "fock_q": 0.118,
+          "metric": 0.01,
+          "denom": 0.245,
+          "micro": 0.782,
+          "upd": 0.019,
+          "total": 2.144,
+          "semi": 0.104
+        },
+        "molecule_s": 0.02,
+        "hf_s": 3.42,
+        "active_guess_s": 0.33,
+        "casscf_s": 2.4,
+        "eri": {
+          "elements": 10000,
+          "norm_error": 5.83218e-16,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "intermediate": {
+          "naphthalene-cpu": {
+            "states": {
+              "common_steps": 4,
+              "max_abs_Eh": 4.0701024772715755e-09,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 4,
+              "max_abs_Eh": 4.268940756446682e-11,
+              "steps_over": 3,
+              "indices": [
+                0,
+                1,
+                2
+              ],
+              "abs_fallback": 0
+            }
+          },
+          "naphthalene-cpu-4": {
+            "states": {
+              "common_steps": 4,
+              "max_abs_Eh": 1.1657448339974508e-09,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 4,
+              "max_abs_Eh": 7.355538400588557e-11,
+              "steps_over": 2,
+              "indices": [
+                1,
+                2
+              ],
+              "abs_fallback": 0
+            }
+          }
+        }
+      },
+      "naphthalene-gpu-2": {
+        "metadata": {
+          "binary": {
+            "name": "probe",
+            "bytes": 118336824,
+            "modified_ns": 1797831017865289362
+          },
+          "cpus": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "platform": "Linux",
+          "machine": "x86_64",
+          "settings": {
+            "MKL_DYNAMIC": "FALSE",
+            "OMP_PLACES": "cores",
+            "OMP_WAIT_POLICY": "PASSIVE",
+            "OMP_PROC_BIND": "close",
+            "CUDA_VISIBLE_DEVICES": "0",
+            "OMP_DYNAMIC": "FALSE",
+            "OMP_MAX_ACTIVE_LEVELS": "2",
+            "OMP_NUM_THREADS": "4",
+            "OMP_STACKSIZE": "1G",
+            "MKL_NUM_THREADS": "4"
+          },
+          "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+          "table": {
+            "name": "cas10-10.bgcsf",
+            "bytes": 37849992,
+            "modified_ns": 1797785034703006735
+          }
+        },
+        "wall_s": 6.71,
+        "threads": 4,
+        "orbital_extrapolation": true,
+        "extrapolated_steps": 0,
+        "extrapolated_macros": [],
+        "minimum_adjacent_gap_Eh": 0.06581184507359694,
+        "nao": 644,
+        "naux": 1408,
+        "rhf_steps": 19,
+        "rhf_Eh": -383.4738402825985,
+        "rhf_rms": 4.4761581986129126e-12,
+        "guess": {
+          "rhf_energy": -383.4738402825985,
+          "nelec": 10,
+          "nact": 10,
+          "nclosed": 29,
+          "active_occupied": 5,
+          "active_virtual": 5,
+          "external": 605,
+          "threshold": 0.2,
+          "occupied_candidates": 5,
+          "virtual_candidates": 5,
+          "orthogonality_error": 3.820015337138228e-09,
+          "rotation_error": 1.3911552377949413e-13,
+          "density_error": 1.8629233039991772e-14,
+          "seconds": 0.310783129,
+          "sources": [
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas",
+            "avas"
+          ]
+        },
+        "macros": 5,
+        "micros": 26,
+        "rejected": 0,
+        "states_Eh": [
+          -383.5916751910963,
+          -383.441981537761,
+          -383.3761696604848
+        ],
+        "gaps_Eh": [
+          0.1496936533352482,
+          0.21550553061149458,
+          0.06581187727624638
+        ],
+        "orbital_rms": 1.9805817786876296e-12,
+        "ci_rms": 4.434639666985179e-12,
+        "final_ci_rms": 4.435486100114555e-12,
+        "max_ci_steps": 58,
+        "tightest_ci_threshold": 5.0000000000000005e-12,
+        "stages_s": {
+          "setup": 0.133,
+          "fci_xform": 0.46,
+          "fci_rdm": 0.206,
+          "fock_q": 0.119,
+          "metric": 0.01,
+          "denom": 0.245,
+          "micro": 0.783,
+          "upd": 0.02,
+          "total": 2.149,
+          "semi": 0.105
+        },
+        "molecule_s": 0.03,
+        "hf_s": 3.44,
+        "active_guess_s": 0.32,
+        "casscf_s": 2.4,
+        "eri": {
+          "elements": 10000,
+          "norm_error": 5.83218e-16,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "intermediate": {
+          "naphthalene-cpu": {
+            "states": {
+              "common_steps": 4,
+              "max_abs_Eh": 4.0701024772715755e-09,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 4,
+              "max_abs_Eh": 4.268940756446682e-11,
+              "steps_over": 3,
+              "indices": [
+                0,
+                1,
+                2
+              ],
+              "abs_fallback": 0
+            }
+          },
+          "naphthalene-cpu-4": {
+            "states": {
+              "common_steps": 4,
+              "max_abs_Eh": 1.1657448339974508e-09,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 4,
+              "max_abs_Eh": 7.355538400588557e-11,
+              "steps_over": 2,
+              "indices": [
+                1,
+                2
+              ],
+              "abs_fallback": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}

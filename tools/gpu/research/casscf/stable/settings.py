@@ -78,7 +78,7 @@ def write_report(path, data):
     write(path, public(data))
 
 
-def template(name, gpu=True):
+def template(name, gpu=True, extrapolate=False):
     require(name in CASES, 'Unknown case')
     spec = json.loads((HERE / 'inputs' / f'{name}.json').read_text())
     mol, hf, guess, cas = spec['bagel']
@@ -94,11 +94,13 @@ def template(name, gpu=True):
     if not gpu:
         del mol['gpu']
         hf['compensated_df'] = True
+    if extrapolate:
+        cas['casscf_opt']['orbital_extrapolation'] = True
     return spec
 
 
-def job(name, gpu, tables):
-    spec = template(name, gpu)
+def job(name, gpu, tables, extrapolate=False):
+    spec = template(name, gpu, extrapolate)
     _, _, guess, cas = spec['bagel']
     table = (tables / cas['csf_table']).resolve(strict=True)
     with table.open('rb') as stream:

@@ -64,6 +64,8 @@ def main():
     ap.add_argument('--repeat', type=int, help='Number of GPU samples to add per case')
     ap.add_argument('--device', default='0')
     ap.add_argument('--lock', type=Path)
+    ap.add_argument('--orbital-extrapolation', action='store_true',
+                    help='Enable guarded extrapolation on every backend launched here')
     args = ap.parse_args()
     cpus = sorted(os.sched_getaffinity(0))
     names = args.cases or [k for k, p in CASES.items() if len(cpus) == p.threads]
@@ -89,7 +91,7 @@ def main():
         for name in names:
             if not gpu and args.backend == 'both' and (args.output / f'{name}-cpu').exists():
                 continue
-            spec = job(name, gpu, args.tables)
+            spec = job(name, gpu, args.tables, args.orbital_extrapolation)
             metadata['table'] = file_record(Path(spec['bagel'][-1]['csf_table']))
             count = (args.repeat or CASES[name].repeats) if gpu else 1
             for _ in range(count):

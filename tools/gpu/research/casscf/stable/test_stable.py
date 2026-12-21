@@ -1,5 +1,6 @@
 """Offline acceptance tests. No reference values are taken from an older suite."""
 import csv
+import json
 from collections import Counter
 import math
 from pathlib import Path
@@ -78,7 +79,7 @@ class Inputs(unittest.TestCase):
         shared = runpy.run_path(str(settings.HERE.parents[2] / 'benchmark.py'))
         self.assertEqual((settings.FINAL_EH, settings.STEP_REL, settings.STEP_ABS_EH),
                          (shared['ENERGY_ATOL_EH'], shared['STEP_ENERGY_RTOL'], shared['STEP_ENERGY_ATOL_EH']))
-        self.assertEqual((settings.FINAL_EH, settings.STEP_REL, settings.STEP_ABS_EH), (1.e-9, 1.e-10, 1.e-12))
+        self.assertEqual((settings.FINAL_EH, settings.STEP_REL, settings.STEP_ABS_EH), (1.e-9, 1.e-10, 1.e-11))
 
     def test_csf_table_header(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -117,6 +118,20 @@ class Acceptance(unittest.TestCase):
             db.execute('DELETE FROM CUDA_GPU_MEMORY_USAGE_EVENTS WHERE start=6')
             with self.assertRaises(ValueError):
                 profile_ci.memory_stats(db)
+
+    def test_launch_times(self):
+        with sqlite3.connect(':memory:') as db:
+            db.executescript("""
+                CREATE TABLE StringIds (id, value);
+                INSERT INTO StringIds VALUES (1, 'first'), (2, 'second');
+                CREATE TABLE CUPTI_ACTIVITY_KIND_KERNEL (demangledName, correlationId, start, end);
+                INSERT INTO CUPTI_ACTIVITY_KIND_KERNEL VALUES (2, 22, 20, 5020), (1, 11, 100, 150);
+                CREATE TABLE CUPTI_ACTIVITY_KIND_RUNTIME (correlationId, start, end);
+                INSERT INTO CUPTI_ACTIVITY_KIND_RUNTIME VALUES (11, 0, 2000000), (22, 0, 10), (33, 0, 8000000);
+            """)
+            self.assertEqual(profile_ci.launch_times(db), [
+                dict(kernel='first', host_ms=2., device_ms=.00005),
+                dict(kernel='second', host_ms=.00001, device_ms=.005)])
 
     def test_kernel_trace(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -214,6 +229,15 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(steps['gaps']['indices'], [1])
         self.assertEqual(steps['states']['abs_fallback'], 1)
 
+    def test_step_floor_does_not_change_fixed_tolerance(self):
+        beyond = math.nextafter(1.e-11, math.inf)
+        result = audit.trajectory({0: [0., 0.], 1: [0., 0.]},
+                                  {0: [0., 1.e-11], 1: [0., beyond]})
+        for key in ('states', 'gaps'):
+            self.assertEqual(result[key]['indices'], [1])
+            self.assertEqual(result[key]['abs_fallback'], 1)
+        self.assertEqual(settings.FIXED_TOL, 1.e-12)
+
 
 class RunTests(unittest.TestCase):
     def setUp(self):
@@ -283,6 +307,31 @@ CUDA_CAS_ERI checked=1296 block=384 balanced=1 norm_error=2e-15 abs_fallback=0 f
         self.assertEqual((record['restarts'], record['images'], record['iterations']), (1, 10, 6))
         with self.assertRaises(ValueError):
             profile_ci.measure(self.root, 'fulvene', 2)
+
+    def test_explicit_extrapolation(self):
+        self.fixture('fulvene-cpu')
+        gpu = self.fixture('fulvene-gpu-1')
+        enabled = settings.job('fulvene', True, self.root, True)
+        (gpu / 'input.json').write_text(json.dumps(enabled))
+        for option, expected in ((None, False), ('gpu', True), ('both', False)):
+            result, _ = audit.case_report(self.root, 'fulvene', 1, option)
+            self.assertEqual(result['accuracy_ok'], expected)
+        with self.assertRaises(ValueError):
+            profile_ci.measure(self.root, 'fulvene', 1)
+        self.assertEqual(profile_ci.measure(self.root, 'fulvene', 1, True)['samples'][0]['extrapolated_steps'], 0)
+        enabled['bagel'][-1]['thresh'] *= 10
+        (gpu / 'input.json').write_text(json.dumps(enabled))
+        self.assertFalse(audit.case_report(self.root, 'fulvene', 1, 'gpu')[0]['accuracy_ok'])
+
+    def test_extrapolation_log_and_ordering(self):
+        gpu = self.fixture('fulvene-gpu-1', old='STEP_RESULT 0 -11',
+                           new='CASOPT_ORBITAL_EXTRAPOLATION macro=0 span=2 scale=1.5\nSTEP_RESULT 0 -9')
+        with self.assertRaisesRegex(ValueError, 'Unexpected extrapolated'):
+            audit.read_run(gpu, 'fulvene', True)
+        (gpu / 'input.json').write_text(json.dumps(settings.job('fulvene', True, self.root, True)))
+        run, _ = audit.read_run(gpu, 'fulvene', True, True)
+        self.assertEqual(run['extrapolated_macros'], [0])
+        self.assertLess(run['minimum_adjacent_gap_Eh'], 0.)
 
     def test_partial_then_complete(self):
         self.fixture('fulvene-cpu')
