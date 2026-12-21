@@ -4,19 +4,20 @@
 namespace ci_denom {
 
 // RotFile stores the CA, VA and VC blocks consecutively, column major.
-__global__ void fock(int c,int a,int v,const double* fc,const double* fa,
+// Only the two Fock diagonals and the active block of the core Fock enter.
+__global__ void fock(int c,int a,int v,const double* fc,const double* fa,const double* fcaa,
                      const double* r1,double* d) {
-  const int x=blockIdx.x*blockDim.x+threadIdx.x,n=c+a+v;
+  const int x=blockIdx.x*blockDim.x+threadIdx.x;
   if (x<(c+v)*a) {
     const bool closed=x<c*a;
     const int i=closed ? x/c : (x-c*a)/v;
-    const int p=(c+i)*(n+1),j=(closed ? x%c : c+a+(x-c*a)%v)*(n+1);
+    const int p=c+i,j=closed ? x%c : c+a+(x-c*a)%v;
     double fcd=0.;
-    for (int t=0;t<a;++t) fcd+=fc[c+i+n*(c+t)]*r1[t+a*i];
+    for (int t=0;t<a;++t) fcd+=fcaa[i+a*t]*r1[t+a*i];
     const double fj=2.*fc[j]*r1[i*(a+1)];
     d[x]=closed ? 4.*(fc[p]+fa[p])-4.*(fc[j]+fa[j])-2.*fcd+fj : fj-2.*fcd;
   } else if (x<(c+v)*a+c*v) {
-    const int y=x-(c+v)*a,i=(y/v)*(n+1),j=(c+a+y%v)*(n+1);
+    const int y=x-(c+v)*a,i=y/v,j=c+a+y%v;
     d[x]=4.*(fc[j]+fa[j])-4.*(fc[i]+fa[i]);
   }
 }
@@ -83,18 +84,31 @@ __global__ void finish(int c,int a,int v,const double* r1,const double* mcaa,
 
 struct CasCIDenomImpl final : CasCIDenom {
   cublasHandle_t blas;
-  Buffer<> fc,fa,r1,r2,aa,aag,mcaa,gav,rdmk,w,d,vd,cd;
+  vector<double> fock_input;
+  Buffer<> r1,r2,aa,aag,mcaa,gav,rdmk,w,d,vd,cd;
   size_t calls=0;
   explicit CasCIDenomImpl(cublasHandle_t handle) : blas(handle) {}
 
   void fock(int c,int a,int v,const double* cfock,const double* afock,
             const double* rdm1,double* denom) override {
     const int n=c+a+v,len=(c+v)*a+c*v;
-    fc.upload(cfock,size_t(n)*n);
-    fa.upload(afock,size_t(n)*n);
-    r1.upload(rdm1,a*a);
+    // Pack the current inputs afresh, including on a denominator retry.
+    // Keep rdm1 first so active() and finish() can reuse the same buffer.
+    const size_t p=size_t(a)*a;
+    fock_input.resize(2*(p+n));
+    std::copy_n(rdm1,p,fock_input.data());
+    auto diag=fock_input.data()+p;
+    for (int i=0;i<n;++i) {
+      const size_t at=size_t(i)*(n+1);
+      diag[i]=cfock[at];
+      diag[n+i]=afock[at];
+    }
+    for (int j=0;j<a;++j)
+      std::copy_n(cfock+c+size_t(n)*(c+j),a,diag+2*n+a*j);
+    r1.upload(fock_input);
     d.resize(len);
-    ci_denom::fock<<<(len+255)/256,256>>>(c,a,v,fc.p,fa.p,r1.p,d.p);
+    const double* fc=r1.p+p;
+    ci_denom::fock<<<(len+255)/256,256>>>(c,a,v,fc,fc+n,fc+2*n,r1.p,d.p);
     check(cudaGetLastError());
     d.download(denom,len);
   }
