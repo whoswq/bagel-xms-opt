@@ -56,6 +56,7 @@ results/reference_bounds.csv
 results/reference_counts.csv
 results/resolution.csv
 results/rounding.csv
+results/scales.csv
 results/scf.tex
 results/series.csv
 results/series.tex

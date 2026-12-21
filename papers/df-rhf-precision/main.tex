@@ -72,6 +72,7 @@ We hold the GPU result fixed in five density-fitted restricted Hartree--Fock cal
 The GPU uses Ozaki Scheme II for selected contractions in a spectral formulation of density fitting.
 In all five cases the GPU energy lies closer to the compensated spectral CPU result than to the native FP64 result. Changing the CPU comparator alone reverses the outcome of the reproducibility test in three cases. For tetraphenylethene the absolute difference falls from \en{1.51}{-8} to \en{5.46}{-12}.
 To determine which arithmetic is more accurate in a specific contraction, we apply the same stored inverse square root of the Coulomb metric to identical three-center integrals.
+For both native CPU and GPU products, the relative Frobenius error in each system is within a factor of two of the binary64 unit roundoff times a measure of cancellation.
 With 18 moduli, Ozaki II gives smaller errors than both native implementations on every nonzero column tested against binary128 sums.
 With 12 moduli, the block errors exceed those of native FP64.
 These results identify a limitation of native FP64 as an accuracy reference under strong cancellation. Agreement of converged energies alone cannot establish their absolute accuracy.
@@ -144,7 +145,7 @@ Absolute values act entrywise, with ordinary matrix multiplication between the t
 \end{equation}
 These ratios measure cancellation for the particular right-hand sides. The condition number of the retained metric depends only on the eigenvalues of $V$.
 Equation~\eqref{eq:bound} gives worst-case relative bounds of $qu\chi_j$ and $qu\chi_F$.
-The bound allows the rounding errors to reinforce one another. We examine how the measured errors compare with the smaller scales $u\chi_j$ and $u\chi_F$ without assuming a particular order of summation.
+The factor $q$ allows rounding errors to reinforce one another. To test how large they are in practice, we compare the measured errors with $u\chi_j$ and $u\chi_F$. These scales use only the operands and the product. They contain no coefficient fitted to the CPU or GPU results.
 
 Ozaki et al.~\cite{ozaki} scale the input rows and columns, quantize them to integers and compute a set of matrix products using residues modulo pairwise coprime integers.
 The implementation studied here uses INT8 multipliers and INT32 accumulators.
@@ -177,7 +178,11 @@ Writing $F=h+J-\tfrac12 K$ and $E=E_{\rm nuc}+\tfrac12\Tr[D(h+F)]$, we obtain at
  \Delta E(D)=\tfrac12\Tr\!\left[D\left(\Delta J[D]-\tfrac12\Delta K[D]\right)\right].
  \label{eq:de}
 \end{equation}
-The energy shift depends on how the errors contract with the density. A norm on a sample of columns alone cannot predict the shift.
+For example, let $\mathbf d$ contain the entries of $D$ in the ordered pair basis and let $z=L\mathbf d$. The Coulomb energy is $\tfrac12\norm{z}_2^2$, so
+\begin{equation*}
+ \Delta E_J=z\T(\Delta L\,\mathbf d)+\tfrac12\norm{\Delta L\,\mathbf d}_2^2 .
+\end{equation*}
+Only the component of $\Delta L\,\mathbf d$ along $z$ contributes at first order. A norm on a sample of columns alone cannot predict the energy shift.
 
 At a self-consistent solution the RHF energy is stationary with respect to allowed orbital rotations. If the solution varies smoothly with the fitted integrals, orbital relaxation contributes only at second order. The integral perturbation in Eq.~\eqref{eq:de} can still contribute at first order.
 For $n$ AOs with overlap matrix $S$, the self-consistent field (SCF) residual
@@ -247,7 +252,7 @@ For oxazole we include every AO pair $0\leq\mu\leq\nu<n$ with unit weight. For t
 We supply identical CPU-generated binary64 operands to native CPU and GPU DGEMM and to GPU Ozaki II with 12, 14, 16, 18 or 20 moduli. We denote the 18-modulus result by $O$.
 For the independent reference $H$, we convert both operands to binary128 before multiplication and accumulate in order of increasing auxiliary index. We form differences in binary128 before accumulating squared norms in \texttt{long double}. Appendix~\ref{app:ref} estimates the uncertainty in $H$.
 
-For a computed result $Y$ and a comparison value $Z$ we test
+We use $H$ in place of the exact product in the denominators of Eq.~\eqref{eq:chi}. For a computed result $Y$ and a comparison value $Z$ we test
 \begin{equation}
  d(Y,Z)=\frac{\norm{Y-Z}}{\max\{1,\norm{Y},\norm{Z}\}}\leq 10^{-12}
  \label{eq:test}
@@ -294,15 +299,21 @@ The comparison with $H$ gives a consistent ordering. On every one of the 14\,093
 \toprule
 & & \multicolumn{4}{c}{Relative Frobenius error against $H$} & \multicolumn{2}{c}{Rejections}\\
 \cmidrule(lr){3-6}\cmidrule(l){7-8}
-System & Pairs & CPU FP64 & GPU FP64 & Ozaki 18 & Ozaki 20 & CPU & GPU\\
+System & $u\chi_F$ & CPU FP64 & GPU FP64 & Ozaki 18 & Ozaki 20 & CPU & GPU\\
 \midrule
 \productsRows
 \bottomrule
 \end{tabular*}
-\notes{The four errors are $\norm{Y-H}\F/\norm{H}\F$. The last two columns count rejections of $O$ against native CPU and GPU FP64, respectively, using the directly measured column distances in Eq.~\eqref{eq:test}. No column of $O$ fails against $H$.}
+\notes{The second column gives the scale estimated from Eq.~\eqref{eq:chi}. The four errors are $\norm{Y-H}\F/\norm{H}\F$. The last two columns count rejections of $O$ against native CPU and GPU FP64, respectively, using directly measured column distances in Eq.~\eqref{eq:test}. No column of $O$ fails against $H$. Table~\ref{tab:mol} gives the column counts.}
 \end{table}
 
-For TPE, the native CPU error is \sci{4.57}{-11}, compared with \sci{1.08}{-16} for $O$ (Table~\ref{tab:products}). Yet the native CPU comparison rejects 46 of the 96 columns of $O$. The native GPU comparison rejects 45.
+For TPE, the native CPU comparison rejects 46 of the 96 columns of $O$ and the native GPU comparison rejects 45 (Table~\ref{tab:products}). We can account for these decisions using the two errors relative to $H$ without knowing their directions. Let $N$ denote either native output and $e_j(Y)=\norm{Y_j-H_j}_2$. The triangle inequalities give
+\begin{equation}
+ |e_j(N)-e_j(O)|\leq \norm{N_j-O_j}_2 \leq e_j(N)+e_j(O).
+ \label{eq:reverse}
+\end{equation}
+If the lower bound exceeds $10^{-12}\max\{1,\norm{N_j}_2,\norm{O_j}_2\}$ the comparison fails. If the upper bound is at most this threshold it passes. For both native outputs the bounds resolve all 14\,096 columns, including the three zeros. The decisions agree column by column with the direct measurements.
+
 For Ox/aD all 33 rejections against native GPU FP64 occur among the 142 diagonal pairs. Applying the 96-column selection rule to this same block captures nine of the 33 rejections. The diagonal fraction rises from $142/10\,153$ to $32/96$. Rejection fractions for the samples therefore cannot be extrapolated to all AO pairs.
 
 \begin{figure}[htbp]
@@ -312,10 +323,31 @@ For Ox/aD all 33 rejections against native GPU FP64 occur among the 142 diagonal
 \notes{(a) Relative Euclidean error against $H_j$ for the 14\,093 nonzero columns. We estimate $\chi_j$ using $\norm{H_j}_2$ in the denominator. The dashed line is $u\chi_j$. (b) Ratio of the Ozaki II and native GPU FP64 Frobenius errors against $H$. Values below the dashed line favor Ozaki II. Symbols at the same modulus count are displaced horizontally for clarity.}
 \end{figure}
 
-The native CPU errors increase with cancellation and follow the scale $u\chi_j$ over much of the observed range [Fig.~\ref{fig:whitening}(a)]. In TPE, for example, $\chi_F$ is \sci{2.25}{5}, giving $u\chi_F\simeq\sci{2.49}{-11}$. This is comparable to both native block errors. The worst-case estimate $qu\chi_F$ is much larger.
-The errors of $O$ remain close to the binary64 rounding scale even as $\chi_j$ increases by more than four orders of magnitude.
+\paragraph{Cancellation and the size of the error.}
+Both axes in Fig.~\ref{fig:whitening}(a) contain the same denominator $\norm{H_j}_2$. A small column norm can therefore increase both coordinates. To remove this dependence we divide the measured relative error by the dashed line,
+\begin{equation}
+ \eta_j(Y)=\frac{e_j(Y)/\norm{H_j}_2}{u\chi_j}
+          =\frac{e_j(Y)}{u\norm{|M||b_j|}_2}.
+ \label{eq:eta}
+\end{equation}
+Across the 14\,093 nonzero columns the median $\eta_j$ is 1.317 for native CPU FP64 and 1.215 for native GPU FP64. The ranges are 0.388--3.530 and 0.398--3.336, respectively. For $O$ the largest $\eta_j$ is 0.0462.
 
-At 12 moduli, Ozaki II gives block errors 129 to 192 times those of native GPU FP64 [Fig.~\ref{fig:whitening}(b)]. At 14 moduli the block errors fall below the native GPU errors in all five cases, but 50 TPE columns still fail against $H$. The block norm weights columns by magnitude, whereas each rejected column contributes one count. At 16, 18 and 20 moduli all columns pass. The modulus count needed for this product depends on the operands and scaling. It need not carry over to exchange contractions.
+For example, the TPE pair $(509,509)$ has $\norm{H_j}_2=0.905$ and $\norm{|M||b_j|}_2=\sci{2.32}{5}$. The absolute scale $u\norm{|M||b_j|}_2$ is \sci{2.57}{-11}. The measured errors are \sci{5.15}{-11} on the CPU and \sci{2.96}{-11} on the GPU in native FP64, compared with \sci{1.86}{-16} for $O$. Either native error alone exceeds the threshold of $10^{-12}$ by enough to force rejection in Eq.~\eqref{eq:reverse}.
+
+Oxazole contributes 13\,808 of the nonzero columns. We therefore also compare each block separately (Table~\ref{tab:products}). The ten native relative errors range from 0.780 to 1.834 times $u\chi_F$. For TPE, $u\chi_F=\sci{2.49}{-11}$, close to the measured \sci{4.57}{-11} and \sci{3.48}{-11}. The worst-case estimate $qu\chi_F=\sci{7.17}{-8}$ allows for all $q=2876$ terms.
+The empirical scale alone cannot decide a close comparison. For Ox/aD, $u\chi_F=\sci{7.46}{-13}$ falls below $10^{-12}$, yet both native blocks fail against $H$.
+
+\paragraph{Effect of the modulus count.}
+At 12 moduli, Ozaki II gives block errors 129 to 192 times those of native GPU FP64 [Fig.~\ref{fig:whitening}(b)]. At 14 moduli the block errors fall below the native GPU errors in all five cases. Yet against $H$ the number of rejected TPE columns rises from 45 for native GPU FP64 to 50 for 14 moduli.
+
+All methods reproduce the zero columns. We can therefore write the squared relative block error as a weighted mean,
+\begin{equation}
+ \frac{\norm{Y-H}\F^2}{\norm{H}\F^2}
+  = \sum_{j:\,H_j\ne 0}\frac{\norm{H_j}_2^2}{\norm{H}\F^2}
+     \left(\frac{e_j(Y)}{\norm{H_j}_2}\right)^2 .
+ \label{eq:weighted}
+\end{equation}
+The 32 diagonal pairs account for 90.3\% and 90.9\% of the squared error for native GPU FP64 and 14 moduli, respectively. All 32 fail in both cases. The number of off-diagonal rejections rises from 13 to 18 even as the relative block error falls from \sci{3.48}{-11} to \sci{2.74}{-11}. At 16, 18 and 20 moduli all columns pass. The modulus count needed for this product depends on the operands and scaling. It need not carry over to exchange contractions.
 
 
 \subsection{What accounts for the energy agreement?}
@@ -340,7 +372,7 @@ GPU with Ozaki II & Native FP64 & Compensated symmetric & Compensated spectral\\
 With a common symmetric factor, the GPU and compensated CPU energies agree to \en{1.05}{-11} (Table~\ref{tab:crosscheck}). The two independent spectral calculations agree to \en{6.82}{-12}. Pairing a symmetric result with a spectral result gives a difference of about \en{4.94}{-8} in either direction, even with compensated CPU products. Thus the arithmetic used to apply the factor and the way the factor is constructed both matter.
 
 To isolate the reconstruction, we fixed the scaled CPU eigenvectors $X$ of Eq.~\eqref{eq:M}. The two discarded directions were padded with zero columns. The largest discarded and smallest retained eigenvalues were \sci{7.59}{-9} and \sci{1.84}{-8}, respectively. We supplied identical $X$ to CPU DGEMM and a 20-modulus GPU calculation of $XX\T$ and used each resulting $M$ in the same subsequent GPU SCF procedure.
-Both reconstructions passed Eq.~\eqref{eq:test} against an independent split-product check (Appendix~\ref{app:metric}). Replacing the first matrix by the second nevertheless raised the converged energy by \en{4.69}{-8}.
+The relative Frobenius distances from an independent split-product check (Appendix~\ref{app:metric}) were \sci{8.00}{-16} for CPU DGEMM and \sci{4.62}{-21} for the 20-modulus product. Both rounded matrices passed Eq.~\eqref{eq:test}. Replacing the first by the second nevertheless raised the converged energy by \en{4.69}{-8}. In Eq.~\eqref{eq:dl} this substitution changes the term $(\Delta M)B$ even when the subsequent multiplication is accurate.
 The magnitude is comparable to the difference between representations in Table~\ref{tab:crosscheck}. The reconstruction experiment isolates a single operation. The change of representation also alters the contraction order. We therefore cannot attribute the full reduction from $\delta_{\rm N}$ to $\delta_{\rm S}$ to Ozaki II alone.
 
 \subsection{Sensitivity to the CPU comparison and GPU precision}
@@ -354,7 +386,7 @@ These checks test whether the observed differences persist under changes to spec
 \section{Conclusions}
 For the same GPU energy, native CPU FP64 and compensated spectral CPU calculations give different verdicts in three of five tests. The GPU calculation with Ozaki II agrees with the compensated spectral CPU calculation to within \en{6}{-12} in every case. Agreement is sensitive to the representation of the Coulomb metric, even when both implementations use accurate matrix products.
 
-The fixed-input experiment identifies a specific failure of native FP64 as an accuracy benchmark. Under strong cancellation, a comparison against native FP64 can reject an 18-modulus result that is substantially closer to the binary128 sum. With 12 moduli the advantage reverses. The useful modulus count must be established for the contraction and scaling in question.
+The fixed-input experiment explains why native FP64 can reject a more accurate product. The native block errors track the cancellation scale $u\chi_F$ to within a factor of two. With 18 moduli the Ozaki II errors are small enough that the distances of the two products to the binary128 sum determine every column decision. With 12 moduli the advantage reverses. The useful modulus count must be established for the contraction and scaling in question.
 
 A native FP64 baseline remains useful for regression testing. To assess accuracy, one can isolate a sensitive product, check it against a higher-precision accumulation and then vary the construction of its operands. For a complete SCF calculation these checks complement independent convergence tests. They leave the absolute error of the total energy undetermined.
 
@@ -397,7 +429,11 @@ Starting with $W_0$ in Eq.~\eqref{eq:spectral}, the GPU computes the defect and 
 \begin{equation}
  R_W=WVW\T-I_r,\qquad W_{\rm new}=(I_r-\tfrac12 R_W)W .
 \end{equation}
-In exact arithmetic the new defect is $-3R_W^2/4+R_W^3/4$.
+In exact arithmetic the new defect is $-3R_W^2/4+R_W^3/4$. For $s=\norm{R_W}\F/\sqrt r$, submultiplicativity of the Frobenius norm gives
+\begin{equation}
+ s_{\rm new}\leq \tfrac14\sqrt r\,s^2(3+\sqrt r\,s).
+ \label{eq:refstep}
+\end{equation}
 The update preserves the retained row space for a sufficiently small defect.
 
 To keep the scaling separate, write $W=\Lambda_r^{-1/2}\widetilde U\T$ with $\widetilde U$ initially equal to $U_r$. Order the columns by increasing original eigenvalue.
@@ -406,8 +442,10 @@ The corresponding update of the unscaled vectors is $\widetilde U\gets\widetilde
 The independent host check evaluates $(\widetilde U\T V)\widetilde U$ in full before scaling, without copying between triangles.
 
 The GPU stops at $\norm{R_W}\F/\sqrt r\leq10^{-12}$, allowing at most three updates. The CPU calculation of $E_{\rm S}$ uses $W_0$. For the refined CPU control we apply the same update with the four-part split and ten MKL products. We check the full product with reversed association, normalizing by $\max(\norm{WVW\T}\F,\sqrt r)$.
-In TPE the CPU check decreased from \sci{4.19}{-8} to \sci{2.90}{-13} in one step. The GPU internal residual decreased from \sci{9.31}{-7} through \sci{2.35}{-11} to \sci{2.46}{-13}. These tests concern the retained space. They do not measure the accuracy of the subspace selection.
+In TPE the CPU check decreased from \sci{4.19}{-8} to \sci{2.90}{-13} in one step.
+For the GPU, inserting the initial measured $s=\sci{9.31}{-7}$ and $r=2874$ in Eq.~\eqref{eq:refstep} gives \sci{3.49}{-11}. The first update gave \sci{2.35}{-11}. Inserting this value gives \sci{2.22}{-20} for the next step, far below the measured \sci{2.46}{-13}. The exact-arithmetic estimate omits rounding in both the update and the evaluation of the defect. These checks concern only the retained space.
 
+\clearpage
 \section{SCF controls}\label{app:scf}
 The calculations used a five-vector direct inversion in the iterative subspace (DIIS) history, an AO overlap cutoff of $10^{-8}$ and a limit of 100 SCF steps. All 77 calculations in the five-system series converged. The largest final residual was \sci{9.15}{-11}. The two CPU comparisons of each $E_{\rm G}$ use the first GPU launch. All differences use the recorded binary64 energies.
 

@@ -78,7 +78,7 @@ In pairs.csv each difference is the right endpoint minus the left, evaluated in 
 | Table 1 | Molecular inputs and dimensions in inputs/series.json, with column counts in results/products.csv |
 | Figure 1 and Table 2 | results/benchmark.csv and benchmark.tex. The same GPU output is used on both sides of each comparison. |
 | Figure 2 | results/whitening.csv for the nonzero columns and modulus_scan.csv for the five blocks |
-| Table 3 | results/products.csv and products.tex, with direct distances to the two native outputs |
+| Table 3 | results/products.csv, products.tex and scales.csv, with the cancellation scale and the two native comparisons |
 | Table 4 | results/comparisons.csv and crosscheck.tex from the separate TPE controls below |
 | Section 4.4 and Table 5 | results/series.csv, series.tex, pairs.csv and steps.csv |
 | Appendix A | results/resolution.csv and the H_bound_rel_est and min_ratio_est columns of whitening.csv |
@@ -96,6 +96,12 @@ In Figure 1(b), keep the computed 18-modulus product O fixed. For each comparato
 
 In whitening.csv, chi and the three column errors use the norm of H as the denominator. The scale is chi times the binary64 unit roundoff. The ratio estimate in Appendix A uses the smaller of the two native column errors in the numerator before subtracting the estimated accumulation bound. The modulus scan divides each block error by the native GPU block error for the same operands. Each primary AO pair enters once. There are 14,096 columns with three zeros, so the scatter plot has 14,093 rows.
 
+In scales.csv each eta is the absolute error against H divided by 2^(-53) times absolute_product_norm. This cancels the shared column norm in Figure 2(a). The pooled rows summarize the individual nonzero columns, with no averaging of system medians. The within_factor_two column counts eta values in [0.5, 2]. The five block scales use chi_F from products.csv. The ratio eta_F divides H_rel by u_chi_F. The qu_chi_F column evaluates the classical worst-case estimate for native FP64 on the same operands. It is not an error bound for Ozaki II.
+
+For the two native rows of each system, lower_reject and upper_accept use the absolute difference and sum of the two distances to H, respectively. The threshold is 1e-12 times the largest of one and the norms of the two outputs being compared. The script checks that each interval gives a definite decision and verifies it against the measured distance to the 18-modulus output. This test includes the three zero columns. For the worked TPE example select mu = nu = 509 in inputs/products/tpe.csv.gz.
+
+The diagonal_error_share field reports the fraction of the squared Frobenius error from pairs with mu = nu. The script also recomputes the squared relative error from the weighted mean over the nonzero columns. Subtract H_diagonal_failed from H_failed in products.csv for the off-diagonal count. The TPE native GPU and 14-modulus rows give 13 and 18 such rejections, respectively.
+
 The TPE block in Table 3 uses four host threads and directly measured distances. With O held fixed, native CPU and GPU references reject 46 and 45 columns, respectively. Those counts differ from the comparison of the earlier TPE sample with its two native outputs in the archived reference plot.
 
 ### Table 4 source records
@@ -103,6 +109,8 @@ The TPE block in Table 3 uses four host threads and directly measured distances.
 Each row uses one fixed GPU endpoint from the earlier TPE series in inputs/runs.json. In comparisons.csv select gpu or device in the gpu field for the symmetric or spectral row, respectively. The three CPU columns are cpu, compensated and spectral in that order. The first launch supplies the reported energy. The spectral GPU run in this control used eight host threads. Its difference of 6.82e-12 Hartree from the spectral CPU belongs to a separate experiment from the 5.46e-12 Hartree in Table 2.
 
 The single reconstruction substitution uses the cpum to test-cplain entry of checks.json under shift. The eigenvectors and subsequent SCF procedure are fixed. The two matrix checks are cpuMM and gpu20 in gram.csv.
+
+For Appendix B, exact_step1_est and exact_step2_est in series.csv evaluate the exact-arithmetic expression at the GPU residual measured immediately before each update. A blank second value means only one update was taken. These estimates exclude rounding in the correction and in the measurement of its residual.
 
 ## Additional diagnostics retained in the archive
 

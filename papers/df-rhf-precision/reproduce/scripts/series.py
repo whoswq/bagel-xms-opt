@@ -2,8 +2,9 @@
 import csv
 from decimal import Decimal
 import json
-from math import isfinite
+from math import hypot, isclose, isfinite, sqrt
 from pathlib import Path
+from statistics import median
 import products
 
 root = Path(__file__).resolve().parents[1]
@@ -42,6 +43,31 @@ def sci(x, digits=2):
         return "0"
     m, e = f"{float(x):.{digits}e}".split("e")
     return rf"\sci{{{m}}}{{{int(e)}}}"
+
+
+def eta_stats(case, method, eta):
+    return dict(case=case, method=method, nonzero=len(eta), eta_min=min(eta),
+                eta_median=median(eta), eta_max=max(eta),
+                within_factor_two=sum(0.5 <= x <= 2 for x in eta))
+
+
+def triangle_counts(case, method, panel):
+    """Classify O vs N using distances to H, then check each direct measurement."""
+    rejected = accepted = 0
+    for i, (en, eo) in enumerate(zip(panel[method + "_high_error"], panel["ozaki18_high_error"])):
+        t = products.TOL * max(1., panel[method + "_norm"][i], panel["ozaki18_norm"][i])
+        reject, accept = abs(en - eo) > t, en + eo <= t
+        check(reject or accept, f"Unresolved distance {case} {method} {i}")
+        check(reject == (panel[method + "_vs_ozaki18"][i] > t), f"Direct distance {case} {method} {i}")
+        rejected += reject
+        accepted += accept
+    return dict(lower_reject=rejected, upper_accept=accepted)
+
+
+def exact_step_scale(rank, s):
+    """Evaluate the exact-arithmetic right side at a measured residual."""
+    a = sqrt(rank) * s
+    return s * a * (3 + a) / 4
 
 
 def compare(case, kind, left, right):
@@ -147,7 +173,10 @@ for case, label in labels.items():
                          max_residual=max(v["residual"] for v in group.values()),
                          cpu_before=cpu[0]["relative"], cpu_after=cpu[-1]["relative"],
                          gpu_before=gpu[0]["residual"], gpu_one=gpu[1]["residual"],
-                         gpu_after=gpu[-1]["residual"], native_abs_Eh=abs(native),
+                         gpu_after=gpu[-1]["residual"],
+                         exact_step1_est=exact_step_scale(rank, gpu[0]["residual"]),
+                         exact_step2_est=exact_step_scale(rank, gpu[1]["residual"]) if len(gpu) > 2 else "",
+                         native_abs_Eh=abs(native),
                          spectral_abs_Eh=abs(spectral), both_refined_abs_Eh=abs(both),
                          cpu_update_Eh=cpu_update, gpu_update_Eh=gpu_update,
                          switch_Eh=switch, exchange14_Eh=exchange, projection20_Eh=projection, **repeats))
@@ -163,6 +192,9 @@ with (results / "products.csv").open() as f:
     cols = {(r["case"], r["method"]): r for r in csv.DictReader(f)}
 product_rows = []
 resolution = []
+scales = []
+unit = 2.0**-53
+pooled = {m: [] for m in products.NATIVE + [f"ozaki{k}" for k in range(12, 21, 2)]}
 benchmarks, benchmark_rows, columns, scan = [], [], [], []
 for case, label in labels.items():
     cpu, gpu, oz, high = [cols[case, m] for m in ("cpu_fp64", "gpu_fp64", "ozaki18", "ozaki20")]
@@ -186,6 +218,28 @@ for case, label in labels.items():
                          relative_to_gpu=float(method["H_rel"])/float(gpu["H_rel"])))
     n, mode = products.CASES[case]
     panel = products.load(root / "inputs/products" / (case + ".csv.gz"), n, mode)
+    hnorm, absolute = panel["high_norm"], panel["absolute_product_norm"]
+    nonzero = [i for i, h in enumerate(hnorm) if h]
+    diagonal = [i for i, (mu, nu) in enumerate(products.pairs(n, mode)) if mu == nu]
+    scale_F = unit * float(oz["chi_F"])
+    for method, pool in pooled.items():
+        err = panel[method + "_high_error"]
+        eta = [err[i] / (unit * absolute[i]) for i in nonzero]
+        pool.extend(eta)
+        row = cols[case, method]
+        # The quadratic weights are ||H_j||^2 / ||H||_F^2. Screened zeros
+        # contribute nothing to either sum but still enter the threshold test.
+        weighted = sum((hnorm[i] / float(row["H_norm"]))**2 * (err[i] / hnorm[i])**2
+                       for i in nonzero)
+        check(isclose(weighted, float(row["H_rel"])**2, rel_tol=1e-12), (case, method))
+        counts = dict(lower_reject="", upper_accept="")
+        if method in products.NATIVE:
+            counts = triangle_counts(case, method, panel)
+            check(counts["lower_reject"] == int(row["direct_failed"]), (case, method))
+        scales.append(dict(**eta_stats(case, method, eta), u_chi_F=scale_F, qu_chi_F=q*scale_F,
+                           eta_F=float(row["H_rel"])/scale_F,
+                           diagonal_error_share=(hypot(*(err[i] for i in diagonal))/hypot(*err))**2,
+                           **counts))
     for i, (mu, nu) in enumerate(products.pairs(n, mode)):
         h = panel["high_norm"][i]
         if not h:
@@ -196,7 +250,7 @@ for case, label in labels.items():
         # Triangle inequality with the estimated accumulation bound for H.
         lower = (min(errors["cpu_fp64"], errors["gpu_fp64"]) - bound)/(errors["ozaki18"] + bound)
         check(lower > 1, f"Unresolved column {case} {mu} {nu}")
-        columns.append(dict(case=case, mu=mu, nu=nu, chi=chi, scale=2.0**-53*chi,
+        columns.append(dict(case=case, mu=mu, nu=nu, chi=chi, scale=unit*chi,
                             **errors, H_bound_rel_est=bound, min_ratio_est=lower))
     resolution.append(dict(case=case, q=q, chi_F=float(oz["chi_F"]),
                            H_bound_rel_est=u / (1-u) * float(oz["chi_F"]),
@@ -204,8 +258,12 @@ for case, label in labels.items():
                            gain18_to20_H=float(oz["H_rel"]) / float(high["H_rel"]),
                            gain18_to20_R=float(oz["R_rel"]) / float(high["R_rel"]),
                            excess20=float(high["H_rel"]) / float(oz["rounding_rel"])-1))
-    product_rows.append([label, oz["ncols"]] + [sci(r["H_rel"]) for r in (cpu, gpu, oz, high)]
+    product_rows.append([label, sci(scale_F)] + [sci(r["H_rel"]) for r in (cpu, gpu, oz, high)]
                         + [cpu["direct_failed"], gpu["direct_failed"]])
+for method, pool in pooled.items():
+    check(len(pool) == len(columns), method)
+    scales.append(eta_stats("pooled", method, pool))
+write("scales", scales)
 table("products", product_rows)
 write("resolution", resolution)
 check(len(columns) == sum(int(cols[c, "ozaki18"]["nonzero"]) for c in labels), "Column coverage")
