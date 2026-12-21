@@ -1,0 +1,543 @@
+{
+  "tolerance_Eh": 1e-09,
+  "threshold": 1e-10,
+  "csf": true,
+  "repeat": 1,
+  "options": {
+    "resident": {
+      "gpu_rdm": true,
+      "gpu_subspace": true,
+      "gpu_residual": true
+    }
+  },
+  "cases": {
+    "ox": {
+      "reference": "resident.0",
+      "runs": {
+        "resident.0": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              9,
+              9,
+              10,
+              10,
+              10,
+              10,
+              11,
+              11
+            ],
+            "det": [],
+            "gpu": [
+              "CASPT2_GPU_RDM bra=0 kets=5 rows=13860 panels=6 backend=cuda tile=2688 bytes=232893128 h2d=102023528 d2h=9372000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.213698 reason=none",
+              "CASPT2_GPU_RDM bra=2 kets=5 rows=13860 panels=6 backend=cuda tile=2688 bytes=232893128 h2d=102023528 d2h=9372000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.276772 reason=none",
+              "CASPT2_GPU_RDM bra=3 kets=5 rows=13860 panels=6 backend=cuda tile=2688 bytes=232893128 h2d=102023528 d2h=9372000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.357851 reason=none",
+              "CASPT2_GPU_RDM bra=1 kets=5 rows=13860 panels=6 backend=cuda tile=2688 bytes=232893128 h2d=102023528 d2h=9372000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.440635 reason=none",
+              "CASPT2_GPU_RDM bra=4 kets=4 rows=13860 panels=5 backend=cuda tile=2688 bytes=218092728 h2d=90935528 d2h=7810000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.255040 reason=none",
+              "CASPT2_GPU_RDM bra=5 kets=4 rows=13860 panels=5 backend=cuda tile=2688 bytes=218092728 h2d=90935528 d2h=7810000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.230640 reason=none",
+              "CASPT2_GPU_RDM bra=6 kets=4 rows=13860 panels=5 backend=cuda tile=2688 bytes=218092728 h2d=90935528 d2h=7810000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.222896 reason=none",
+              "CASPT2_GPU_RDM bra=7 kets=4 rows=13860 panels=5 backend=cuda tile=2688 bytes=218092728 h2d=90935528 d2h=7810000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.215552 reason=none",
+              "CASPT2_GPU_RESIDUAL state=0 steps=9 bytes=107478080 reason=none rows=2802277 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=0 steps=9 bytes=515839552 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=1 steps=9 bytes=107946608 reason=none rows=2804442 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=1 steps=9 bytes=516237912 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=2 steps=10 bytes=107874496 reason=none rows=2804160 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=2 steps=10 bytes=516186024 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=3 steps=10 bytes=107982664 reason=none rows=2804583 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=3 steps=10 bytes=516263856 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=4 steps=10 bytes=107982664 reason=none rows=2804583 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=4 steps=10 bytes=516263856 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=5 steps=10 bytes=107982664 reason=none rows=2804583 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=5 steps=10 bytes=516263856 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=6 steps=11 bytes=107882832 reason=none rows=2804167 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=6 steps=11 bytes=516187312 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=7 steps=11 bytes=107783000 reason=none rows=2803751 panel=120 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=7 steps=11 bytes=516110768 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00"
+            ]
+          },
+          "states_Eh": [
+            -245.42203220534896,
+            -245.1867571223085,
+            -245.17935909864582,
+            -245.17459809446672,
+            -245.1550169847317,
+            -245.133313579159,
+            -245.11504783628254,
+            -245.1097050496778
+          ],
+          "gaps_Eh": [
+            0.23527508304044886,
+            0.2426731067031369,
+            0.24743411088223866,
+            0.26701522061725314,
+            0.28871862618996147,
+            0.3069843690664129,
+            0.31232715567114155,
+            0.007398023662688047,
+            0.012159027841789793,
+            0.03174013757680427,
+            0.05344354314951261,
+            0.07170928602596405,
+            0.07705207263069269,
+            0.0047610041791017466,
+            0.024342113914116226,
+            0.04604551948682456,
+            0.064311262363276,
+            0.06965404896800464,
+            0.01958110973501448,
+            0.04128451530772281,
+            0.059550258184174254,
+            0.0648930447889029,
+            0.021703405572708334,
+            0.039969148449159775,
+            0.04531193505388842,
+            0.01826574287645144,
+            0.023608529481180085,
+            0.005342786604728644
+          ],
+          "seconds": {
+            "smith": 6.29,
+            "mo": 0.29,
+            "rdm_denom": 4.12,
+            "energy": 1.61,
+            "load": 0.16,
+            "fock": 0.144677,
+            "k2ext": 0.147978,
+            "cache": 0.2823,
+            "contractions": 0.867774,
+            "append": 0.382874,
+            "other": 0.186379,
+            "diagonalize": 2.334314,
+            "exec_q_sum": 1.667,
+            "solver_sum": 0.298,
+            "project_sum": 0.094,
+            "combine_sum": 0.196,
+            "wall": 7.02934604883194
+          },
+          "converged": true,
+          "final_residuals": [
+            1.8084743751060995e-11,
+            8.070505969044631e-11,
+            1.718071657000726e-11,
+            7.84066730464334e-11,
+            7.621468381294624e-11,
+            7.869198733009231e-11,
+            2.428625679145521e-11,
+            3.732499800321223e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10,
+            10,
+            11,
+            11
+          ],
+          "displayed_residuals": [
+            [
+              0.0012184,
+              9.34e-05,
+              8.8e-06,
+              9e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0012048,
+              9.46e-05,
+              9.4e-06,
+              1.1e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0012246,
+              9.96e-05,
+              1.06e-05,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0012616,
+              0.0001068,
+              1.28e-05,
+              1.9e-06,
+              5e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0012697,
+              0.0001092,
+              1.34e-05,
+              2.1e-06,
+              5e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0012338,
+              0.0001028,
+              1.2e-05,
+              1.9e-06,
+              4e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0013427,
+              0.000122,
+              1.59e-05,
+              2.3e-06,
+              5e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.001352,
+              0.0001289,
+              1.91e-05,
+              3.3e-06,
+              7e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 2728460,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6310,
+                "mtime_ns": 1797848311809329062
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797848311791328571
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242474008,
+                "mtime_ns": 1797848309391263165
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 4797719,
+              "mtime_ns": 1797833931105907830
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 7.02934604883194,
+            "log_bytes": 35196
+          }
+        }
+      },
+      "errors": [],
+      "comparisons": {},
+      "medians": {
+        "resident": {
+          "samples": 1,
+          "seconds": {
+            "smith": 6.29,
+            "mo": 0.29,
+            "rdm_denom": 4.12,
+            "energy": 1.61,
+            "load": 0.16,
+            "fock": 0.144677,
+            "k2ext": 0.147978,
+            "cache": 0.2823,
+            "contractions": 0.867774,
+            "append": 0.382874,
+            "other": 0.186379,
+            "diagonalize": 2.334314,
+            "exec_q_sum": 1.667,
+            "solver_sum": 0.298,
+            "project_sum": 0.094,
+            "combine_sum": 0.196,
+            "wall": 7.02934604883194
+          }
+        }
+      },
+      "failed": 0
+    },
+    "dz": {
+      "reference": "resident.0",
+      "runs": {
+        "resident.0": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              9,
+              9,
+              10,
+              10,
+              10
+            ],
+            "det": [],
+            "gpu": [
+              "CASPT2_GPU_RDM bra=0 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.204436 reason=none",
+              "CASPT2_GPU_RDM bra=1 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.281972 reason=none",
+              "CASPT2_GPU_RDM bra=2 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.369272 reason=none",
+              "CASPT2_GPU_RDM bra=3 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.452408 reason=none",
+              "CASPT2_GPU_RDM bra=4 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.286492 reason=none",
+              "CASPT2_GPU_RESIDUAL state=0 steps=9 bytes=757383992 reason=none rows=19264033 panel=203 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=0 steps=9 bytes=3544802656 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=1 steps=9 bytes=757383992 reason=none rows=19264033 panel=203 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=1 steps=9 bytes=3544802656 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=2 steps=10 bytes=757383992 reason=none rows=19264033 panel=203 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=2 steps=10 bytes=3544802656 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=3 steps=10 bytes=757383992 reason=none rows=19264033 panel=203 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=3 steps=10 bytes=3544802656 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_RESIDUAL state=4 steps=10 bytes=757383992 reason=none rows=19264033 panel=203 checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=4 steps=10 bytes=3544802656 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00"
+            ]
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.8479637026909,
+            -538.8389062203985,
+            -538.8280821992142,
+            -538.7970299315019
+          ],
+          "gaps_Eh": [
+            0.15717853337719134,
+            0.16623601566959678,
+            0.1770600368538453,
+            0.20811230456615704,
+            0.009057482292405439,
+            0.01988150347665396,
+            0.05093377118896569,
+            0.010824021184248522,
+            0.041876288896560254,
+            0.031052267712311732
+          ],
+          "seconds": {
+            "smith": 13.42,
+            "mo": 2.88,
+            "rdm_denom": 2.96,
+            "energy": 6.7,
+            "load": 1.16,
+            "fock": 1.044834,
+            "k2ext": 1.834121,
+            "cache": 0.147325,
+            "contractions": 0.6206,
+            "append": 0.284194,
+            "other": 0.077406,
+            "diagonalize": 1.742439,
+            "exec_q_sum": 5.407,
+            "solver_sum": 1.051,
+            "project_sum": 0.467,
+            "combine_sum": 0.579,
+            "wall": 15.18596937507391
+          },
+          "converged": true,
+          "final_residuals": [
+            2.1195156557076394e-11,
+            6.821158887675461e-11,
+            2.55795017663536e-11,
+            3.610525093059627e-11,
+            7.51348356874244e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 11852196,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6310,
+                "mtime_ns": 1797848311809329062
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797848311791328571
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242474008,
+                "mtime_ns": 1797848309391263165
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 15.18596937507391,
+            "log_bytes": 23201
+          }
+        }
+      },
+      "errors": [],
+      "comparisons": {},
+      "medians": {
+        "resident": {
+          "samples": 1,
+          "seconds": {
+            "smith": 13.42,
+            "mo": 2.88,
+            "rdm_denom": 2.96,
+            "energy": 6.7,
+            "load": 1.16,
+            "fock": 1.044834,
+            "k2ext": 1.834121,
+            "cache": 0.147325,
+            "contractions": 0.6206,
+            "append": 0.284194,
+            "other": 0.077406,
+            "diagonalize": 1.742439,
+            "exec_q_sum": 5.407,
+            "solver_sum": 1.051,
+            "project_sum": 0.467,
+            "combine_sum": 0.579,
+            "wall": 15.18596937507391
+          }
+        }
+      },
+      "failed": 0
+    }
+  },
+  "failed": 0
+}

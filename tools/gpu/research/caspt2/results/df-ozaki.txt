@@ -1,0 +1,8 @@
+CASPT2_GPU_OZAKI mode=check backend=ozaki pairs=91 aux=173 width=91 calls=1 reuse=0 bytes=35453640 checked=1 failed=0 abs_fallback=0 max_abs=2.332624954556e-16 max_rel=3.866351949212e-16 native_ms=0.109568 ozaki_ms=154.374847 reason=none
+CASPT2_GPU_OZAKI mode=auto backend=fp64 pairs=91 aux=173 width=0 calls=0 reuse=0 bytes=0 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 native_ms=0.000000 ozaki_ms=0.000000 reason=small
+CASPT2_GPU_OZAKI mode=check backend=fp64 pairs=91 aux=173 width=91 calls=0 reuse=0 bytes=0 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 native_ms=0.000000 ozaki_ms=0.000000 reason=budget
+CASPT2_GPU_OZAKI mode=check backend=fp64 pairs=91 aux=173 width=91 calls=0 reuse=0 bytes=35453640 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 native_ms=0.000000 ozaki_ms=0.000000 reason=range
+CASPT2_GPU_OZAKI mode=check backend=ozaki pairs=4113 aux=513 width=1024 calls=6 reuse=3 bytes=226565128 checked=1 failed=0 abs_fallback=0 max_abs=1.820117972584e-14 max_rel=6.152666308958e-16 native_ms=20.384768 ozaki_ms=91.785698 reason=none
+CASPT2_GPU_OZAKI mode=auto backend=ozaki pairs=4113 aux=513 width=1024 calls=6 reuse=3 bytes=99619584 checked=1 failed=0 abs_fallback=0 max_abs=5.241734889353e-15 max_rel=7.548242101544e-16 native_ms=2.550784 ozaki_ms=0.489088 reason=none
+CASPT2_GPU_OZAKI mode=check backend=fp64 pairs=4113 aux=513 width=1024 calls=0 reuse=0 bytes=0 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 native_ms=0.000000 ozaki_ms=0.000000 reason=budget
+K2EXT_TEST checked=10 failed=0 abs_fallback=0 max_abs=1.820117972584e-14 max_rel=6.152666308959e-16 ozaki=3

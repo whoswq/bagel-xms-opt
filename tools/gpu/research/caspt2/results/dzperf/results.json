@@ -1,0 +1,1910 @@
+{
+  "tolerance_Eh": 1e-09,
+  "threshold": 1e-10,
+  "csf": true,
+  "repeat": 3,
+  "options": {
+    "gpu": {
+      "gpu_rdm": true,
+      "gpu_subspace": true
+    }
+  },
+  "cases": {
+    "dz": {
+      "reference": "old.0",
+      "runs": {
+        "old.0": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": null,
+            "det": [],
+            "gpu": []
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203985,
+            -538.8280821992141,
+            -538.7970299315019
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.16623601566959678,
+            0.177060036853959,
+            0.20811230456615704,
+            0.009057482292519126,
+            0.019881503476881335,
+            0.05093377118907938,
+            0.01082402118436221,
+            0.041876288896560254,
+            0.031052267712198045
+          ],
+          "seconds": {
+            "smith": 35.44,
+            "mo": 2.87,
+            "rdm_denom": 4.14,
+            "energy": 27.6,
+            "load": 1.15,
+            "exec_q_sum": 41.28,
+            "solver_sum": 20.444,
+            "project_sum": 10.128,
+            "combine_sum": 8.937,
+            "wall": 37.10252339951694
+          },
+          "converged": true,
+          "final_residuals": null,
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 18292900,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797835761291785211
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23896,
+                "mtime_ns": 1797835761264784665
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 181333416,
+                "mtime_ns": 1797835757395706416
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 37.10252339951694,
+            "log_bytes": 20152
+          }
+        },
+        "new.0": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "det": [],
+            "gpu": []
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203985,
+            -538.8280821992141,
+            -538.7970299315019
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.16623601566959678,
+            0.177060036853959,
+            0.20811230456615704,
+            0.009057482292519126,
+            0.019881503476881335,
+            0.05093377118907938,
+            0.01082402118436221,
+            0.041876288896560254,
+            0.031052267712198045
+          ],
+          "seconds": {
+            "smith": 32.26,
+            "mo": 2.82,
+            "rdm_denom": 4.08,
+            "energy": 24.55,
+            "load": 1.1,
+            "exec_q_sum": 34.123,
+            "solver_sum": 20.111,
+            "project_sum": 9.957,
+            "combine_sum": 8.756,
+            "wall": 33.94385244138539
+          },
+          "converged": true,
+          "final_residuals": [
+            2.1195156553551906e-11,
+            6.821158887185261e-11,
+            2.557950176620797e-11,
+            3.610525093106482e-11,
+            7.513483571384814e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 18463904,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797844774545397934
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797844774529397579
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242224200,
+                "mtime_ns": 1797844772139344444
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 33.94385244138539,
+            "log_bytes": 20577
+          }
+        },
+        "gpu.0": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              9,
+              9,
+              10,
+              10,
+              10
+            ],
+            "det": [],
+            "gpu": [
+              "CASPT2_GPU_RDM bra=0 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.206570 reason=none",
+              "CASPT2_GPU_RDM bra=3 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.283636 reason=none",
+              "CASPT2_GPU_RDM bra=1 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.371960 reason=none",
+              "CASPT2_GPU_RDM bra=2 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.454260 reason=none",
+              "CASPT2_GPU_RDM bra=4 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.282901 reason=none",
+              "CASPT2_GPU_SUBSPACE state=0 steps=9 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=1 steps=9 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=2 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=3 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=4 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00"
+            ]
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203986,
+            -538.8280821992141,
+            -538.797029931502
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.1662360156694831,
+            0.177060036853959,
+            0.20811230456604335,
+            0.009057482292405439,
+            0.019881503476881335,
+            0.05093377118896569,
+            0.010824021184475896,
+            0.041876288896560254,
+            0.031052267712084358
+          ],
+          "seconds": {
+            "smith": 25.2,
+            "mo": 2.76,
+            "rdm_denom": 2.93,
+            "energy": 18.72,
+            "load": 1.03,
+            "exec_q_sum": 36.202,
+            "solver_sum": 5.487,
+            "project_sum": 3.055,
+            "combine_sum": 1.005,
+            "wall": 26.873257951810956
+          },
+          "converged": true,
+          "final_residuals": [
+            2.119515655163183e-11,
+            6.821158887751475e-11,
+            2.5579501761233347e-11,
+            3.6105250922891397e-11,
+            7.513483566799253e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 17263432,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797844774545397934
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797844774529397579
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242224200,
+                "mtime_ns": 1797844772139344444
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 26.873257951810956,
+            "log_bytes": 22333
+          }
+        },
+        "new.1": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "det": [],
+            "gpu": []
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203985,
+            -538.8280821992141,
+            -538.7970299315019
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.16623601566959678,
+            0.177060036853959,
+            0.20811230456615704,
+            0.009057482292519126,
+            0.019881503476881335,
+            0.05093377118907938,
+            0.01082402118436221,
+            0.041876288896560254,
+            0.031052267712198045
+          ],
+          "seconds": {
+            "smith": 32.27,
+            "mo": 2.79,
+            "rdm_denom": 4.08,
+            "energy": 24.58,
+            "load": 1.02,
+            "exec_q_sum": 34.321,
+            "solver_sum": 20.114,
+            "project_sum": 10.029,
+            "combine_sum": 8.712,
+            "wall": 33.862748339772224
+          },
+          "converged": true,
+          "final_residuals": [
+            2.1195156553551906e-11,
+            6.821158887185261e-11,
+            2.557950176620797e-11,
+            3.610525093106482e-11,
+            7.513483571384814e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 18448652,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797844774545397934
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797844774529397579
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242224200,
+                "mtime_ns": 1797844772139344444
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 33.862748339772224,
+            "log_bytes": 20578
+          }
+        },
+        "gpu.1": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              9,
+              9,
+              10,
+              10,
+              10
+            ],
+            "det": [],
+            "gpu": [
+              "CASPT2_GPU_RDM bra=0 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.212996 reason=none",
+              "CASPT2_GPU_RDM bra=2 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.291416 reason=none",
+              "CASPT2_GPU_RDM bra=3 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.377883 reason=none",
+              "CASPT2_GPU_RDM bra=1 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.460569 reason=none",
+              "CASPT2_GPU_RDM bra=4 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.282952 reason=none",
+              "CASPT2_GPU_SUBSPACE state=0 steps=9 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=1 steps=9 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=2 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=3 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=4 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00"
+            ]
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203986,
+            -538.8280821992141,
+            -538.797029931502
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.1662360156694831,
+            0.177060036853959,
+            0.20811230456604335,
+            0.009057482292405439,
+            0.019881503476881335,
+            0.05093377118896569,
+            0.010824021184475896,
+            0.041876288896560254,
+            0.031052267712084358
+          ],
+          "seconds": {
+            "smith": 25.44,
+            "mo": 2.78,
+            "rdm_denom": 2.96,
+            "energy": 18.9,
+            "load": 1.09,
+            "exec_q_sum": 35.99,
+            "solver_sum": 5.589,
+            "project_sum": 3.13,
+            "combine_sum": 1.032,
+            "wall": 27.12734693661332
+          },
+          "converged": true,
+          "final_residuals": [
+            2.119515655163183e-11,
+            6.821158887751475e-11,
+            2.5579501761233347e-11,
+            3.6105250922891397e-11,
+            7.513483566799253e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 17244416,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797844774545397934
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797844774529397579
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242224200,
+                "mtime_ns": 1797844772139344444
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 27.12734693661332,
+            "log_bytes": 22333
+          }
+        },
+        "old.1": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": null,
+            "det": [],
+            "gpu": []
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203985,
+            -538.8280821992141,
+            -538.7970299315019
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.16623601566959678,
+            0.177060036853959,
+            0.20811230456615704,
+            0.009057482292519126,
+            0.019881503476881335,
+            0.05093377118907938,
+            0.01082402118436221,
+            0.041876288896560254,
+            0.031052267712198045
+          ],
+          "seconds": {
+            "smith": 34.78,
+            "mo": 2.76,
+            "rdm_denom": 4.13,
+            "energy": 27.07,
+            "load": 1.02,
+            "exec_q_sum": 40.489,
+            "solver_sum": 20.219,
+            "project_sum": 9.918,
+            "combine_sum": 8.925,
+            "wall": 36.29370532557368
+          },
+          "converged": true,
+          "final_residuals": null,
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 18306896,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797835761291785211
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23896,
+                "mtime_ns": 1797835761264784665
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 181333416,
+                "mtime_ns": 1797835757395706416
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 36.29370532557368,
+            "log_bytes": 20151
+          }
+        },
+        "gpu.2": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              9,
+              9,
+              10,
+              10,
+              10
+            ],
+            "det": [],
+            "gpu": [
+              "CASPT2_GPU_RDM bra=0 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.232495 reason=none",
+              "CASPT2_GPU_RDM bra=3 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.311339 reason=none",
+              "CASPT2_GPU_RDM bra=1 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.393910 reason=none",
+              "CASPT2_GPU_RDM bra=2 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.476929 reason=none",
+              "CASPT2_GPU_RDM bra=4 kets=3 rows=19404 panels=4 backend=cuda tile=2688 bytes=236412904 h2d=112968104 d2h=6248000 checked=0 failed=0 abs_fallback=0 max_abs=0.000000000000e+00 max_rel=0.000000000000e+00 seconds=0.280205 reason=none",
+              "CASPT2_GPU_SUBSPACE state=0 steps=9 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=1 steps=9 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=2 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=3 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00",
+              "CASPT2_GPU_SUBSPACE state=4 steps=10 bytes=3546312744 reason=none checked=0 failed=0 abs_fallback=0 max_abs=0.000000e+00"
+            ]
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203986,
+            -538.8280821992141,
+            -538.797029931502
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.1662360156694831,
+            0.177060036853959,
+            0.20811230456604335,
+            0.009057482292405439,
+            0.019881503476881335,
+            0.05093377118896569,
+            0.010824021184475896,
+            0.041876288896560254,
+            0.031052267712084358
+          ],
+          "seconds": {
+            "smith": 25.49,
+            "mo": 2.77,
+            "rdm_denom": 2.99,
+            "energy": 18.93,
+            "load": 1.07,
+            "exec_q_sum": 36.129,
+            "solver_sum": 5.518,
+            "project_sum": 3.1,
+            "combine_sum": 0.988,
+            "wall": 27.200009202584624
+          },
+          "converged": true,
+          "final_residuals": [
+            2.119515655163183e-11,
+            6.821158887751475e-11,
+            2.5579501761233347e-11,
+            3.6105250922891397e-11,
+            7.513483566799253e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 17243388,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797844774545397934
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797844774529397579
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242224200,
+                "mtime_ns": 1797844772139344444
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 27.200009202584624,
+            "log_bytes": 22333
+          }
+        },
+        "old.2": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": null,
+            "det": [],
+            "gpu": []
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203985,
+            -538.8280821992141,
+            -538.7970299315019
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.16623601566959678,
+            0.177060036853959,
+            0.20811230456615704,
+            0.009057482292519126,
+            0.019881503476881335,
+            0.05093377118907938,
+            0.01082402118436221,
+            0.041876288896560254,
+            0.031052267712198045
+          ],
+          "seconds": {
+            "smith": 34.64,
+            "mo": 2.8,
+            "rdm_denom": 4.2,
+            "energy": 26.85,
+            "load": 1.04,
+            "exec_q_sum": 40.313,
+            "solver_sum": 20.47,
+            "project_sum": 9.864,
+            "combine_sum": 9.229,
+            "wall": 36.16615670919418
+          },
+          "converged": true,
+          "final_residuals": null,
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 18288616,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797835761291785211
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23896,
+                "mtime_ns": 1797835761264784665
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 181333416,
+                "mtime_ns": 1797835757395706416
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 36.16615670919418,
+            "log_bytes": 20151
+          }
+        },
+        "new.2": {
+          "threads": 4,
+          "paths": {
+            "csf": true,
+            "schur": true,
+            "ortho": true,
+            "v2_source": true,
+            "fused": true,
+            "teams": [
+              4,
+              1
+            ],
+            "gpu_steps": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "det": [],
+            "gpu": []
+          },
+          "states_Eh": [
+            -539.0051422360681,
+            -538.847963702691,
+            -538.8389062203985,
+            -538.8280821992141,
+            -538.7970299315019
+          ],
+          "gaps_Eh": [
+            0.15717853337707766,
+            0.16623601566959678,
+            0.177060036853959,
+            0.20811230456615704,
+            0.009057482292519126,
+            0.019881503476881335,
+            0.05093377118907938,
+            0.01082402118436221,
+            0.041876288896560254,
+            0.031052267712198045
+          ],
+          "seconds": {
+            "smith": 32.35,
+            "mo": 2.81,
+            "rdm_denom": 4.08,
+            "energy": 24.65,
+            "load": 1.02,
+            "exec_q_sum": 34.254,
+            "solver_sum": 20.31,
+            "project_sum": 10.1,
+            "combine_sum": 8.82,
+            "wall": 33.93919417448342
+          },
+          "converged": true,
+          "final_residuals": [
+            2.1195156553551906e-11,
+            6.821158887185261e-11,
+            2.557950176620797e-11,
+            3.610525093106482e-11,
+            7.513483571384814e-11
+          ],
+          "iters": [
+            9,
+            9,
+            10,
+            10,
+            10
+          ],
+          "displayed_residuals": [
+            [
+              0.0005523,
+              5.52e-05,
+              7.7e-06,
+              1.1e-06,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005755,
+              5.86e-05,
+              8.5e-06,
+              1.3e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005514,
+              6.07e-05,
+              9.2e-06,
+              1.4e-06,
+              2e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005972,
+              8.02e-05,
+              1.5e-05,
+              2.4e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0005799,
+              7.37e-05,
+              1.27e-05,
+              2.2e-06,
+              3e-07,
+              1e-07,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "peak_kib": 18439096,
+          "metadata": {
+            "binary": [
+              {
+                "name": "BAGEL",
+                "bytes": 6309,
+                "mtime_ns": 1797844774545397934
+              },
+              {
+                "name": "BAGEL",
+                "bytes": 23888,
+                "mtime_ns": 1797844774529397579
+              },
+              {
+                "name": "libbagel.so",
+                "bytes": 242224200,
+                "mtime_ns": 1797844772139344444
+              }
+            ],
+            "archive": {
+              "name": "ref.archive",
+              "bytes": 5882517,
+              "mtime_ns": 1797834082524812014
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "settings": {
+              "OMP_NUM_THREADS": "4",
+              "MKL_NUM_THREADS": "4",
+              "OMP_PROC_BIND": "close",
+              "OMP_PLACES": "cores",
+              "CUDA_VISIBLE_DEVICES": "0"
+            },
+            "code": 0,
+            "wall": 33.93919417448342,
+            "log_bytes": 20578
+          }
+        }
+      },
+      "errors": [],
+      "comparisons": {
+        "new.0": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        },
+        "gpu.0": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13,
+            "abs_Eh": [
+              0.0,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        },
+        "new.1": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        },
+        "gpu.1": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13,
+            "abs_Eh": [
+              0.0,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        },
+        "old.1": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        },
+        "gpu.2": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13,
+            "abs_Eh": [
+              0.0,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13,
+              1.1368683772161603e-13,
+              0.0,
+              1.1368683772161603e-13
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        },
+        "old.2": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        },
+        "new.2": {
+          "states": {
+            "checked": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "gaps": {
+            "checked": 10,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0,
+            "abs_Eh": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "iterations": {
+            "common_unconverged_state_steps": 43,
+            "max_displayed_residual_difference": 0.0,
+            "states_Eh": null,
+            "gaps_Eh": null
+          }
+        }
+      },
+      "medians": {
+        "old": {
+          "samples": 3,
+          "seconds": {
+            "smith": 34.78,
+            "mo": 2.8,
+            "rdm_denom": 4.14,
+            "energy": 27.07,
+            "load": 1.04,
+            "exec_q_sum": 40.489,
+            "solver_sum": 20.444,
+            "project_sum": 9.918,
+            "combine_sum": 8.937,
+            "wall": 36.29370532557368
+          }
+        },
+        "new": {
+          "samples": 3,
+          "seconds": {
+            "smith": 32.27,
+            "mo": 2.81,
+            "rdm_denom": 4.08,
+            "energy": 24.58,
+            "load": 1.02,
+            "exec_q_sum": 34.254,
+            "solver_sum": 20.114,
+            "project_sum": 10.029,
+            "combine_sum": 8.756,
+            "wall": 33.93919417448342
+          }
+        },
+        "gpu": {
+          "samples": 3,
+          "seconds": {
+            "smith": 25.44,
+            "mo": 2.77,
+            "rdm_denom": 2.96,
+            "energy": 18.9,
+            "load": 1.07,
+            "exec_q_sum": 36.129,
+            "solver_sum": 5.518,
+            "project_sum": 3.1,
+            "combine_sum": 1.005,
+            "wall": 27.12734693661332
+          }
+        }
+      },
+      "failed": 0
+    }
+  },
+  "failed": 0
+}
