@@ -82,7 +82,7 @@ def table_path(folder):
     return Path(json.loads((folder / 'input.json').read_text())['bagel'][-1]['csf_table'])
 
 
-def read_run(folder, name, gpu, extrapolate=False):
+def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None):
     meta = json.loads((folder / 'metadata.json').read_text())
     end = json.loads((folder / 'exit.json').read_text())
     times = (folder / 'time.txt').read_text().split()
@@ -99,6 +99,8 @@ def read_run(folder, name, gpu, extrapolate=False):
         meta['legacy'] = True
     spec = json.loads(inp.read_text())
     require(isinstance(spec, dict) and 'bagel' in spec, 'Missing job specification')
+    if post_casscf is not None:
+        require(spec['bagel'] and spec['bagel'].pop() == post_casscf, 'Unexpected post-CASSCF job')
     mol, hf, guess, cas = spec['bagel']
     table = Path(cas['csf_table'])
     cas['csf_table'] = table.name
@@ -176,6 +178,14 @@ def read_run(folder, name, gpu, extrapolate=False):
         ns, solves = map(int, one(r'CUDA_CI rows=\d+ states=(\d+) solves=(\d+)', log))
         require(ns == n and solves > 0 and int(one(r'CUDA_CAS_HESSIAN steps=(\d+)', log)) == micros,
                 'Missing GPU CI or Hessian work')
+        # A downstream consumer can require host DF. A run with no raw
+        # transformations then has no raw ERI candidate to verify. Keep
+        # standalone acceptance strict and record the missing coverage.
+        if post_casscf is not None and 'CUDA_CAS_ERI' not in log:
+            hits = one(r'CUDA_CAS_RAW_HITS (\d+) rotations=(\d+) core=\d+ eri=(\d+) ', log)
+            require(hits == ('0', '0', '0'), 'Missing ERI audit on raw DF route')
+            run['eri'] = None
+            return run, steps
         # raw_methods.cuh checks the complete active tensor in the Frobenius norm.
         checked, norm, fallback, failed = one(
             r'CUDA_CAS_ERI checked=(\d+) .*norm_error=(\S+) abs_fallback=([01]) failed=([01])', log)

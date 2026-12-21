@@ -297,6 +297,23 @@ CUDA_CAS_ERI checked=1296 block=384 balanced=1 norm_error=2e-15 abs_fallback=0 f
         settings.write(folder / 'exit.json', dict(code=0, log_bytes=(folder / 'run.log').stat().st_size))
         return folder
 
+    def test_host_df_pipeline(self):
+        marker = 'CUDA_CAS_RAW_HITS 0 rotations=0 core=1 eri=0 staged=0'
+        folder = self.fixture('fulvene-gpu-1', old='CUDA_CAS_ERI', new=marker)
+        with self.assertRaises(ValueError):
+            audit.read_run(folder, 'fulvene', True)
+        spec = settings.job('fulvene', True, self.root)
+        task = dict(title='smith')
+        spec['bagel'].append(task)
+        (folder / 'input.json').write_text(json.dumps(spec))
+        self.assertIsNone(audit.read_run(folder, 'fulvene', True, post_casscf=task)[0]['eri'])
+        with self.assertRaises(ValueError):
+            audit.read_run(folder, 'fulvene', True, post_casscf=dict(title='other'))
+        path = folder / 'run.log'
+        path.write_text(path.read_text().replace('eri=0', 'eri=1'))
+        with self.assertRaisesRegex(ValueError, 'Missing ERI audit'):
+            audit.read_run(folder, 'fulvene', True, post_casscf=task)
+
     def test_profile_measure(self):
         self.fixture('fulvene-cpu')
         self.fixture('fulvene-gpu-1')

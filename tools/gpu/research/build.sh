@@ -78,6 +78,9 @@ else
   fi
 fi
 mapfile -t archives < <(find "$src" -name 'libbagel_*.a' ! -name libbagel_cuda.a | sort)
+# Let the linker extract any PT2 objects needed by this build. Explicit
+# diagnostic CI and CASSCF objects still take precedence over the archive.
+if [[ -f "$src/libbagel_cuda.a" ]]; then archives+=("$src/libbagel_cuda.a"); fi
 if [[ $kind == check_whitening ]]; then
   # Geometry supplies the CPU operands. The probe supplies its own CUDA kernels.
   "${CXX[@]}" "${CXXFLAGS[@]}" "${LDFLAGS[@]}" -o "$kind" "${main[@]}" "$src/.libs/static.o" \
@@ -85,4 +88,4 @@ if [[ $kind == check_whitening ]]; then
   exit
 fi
 "${CXX[@]}" "${CXXFLAGS[@]}" "${LDFLAGS[@]}" -o "$kind" "${main[@]}" "$src/.libs/static.o" \
-  "$src/cuda_df.o" "$src/cuda_integrals.o" "$src/cuda_scf.o" "$ci" -Wl,--start-group "${archives[@]}" "$backend" -Wl,--end-group "${LIBS[@]}"
+  "$src/cuda_df.o" "$src/cuda_integrals.o" "$src/cuda_scf.o" "$ci" -Wl,--start-group "$backend" "${archives[@]}" -Wl,--end-group "${LIBS[@]}"
