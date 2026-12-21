@@ -11,6 +11,7 @@
 
 - 评价数值算法时，先用[高精度点积](precision/README.md)核对算子，再看[第 0 步](rhf_initial.md)、[固定对称逆平方根](rhf_whitening.md)和[独立谱白化](metric_spectral.md)。[原生 FP64](rhf_native_fp64.json)提供性能和复现基线。
 - 比较 CASSCF 时，[ABCD 对照](casscf/abcd/README.md)分离起始轨道和白化的影响。[对称性与曲率](casscf/stability/README.md)检验解的等价性和局部稳定性。[活性空间研究](casscf/sa3/README.md)追踪态成分。TPE 适合的活性空间和平均态数仍需研究。
+- [XMS-CASPT2](caspt2/README.md)分别记录固定 CASSCF 归档的 PT2 耗时、从 RHF 起算的连续作业和算子检查。[最新对照](caspt2/DF.md)包含主机上传、设备交接和 Ozaki II。
 - [单卡性能基准](casscf/stable/README.md)集中维护八个体系的输入、收敛设置、计时和能量验收。构建与运行见 [CUDA 开发说明](../../../docs/gpu/casscf/INTERNALS.md)和[运行指南](../../../docs/gpu/REFERENCE.md)。
 
 下文保留早期 RHF 优化的配置和计时。各组 SCF 阈值、导出内容和度量算法有差别，不能跨表直接计算加速比。

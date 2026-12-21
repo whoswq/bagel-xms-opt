@@ -17,6 +17,8 @@
 | [CI 调度](../../src/multi/casscf/cuda/ci/plan.h)与多个矩阵表示 | 规模、内存和数值保护触发不同路径。单个小体系不足以覆盖 | 查看 `CUDA_CI_PLAN`、重启和回退，覆盖不同预算下的[计划测试](../../tools/gpu/research/casscf/checks/check_plan.cc) |
 | [精度选项](../../src/multi/casscf/cuda/options.h) | 自适应精度和试探向量的低精度路径有独立开关和[历史实验](../../tools/gpu/research/casscf/archive/adaptive_precision.md) | 在相同输入上分别强制 FP64 和候选路径，检查实际使用次数和终值 |
 | [CI 调参开关](../../src/multi/casscf/cuda/ci/tuning.h) | [噁唑脚本](../../tools/gpu/research/casscf/oxazole.sh)、[选项测试](../../tools/gpu/research/casscf/checks/check_options.cc)及诊断构建仍使用 | 待查能否把剩余诊断代码移出生产构建。须先对照普通和诊断构建的输入及输出 |
+| [PT2 双激发内核](../../src/pt2/cuda/csf_pairs.cuh) | [CASPT2](../../src/smith/caspt2/cuda/rdm.cu)按较大轨道对索引分组，[NEVPT2](../../src/pt2/nevpt2/cuda/gram.cu)按较小索引分组。两种三角存储顺序分别与对应主机程序匹配 | 运行[独立内核检查](../../tools/gpu/research/caspt2/check_cuda.sh)和[固定归档全量对照](../../tools/gpu/research/caspt2/DF.md#复现)，核对 RDM 面板计数和两个方向的投影 |
+| [XMS-CASPT2 常驻求解](../../src/smith/caspt2/resident_solver.h) | 主机保存原始右端，设备预算不足或重启失败时可恢复。直接交接的白化三角区保留到 [MO 变换](../../src/smith/moint.cc)结束 | 检查[设备选择与回退日志](caspt2/README.md)，分别复测低显存、隐藏设备和无 CUDA 构建 |
 | [历史探针](../../tools/gpu/research/build.sh) | 部分由脚本生成或仅在重放历史实验时链接 | 逐个检查生成入口、归档引用和可替代的复现命令 |
 
 首轮移除了曲率位移计算中从未读取的两个局部切片。ABCD 的分派生成器仍有 SA3 和稳定性研究调用，已修复它对旧 DF 检查语句的依赖，加入生成回归。CPU、CUDA、基准探针和独立 ABCD 程序均已重建。

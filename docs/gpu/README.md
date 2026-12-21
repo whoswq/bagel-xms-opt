@@ -15,6 +15,7 @@
 1. [任务入口](../../src/run_bagel.cc)读取 JSON。[RHF 任务检查](../../src/scf/hf/cuda/job.cc)决定输入是否满足单卡条件。普通输入走 CPU。
 2. GPU 计算积分和 Fock 矩阵。根据配置，密度更新、DIIS 与对角化可在主机或设备完成。收敛后的轨道可交给 [active_guess](../../examples/active_guess/README.md)。
 3. CASSCF 复用满足条件的 DF 缓冲区，或重新准备积分。主机控制宏迭代，设备加速张量收缩、CI 和轨道响应。日志中的实际选路决定该次运行覆盖了什么。
-4. 分开检查同一输入的算子、独立求解的收敛终值和耗时。短程跟踪只解释局部行为。
+4. 在启用 SMITH 的构建中，CASSCF 后可以直接接 [XMS-CASPT2 能量](caspt2/README.md)。可用 `smith_opt.reuse_df` 复用设备上的白化 DF 积分，由 GPU 构造 Fock 并生成四指标积分。默认沿用主机 DF。单卡支持 CSF 密度矩阵、四指标积分的 Gram 乘积、实数大分母求解，以及单右端 A1 Schur 消元和迭代子空间。
+5. 分开检查同一输入的算子、独立求解的收敛终值和耗时。短程跟踪只解释局部行为。
 
 [完整参数与构建参考](REFERENCE.md)保留原有英文接口细节。研究报告和数值记录随[实验工具](../../tools/gpu/research/README.md)维护。下一项工作见[开发计划](ROADMAP.md)。

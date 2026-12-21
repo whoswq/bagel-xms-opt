@@ -9,6 +9,7 @@
 | 如何从水分子开始跑基准 | [测试](TESTING.md) |
 | Martínez 和 Song 的哪些方法适用于当前程序 | [论文、算子和分阶段计时对照](LITERATURE.md) |
 | 哪些改动有实测依据 | [性能记录](PERFORMANCE.md) |
+| 轨道分母上传与后续微扰计算节省了多少时间 | [三例分母对照和独立的 XMS-CASPT2 计时](../../../tools/gpu/research/caspt2/BASELINE.md) |
 | 初态、白化或态序改变怎么办 | [研究记录与数据索引](../../../tools/gpu/research/casscf/README.md) |
 
 完整流程的当前结论见[状态](../STATUS.md)。只验证某次 Hessian 作用或少数宏步时，报告中须注明范围。

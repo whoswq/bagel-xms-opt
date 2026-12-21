@@ -248,6 +248,14 @@ Place `smith_opt` (`"smith_opt": { ... }`) either directly in the `"caspt2"` met
 | `share_solver_denom` | `bool` | `true` | `true` / `false` | Shares denominator structures across energy and lambda solves. |
 | `fused_linear_rm` | `bool` | `true` | `true` / `false` | Fused Linear-RM solver inner products and updates. |
 | `subspace_batch` | `bool` | `true` | `true` / `false` | Batches subspace Gram / overlap products in `CASPT2`. |
+| `gpu_subspace` | `bool` | `false` | `true` / `false` | Keep the A1 Schur energy solver basis on one device. Requires local storage, fused updates and a denominator view. The small dense solve stays on the CPU. |
+| `gpu_residual` | `bool` | `false` | `true` / `false` | Requires `gpu_subspace=true`. Enable FP64 K2ext Gram and large SS-SR denominator solves when eligible. Last-iteration energy mode also keeps single-RHS A1 Schur vectors, residuals and restarts on the GPU. Extra space enables device RHS assembly and back substitution. The original solver can restart each state from its host RHS. |
+| `gpu_rdm` | `bool` | `false` | `true` / `false` | Use FP64 GPU excitation panels and canonical three-pair Gram products for native singlet CSF batches. Reuse excitation tables and D/F inputs across bras when memory permits. Supply `ci_basis="csf"` and `csf_table` on the SMITH block. |
+| `gpu_df` | `bool` | `false` | `true` / `false` | Construct the three AO Fock matrices and transformed DF factors on the GPU for a local real CASPT2 energy. Pass the device factors directly to K2ext. |
+| `reuse_df` | `bool` | `false` | `true` / `false` | Implies `gpu_df`. Reuse the preceding GPU CASSCF whitened triangle for an adjacent compatible SMITH energy with automatic device memory selection. An archive job uploads host data. |
+| `ozaki` | `string` | `"off"` | `"off"`, `"auto"`, `"check"` | Optional GEMMul8 Ozaki II for K2ext with `gpu_df`, `reuse_df` or `gpu_residual`. Compare the complete Gram in check mode. Auto requires a verified, faster off-diagonal product and reuses the decision only for identical shapes. Keep FP64 fallback. |
+| `gpu_verify` | `bool` | `false` | `true` / `false` | Check full tensors against CPU references and reconstruct both symmetric matrices in each device denominator solve. Include small problems. Check the backend, comparison counts and failures in the log. |
+| `gpu_device_mib` | `int` | `0` | nonnegative MiB | Cap explicit device buffers in each CASPT2 phase. State teams share the cap for subspace and residual storage. Zero uses the free-memory limit. See [dispatch and fallback](../gpu/caspt2/README.md). |
 | `lambda_source` | `bool` | `true` | `true` / `false` | State-parallel mixed lambda source construction for SS-SR XMS-CASPT2. |
 | `projected_residual` | `bool` | `true` | `true` / `false` | Reuses projected residuals across lambda solves. |
 | `residual_cse` | `bool` | `true` | `true` / `false` | Common subexpression elimination in residual evaluation. |
@@ -281,7 +289,7 @@ Place `smith_opt` (`"smith_opt": { ... }`) either directly in the `"caspt2"` met
 | `dshift_rdm_cache_mb` | `double` | `1024.0` | finite, `>= 0.0` | Memory budget (MiB) for cached RDM intermediates in `dshift`. |
 | `direct_rdm4` | `bool` | `true` | `true` / `false` | Weighted direct 4-RDM contraction eliminating full 8-index 4-RDM storage where possible. |
 | `sssr_offdiag_rdm4` | `string` | `"f"` | `"f"`, `"full"`, `"check"` | Off-diagonal SS-SR 4-RDM contraction strategy (`"f"` contracts Fock-weighted 4-RDM directly). |
-| `sssr_offdiag_rdm4f` | `string` | `"diag_only"` | `"diag_only"`, `"full"`, `"check"` | Canonical 3-pair diagonal-only `RDM4F` evaluation (`"diag_only"` avoids unnecessary off-diagonal builds). |
+| `sssr_offdiag_rdm4f` | `string` | `"diag_only"` | `"diag_only"`, `"full"`, `"check"` | SS-SR determinant and native CSF batches keep transition RDM3 and skip off-diagonal RDM4F in `"diag_only"`. Determinants use the full batch for `"check"`. CSF compares canonical products with the full Gram. |
 | `fast_density_deci` | `string` / `bool` | `"true"` | `"true"`/`"1"`/`"on"`, `"false"`/`"0"`/`"off"`, `"check"` | Single-pass fused `den1 + vden1`, direct BLAS-3 tile-parallel `direct4` Phase-2 (`PT2_Den`), and zero-temp BLAS-3 `deci2q`/`deci3q` (`"check"` audits against legacy queues to `<= 1e-13`). |
 | `heff_deci3_fusion` | `bool` | `true` | `true` / `false` | Evaluates off-diagonal $H_{\text{eff}}(i \neq j)$ via `deci3(T_j)` and populates `DeciTCache` for downstream gradient/NACME reuse. |
 | `heff_deci3_check` | `bool` | `false` | `true` / `false` | Audits fused $H_{\text{eff}}(i \neq j)$ against reference `sourceq`. |
