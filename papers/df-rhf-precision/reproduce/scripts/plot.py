@@ -287,3 +287,58 @@ cutoff(r, 1e-10)
 r.set_ylabel(r"$|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|$ ($E_{\mathrm{h}}$)")
 r.legend(loc="upper center", ncol=3, fontsize=7.4, handlelength=.8, handletextpad=.4, columnspacing=.9)
 save(fig, "series")
+
+# Main text. Each connector joins two assessments of the same GPU output.
+fig = plt.figure(figsize=(7, 2.98))
+rows = data("benchmark")
+for i, (title, xlabel, key1, key2, lab, tol, lo, hi, ticks) in enumerate([
+    ("Converged RHF energy", r"$|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|$  ($E_{\mathrm{h}}$)",
+     "fp64_gap_Eh", "spec_gap_Eh", "Compensated spectral CPU", 1e-10, 2.5e-13, 4e-8, range(-12, -7, 2)),
+    ("Whitening product", r"Normalized distance  $d(O,Z)$", "d_native", "d_high",
+     "Binary128 sum", 1e-12, 1e-17, 2e-10, range(-16, -9, 2)),
+]):
+    ax = fig.add_axes([(.85 + i*3.16)/7, .54/2.98, 2.81/7, 1.73/2.98])
+    ax.set_title(("(a)  ", "(b)  ")[i] + title, loc="left", pad=25, fontweight="bold")
+    logaxis(ax, "x", lo, hi, ticks)
+    ax.set_ylim(4.54, -.54)
+    ax.set_yticks(range(5), labels=[r["label"] for r in rows] if i == 0 else [])
+    ax.set_xlabel(xlabel)
+    ax.axvline(tol, color=violet, ls=(0, (3, 2)), lw=1.05)
+    native, high = numbers(rows, key1), numbers(rows, key2)
+    if not all(lo < v < hi for v in native + high):
+        raise ValueError("Check limits of benchmark plot")
+    ax.hlines(range(5), high, native, color="#89979e", lw=1.35)
+    ax.plot(native, range(5), "s", ms=5.6, mew=1.45, color=orange, label="Native CPU")
+    ax.plot(high, range(5), "o", ms=5.8, mew=1.45, color=green, label=lab)
+    ax.legend(loc="lower left", bbox_to_anchor=(-.02, 1.025), borderaxespad=0, ncol=2,
+              fontsize=7.65, handlelength=1.0, handletextpad=.38, columnspacing=1.2)
+save(fig, "benchmark")
+
+fig, l, r = pair("Cancellation in each column", "Effect of the modulus count")
+rows = sorted(data("whitening"), key=lambda row: float(row["chi"]))
+x = numbers(rows, "chi")
+for key, color, symbol, name in [("cpu_fp64", orange, "s", "CPU FP64"),
+                                 ("ozaki18", green, "o", "Ozaki II, 18")]:
+    l.scatter(x, numbers(rows, key), marker=symbol, s=4, edgecolor=color, facecolor="none",
+              lw=.38, alpha=.7, rasterized=True)
+    l.plot([], [], symbol, color=color, label=name, ms=4)
+l.plot(x, numbers(rows, "scale"), ls="--", color="black", lw=.9, label=r"$u\chi_j$")
+logaxis(l, "x", 4, 7e5, range(1, 6))
+logaxis(l, "y", 3e-18, 5e-10, range(-17, -9, 2))
+l.set_xlabel(r"Cancellation ratio  $\chi_j$")
+l.set_ylabel("Relative column error")
+l.legend(loc="upper left", fontsize=7.25, handlelength=1.4, borderaxespad=.18, labelspacing=.28)
+for j, (name, color, mk) in enumerate(zip(data("benchmark"),
+        [blue, "#507d28", orange, violet, "#0c7576"], ["o", "^", "D", "v", "s"])):
+    vals = data("modulus_scan", case=name["case"])
+    at = [v + .22*(j-2) for v in numbers(vals, "moduli")]
+    r.plot(at, numbers(vals, "relative_to_gpu"), mk, ms=4.35, color=color, label=name["label"])
+r.axhline(1, color="black", ls="--", lw=.9)
+r.set_xlim(11.05, 20.95)
+r.set_xticks([12, 14, 16, 18, 20])
+logaxis(r, "y", 4e-7, 1.8e3, range(-6, 4, 2))
+r.set_ylabel("Error relative to GPU FP64")
+r.set_xlabel("Number of moduli")
+r.legend(loc="upper right", fontsize=7.15, ncol=2, handlelength=1, handletextpad=.32,
+         columnspacing=.55, borderaxespad=.16, labelspacing=.25)
+save(fig, "whitening")

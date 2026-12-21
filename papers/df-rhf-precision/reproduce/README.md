@@ -21,11 +21,11 @@ The analysis uses the Python standard library. The figures require NumPy and Mat
 
 A successful audit means the comparisons reproduced, including deliberately retained failing controls. It does not imply that every implementation passed.
 
-## Inputs
+## Earlier TPE runs and product samples
 
 * **molecules.json** contains the original structures, basis identifiers, dimensions, summary norms and counts. Both systems use BAGEL's aug-cc-pVDZ and aug-cc-pVDZ-JKFIT. The constructed tetraphenylethene monomer has 26 carbon and 20 hydrogen atoms. The original oxazole test covers the matrix product.
 * **columns.csv** contains the three deterministic strata for 32 anchors per molecule. AO indices start at zero. For anchor a = 1,...,32, nu = floor((n-1)a/32) and mu equals nu, nu-1 or floor(nu/2). Within a molecule all methods act on the same two binary64 operands. The reference R is the host binary128 product rounded to binary64. Each row retains the full column norms of R, the absolute product |M||b|, each result and its difference from R. The two original over_limit columns are dimensionless ratios, not binary flags. The article recalculates all decisions from norms.
-* **runs.json** stores 30 complete TPE runs. Energy is the reported binary64 total in Hartree, residual is the final commutator RMS and iterations includes the first occupied evaluation. Read scalar energies as binary64 before subtraction to recover the stored differences. The last digits of differences formed from truncated decimal strings can differ. Only the HF module timer is used for Table 3. The occupied-build timer already includes the verification work.
+* **runs.json** stores 30 complete TPE runs. Energy is the reported binary64 total in Hartree, residual is the final commutator RMS and iterations includes the first occupied evaluation. Read scalar energies as binary64 before subtraction to recover the stored differences. The last digits of differences formed from truncated decimal strings can differ. The archived module comparison uses only the HF timer. The occupied-build timer already includes the verification work.
 * **controls.json** retains the printed SCF trajectories as eight-decimal strings, the separate first-step probes and the high-resolution fixed-orbital electronic energies. Subtract the last pair using decimal arithmetic. The two raw-integral sources in order are CPU and GPU. In the first-step probes, tagpu and tam14 use FP64 whitening with 12 and 14 exchange moduli. taoz and taoz14 use 18-modulus whitening with the same respective exchange choices. tacpu and fix/tastable denote conventional and compensated CPU evaluations.
 * **metric.json** retains the host Gram comparisons and independent whitening checks. cpuMM, gpuSYRK, gpu18 and gpu20 share fixed CPU eigenpairs. cpuVD and gpuVD use uncorrected CPU and GPU factors on CPU integrals. factors.bin denotes the two-step refined GPU factor on CPU integrals. device-residual is the corresponding check on GPU integrals. These are labels, not binary files in this collection.
 * **setup.json** records hardware, settings, the nine interleaved panel timings and two scalar results from the archived reports. The approximate largest eigenvalue is from the spectral metric report. The frozen-orbital total energy is from the initial-energy investigation. GPU options describe the native run, while gpu_base gives the base options to which the spectral overrides were applied.
@@ -71,46 +71,50 @@ In pairs.csv each difference is the right endpoint minus the left, evaluated in 
 | v1/s18, v1/ondev | Unrefined GPU spectral diagnostics on three CPU cores using the CPU and GPU metrics, respectively. Both are excluded from timings |
 | test-gplain, test-cdirect, test-gdirect | Additional diagnostic substitutions excluded from the main timing comparisons |
 
-## Outputs and acceptance criteria
+## Where to find each result
 
-| Paper item | Files under results |
+| Paper item | Files and comparisons |
 |---|---|
-| Figure 1 | sweep.csv, reference_bounds.csv, reference_counts.csv and comparisons.csv |
-| Figure 2 | column_errors.csv, normalized.csv and rounding.csv |
-| Figure 3 and Table 2 | methods.csv and methods.tex |
-| Figure 4 | defects.csv and paths.csv, with gram.csv for the fixed-eigenpair control |
-| Figure 5 | trajectories.csv and diagnostics.csv |
-| Figure 6 | series.csv, with pairs.csv and steps.csv for individual comparisons |
-| Table 1 | Molecular settings in inputs/series.json and inputs/setup.json |
-| Table 3 | calculations.csv and scf.tex |
-| Table 4 | Absolute differences from checks.json (shift) and comparisons.csv (abs_Eh), in the order below |
-| Table 5 | products.csv, products.tex and resolution.csv |
-| Table 6 | series.csv and series.tex |
-| Other reported differences, timings and conditioning | checks.json |
+| Table 1 | Molecular inputs and dimensions in inputs/series.json, with column counts in results/products.csv |
+| Figure 1 and Table 2 | results/benchmark.csv and benchmark.tex. The same GPU output is used on both sides of each comparison. |
+| Figure 2 | results/whitening.csv for the nonzero columns and modulus_scan.csv for the five blocks |
+| Table 3 | results/products.csv and products.tex, with direct distances to the two native outputs |
+| Table 4 | results/comparisons.csv and crosscheck.tex from the separate TPE controls below |
+| Section 4.4 and Table 5 | results/series.csv, series.tex, pairs.csv and steps.csv |
+| Appendix A | results/resolution.csv and the H_bound_rel_est and min_ratio_est columns of whitening.csv |
+| Appendices B and C | inputs/series.json, results/series.csv and steps.csv |
+
+### Figure 1 and Table 2
+
+For each system, take the record named by gpu_key in benchmark.csv. Subtract each of the CPU endpoints at the indicated CPU thread count from this same verified GPU energy. The native CPU uses symmetric whitening. The compensated spectral CPU uses the unrefined factor. The separate refined CPU serves as a sensitivity check. All residuals must be below 1e-10. A gap above 1e-10 Hartree fails the comparison. The ratio is the native gap divided by the spectral gap, computed before formatting. It measures the change in agreement between implementations. No reference energy has a known absolute error.
+
+In pairs.csv, gpu_vs_cpu_fp64 and spectral are the two comparisons in Figure 1(a). The both_refined pair replaces only the CPU factor by the refined version. The native pair compares native CPU with native GPU and thus uses a different GPU result. The eight-thread Nap/aT checks use gpu_vs_cpu_fp64_8, spec_8_gpu and corr_8_gpu.
+
+In Figure 1(b), keep the computed 18-modulus product O fixed. For each comparator Z, compute d = ||O - Z|| / max(1, ||O||, ||Z||) in the Frobenius norm. In benchmark.csv, d_native uses the directly measured distance to native CPU FP64 and d_high uses the distance to the unrounded binary128 sum H. The threshold is 1e-12. The script checks both decisions against the independently aggregated block tests from products.py.
+
+### Figure 2 and Table 3
+
+In whitening.csv, chi and the three column errors use the norm of H as the denominator. The scale is chi times the binary64 unit roundoff. The ratio estimate in Appendix A uses the smaller of the two native column errors in the numerator before subtracting the estimated accumulation bound. The modulus scan divides each block error by the native GPU block error for the same operands. Each primary AO pair enters once. There are 14,096 columns with three zeros, so the scatter plot has 14,093 rows.
+
+The TPE block in Table 3 uses four host threads and directly measured distances. With O held fixed, native CPU and GPU references reject 46 and 45 columns, respectively. Those counts differ from the comparison of the earlier TPE sample with its two native outputs in the archived reference plot.
 
 ### Table 4 source records
 
-The table quotes archived differences rounded for display. The first three rows compare GPU calculations. Only the first row supplies identical scaled CPU eigenvectors to both reconstruction algorithms.
+Each row uses one fixed GPU endpoint from the earlier TPE series in inputs/runs.json. In comparisons.csv select gpu or device in the gpu field for the symmetric or spectral row, respectively. The three CPU columns are cpu, compensated and spectral in that order. The first launch supplies the reported energy. The spectral GPU run in this control used eight host threads. Its difference of 6.82e-12 Hartree from the spectral CPU belongs to a separate experiment from the 5.46e-12 Hartree in Table 2.
 
-| Comparison | Record |
+The single reconstruction substitution uses the cpum to test-cplain entry of checks.json under shift. The eigenvectors and subsequent SCF procedure are fixed. The two matrix checks are cpuMM and gpu20 in gram.csv.
+
+## Additional diagnostics retained in the archive
+
+The six additional plots are provided for comparison with earlier analyses and are excluded from the manuscript source archive. Each has PDF and PNG versions.
+
+| Plot | Data in results |
 |---|---|
-| Reconstruction at fixed CPU eigenvectors | checks.json, cpum to test-cplain |
-| Reconstruction with a GPU eigensolver | checks.json, g18 to g20 |
-| Source of the metric for refined GPU whitening | checks.json, shared-1 to device-1 |
-| Symmetric pair sharing the CPU factor | comparisons.csv, gpu / compensated |
-| CPU switch to spectral whitening | checks.json, compensated to spectral |
-| GPU switch to spectral whitening | checks.json, gpu to device-1 |
-| Independent native pair | comparisons.csv, native / cpu |
-| Independent spectral pair | comparisons.csv, device / spectral |
+| reference | sweep.csv, reference_bounds.csv, reference_counts.csv and comparisons.csv |
+| cancellation | column_errors.csv, normalized.csv and rounding.csv |
+| moduli | methods.csv and methods.tex |
+| metric | defects.csv, paths.csv and gram.csv |
+| trajectory | trajectories.csv and diagnostics.csv |
+| series | series.csv, pairs.csv and steps.csv. The native CPU vs native GPU comparison here changes both implementations relative to the spectral pair. |
 
-### Interpreting the original tests
-
-Figure 1(a) compares the 18-modulus output with each reference. Table 2 compares each method with R. The identical TPE rejection counts for the two comparisons at t = 1e-12 have different meanings. For Table 2, divide the absolute bound rho in rounding.csv by the Frobenius norm of R to obtain the relative reference scale. Zero recorded distance to R does not prove an exact real product.
-
-The operator tolerance is t times the larger of 1 and the two output norms, with t = 1e-12 except in the sweep. The sweep holds the 18-modulus output fixed and varies the reference and t. Against either native result, the lower and upper bounds for the distance are the absolute difference and sum of the two distances to R. A column is certainly rejected when its lower bound exceeds the threshold, and certainly accepted when its upper bound does not exceed the threshold. The script requires the minimum and maximum rejection counts to coincide at every plotted point. For R the distance is measured directly. No assumption on the directions of the error vectors is needed.
-
-The relative Frobenius error in methods.csv divides by the reference norm. The max_column field is an absolute Euclidean distance. The relative column errors in Figure 2 are in column_errors.csv. The acceptance test uses both norms. The failed field counts violations. The abs_fallback field counts tests passing only through the absolute floor. Matrix decisions apply to the entire sampled block. Column decisions include zeros. Ratios and medians omit zero reference columns. The wins field counts nonzero columns for which a method beats both native errors strictly. The rounding estimates use the analytic model in Appendix A and measured finite-precision norms.
-
-Converged energies are accepted only for finite results with residual below 1e-10 and absolute difference at most 1e-10 Hartree. abs_fallback is always zero for this test. The first 22 steps use a separate diagnostic threshold of max(1e-10 max(|a|, |b|), 1e-12) in Hartree. The uncertainty flag reflects the 1e-8 Hartree printing resolution for a difference. The historical trajectory is a supplementary control. It is excluded from Figure 5 and its ambiguous flags have no bearing on energy acceptance.
-
-The 96 TPE columns do not form a random sample. Counts apply only to the sampled matrices. A close pair of independently converged energies cannot certify the exact energy. Only the matrix-product experiment has a binary128 accumulation reference.
+The earlier reference sweep uses columns.csv and the rounded reference R. For a native result N the distance from O to N lies between the absolute difference and sum of their distances to R. The decision is accepted only when these bounds determine the same outcome. In this earlier TPE sample both native comparators reject 45 columns at 1e-12. Zero distance to R alone cannot establish an exact product. The first-step probes, timing data and occupied-space comparisons remain in checks.json. The original SCF table is in calculations.csv and scf.tex.

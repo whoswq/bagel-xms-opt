@@ -4,6 +4,7 @@ from decimal import Decimal
 import json
 from math import isfinite
 from pathlib import Path
+import products
 
 root = Path(__file__).resolve().parents[1]
 results = root / "results"
@@ -73,6 +74,7 @@ for key, a in runs.items():
           abs(a["steps"][-1]-a["energy"]) <= 5.1e-9, key)
 
 energy_rows = []
+energy_gaps = {}
 for case, label in labels.items():
     group = {k.split("-", 1)[1]: v for k, v in runs.items() if k.startswith(case + "-")}
     threads = "8" if case == "tpe" else "4"
@@ -91,8 +93,23 @@ for case, label in labels.items():
         for idx in (2, 3):
             compare(case, f"{backend}_repeat{idx}", backend, f"{backend}-{idx}")
     native = compare(case, "native", raw, "native")
+    # The native/native comparison changes both implementations. The next
+    # three differences use exactly the same GPU endpoint within each case.
+    baseline = compare(case, "gpu_vs_cpu_fp64", raw, "gpu")
     spectral = compare(case, "spectral", spec, "gpu")
     both = compare(case, "both_refined", corr, "gpu")
+    g = group["gpu"]
+    check(g["moduli"] == "18/12/12" and g["verify_moduli"] == 14 and
+          g["metric"]["method"] == "spectral" and g["metric"]["source"] == "cuda", case)
+    check(all(group[name]["threads"] == int(threads) for name in (raw, spec, corr)), case)
+    check(abs(spectral) < abs(baseline) and abs(both) < abs(baseline), case)
+    energy_gaps[case] = dict(
+        gpu_key=case + "-gpu", cpu_threads=int(threads), gpu_Eh=g["energy"],
+        cpu_fp64_Eh=group[raw]["energy"], cpu_spec_Eh=group[spec]["energy"],
+        cpu_refined_Eh=group[corr]["energy"], fp64_gap_Eh=abs(baseline),
+        spec_gap_Eh=abs(spectral), refined_gap_Eh=abs(both),
+        gap_ratio=abs(baseline/spectral), fp64_failed=int(abs(baseline) > 1e-10),
+        spec_failed=int(abs(spectral) > 1e-10), refined_failed=int(abs(both) > 1e-10))
     cpu_update = compare(case, "cpu_update", spec, corr)
     gpu_update = compare(case, "gpu_update", "ref0", "refauto")
     compare(case, "gpu_one_update", "ref0", "ref1")
@@ -100,6 +117,7 @@ for case, label in labels.items():
     exchange = compare(case, "exchange14", "gpu", "g14")
     projection = compare(case, "projection20", "gpu", "g20")
     if case == "nap":
+        compare(case, "gpu_vs_cpu_fp64_8", "cpu8", "gpu")
         for path in ("cpu", "spec", "corr"):
             compare(case, path + "_threads", path + "4", path + "8")
             compare(case, path + "_8_gpu", path + "8", "native" if path == "cpu" else "gpu")
@@ -145,12 +163,41 @@ with (results / "products.csv").open() as f:
     cols = {(r["case"], r["method"]): r for r in csv.DictReader(f)}
 product_rows = []
 resolution = []
+benchmarks, benchmark_rows, columns, scan = [], [], [], []
 for case, label in labels.items():
     cpu, gpu, oz, high = [cols[case, m] for m in ("cpu_fp64", "gpu_fp64", "ozaki18", "ozaki20")]
     check(int(oz["n"]) == runs[case + "-gpu"]["n"], case)
     check(oz["H_wins"] == oz["nonzero"] and int(oz["H_failed"]) == 0, case)
     q = runs[case + "-gpu"]["aux"]
     u = (q - 1) * 2.0**-113
+    # Normalize each distance using both norms as in the paper.
+    d_native = float(cpu["direct_abs"]) / max(1., float(oz["Y_norm"]), float(cpu["Y_norm"]))
+    d_high = float(oz["H_abs"]) / max(1., float(oz["Y_norm"]), float(oz["H_norm"]))
+    check((d_native <= 1e-12) == bool(int(cpu["direct_matrix_passed"])), case)
+    check((d_high <= 1e-12) == bool(int(oz["H_matrix_passed"])), case)
+    gaps = energy_gaps[case]
+    benchmarks.append(dict(case=case, label=label, d_native=d_native, d_high=d_high, **gaps))
+    benchmark_rows.append([label, '$' + format(gaps["gpu_Eh"], ".14f") + '$',
+                           sci(gaps["fp64_gap_Eh"]), sci(gaps["spec_gap_Eh"]),
+                           format(gaps["gap_ratio"], ".1f" if gaps["gap_ratio"] < 100 else ".0f")])
+    for count in range(12, 21, 2):
+        method = cols[case, "ozaki" + str(count)]
+        scan.append(dict(case=case, label=label, moduli=count, H_rel=method["H_rel"],
+                         relative_to_gpu=float(method["H_rel"])/float(gpu["H_rel"])))
+    n, mode = products.CASES[case]
+    panel = products.load(root / "inputs/products" / (case + ".csv.gz"), n, mode)
+    for i, (mu, nu) in enumerate(products.pairs(n, mode)):
+        h = panel["high_norm"][i]
+        if not h:
+            continue
+        chi = panel["absolute_product_norm"][i] / h
+        bound = u/(1-u)*chi
+        errors = {m: panel[m + "_high_error"][i]/h for m in ("cpu_fp64", "gpu_fp64", "ozaki18")}
+        # Triangle inequality with the estimated accumulation bound for H.
+        lower = (min(errors["cpu_fp64"], errors["gpu_fp64"]) - bound)/(errors["ozaki18"] + bound)
+        check(lower > 1, f"Unresolved column {case} {mu} {nu}")
+        columns.append(dict(case=case, mu=mu, nu=nu, chi=chi, scale=2.0**-53*chi,
+                            **errors, H_bound_rel_est=bound, min_ratio_est=lower))
     resolution.append(dict(case=case, q=q, chi_F=float(oz["chi_F"]),
                            H_bound_rel_est=u / (1-u) * float(oz["chi_F"]),
                            rounding_rel=float(oz["rounding_rel"]),
@@ -161,4 +208,18 @@ for case, label in labels.items():
                         + [cpu["direct_failed"], gpu["direct_failed"]])
 table("products", product_rows)
 write("resolution", resolution)
+check(len(columns) == sum(int(cols[c, "ozaki18"]["nonzero"]) for c in labels), "Column coverage")
+check([b["case"] for b in benchmarks if b["fp64_failed"]] == ["napdz", "nap", "tpe"],
+      "Recheck the reference-dependent decisions")
+check(not any(b["spec_failed"] or b["refined_failed"] for b in benchmarks), "Spectral comparison")
+write("benchmark", benchmarks)
+table("benchmark", benchmark_rows)
+write("whitening", columns)
+write("modulus_scan", scan)
+
+# Separate, earlier TPE controls. Keep each GPU energy fixed along its row.
+with (results / "comparisons.csv").open() as f:
+    earlier = {(r["gpu"], r["cpu"]): float(r["abs_Eh"]) for r in csv.DictReader(f)}
+table("crosscheck", [[label] + [sci(earlier[k, x]) for x in ("cpu", "compensated", "spectral")]
+                     for label, k in (("Symmetric", "gpu"), ("Spectral", "device"))])
 print(f"Verified {len(runs)} SCF records, {len(pairs)} comparisons and {len(trace)} steps.")

@@ -1,4 +1,6 @@
 README.md
+figures/benchmark.pdf
+figures/benchmark.png
 figures/cancellation.pdf
 figures/cancellation.png
 figures/metric.pdf
@@ -11,6 +13,8 @@ figures/series.pdf
 figures/series.png
 figures/trajectory.pdf
 figures/trajectory.png
+figures/whitening.pdf
+figures/whitening.png
 inputs/Oxazole.xyz
 inputs/TPE.xyz
 inputs/columns.csv
@@ -30,15 +34,19 @@ inputs/setup.json
 inputs/sources.json
 inputs/subspaces.json
 requirements.txt
+results/benchmark.csv
+results/benchmark.tex
 results/calculations.csv
 results/checks.json
 results/column_errors.csv
 results/comparisons.csv
+results/crosscheck.tex
 results/defects.csv
 results/diagnostics.csv
 results/gram.csv
 results/methods.csv
 results/methods.tex
+results/modulus_scan.csv
 results/normalized.csv
 results/pairs.csv
 results/paths.csv
@@ -54,6 +62,7 @@ results/series.tex
 results/steps.csv
 results/sweep.csv
 results/trajectories.csv
+results/whitening.csv
 scripts/analyze.py
 scripts/plot.py
 scripts/products.py

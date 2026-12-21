@@ -14,7 +14,8 @@ import zipfile
 root = Path(__file__).resolve().parent
 rep = root / "reproduce"
 build = root / "build"
-figs = ["reference", "cancellation", "moduli", "metric", "trajectory", "series"]
+paper_figs = ["benchmark", "whitening"]
+figs = paper_figs + ["reference", "cancellation", "moduli", "metric", "trajectory", "series"]
 article = "df-rhf-precision.pdf"
 source = "arxiv-source.tar.gz"
 bundle = "reproduction.zip"
@@ -55,8 +56,8 @@ def public_bytes(p):
 
 def pack(*, paper_only):
     names = ["main.tex", "references.bib", "main.bbl"]
-    names += ["reproduce/results/" + k + ".tex" for k in ("methods", "scf", "series", "products")]
-    names += ["reproduce/figures/" + k + ".pdf" for k in figs]
+    names += ["reproduce/results/" + k + ".tex" for k in ("benchmark", "products", "crosscheck", "series")]
+    names += ["reproduce/figures/" + k + ".pdf" for k in paper_figs]
     with gzip.GzipFile(filename=str(build / source), mode="wb", mtime=0) as gz:
         with tarfile.open(mode="w", fileobj=gz) as tf:
             for name in names:
