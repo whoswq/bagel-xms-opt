@@ -2,7 +2,7 @@
 import csv
 from decimal import Decimal
 import json
-from math import hypot, isclose, isfinite, sqrt
+from math import hypot, isclose, isfinite, prod, sqrt
 from pathlib import Path
 from statistics import median
 import products
@@ -16,6 +16,9 @@ runs = data["runs"]
 trace = []
 pairs = []
 controls = []
+# Real INT8 prefixes in GEMMul8 3.5.7, src/oz2/common/table.hpp.
+MODULI = (256, 255, 253, 251, 247, 241, 239, 233, 229, 227,
+          223, 217, 211, 199, 197, 193, 191, 181, 179, 173)
 
 
 def check(ok, what):
@@ -59,9 +62,43 @@ def triangle_counts(case, method, panel):
         reject, accept = abs(en - eo) > t, en + eo <= t
         check(reject or accept, f"Unresolved distance {case} {method} {i}")
         check(reject == (panel[method + "_vs_ozaki18"][i] > t), f"Direct distance {case} {method} {i}")
+        if case == "tpe" and method == "gpu_fp64":
+            # Same indices for the two sets of 45 rejections, despite different comparators.
+            t_high = products.TOL * max(1., panel[method + "_norm"][i], panel["high_norm"][i])
+            check(reject == (en > t_high), f"TPE GPU vs H decision at column {i}")
         rejected += reject
         accepted += accept
     return dict(lower_reject=rejected, upper_accept=accepted)
+
+
+def modulus_scan(case, label, panel, nonzero, cols, gamma):
+    """Compare errors before rounding H. T is the ideal fast-mode scaling limit."""
+    cpu, gpu = (panel[m + "_high_error"] for m in products.NATIVE)
+    rho = [gamma * a for a in panel["absolute_product_norm"]]
+    for count in range(12, 21, 2):
+        method = f"ozaki{count}"
+        row = cols[case, method]
+        e = panel[method + "_high_error"]
+        smaller = sum(e[i] < min(cpu[i], gpu[i]) for i in nonzero)
+        larger = sum(e[i] > max(cpu[i], gpu[i]) for i in nonzero)
+        tied = sum(e[i] in (cpu[i], gpu[i]) for i in nonzero)
+        check(smaller == int(row["H_wins"]), (case, method, "ordering"))
+        lower = min((min(cpu[i], gpu[i]) - rho[i]) / (e[i] + rho[i]) for i in nonzero)
+        if count >= 16:
+            check(lower > 1 and int(row["H_failed"]) == 0, (case, method, "resolution"))
+        if count == 12:
+            check(larger == len(nonzero), (case, method, "ordering"))
+        limit = prod(MODULI[:count]) - 1
+        scale_gain = block_gain = ""
+        if count < 20:
+            scale_gain = sqrt((prod(MODULI[:count+2]) - 1) / limit)
+            block_gain = float(row["H_rel"]) / float(cols[case, f"ozaki{count+2}"]["H_rel"])
+        yield dict(case=case, label=label, moduli=count, H_rel=row["H_rel"],
+                   relative_to_gpu=float(row["H_rel"])/float(cols[case, "gpu_fp64"]["H_rel"]),
+                   nonzero=len(nonzero), smaller_both=smaller, larger_both=larger,
+                   between=len(nonzero)-smaller-larger-tied, tied=tied, H_failed=row["H_failed"],
+                   min_ratio_est=lower, ideal_T=sqrt(limit / 2),
+                   ideal_scale_gain=scale_gain, measured_block_gain=block_gain)
 
 
 def exact_step_scale(rank, s):
@@ -125,6 +162,8 @@ for case, label in labels.items():
     spectral = compare(case, "spectral", spec, "gpu")
     both = compare(case, "both_refined", corr, "gpu")
     g = group["gpu"]
+    check(g["threads"] == 4 and rank == g["aux"] - (2 if case == "tpe" else 0), case)
+    check(g["metric"]["cutoff"] == (1e-10 if case == "nap" else 1e-8), case)
     check(g["moduli"] == "18/12/12" and g["verify_moduli"] == 14 and
           g["metric"]["method"] == "spectral" and g["metric"]["source"] == "cuda", case)
     check(all(group[name]["threads"] == int(threads) for name in (raw, spec, corr)), case)
@@ -157,7 +196,7 @@ for case, label in labels.items():
     check(ex["after_converged"] and ex["iteration"] == auto["iterations"] - 1, case)
     check(ex["after_energy"] == auto["energy"] and ex["after_residual"] == auto["residual"], case)
     check(ex["before_residual"] < 1e-10 and gpu[-1]["residual"] <= 1e-12, case)
-    check(cpu[-1]["relative"] <= 1e-12, case)
+    check(cpu[-1]["internal"] <= 1e-12 and cpu[-1]["relative"] < 1e-12, case)
     check([s["residual"] for s in gpu[:2]] ==
           [group[k]["refinement"][-1]["residual"] for k in ("ref0", "ref1")], case)
     switch = ex["after_energy"] - ex["before_energy"]
@@ -172,6 +211,7 @@ for case, label in labels.items():
     controls.append(dict(case=case, label=label, rank=rank, iterations=auto["iterations"],
                          max_residual=max(v["residual"] for v in group.values()),
                          cpu_before=cpu[0]["relative"], cpu_after=cpu[-1]["relative"],
+                         cpu_internal_after=cpu[-1]["internal"],
                          gpu_before=gpu[0]["residual"], gpu_one=gpu[1]["residual"],
                          gpu_after=gpu[-1]["residual"],
                          exact_step1_est=exact_step_scale(rank, gpu[0]["residual"]),
@@ -212,14 +252,11 @@ for case, label in labels.items():
     benchmark_rows.append([label, '$' + format(gaps["gpu_Eh"], ".14f") + '$',
                            sci(gaps["fp64_gap_Eh"]), sci(gaps["spec_gap_Eh"]),
                            format(gaps["gap_ratio"], ".1f" if gaps["gap_ratio"] < 100 else ".0f")])
-    for count in range(12, 21, 2):
-        method = cols[case, "ozaki" + str(count)]
-        scan.append(dict(case=case, label=label, moduli=count, H_rel=method["H_rel"],
-                         relative_to_gpu=float(method["H_rel"])/float(gpu["H_rel"])))
     n, mode = products.CASES[case]
     panel = products.load(root / "inputs/products" / (case + ".csv.gz"), n, mode)
     hnorm, absolute = panel["high_norm"], panel["absolute_product_norm"]
     nonzero = [i for i, h in enumerate(hnorm) if h]
+    scan.extend(modulus_scan(case, label, panel, nonzero, cols, u/(1-u)))
     diagonal = [i for i, (mu, nu) in enumerate(products.pairs(n, mode)) if mu == nu]
     scale_F = unit * float(oz["chi_F"])
     for method, pool in pooled.items():

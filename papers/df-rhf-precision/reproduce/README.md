@@ -38,7 +38,7 @@ The new calculations are independent of the original measurements. The labels ox
 
 The files under **inputs/products** store seven measured panels as compressed text. The two complete oxazole panels count each pair once. The other panels use 32 anchors each. The four-thread data for the five systems are the primary comparison. The additional ox1 and ox4 panels use one and four threads, respectively, to prepare and evaluate a separate 96-column test. The analysis also selects the matching 96 rows directly from the complete ox panel as ox96. These controls are excluded from the pooled column count.
 
-Each row includes the norm of the sequential binary128 sum H, its binary64 rounding R, their distance and the norm of the absolute product. Differences are formed in binary128 before accumulating squared norms in long double. The fields ending in _high_error and _error measure Euclidean distances to H and R, respectively. The two _vs_ozaki18 fields store the measured distances to the 18-modulus result. The analysis checks the pair order, finite norms, triangle inequalities and nearest-rounding condition. See the docstring of products.py for the output fields. In resolution.csv the gains are ratios of distances at 18 and 20 moduli. The estimated relative uncertainty of H uses the second term in Appendix A. The excess at 20 moduli is the ratio of its distance to H to the rounding distance, minus one.
+Each row includes the norm of the sequential binary128 sum H, its binary64 rounding R, their distance and the norm of the absolute product. Differences are formed in binary128 before accumulating squared norms in long double. The fields ending in _high_error and _error measure Euclidean distances to H and R, respectively. The two _vs_ozaki18 fields store the measured distances to the 18-modulus result. The analysis checks the pair order, finite norms, triangle inequalities and nearest-rounding condition. See the docstring of products.py for the output fields. In resolution.csv the gains are ratios of distances at 18 and 20 moduli. The estimated relative uncertainty of H uses Eq. (17) in Appendix A. The excess at 20 moduli is the ratio of its distance to H to the rounding distance, minus one.
 
 **series.json** contains 77 converged records with the same SCF settings as setup.json. One MPI rank used four host threads on the GPU. CPU suffixes indicate the number of OpenMP and MKL threads. The native CPU used a CPU build. Both CPU spectral diagnostics ran on the host, linked to the CUDA build. The GPU paths used the device metric. The two research diagnostics for refinement were separate executables. All energies are in Hartree.
 
@@ -81,8 +81,8 @@ In pairs.csv each difference is the right endpoint minus the left, evaluated in 
 | Table 3 | results/products.csv, products.tex and scales.csv, with the cancellation scale and the two native comparisons |
 | Table 4 | results/comparisons.csv and crosscheck.tex from the separate TPE controls below |
 | Section 4.4 and Table 5 | results/series.csv, series.tex, pairs.csv and steps.csv |
-| Appendix A | results/resolution.csv and the H_bound_rel_est and min_ratio_est columns of whitening.csv |
-| Appendices B and C | inputs/series.json, results/series.csv and steps.csv |
+| Appendix A | results/resolution.csv, modulus_scan.csv and the H_bound_rel_est and min_ratio_est columns of whitening.csv |
+| Appendices B and C | inputs/series.json, results/series.csv, defects.csv and steps.csv |
 
 ### Figure 1 and Table 2
 
@@ -102,7 +102,13 @@ For the two native rows of each system, lower_reject and upper_accept use the ab
 
 The diagonal_error_share field reports the fraction of the squared Frobenius error from pairs with mu = nu. The script also recomputes the squared relative error from the weighted mean over the nonzero columns. Subtract H_diagonal_failed from H_failed in products.csv for the off-diagonal count. The TPE native GPU and 14-modulus rows give 13 and 18 such rejections, respectively.
 
-The TPE block in Table 3 uses four host threads and directly measured distances. With O held fixed, native CPU and GPU references reject 46 and 45 columns, respectively. Those counts differ from the comparison of the earlier TPE sample with its two native outputs in the archived reference plot.
+The TPE block in Table 3 uses four host threads and directly measured distances. With O held fixed, native CPU and GPU references reject 46 and 45 columns, respectively. The script separately checks that the 45 rejected GPU indices coincide with those for native GPU against H. The earlier TPE sample in the archived reference plot has its own operands and counts.
+
+### Modulus count and Appendix A
+
+In modulus_scan.csv, group by moduli and sum smaller_both, larger_both, between and tied over the five systems. These four counts classify the nonzero columns by comparing their errors against H with both native errors. At 14 moduli they give 6,882, 6,335, 876 and 0. The separate H_failed field applies Eq. (13) to all columns, including zeros. For each block, min_ratio_est takes the minimum of the right-hand side of Eq. (18) over the two native products and all nonzero columns with the indicated modulus count substituted for O. The estimates use measured norms without directed interval rounding.
+
+The ideal_T field gives the square root of (P - 1)/2 using the first s real INT8 moduli from [GEMMul8 3.5.7](https://github.com/RIKEN-RCCS/GEMMul8/blob/v3.5.7/src/oz2/common/table.hpp), listed in [Kawakami and Takahashi, Eq. (14)](https://arxiv.org/html/2606.29129v2#S3). For a step from s to s + 2, ideal_scale_gain is the next T divided by the current T and measured_block_gain is the current H_rel divided by the next H_rel. Both are blank at 20. The former gives the change in the ideal truncation bound. The measurements do not include the row and column exponents or operand norms needed to evaluate an implementation-specific bound.
 
 ### Table 4 source records
 
@@ -110,7 +116,9 @@ Each row uses one fixed GPU endpoint from the earlier TPE series in inputs/runs.
 
 The single reconstruction substitution uses the cpum to test-cplain entry of checks.json under shift. The eigenvectors and subsequent SCF procedure are fixed. The two matrix checks are cpuMM and gpu20 in gram.csv.
 
-For Appendix B, exact_step1_est and exact_step2_est in series.csv evaluate the exact-arithmetic expression at the GPU residual measured immediately before each update. A blank second value means only one update was taken. These estimates exclude rounding in the correction and in the measurement of its residual.
+For Appendix B, cpu_internal_after in series.csv is the stopping value normalized by the square root of the rank. The fields cpu_before and cpu_after report the reversed association using the full product and the larger of its Frobenius norm and the square root of the rank. Both calculations use the same four-part routine. The device-residual row in defects.csv is the independent host check of the exported GPU metric and factor in the earlier TPE controls.
+
+The fields exact_step1_est and exact_step2_est in series.csv evaluate Eq. (21) at the GPU defect measured immediately before each update. A blank second value means only one update was taken. These estimates exclude rounding in the correction and in the measurement of its defect.
 
 ## Additional diagnostics retained in the archive
 

@@ -89,6 +89,8 @@ $$ |\widehat{s}-s|\leq ku\,v,\qquad \frac{|\widehat{s}-s|}{|s|}\leq ku\chi. $$
 
 这是最坏情况上界。将它应用于矩阵乘法，各元素都有 $|\widehat C-AB|\leq ku|A||B|$，其中矩阵绝对值逐元素取，两个矩阵之间仍做通常的乘法。实际实现会采用分块、树形归约或融合乘加（FMA）。即使乘加只舍入一次，后续累加仍可能反复舍入。用 $u\chi$ 估计典型误差需要实测支持，不能直接从上界中删去 $k$。
 
+对 $v>0$ 的点积，令 $\beta=|\widehat s-s|/v$。则相对误差恰为 $\chi\beta$。对一列或一块取二范数或 Frobenius 范数时，相应系数是各点积 $\beta$ 以 $v^2$ 加权的均方根。[Higham 和 Mary 第 3 节](https://www-pequan.lip6.fr/~tmary/doc/SharperProbAna.pdf#page=12)给出了递归求和的概率界。在输入独立有界、一侧均值为零、舍入误差条件均值为零等假设和相应的长度与概率条件下，其主项可为 $O(u)$。DF 积分和度量矩阵没有经过这些假设的检验。[论文第 4.2 节的实测](../../../../papers/df-rhf-precision/reproduce/results/scales.csv)因此直接检查 $\beta$ 的加权均方根与 $u$ 的比值。
+
 一个可手算的例子有助于区分相消本身与先前的舍入。按最近舍入、遇中点取偶数的规则，依次累加 $2^{53},1,-2^{53}$。第一次加法将 $2^{53}+1$ 舍入回 $2^{53}$，随后相减精确得到零。若先将两个大项相加，再加 1，结果正好等于 1。第一次计算中丢失的低位出现于形成部分和时，最后一次减法即使完全精确也无法恢复。
 
 ### 2.2　提高点积精度有几条不同途径
@@ -127,13 +129,15 @@ $$ 2k\,2^{b_A+b_B}<P. $$
 
 $$ |\widetilde x^{\mathsf T}\widetilde y-s|\leq \delta_x\|y\|_1+\delta_y\|x\|_1+k\delta_x\delta_y\equiv E_q. $$
 
+对向零截断还可以收紧上式。将差分写成 $(x-\widetilde x)^{\mathsf T}y+\widetilde x^{\mathsf T}(y-\widetilde y)$，再用 $|\widetilde x|\leq|x|$，即可去掉 $k\delta_x\delta_y$。这一步依赖截断方向。
+
 在整数计算及重构精确、结果处于正常数范围、最后只向 FP64 舍入一次的理想模型下，有
 
 $$ |\widehat s-s|\leq(1+u)E_q+u|s|. $$
 
 因此 $|s|$ 很小时，量化误差仍可能主导相对误差。若某个实现用有限精度浮点数重构 CRT，还须加入重构误差。下列工作分别回答了实际实现中的几个问题。
 
-- **有限精度重构。** Uchino、Ozaki 和 Imamura 将输入截断误差与重构误差分开。其定理 2 式 (21) 包含依赖输入分布、模积和重构算术的项，式 (26) 给出计算开销较小的保守估计。前两项含 $P^{-1/2}$ 量级的因子，不能据此推断最终误差随模数无限下降。定理针对其文中算法和模数、内维等条件[〔原文第 4–6 节〕](https://arxiv.org/html/2602.02549v1#S4)。
+- **有限精度重构。** Uchino、Ozaki 和 Imamura 在[第 2.1 节](https://arxiv.org/html/2602.02549v1#S2.SS1)限定了 accurate 模式。[定理 2 式 (21)](https://arxiv.org/html/2602.02549v1#S4)分开处理截断和浮点重构。前两项含 $t=1/\sqrt{32(P-1)}$，式 (26) 给出更保守的估计。本文的[白化测试](full_product.cc)通过 [GPU 封装](../../../../src/gpu/ozaki2.cuh)采用 GEMMul8 3.5.7 的[快速缩放](https://github.com/RIKEN-RCCS/GEMMul8/blob/v3.5.7/src/oz2/scaling/fast/calc_sft.hpp)和[整数树重构](https://github.com/RIKEN-RCCS/GEMMul8/blob/v3.5.7/src/oz2/undo_scaling/crt_tree.hpp)，不能直接代入该定理。对相同模积，理想快速缩放的 $T=\sqrt{(P-1)/2}$ 满足 $t=1/(8T)$。这只说明两种截断界有共同的模积依赖。[附录 A 的复算数据](../../../../papers/df-rhf-precision/reproduce/results/modulus_scan.csv)分列理想界和实测误差的变化倍数。
 - **缩放方式。** Kawakami 和 Takahashi 指出早期快速缩放公式会受输入整体尺度影响，给出改进公式并用 double-double 参照测试。后者已进入 [GEMMul8 3.1.0 发布记录](https://github.com/RIKEN-RCCS/GEMMul8/releases/tag/v3.1.0)。旧公式的失效例不能直接归到项目使用的 3.5.7 版[〔修订稿〕](https://arxiv.org/abs/2606.29129)。
 - **匹配常规 FP64 的误差界。** Brower、Caday 和 Gunnels 考察 $w_i=x_i y_i$ 以及 $\|x\|_\infty\|y\|_\infty/\|w\|_1$。两端最大元素是否出现在同一内指标上，会影响定点量化所需的额外位数。这个比值只涉及大小，$\chi$ 还取决于各项的符号。即使达到了浮点点积的最坏误差界，也不保证每个结果都优于常规 FP64[〔表 1 和第 3 节〕](https://arxiv.org/html/2611.19008v1#S3.SS1)。
 - **给定目标误差后选模数。** Carson 和 Ma 在理想重构模型下把上述量化界推广到矩阵的行、列，并允许两侧使用不同的定点位数。其做法要求同时满足精度和重构容量约束，按此选择最少的整数矩阵乘法次数[〔第 3 节式 (21)–(25)〕](https://arxiv.org/pdf/2612.11504#page=8)。这一思路可以借鉴，具体误差界仍须与采用的量化和重构实现匹配。
@@ -380,6 +384,7 @@ for method in methods:
 | Ogita, Rump & Oishi，2005，SIAM J. Sci. Comput. 26, 1955–1988 | [Accurate Sum and Dot Product](https://doi.org/10.1137/030601818)，第 5–6 节 |
 | Ozaki, Ogita, Oishi & Rump，2012，Numer. Algorithms 59, 95–118 | [Error-free transformations of matrix multiplication by using fast routines of matrix multiplication and its applications](https://doi.org/10.1007/s11075-011-9478-1)，矩阵分块及无误差变换 |
 | Jeannerod & Rump，2013，SIAM J. Matrix Anal. Appl. 34, 338–344 | [Improved Error Bounds for Inner Products in Floating-Point Arithmetic](https://doi.org/10.1137/120894488)，经典内积上界 |
+| Higham & Mary，2020，SIAM J. Sci. Comput. 42, A3427–A3446 | [Sharper Probabilistic Backward Error Analysis for Basic Linear Algebra Kernels with Random Data](https://doi.org/10.1137/20M1314355)，第 3 节的点积后向误差与概率界 |
 | Ootomo, Ozaki & Yokota，2024，Int. J. High Perform. Comput. Appl. 38, 297–313 | [DGEMM on Integer Matrix Multiplication Unit](https://doi.org/10.1177/10943420241239588)，图 7 |
 | Ozaki, Uchino & Imamura，2025 年初稿，2026 年期刊版 | [Ozaki Scheme II](https://doi.org/10.1177/10943420261467787)，[作者版 v4](https://arxiv.org/html/2504.08009v4) 的算法和图 5 |
 | Uchino, Ozaki & Imamura，SC Workshops 2025, 1824–1831 | [High-Performance and Power-Efficient Emulation of Matrix Multiplication Using INT8 Matrix Engines](https://doi.org/10.1145/3731599.3767539)，[图 3](https://arxiv.org/html/2508.03984v1) |
