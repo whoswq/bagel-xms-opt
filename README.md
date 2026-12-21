@@ -32,7 +32,7 @@ The [GPU developer guide](docs/gpu/README.md) covers [DF-RHF](docs/gpu/rhf/READM
 For the same physical inputs, each converged RHF energy, state energy, and reported energy gap must agree with the CPU reference within **1e-9 Hartree**. The [validation rules](docs/gpu/VALIDATION.md) distinguish this comparison from solver convergence and intermediate iteration diagnostics.
 
 - [Eight-system benchmark and inputs](tools/gpu/research/casscf/stable/README.md)
-- [DF-RHF precision study and reproduction package](papers/df-rhf-precision/reproduce/README.md)
+- [DF-RHF precision paper](papers/df-rhf-precision/README.md) and [reproduction package](papers/df-rhf-precision/reproduce/README.md)
 - [Design decisions](docs/gpu/DECISION.md) and [roadmap](docs/gpu/ROADMAP.md)
 
 ## Upstream BAGEL

@@ -1,0 +1,632 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.975in,top=0.99in,bottom=0.94in,headheight=14pt,headsep=14pt,footskip=26pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+\usepackage[scaled=.91]{helvet}
+\usepackage{microtype,graphicx,booktabs,array,caption,titlesec,fancyhdr}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\definecolor{navy}{HTML}{163954}
+\definecolor{teal}{HTML}{006860}
+\usepackage[colorlinks,linkcolor=navy,citecolor=teal,urlcolor=teal,pdfencoding=auto]{hyperref}
+\hypersetup{pdftitle={Can Native FP64 Serve as an Accuracy Benchmark for GPU Quantum Chemistry?},
+            pdfauthor={Jianxin Cheng},pdfsubject={Numerical accuracy in density-fitted Hartree-Fock theory}}
+\urlstyle{same}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{navy} J. Cheng}
+\fancyhead[R]{\small\sffamily\color{navy} Numerical accuracy in density-fitted Hartree--Fock calculations}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\titleformat{\section}{\sffamily\bfseries\Large\color{navy}}{\thesection}{.65em}{}
+\titleformat{\subsection}{\sffamily\bfseries\large\color{navy}}{\thesubsection}{.65em}{}
+\titlespacing*{\section}{0pt}{2.0ex plus .6ex minus .3ex}{1.0ex}
+\titlespacing*{\subsection}{0pt}{1.8ex plus .6ex minus .2ex}{.75ex}
+\captionsetup{font=small,labelfont={bf,sf,color=navy},labelsep=period,justification=raggedright,singlelinecheck=false}
+\captionsetup[table]{position=top,skip=6pt}
+\newcommand{\notes}[1]{\par\smallskip{\small\raggedright\noindent #1\par}}
+\newcommand{\Eh}{E_{\mathrm h}}
+\newcommand{\en}[2]{\ensuremath{#1\times10^{#2}\,\Eh}}
+\newcommand{\sci}[2]{\ensuremath{#1\times10^{#2}}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\T}{^{\mathrm T}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\fig}[1]{\includegraphics[width=\linewidth]{reproduce/figures/#1.pdf}}
+\newcommand{\F}{_{\mathrm F}}
+\newcommand{\occ}{_{\mathrm{occ}}}
+\newcommand{\refcpu}{E_{\mathrm{CPU,spec}}}
+\setlength{\parindent}{1.25em}
+\setlength{\parskip}{.9pt plus .3pt}
+\setlength{\textfloatsep}{13pt plus 2pt minus 2pt}
+\setlength{\intextsep}{12pt plus 2pt minus 2pt}
+\renewcommand{\topfraction}{.90}
+\renewcommand{\bottomfraction}{.8}
+\renewcommand{\textfraction}{.08}
+\renewcommand{\floatpagefraction}{.91}
+\renewcommand{\bibfont}{\small}
+\setlength{\bibsep}{3.5pt plus 1pt}
+\setlength{\emergencystretch}{1.2em}
+\raggedbottom
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:~\nolinkurl{#1}}}
+\input{reproduce/results/methods.tex}
+\input{reproduce/results/scf.tex}
+\widowpenalty=7000
+\clubpenalty=7000
+\begin{document}
+\thispagestyle{plain}
+\begin{center}
+{\fontsize{22}{25}\selectfont\bfseries\color{navy}Can Native FP64 Serve as an Accuracy\\[2pt] Benchmark for GPU Quantum Chemistry?\par}
+\vspace{12pt}
+{\large Jianxin Cheng\par}
+\vspace{2pt}
+{\itshape Independent Researcher\par}
+\end{center}
+\vspace{3pt}
+\begin{list}{}{\setlength{\leftmargin}{1.35em}\setlength{\rightmargin}{1.35em}}
+\item[]\small
+\textbf{\sffamily\color{navy} Abstract.}
+A GPU implementation can compute a more accurate matrix product and still fail a comparison against native FP64.
+We examine how this occurs in density-fitted restricted Hartree--Fock calculations at a fixed geometry of tetraphenylethene.
+Strong cancellation occurs when we apply the inverse square root of the auxiliary Coulomb metric to three-center integrals.
+For identical binary64 operands, we compare the results with dot products accumulated in binary128 and rounded to binary64.
+An 18-modulus implementation of Ozaki Scheme II lets the large terms cancel in integer arithmetic on INT8 matrix engines.
+It comes much closer to the reference than native CPU or GPU FP64, yet a test against native FP64 rejects some of these more accurate columns.
+The construction of the inverse square root also matters. Changing only the multiplication that reconstructs it shifts the converged energy by \en{4.69}{-8}.
+Independently converged native CPU and GPU energies differ by \en{3.40}{-7}.
+Two spectral calculations that avoid this reconstruction, with compensated products on the CPU and metric refinement on the GPU, agree to \en{6.82}{-12}.
+These energy differences measure agreement between implementations. The absolute error of the converged energy remains unknown.
+Native FP64 is useful for regression testing, but its own rounding error can obscure the accuracy attainable with integer matrix engines.
+\end{list}
+
+\section{Introduction}
+How accurately must a GPU calculation reproduce a double-precision CPU energy?
+This question arises whenever an electronic structure program replaces a costly contraction by a sequence of operations on faster, lower-precision arithmetic units.
+A \emph{regression benchmark} detects changes in an implementation for a given molecule, basis and set of physical approximations.
+An \emph{accuracy reference} serves a different purpose. It allows one to judge the distance to the exact result for that model.
+Since a discrepancy contains contributions from the arithmetic on both sides, the latter use requires independent information about the error in the reference itself.
+
+Consider two native FP64 calculations that converge to energies differing by \en{3.40}{-7} near $-996\,\Eh$.
+The spacing between adjacent binary64 numbers at this energy is only \en{1.14}{-13}.
+The two energies are nearly three million units in the last place (ULPs) apart.
+This is the discrepancy we find for a single geometry of tetraphenylethene (TPE).
+Both calculations satisfy the same self-consistent field (SCF) residual threshold.
+The discrepancy is small on the scale of most chemical energy differences, yet it is large enough to determine which implementations pass a stringent numerical test.
+Its origin is important if the test is to guide the choice of arithmetic.
+
+The precision required in quantum chemistry depends on the operation and the quantity sought.
+Knizia et al.\ used numerical perturbations to study, among other examples, the evaluation of three-center integrals and the sensitivity of density-fitted perturbation theory to the order of operations~\cite{knizia}.
+Janes and Rendell examined rigorous bounds on numerical errors in Hartree--Fock energies~\cite{janes}.
+In many-body expansions, Richard et al.\ showed how errors in subsystem energies can limit the accuracy of the final combination even when the summation itself is performed at high precision~\cite{richard}.
+These studies suggest a useful way to investigate a discrepancy. One can first determine at which stage the two calculations begin to differ, then test the arithmetic at that stage with the inputs held fixed.
+
+The development of matrix engines for low-precision operands gives this question a further practical consequence.
+Dawson et al.\ studied how the precision used for multiplication, accumulation and storage affects the density matrix obtained from a given mean-field Hamiltonian~\cite{dawson}.
+Huang et al.\ accelerated density fitting on GPUs using adaptive precision and INT8 arithmetic, comparing converged energies with standard FP64 calculations~\cite{huang}.
+On GPUs with limited native FP64 throughput, Ozaki Scheme II (Ozaki II)~\cite{ozaki} offers a way to use INT8 matrix engines while retaining binary64 inputs and outputs.
+It represents the operands by integer residues. Large terms can then cancel in integer arithmetic before the result is converted back to floating point.
+Can this change in arithmetic also improve the accuracy of the product?
+
+Density fitting provides a setting in which to test this possibility. The auxiliary Coulomb matrix can be sufficiently ill-conditioned for roundoff to compromise positive definiteness~\cite{pedroza}.
+In pair atomic density fitting, large fitting coefficients and the cancellation of their contributions can affect the SCF solution~\cite{foerster}.
+Here we consider a global fit and hold the selection of auxiliary directions fixed in the controlled comparisons.
+Our question concerns the arithmetic that remains after that selection, in particular the formation and application of a matrix inverse square root.
+
+We use \emph{native FP64} for hardware double-precision arithmetic, implemented here with MKL on the CPU and cuBLAS on the GPU for the matrix products.
+We first compare native FP64, Ozaki II and compensated dot products on identical three-center integral columns, using independent binary128 accumulation as the reference.
+Oxazole provides a second test of this product at a lower degree of cancellation.
+For TPE we then change a single multiplication in the construction of the inverse square root and follow its effect to convergence.
+Finally, we compare independent SCF calculations to determine how the choice of CPU benchmark affects the assessment of each GPU result.
+
+\section{Numerical precision in density-fitted Hartree--Fock calculations}
+\subsection{The auxiliary Coulomb metric}
+For real atomic orbitals (AOs) $\phi_\mu$ and auxiliary functions $\xi_P$, write
+$V_{PQ}=(P|Q)$ and $B_{P,\mu\nu}=(P|\mu\nu)$, where the parentheses denote the Coulomb inner product of charge distributions and $\mu\nu$ denotes $\phi_\mu\phi_\nu$.
+Each column of $B$ therefore contains $q$ three-center integrals, one for each auxiliary function.
+Let $U_r$ contain the $r$ orthonormal eigenvectors $u_i$ of $V$ with eigenvalues $\lambda_i>\tau$, and let $\Lambda_r$ be the corresponding diagonal matrix.
+The truncated fit and its symmetric whitening factor are
+\begin{align}
+ G &= B\T V_\tau^+B=L\T L, &
+ V_\tau^+&= U_r\Lambda_r^{-1}U_r\T, \label{eq:G}\\
+ L &= MB, &
+ M&=U_r\Lambda_r^{-1/2}U_r\T=XX\T,\qquad
+ X=U_r\Lambda_r^{-1/4}. \label{eq:M}
+\end{align}
+Here $G_{\mu\nu,\lambda\sigma}$ approximates the four-center integral $(\mu\nu|\lambda\sigma)$.
+We call $L=MB$ the \emph{symmetric whitening} product. In \emph{spectral whitening} we project onto the retained eigenvectors and scale each projection without forming $M$ (Sec.~\ref{sec:metric}).
+The fit, the choice of orbital basis and the cutoff all affect the target energy. We keep those choices separate from errors in evaluating Eqs.~\eqref{eq:G} and~\eqref{eq:M}.
+
+For a direction of small Coulomb norm, the factor $\lambda_i^{-1/2}$ is large.
+In exact arithmetic the same direction can have only a small projection on a physical charge distribution.
+In fact, the Coulomb Cauchy--Schwarz inequality gives, for $b=B_{:,\mu\nu}$,
+\begin{equation}
+ |u_i\T b|\leq \sqrt{\lambda_i}\sqrt{(\mu\nu|\mu\nu)} .
+ \label{eq:projection}
+\end{equation}
+This follows by taking the auxiliary distribution to be $\sum_P (u_i)_P\xi_P$.
+Consequently the scaled projection stays bounded even as $\lambda_i$ becomes small.
+The rounding error in computing the projection need not decrease in proportion to $\sqrt{\lambda_i}$.
+This distinction explains why a physically well-behaved fitted integral can require accurate evaluation of a small difference of large terms.
+
+\subsection{From matrix products to an energy perturbation}
+Suppose that the operands supplied to the whitening calculation are $M+\Delta M$ and $B+\Delta B$. Denote by $E_{\rm mul}$ the rounding error relative to the exact product of these supplied operands. In the same auxiliary coordinates,
+\begin{align}
+ \Delta L &= (\Delta M)B + M(\Delta B)+(\Delta M)(\Delta B)+E_{\rm mul}, \label{eq:dl}\\
+ \Delta G &= L\T\Delta L+(\Delta L)\T L+(\Delta L)\T\Delta L . \label{eq:dg}
+\end{align}
+A test that supplies identical matrices to different multiplication routines isolates $E_{\rm mul}$.
+It cannot recover information lost in forming $M$.
+Even a small $\|\Delta M\|\F/\|M\|\F$ can matter when $\|MB\|\F$ is small compared with $\|M\|\F\|B\|\F$.
+
+For a closed shell let $D=2C\occ C\occ\T$ be the spin-summed density matrix and $h$ the one-electron Hamiltonian.
+With sums over ordered AO pairs, the Coulomb and exchange terms are
+\begin{equation}
+ J_{\mu\nu}=\sum_{\lambda\sigma}D_{\lambda\sigma}G_{\mu\nu,\lambda\sigma},
+ \qquad K_{\mu\nu}=\sum_{\lambda\sigma}D_{\lambda\sigma}G_{\mu\lambda,\nu\sigma}.
+\end{equation}
+Writing $F=h+J-\tfrac12 K$ and $E=E_{\rm nuc}+\tfrac12\Tr[D(h+F)]$, we obtain at fixed $D$, $h$ and geometry
+\begin{equation}
+ \Delta E(D)=\tfrac12\Tr\!\left[D\left(\Delta J[D]-\tfrac12\Delta K[D]\right)\right].
+ \label{eq:de}
+\end{equation}
+For example, if $d$ contains the density in the ordered pair basis and $z=Ld$, the Coulomb energy changes by
+\begin{equation}
+ \Delta E_J=z\T(\Delta L\,d)+\tfrac12\norm{\Delta L\,d}_2^2 .
+ \label{eq:proj}
+\end{equation}
+Only the component of $\Delta L\,d$ along $z$ contributes at first order. Two errors of the same Frobenius norm can thus give quite different shifts, and a norm on a sampled block alone does not determine the energy shift.
+
+\subsection{What SCF convergence controls}
+The density-fitted restricted Hartree--Fock (DF-RHF) energy is stationary with respect to allowed infinitesimal orbital rotations at a self-consistent solution.
+If the solution varies smoothly as the fitted integrals change, orbital relaxation contributes to the energy shift only at second order in the perturbation.
+The first-order shift therefore follows from Eq.~\eqref{eq:de} evaluated at the unperturbed density.
+The integral perturbation can contribute at first order even when both calculations are fully converged.
+
+In the GPU implementation the three-center integrals are whitened once and reused in successive Fock builds.
+For AO overlap matrix $S$ and $n$ AOs the reported residual is
+\begin{equation}
+ r_{\rm SCF}=\norm{FDS-SDF}\F/n .
+\end{equation}
+Decreasing this residual makes the density more nearly self-consistent with the stored integrals.
+It places no direct bound on $E_{\rm mul}$ or $\Delta M$. Thus roundoff can accumulate during the construction of the integrals and persist throughout the SCF calculation without the energy discrepancy growing from iteration to iteration.
+
+\section{Error characteristics of native FP64 and Ozaki II}
+\label{sec:error}
+The useful comparison here is between two ways of evaluating the same product $Mb_j$ for a stored column $b_j$.
+The binary64 input fixes which information is available to both algorithms. The subsequent arithmetic determines how much survives cancellation.
+
+\subsection{The scale of the native rounding error}
+For a classical length-$q$ inner product rounded to nearest, in the absence of underflow and overflow, the bound of Jeannerod and Rump~\cite{jeannerod} gives the componentwise estimate
+\begin{equation}
+ |\widehat{M B}-MB|\leq q u\,|M||B|,\qquad u=2^{-53}.
+ \label{eq:bound}
+\end{equation}
+Absolute values act entrywise, with ordinary matrix multiplication between the two nonnegative factors. For a nonzero output column and for the sampled block, respectively, define
+\begin{equation}
+ \chi_j=\frac{\norm{|M||b_j|}_2}{\norm{Mb_j}_2},\qquad
+ \chi_F=\frac{\norm{|M||B|}\F}{\norm{MB}\F}.
+ \label{eq:chi}
+\end{equation}
+These ratios measure cancellation for the particular right-hand sides. In contrast, the spectral condition number of the retained metric concerns the range of eigenvalues of $V$.
+Equation~\eqref{eq:bound} gives worst-case relative bounds of $qu\chi_j$ and $qu\chi_F$.
+The bound allows the rounding errors to reinforce one another. We examine how the measured errors compare with the smaller scales $u\chi_j$ and $u\chi_F$ without assuming a particular order of summation.
+
+\subsection{Where the rounding occurs}
+Ozaki et al.~\cite{ozaki} scale the input rows and columns, quantize them to integers and compute a set of matrix products using residues modulo pairwise coprime integers.
+The implementation studied here uses INT8 multipliers and INT32 accumulators.
+Provided the accumulators do not overflow and the combined modular range covers the signed dot product, the residues determine the integer dot product uniquely.
+Positive and negative integer terms can therefore cancel before conversion back to floating point.
+For $q=2876$, even the conservative bound $q\,128^2=47\,120\,384$ on a single residue sum lies within the signed INT32 range. Adequate reconstruction range is a separate requirement.
+
+The error analysis of Uchino et al.~\cite[Theorem 2]{uchino} distinguishes errors introduced by representing the inputs on a fixed-point grid from those incurred in reconstruction.
+Increasing the number of moduli allows a finer grid. A large exponent spread within a row or column can still lead to loss of small entries, and the final binary64 result must be rounded.
+In a synthetic cancellation experiment, Rostovskis and Platonenko~\cite[Table 8]{rost} observed larger errors than native GPU FP64 with 12 moduli and much smaller errors with 20. Their matrices and scaling differ from ours.
+
+\section{Computational details}
+\subsection{Molecules and implementations}
+We analyzed calculations performed with a development version of BAGEL~\cite{bagel} derived from version 1.2.0.
+Table~\ref{tab:mol} gives the dimensions for the aug-cc-pVDZ orbital basis~\cite{dunning,kendall} and the auxiliary basis distributed with BAGEL as aug-cc-pVDZ-JKFIT, in the family of fits for Coulomb and exchange~\cite{weigend}.
+The TPE coordinates define a constructed, fixed monomer geometry. We use it to study numerical sensitivity, without assigning it to a particular equilibrium structure. Both coordinate sets are included in the accompanying data.
+
+\begin{table}[htbp]
+\caption{Molecular systems and dimensions of the whitening tests}\label{tab:mol}
+\centering
+\begin{tabular*}{.98\linewidth}{@{\extracolsep{\fill}}lcrrrl@{}}
+\toprule
+Molecule & Formula & AOs $n$ & Auxiliary $q$ & Columns & Calculation\\
+\midrule
+TPE & $\mathrm{C}_{26}\mathrm{H}_{20}$ & 778 & 2876 & 96 & Product and RHF\\
+Oxazole & $\mathrm{C}_{3}\mathrm{H}_{3}\mathrm{NO}$ & 142 & 526 & 96 & Product only\\
+\bottomrule
+\end{tabular*}
+\notes{For TPE, 176 electrons occupy 88 spatial orbitals. The auxiliary cutoff $\tau=10^{-8}$ retains 2874 directions. The products using the symmetric $M$ have inner dimension $q$, including the effect of setting discarded weights to zero.}
+\end{table}
+
+The principal TPE calculations used one MPI process and eight physical cores of an Intel Xeon Silver 4310, with one GeForce RTX 3090 (24 GiB) for the GPU runs.
+The software included Intel MKL, CUDA 12.9, cuBLAS, cuSOLVER and \href{https://github.com/RIKEN-RCCS/GEMMul8}{GEMMul8} 3.5.7~\cite{gemmul}.
+The Ozaki II whitening products used the fast scaling mode~\cite{kawakami}. We use the analysis of Ref.~\cite{uchino} as a guide to error sources. Its bounds depend on the scaling algorithm.
+Each principal RHF run generated its own atomic-density guess by the same procedure, used a five-vector direct inversion in the iterative subspace (DIIS) history and allowed up to 100 iterations.
+For this study we require $r_{\rm SCF}<10^{-10}$ on each side and compare finite, converged total energies with an absolute tolerance of $10^{-10}\,\Eh$.
+This tolerance tests numerical reproducibility in the specified model. It conveys no estimate of the accuracy of that model for a chemical observable.
+
+\subsection{A common reference for the matrix product}
+For each molecule we generated $M$ and the raw three-center integrals on the CPU and supplied identical binary64 operands to every multiplication routine. For oxazole, this preparation used one CPU thread.
+With zero-based AO labels, for $a=1,\ldots,32$ we set $\nu=\lfloor(n-1)a/32\rfloor$ and take $\mu=\nu,\nu-1,\lfloor\nu/2\rfloor$.
+The last two choices refer to AO indices, irrespective of interatomic distance.
+We deliberately included 32 diagonal and 64 off-diagonal pairs to test a range of column magnitudes, including screened zeros in TPE.
+Both the Frobenius errors and the rejection counts refer to these selected columns. The counts do not estimate a failure rate over all AO pairs.
+
+Let $C=MB$ denote the exact real product of the stored operands.
+To obtain the reference $R$, we converted both operands to binary128 before multiplication, summed in auxiliary index order in binary128 and rounded each completed dot product once to binary64.
+We denote either native FP64 result by $N$ and the 18-modulus Ozaki II result by $O$.
+The reported block error is $\norm{Y-R}\F/\norm{R}\F$ for a computed block $Y$.
+The column analogue uses the Euclidean norm of the entire $q$-vector.
+For either norm, a comparison with any reference $Z$ passes when
+\begin{equation}
+ \norm{Y-Z}\leq t\max\{1,\norm{Y},\norm{Z}\},\qquad t=10^{-12},
+ \label{eq:test}
+\end{equation}
+with all numerical values in atomic units. We also vary the tolerance parameter $t$ to examine the sensitivity of the decision.
+Zero columns enter the absolute test. We omit them from ratios that require division by their norm. Appendix~\ref{app:ref} estimates the effect of rounding $R$.
+
+\subsection{Independent and controlled RHF calculations}
+The four principal calculations use the same physical inputs. Each implementation generates its own two- and three-center integrals and solves its own metric and orbital eigenproblems.
+Both native implementations use symmetric whitening.
+In the exchange build the native CPU implementation transforms an AO index to the occupied space before whitening.
+The native GPU implementation constructs $M$ by a symmetric rank-$k$ product (DSYRK) and applies it in the AO pair basis. All GPU contractions and orbital solves in this run use FP64.
+
+For the two spectral calculations we avoid forming $M$. We first project onto the retained directions and then scale the projected rows.
+The CPU uses split-product compensation and an extended-precision back projection of the auxiliary charge.
+The GPU uses an FP64 eigensolve, 20-modulus products for residual evaluation and refinement, and an 18-modulus projection.
+The exchange half-transformation and the subsequent Gram product use 12 moduli until the SCF residual first meets the stopping criterion.
+The GPU then repeats the Fock build at the same density with 14 moduli for both exchange products. The reported spectral GPU energy and residual come from this 14-modulus exchange check.
+
+The spectral GPU implementation uses 18 moduli for orbital transformations and permits FP32 trial diagonalizations early in the iteration.
+It checks the occupied--virtual gap and tests occupied-space orthogonality and the eigenproblem residual in FP64.
+A trial can be accepted only before convergence, with finite energy and residual, no increase in energy and a decrease in the SCF residual.
+The principal spectral GPU run accepted one of two trials. Final diagonalization, density construction, Coulomb, DIIS, energy and residual evaluation use FP64.
+Appendix~\ref{app:metric} specifies the compensation and refinement procedures.
+
+For the controlled substitutions we supply a common metric or common eigenpairs as indicated in each comparison. These runs separate operations that change together in the four independent calculations. No run starts from another implementation's converged orbitals.
+
+\clearpage
+\section{Results and discussion}
+\subsection{The same output can pass or fail when the reference changes}
+\label{sec:decision}
+At $t=10^{-12}$ all 96 columns of the 18-modulus TPE product $O$ pass Eq.~\eqref{eq:test} against $R$.
+Replacing $R$ by either native FP64 result rejects 45 columns.
+The operands, $O$ and $t$ are fixed. The threshold can change with the norm of the reference.
+
+\begin{figure}[htbp]
+\centering
+\fig{reference}
+\caption{Effect of the reference on the assessment of a fixed GPU result}\label{fig:ref}
+\notes{(a) Number of TPE columns rejected for the same 18-modulus product $O$. The two native references give nearly coincident curves. Equation~\eqref{eq:reverse} resolves every comparison with a native reference at each plotted $t$. (b) Each pair of symbols holds one converged GPU energy fixed and changes the CPU comparator. The dashed line marks $10^{-10}\,\Eh$. The spectral CPU calculation uses split-product compensation.}
+\end{figure}
+
+We can make this comparison from the stored column norms and distances to $R$.
+For a single column let $e_N=\norm{N-R}_2$ and $e_O=\norm{O-R}_2$. The triangle inequalities give
+\begin{equation}
+ |e_N-e_O|\ \leq\ \norm{N-O}_2\ \leq\ e_N+e_O .
+ \label{eq:reverse}
+\end{equation}
+We count a rejection when the lower bound exceeds $t\max(1,\norm{N}_2,\norm{O}_2)$ and an acceptance when the upper bound is at most this threshold.
+An interval straddling the threshold would leave the decision unresolved.
+For all six values of $t$ in Fig.~\ref{fig:ref}(a) the two counts exhaust the sample.
+The comparison requires no assumption about the directions of the errors.
+
+Table~\ref{tab:errors} also reports 45 rejections for each native method, this time comparing $N$ with $R$.
+Figure~\ref{fig:ref}(a) compares $O$ with $N$. The small $e_O$ keeps the bounds in Eq.~\eqref{eq:reverse} close to $e_N$, and the counts coincide at $t=10^{-12}$.
+
+At $t=10^{-11}$ either native reference still rejects 36 TPE columns. At $10^{-10}$ every column passes for all three references.
+For oxazole at $10^{-12}$ the corresponding counts are 15 for CPU FP64, six for GPU FP64 and zero for $R$.
+The effect therefore depends on the accuracy requested and on the molecule.
+
+The spectral GPU energy differs from the native CPU energy by \en{1.509}{-8}, whereas the two independent spectral calculations agree to \en{6.821}{-12} [Fig.~\ref{fig:ref}(b)].
+Changing the CPU comparator changes whether the GPU result passes the energy reproducibility test.
+Neither CPU energy has a known absolute error. To assess the accuracy of a specific operation, we return to the fixed operands.
+
+\subsection{Cancellation in the whitening product}
+For TPE the Frobenius norm of the sampled reference is 4.545.
+Taking absolute values of the operands before multiplication raises this norm to about \sci{1.02}{6}, giving $\chi_F=\sci{2.25}{5}$.
+For oxazole this ratio is \sci{7.34}{3}.
+The two samples thus cover rather different cancellation regimes even with the same basis families.
+
+\begin{figure}[htbp]
+\centering
+\fig{cancellation}
+\caption{Cancellation and error in individual whitening columns}\label{fig:chi}
+\notes{Each method is evaluated on the same 93 nonzero TPE and 96 nonzero oxazole columns. The horizontal coordinate is the cancellation ratio $\chi_j$ of Eq.~\eqref{eq:chi}, estimated with $\norm{R_j}_2$ in the denominator. The ordinate is $\norm{Y_j-R_j}_2/\norm{R_j}_2$. The dashed line gives the empirical scale $u\chi_j$. Errors below $u$ measure agreement with the rounded reference.}
+\end{figure}
+
+The native CPU and GPU results follow $u\chi_j$ over several orders of magnitude [Fig.~\ref{fig:chi}]. Across the 189 nonzero columns the median of
+\begin{equation}
+ \eta_j=\frac{\norm{Y_j-R_j}_2}{u\norm{|M||b_j|}_2}
+\end{equation}
+is 1.270 for MKL and 1.273 for cuBLAS. The ranges are 0.546--2.216 and 0.646--2.226, respectively.
+The ratio removes the dependence on the reference column norm common to both axes of Fig.~\ref{fig:chi}.
+For the TPE block the native relative errors of \sci{3.48}{-11} on the CPU and \sci{3.85}{-11} on the GPU are close to $u\chi_F=\sci{2.49}{-11}$ (Table~\ref{tab:errors}).
+The worst-case bound $qu\chi_F=\sci{7.17}{-8}$ exceeds this empirical scale by the inner dimension $q$. The two samples do not establish a universal coefficient for the native error.
+
+\begin{table}[htbp]
+\caption{Whitening errors relative to the rounded reference $R$}\label{tab:errors}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr rrr@{}}
+\toprule
+&\multicolumn{3}{c}{TPE}&\multicolumn{3}{c}{Oxazole}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Method & Relative error & Rej. & Abs. & Relative error & Rej. & Abs.\\
+\midrule
+\methodsRows
+\bottomrule
+\end{tabular*}
+\notes{Relative errors are $\norm{Y-R}\F/\norm{R}\F$ for the full sampled matrix. Rej.\ counts columns rejected against $R$ out of 96 at $t=10^{-12}$. Abs.\ counts those accepted only through the absolute floor in Eq.~\eqref{eq:test}. Numbers after Ozaki II give the modulus count. All methods reproduce the three zero TPE columns.}
+\notes{At or below the relative reference uncertainty $\rho/\norm{R}\F$ (Appendix~\ref{app:ref}), the reported distances quantify agreement with $R$. A zero for the compensated GPU dot product means zero recorded distance to $R$ and does not establish exact agreement with $C=MB$.}
+\end{table}
+
+For the TPE column $j=(509,509)$, $\norm{R_j}_2=0.905$ and $\norm{|M||b_j|}_2=\sci{2.315}{5}$.
+This column has the largest \emph{absolute} error $\norm{Y_j-R_j}_2$ in the native GPU sample, \sci{4.463}{-11}. For the same column the 18-modulus error is \sci{1.914}{-16}.
+
+For the complete TPE sample the corresponding absolute Frobenius errors are \sci{1.752}{-10} and \sci{5.051}{-16}, a ratio of approximately \sci{3.47}{5}.
+Even allowing for the uncertainty of the rounded reference, the separation remains large (Appendix~\ref{app:ref}).
+
+\begin{figure}[htbp]
+\centering
+\fig{moduli}
+\caption{Effect of the number of moduli on the whitening product}\label{fig:mods}
+\notes{Symbols show Ozaki II. Horizontal dashed lines give native GPU FP64 values for each molecule. (a) Relative Frobenius distance to $R$. (b) Rejection counts against $R$ at $t=10^{-12}$. Both molecules give zero rejections at 16, 18 and 20 moduli, as does oxazole at 14 moduli.}
+\end{figure}
+
+The modulus scan illustrates why the arithmetic needs to be chosen for the contraction.
+With 12 moduli the TPE block error is about 157 times that of native GPU FP64 [Fig.~\ref{fig:mods}(a)].
+With 14 moduli the block error is smaller than for native GPU FP64, yet the number of rejected columns rises from 45 to 50.
+The squared relative Frobenius error is a weighted mean of squared relative column errors, with weights proportional to $\norm{R_j}_2^2$ for the nonzero columns.
+The rejection count gives each column one decision with its own threshold, including the absolute floor. The two measures can therefore rank methods differently.
+
+For 14 moduli the median $\eta_j$ across the two molecules is 1.213, close to the native medians, but its maximum is 16.54.
+Only 91 of the 189 nonzero columns are closer to $R$ than both native implementations.
+At 16, 18 and 20 moduli this count reaches 189. All three settings pass every column and block test. The observed crossover is specific to these samples. We have no exponent-distribution scan for the molecular operands to isolate quantization from reconstruction error.
+
+The compensated GPU dot product~\cite{ogita} gives zero recorded distance to $R$ for both molecules.
+
+\subsection{How errors enter through the Coulomb metric}
+\label{sec:metric}
+\paragraph{Locating the first discrepancy.}
+In an initial control the native CPU and an earlier GPU implementation shared the CPU factor $M$. Their atomic-density guesses agreed element by element. The GPU used native FP64 for whitening and 12 moduli for exchange.
+At iteration zero, the first evaluation with occupied orbitals from the initial Fock diagonalization, the energies already differed by \en{1.166}{-7}.
+
+We held the CPU orbitals, $h$ and $M$ fixed and reevaluated the electronic energy with compensated contractions. Replacing the raw CPU three-center integrals by their GPU counterparts changed the energy by only \en{-2.001}{-13}.
+On the GPU, increasing the exchange modulus count from 12 to 14 moved this first energy by about \en{-7.0}{-11} for either whitening method. Switching whitening from native FP64 to 18 moduli moved it by \en{+1.120}{-7} at either exchange setting.
+These first-step probes motivated the fixed-input test. They precede an extended DIIS history and use a shared factor, unlike the independent native runs.
+
+\paragraph{Changing one multiplication.}
+For TPE the largest discarded and smallest retained eigenvalues of the CPU metric were approximately \sci{7.59}{-9} and \sci{1.84}{-8}.
+The largest eigenvalue was about 4723.35, giving a retained condition number of \sci{2.56}{11}.
+We fixed the CPU eigenpairs and padded the scaled eigenvector matrix $X$ of Eq.~\eqref{eq:M} with zero columns for the two discarded directions. The CPU and GPU copies of this square array were bytewise identical.
+
+We compared each reconstruction of $XX\T$ with a separate split-product calculation (Appendix~\ref{app:metric}), dividing the Frobenius distance by the larger of the two matrix norms.
+The relative distances were \sci{8.00}{-16} for CPU DGEMM, \sci{2.37}{-15} for GPU DSYRK and \sci{4.64}{-20} and \sci{4.62}{-21} for GPU products with 18 and 20 moduli.
+All four matrices passed Eq.~\eqref{eq:test}. The smallest distances quantify agreement between rounded matrices.
+
+The 20-modulus reconstruction gave the closest agreement with the split-product check. We compared it with CPU DGEMM in the same GPU RHF procedure.
+The converged energy was $-996.30033643030447\,\Eh$ with the CPU DGEMM matrix and $-996.30033638340410\,\Eh$ with the 20-modulus matrix, a shift of \en{+4.690}{-8}.
+The cutoff, eigenvectors and subsequent GPU procedure were unchanged.
+This experiment directly links one reconstruction product to a shift in the converged energy. It also shows what a successful norm test on $M$ leaves open. Equation~\eqref{eq:dl} couples that error to the specific columns of $B$.
+
+\paragraph{Avoiding explicit reconstruction.}
+Even an accurately accumulated $XX\T$ incurs a rounding at each entry when stored.
+Since the auxiliary coordinates enter the fit through inner products, we may instead use
+\begin{equation}
+ W_0=\Lambda_r^{-1/2}U_r\T,\qquad
+ L_{\rm spec}=\Lambda_r^{-1/2}(U_r\T B),\qquad
+ L_{\rm spec}\T L_{\rm spec}=(MB)\T(MB)
+ \label{eq:spectral}
+\end{equation}
+in exact arithmetic. The two factors have different auxiliary coordinates, so we compare invariant products or energies.
+The order shown in Eq.~\eqref{eq:spectral} allows the small projections in Eq.~\eqref{eq:projection} to be computed accurately before scaling.
+It eliminates both the formation of $M$ and the left rotation back to the original auxiliary basis.
+
+\begin{figure}[htbp]
+\centering
+\fig{metric}
+\caption{Metric refinement and spectral whitening in TPE}\label{fig:metric}
+\notes{(a) Independent host check of the retained-space identity $WVW\T=I_r$. Raw denotes the unrefined factor $W_0$. The dashed line marks a relative residual of $10^{-12}$. (b) Absolute energy differences from the spectral CPU result, with a dashed line at $10^{-10}\,\Eh$. All five runs use a GPU eigensolver. The first three reconstruct $M$ from the CPU metric using GPU DSYRK (FP64) or Ozaki II (18 or 20 moduli), then whiten with 18 moduli. The last two use refined spectral whitening with an 18-modulus projection. CPU $V$ and GPU $V$ identify the source of the auxiliary Coulomb metric.}
+\end{figure}
+
+At finite precision the initial factor can have an appreciable defect in $WVW\T=I_r$.
+For a common CPU metric the independent relative residuals were \sci{4.190}{-8} and \sci{3.987}{-7} for the unrefined CPU and GPU factors [Fig.~\ref{fig:metric}(a)].
+Two GPU refinement steps reduced the latter to \sci{2.628}{-13}. With a GPU-generated metric the refined residual was \sci{2.689}{-13}.
+These checks concern the retained space. They do not establish how accurately the eigensolver separated the retained and discarded subspaces.
+
+Figure~\ref{fig:metric}(b) compares converged energies obtained with GPU eigenpairs.
+With the CPU metric, increasing the reconstruction from 18 to 20 moduli changes the energy by \en{1.77}{-11}. Both energies remain about \en{2.05}{-9} from the spectral CPU value.
+For refined spectral whitening with the same CPU metric, the distance is \en{9.55}{-12}. Switching the source of $V$ to the GPU shifts the energy by \en{2.73}{-12}.
+
+In a separate diagnostic using three CPU cores, the GPU metric and \emph{unrefined} spectral whitening on the GPU, the distance to the spectral CPU energy was also small, \en{1.36}{-12}.
+We excluded this run from the timings. Comparing it with the refined run on the CPU metric changes both the source of $V$ and the refinement procedure.
+The direct evidence for the benefit of refinement is the decrease in the retained-space residual at fixed $V$ in Fig.~\ref{fig:metric}(a). Close energies alone cannot certify this identity.
+
+\subsection{Numerical agreement at self-consistency}
+\label{sec:scf}
+Table~\ref{tab:scf} compares calculations that share no integral matrices or converged orbitals. The two native FP64 results differ by \en{3.396}{-7}.
+For any common target energy $E^\star$, the triangle inequality implies that the larger absolute error is at least half the separation, approximately \en{1.698}{-7}. This lower bound does not identify the more accurate result.
+
+\begin{table}[htbp]
+\caption{Independent DF-RHF calculations on TPE}\label{tab:scf}
+\centering
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrcrr@{}}
+\toprule
+Implementation & Total energy ($\Eh$) & Steps & $r_{\rm SCF}$ & RHF module time (s)\\
+\midrule
+\scfRows
+\bottomrule
+\end{tabular*}
+\notes{Steps include the first occupied-orbital energy evaluation (iteration zero). Repeating a Fock build for verification does not add a step. The displayed digits preserve the binary64 energy differences. CPU times are single runs and GPU times are medians of three launches per method with identical final energies within each method. The spectral CPU run includes an extra metric solve. These timings do not constitute a controlled CPU--GPU benchmark (Appendix~\ref{app:time}).}
+\end{table}
+
+The native GPU energy differs from the spectral CPU energy by \en{3.245}{-7}. The two independent spectral calculations agree to \en{6.821}{-12}.
+Only the spectral pair passes the absolute energy criterion in all three launches. The other three CPU--GPU combinations each fail in all three launches.
+The spectral CPU factor is unrefined. Its relative residual of \sci{4.190}{-8} exceeds the $10^{-12}$ threshold for the retained-space identity [Fig.~\ref{fig:metric}(a)].
+The energy agreement thus establishes reproducibility for this pair without bounding either implementation's absolute energy error.
+
+\begin{figure}[htbp]
+\centering
+\fig{trajectory}
+\caption{Energy differences during and after self-consistency}\label{fig:scf}
+\notes{(a) Signed energy differences for the first launch of each pair. The gray band spans the printing uncertainty of $\pm10$ nano-Hartree ($1\,\mathrm{n}\Eh=10^{-9}\,\Eh$). (b) Absolute differences of the recorded binary64 total energies at convergence. The dashed line marks $10^{-10}\,\Eh$. Native and spectral denote the corresponding pairs in Table~\ref{tab:scf}. The additional symmetric pair uses a common CPU factor $M$, compensated CPU contractions and 18-modulus GPU whitening.}
+\end{figure}
+
+The native energies differ from the outset [Fig.~\ref{fig:scf}(a)].
+Over the first 22 steps the maximum absolute differences in printed energies are \en{4.4}{-7} (native) and \en{4.0}{-8} (spectral).
+
+An additional comparison of the 88-dimensional occupied spaces gives the same ordering.
+Using a common Cholesky factor $S=Q\T Q$, we orthonormalized the columns of $QC\occ$ for each run. The sine of the largest principal angle between CPU and GPU spaces falls from \sci{7.624}{-6} to \sci{2.204}{-10}.
+This check is invariant to a rotation of the occupied orbitals.
+
+The symmetric pair in Fig.~\ref{fig:scf} agrees to \en{1.046}{-11} with a common CPU construction of $M$.
+Both this pair and the independent spectral pair satisfy the $10^{-10}\,\Eh$ energy criterion, yet switching from symmetric to spectral whitening raises both energies by nearly 500 times that tolerance (Table~\ref{tab:controls}).
+These shifts are comparable in magnitude to the \en{4.690}{-8} shift from replacing a single reconstruction product. Switching to spectral whitening also changes the order of contraction and, on the GPU, the source of the metric.
+
+\begin{table}[htbp]
+\caption{Changes in the converged TPE energy under different numerical treatments}\label{tab:controls}
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llr@{}}
+\toprule
+Common conditions & Comparison & $|\Delta E|$ ($\Eh$)\\
+\midrule
+\multicolumn{3}{@{}l}{\itshape Changes within the GPU RHF procedure}\\
+CPU $X$, same subsequent SCF procedure & $XX\T$ by CPU DGEMM vs.\ 20 moduli & \sci{4.690}{-8}\\
+CPU $V$, GPU eigensolver & Reconstruction with 18 vs.\ 20 moduli & \sci{1.77}{-11}\\
+Refined GPU spectral whitening & CPU vs.\ GPU source of $V$ & \sci{2.73}{-12}\\
+\midrule
+\multicolumn{3}{@{}l}{\itshape Comparisons between implementations}\\
+Common CPU factor $M$ & Compensated CPU vs.\ 18-modulus GPU & \sci{1.046}{-11}\\
+CPU, same physical inputs & Symmetric vs.\ spectral whitening & \sci{4.93937}{-8}\\
+GPU, same physical inputs & Symmetric vs.\ spectral whitening & \sci{4.93974}{-8}\\
+Independent native FP64 calculations & CPU vs.\ GPU & \sci{3.396}{-7}\\
+Independent spectral calculations & CPU vs.\ GPU & \sci{6.821}{-12}\\
+\bottomrule
+\end{tabular*}
+\notes{The first row fixes the scaled eigenvectors $X$ of Eq.~\eqref{eq:M}. The next two rows use 18 moduli for whitening. The two changes from symmetric to spectral whitening compare each member of the symmetric pair in Fig.~\ref{fig:scf} with its spectral counterpart in Table~\ref{tab:scf}. Only the symmetric pair shares $M$.}
+\end{table}
+
+\subsection{Implications for scientific computing on GPUs}
+On the RTX 3090, 18-modulus Ozaki II with reuse of the encoded $M$ was about 16 times as fast as native GPU DGEMM on a resident $2876\times3936$ panel of $B$.
+The median GPU RHF module time fell from 38.33 to 5.12~s ($7.49\times$) between the native and spectral implementations.
+This illustrates feasibility on one device. Changes in metric treatment, exchange, orbital operations and SCF control preclude attributing the full speedup to whitening (Appendix~\ref{app:time}). The results need not carry over to GPUs with a different balance of FP64 and INT8 throughput.
+
+The TPE comparisons suggest four checks when validating a GPU implementation.
+\begin{itemize}
+\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+\item Fix the operands of a sensitive contraction and compare several ways of evaluating the same product.
+\item Estimate the uncertainty of the reference, including its final rounding, before setting the tolerance.
+\item Vary how the operands are constructed. In density fitting, check the retained-space identity as well as the reconstructed factor.
+\item Compare independently converged energies and occupied subspaces. For other observables, test the quantity of interest directly.
+\end{itemize}
+
+For example, a common rounding error cancels in an energy gap, whereas opposite shifts add. In correlated calculations the contributions to reference and excitation energies can require different precisions~\cite{pokhilko}.
+Near a crossing, matching the states and comparing their energy gap still leaves the derivative couplings to be tested separately~\cite{park}.
+The present calculations leave the precision requirements for these quantities and for forces open.
+
+\section{Conclusions}
+Native FP64 is a useful regression benchmark. As an accuracy reference it can lead to rejection of a more accurate product when its own rounding error exceeds the requested tolerance.
+For TPE, a comparison against native GPU FP64 rejects 45 of the 96 sampled columns of the 18-modulus Ozaki II product.
+Every nonzero column of this product is closer to the rounded binary128 reference than either native FP64 result.
+
+The sensitivity extends upstream. Replacing just the product that constructs a symmetric inverse square root changed a converged energy by \en{4.69}{-8}.
+Spectral whitening avoids that reconstruction, and GPU refinement reduces the residual of the retained-space identity.
+The independent spectral CPU and GPU energies agree to \en{6.82}{-12}.
+Determining the absolute error of the complete RHF solution would require further control of the integrals and retained subspace.
+
+On GPUs with high INT8 throughput relative to FP64, Ozaki II can use the available matrix engines to preserve low-order contributions through cancellation.
+The choice of arithmetic depends on the contraction, the exponent spread, the scaling and the number of moduli.
+With only 12 moduli, the whitening product was less accurate than native FP64 for both molecular samples.
+
+\section*{Data and software}
+The companion archive provides coordinates, column norms, run records and scripts to regenerate the statistics and figures. It excludes raw tensors, orbital matrices, binaries and the modified electronic structure code.
+The calculations used a development version of BAGEL. The upstream BAGEL distribution is available under the GNU General Public License~\cite{bagel} (\url{https://www.nubakery.org/}).
+
+\clearpage
+\appendix
+\section{Resolution of the fixed-input reference}\label{app:ref}
+Let $C=MB$ denote the exact real product of the stored operands, $H$ the result of sequential binary128 accumulation and $R$ the rounding of $H$ to binary64.
+The product of two finite binary64 significands needs at most 106 bits, within the 113 bits of binary128.
+Under rounding to nearest and in the absence of relevant underflow or overflow, the $q-1$ nontrivial additions and the final rounding give
+\begin{equation}
+ \norm{R-C}\F\leq
+ \frac{u}{1-u}\norm{R}\F+
+ \frac{(q-1)u_{128}}{1-(q-1)u_{128}}\norm{|M||B|}\F
+ \equiv\rho,\qquad u_{128}=2^{-113}.
+ \label{eq:rho}
+\end{equation}
+The first term follows from $\norm{H}\F\leq\norm{R}\F/(1-u)$.
+The second follows by bounding each term of a dot product by its absolute value after expanding the rounding factors of its additions.
+Replacing the Frobenius norm by the Euclidean norm gives the column version.
+
+For TPE, $\rho\simeq\sci{5.05}{-16}$ is close to $\norm{O-R}\F$.
+With $e_N$ and $e_O$ the Frobenius distances to $R$, the triangle inequality gives $(e_N-\rho)/(e_O+\rho)$ as a lower bound on the ratio of native to 18-modulus errors relative to $C$.
+For native GPU FP64 we estimate this bound as \sci{1.74}{5} for TPE and \sci{8.73}{3} for oxazole. The minima of the same expression evaluated column by column over nonzero columns are 772 and 16.1.
+The norms and FP64 sums of absolute products lack interval certification. These estimates neither resolve a gain from 18 to 20 moduli nor establish correct rounding of every entry.
+
+\section{Controls on metric construction and application}\label{app:metric}
+\subsection{Compensated products and independent checks}
+For CPU split-product compensation, each row of $A$ and column of $Y$ is split into a high part on a power-of-two grid and a remainder. The implementation evaluates $AY$ as
+\begin{equation}
+ A_{\rm hi}Y_{\rm hi}+
+ \left(A_{\rm lo}Y+A_{\rm hi}Y_{\rm lo}\right).
+\end{equation}
+The TPE grid uses 20 bits, so $2(20)+\lceil\log_2 q\rceil\leq53$ for the leading product. The correction terms still incur rounding.
+The compensated symmetric CPU control changes the native Coulomb contraction order by forming the auxiliary charge first and applying $M$ twice.
+The spectral CPU code projects the half-transformed integrals with split products, scales by $\lambda_i^{-1/2}$ and accumulates the back projection of the charge through $W_0\T$ in \texttt{long double}.
+The compensated GPU dot product in Table~\ref{tab:errors} uses a fused multiply-add to recover product residuals and an error-free sum transformation to accumulate the correction.
+
+The host check of $XX\T$ splits each operand into four dyadic parts indexed from zero. It sums the ten MKL products with index sum below four in binary128 and rounds to binary64. Checking $WVW\T$ uses this procedure twice with a binary64 intermediate. Both checks incur truncation and rounding errors.
+
+\subsection{Refinement within the retained subspace}
+Starting with $W_0$ in Eq.~\eqref{eq:spectral}, the GPU computes the defect and performs a left correction on the retained rows,
+\begin{equation}
+ R_W=WVW\T-I_r,\qquad W_{\rm new}=(I_r-\tfrac12 R_W)W .
+\end{equation}
+In exact arithmetic the new defect is $-3R_W^2/4+R_W^3/4$.
+The update preserves the retained row space for a sufficiently small defect.
+
+To keep the scaling separate, write $W=\Lambda_r^{-1/2}\widetilde U\T$ with $\widetilde U$ initially equal to $U_r$. Order the columns by increasing original eigenvalue.
+The GPU forms $\widetilde U\T(V\widetilde U)$ and uses its lower triangle for both halves of the symmetric matrix before scaling on both sides by $\Lambda_r^{-1/2}$ and subtracting $I_r$.
+The corresponding update of the unscaled vectors is $\widetilde U\gets\widetilde U\Lambda_r^{-1/2}(I_r-\tfrac12 R_W)\Lambda_r^{1/2}$.
+The independent host check evaluates $(\widetilde U\T V)\widetilde U$ in full before scaling, without copying between triangles.
+
+The GPU stops at $\norm{R_W}\F/\sqrt r\leq10^{-12}$, allowing at most three updates. With the GPU metric the internal value fell from \sci{9.310}{-7} to \sci{2.463}{-13} after two updates.
+Figure~\ref{fig:metric}(a) reports the independent check normalized by $\max(\norm{WVW\T}\F,\sqrt r)$.
+The CPU spectral comparator performs no such refinement.
+
+\section{Iteration, sampling and timing controls}
+\subsection{Initial orbitals and SCF trajectories}
+At the initial CPU orbitals we varied only the source of $B$.
+We formed $T_P=C\occ\T B_P C\occ$ for each auxiliary slice, used split products for $U_Q=\sum_P M_{QP}T_P$ and accumulated the electronic energy in extended precision,
+\begin{equation}
+ E_{\rm el}=\Tr(Dh)+2\sum_Q(\Tr U_Q)^2-\sum_Q\norm{U_Q}\F^2 .
+\end{equation}
+Nuclear repulsion is constant at fixed geometry.
+A single compensated evaluation on the converged native CPU orbitals gave $-996.30033643029953\,\Eh$, within \en{5.58}{-12} of the converged symmetric compensated CPU result. We exclude this evaluation from the count of converged runs.
+
+In separate single-step GPU runs, the adaptive precision option switched whitening from native FP64 to 18 moduli. This shifted the initial energy by \en{+1.119784}{-7} with 12 exchange moduli and \en{+1.119788}{-7} with 14. Increasing the exchange count alone shifted it by \en{-7.003}{-11} with native whitening and \en{-6.958}{-11} with 18 moduli. No FP32 orbital trial had been accepted at this point.
+
+Intermediate energies $a,b$ in Hartree were printed to eight decimal places. We flag $|a-b|>\max(10^{-10}\max(|a|,|b|),10^{-12})$ at each of steps 0 through 21. The native, symmetric and spectral pairs have 22, one and zero flags, respectively, with maxima of \en{4.4}{-7}, \en{1.5}{-7} and \en{4.0}{-8}.
+None of these flags is ambiguous within the printing uncertainty of \en{1}{-8}. The last step is assessed separately from full-precision records.
+
+\subsection{Sampled AO pairs and column indices}
+All 32 sampled diagonal TPE columns fail Eq.~\eqref{eq:test} for native GPU FP64 against $R$ at $t=10^{-12}$. The TPE sample includes three zero columns at $(206,412)$, $(230,461)$ and $(254,509)$.
+Of the 45 columns exceeding the threshold for each native procedure against $R$, 44 are common to both. The two remaining indices are $(97,194)$ for MKL and $(630,631)$ for cuBLAS.
+The Ozaki II probe evaluated two panels of 48 columns, reusing the encoding of $M$ in the second panel.
+
+\subsection{Panel and RHF module timings}\label{app:time}
+For timing only, we took the first 3936 consecutive AO pairs of the unfiltered CPU tensor to match the GPU integral panel width. All methods used the same resident panel, wider than the 96-column accuracy sample.
+After one warm-up per method, we rotated the order across nine repetitions. CUDA events excluded integral generation, initial allocation, layout conversion and host transfers.
+Median times were 119.848~ms for native GPU DGEMM and 8.333 and 7.480~ms for 18-modulus Ozaki II with fresh and reused encodings of $M$, respectively.
+
+GPU RHF module times were 38.27--38.39~s for native FP64 with a diagnostic orbital export and 5.09--5.14~s for spectral whitening without it. Median occupied-orbital Coulomb and exchange times, including verification, were 26.07 and 2.28~s, respectively.
+Table~\ref{tab:scf} uses the native CPU RHF time from an earlier run with the same input settings. Timings exclude the three-core diagnostics.
+
+\clearpage
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\end{document}

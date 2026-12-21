@@ -34,15 +34,15 @@ A successful audit means the comparisons reproduced, including deliberately reta
 
 | Label | Meaning |
 |---|---|
-| cpu, native-1 through native-3 | Conventional CPU and fully native GPU FP64 |
+| cpu, native-1 through native-3 | Independent native CPU and GPU FP64 calculations with symmetric whitening |
 | spectral, device-1 through device-3 | Independent compensated CPU and refined GPU spectral paths |
 | compensated, gpu, gpu2, gpu3 | Compensated CPU and 18-modulus GPU with the CPU symmetric factor |
 | before, after | Single-run comparison with the CPU factor, changing the whitening path |
 | cpum, test-cplain | Controlled substitution of CPU DGEMM and 20-modulus reconstruction for identical scaled CPU eigenvectors |
-| fp, g18, g20 | GPU eigensolve on CPU two-center integrals with three reconstruction algorithms and 18-modulus whitening |
-| shared-1 through shared-3 | Refined GPU spectral projection of CPU metric integrals, 18 moduli for projection |
+| fp, g18, g20 | GPU eigensolve on the CPU metric, reconstruction by GPU DSYRK or Ozaki II with 18 or 20 moduli, and 18-modulus whitening |
+| shared-1 through shared-3 | Refined GPU spectral whitening with the CPU metric and an 18-modulus projection |
 | s20, on20, low | 20-modulus projection with CPU or GPU metric, and reduced memory budget control |
-| v1/s18, v1/ondev | Unrefined spectral diagnostics on three CPU cores with CPU or GPU metric |
+| v1/s18, v1/ondev | Unrefined GPU spectral diagnostics on three CPU cores using the CPU and GPU metrics, respectively. Both are excluded from timings |
 | test-gplain, test-cdirect, test-gdirect | Additional diagnostic substitutions excluded from the main timing comparisons |
 
 ## Outputs and acceptance criteria
@@ -56,11 +56,31 @@ A successful audit means the comparisons reproduced, including deliberately reta
 | Figure 5 | trajectories.csv and diagnostics.csv |
 | Table 1 | Molecular settings in inputs/molecules.json and inputs/setup.json |
 | Table 3 | calculations.csv and scf.tex |
+| Table 4 | Absolute differences from checks.json (shift) and comparisons.csv (abs_Eh), in the order below |
 | Other reported differences, timings and conditioning | checks.json |
+
+### Table 4 source records
+
+The table quotes archived differences rounded for display. The first three rows compare GPU calculations. Only the first row supplies identical scaled CPU eigenvectors to both reconstruction algorithms.
+
+| Comparison | Record |
+|---|---|
+| Reconstruction at fixed CPU eigenvectors | checks.json, cpum to test-cplain |
+| Reconstruction with a GPU eigensolver | checks.json, g18 to g20 |
+| Source of the metric for refined GPU whitening | checks.json, shared-1 to device-1 |
+| Symmetric pair sharing the CPU factor | comparisons.csv, gpu / compensated |
+| CPU switch to spectral whitening | checks.json, compensated to spectral |
+| GPU switch to spectral whitening | checks.json, gpu to device-1 |
+| Independent native pair | comparisons.csv, native / cpu |
+| Independent spectral pair | comparisons.csv, device / spectral |
+
+### Interpreting the tests
+
+Figure 1(a) compares the 18-modulus output with each reference. Table 2 compares each method with R. The identical TPE rejection counts for the two comparisons at t = 1e-12 have different meanings. For Table 2, divide the absolute bound rho in rounding.csv by the Frobenius norm of R to obtain the relative reference scale. Zero recorded distance to R does not prove an exact real product.
 
 The operator tolerance is t times the larger of 1 and the two output norms, with t = 1e-12 except in the sweep. The sweep holds the 18-modulus output fixed and varies the reference and t. Against either native result, the lower and upper bounds for the distance are the absolute difference and sum of the two distances to R. A column is certainly rejected when its lower bound exceeds the threshold, and certainly accepted when its upper bound does not exceed the threshold. The script requires the minimum and maximum rejection counts to coincide at every plotted point. For R the distance is measured directly. No assumption on the directions of the error vectors is needed.
 
-The relative Frobenius error divides by the reference norm. The acceptance test uses both norms. The failed field counts violations. The abs_fallback field counts tests passing only through the absolute floor. Matrix decisions apply to the entire sampled block. Column decisions include zeros. Ratios and medians omit zero reference columns. The wins field counts nonzero columns for which a method beats both native errors strictly. The rounding estimates use the analytic model in Appendix A and measured finite-precision norms.
+The relative Frobenius error in methods.csv divides by the reference norm. The max_column field is an absolute Euclidean distance. The relative column errors in Figure 2 are in column_errors.csv. The acceptance test uses both norms. The failed field counts violations. The abs_fallback field counts tests passing only through the absolute floor. Matrix decisions apply to the entire sampled block. Column decisions include zeros. Ratios and medians omit zero reference columns. The wins field counts nonzero columns for which a method beats both native errors strictly. The rounding estimates use the analytic model in Appendix A and measured finite-precision norms.
 
 Converged energies are accepted only for finite results with residual below 1e-10 and absolute difference at most 1e-10 Hartree. abs_fallback is always zero for this test. The first 22 steps use a separate diagnostic threshold of max(1e-10 max(|a|, |b|), 1e-12) in Hartree. The uncertainty flag reflects the 1e-8 Hartree printing resolution for a difference. The historical trajectory is a supplementary control. It is excluded from Figure 5 and its ambiguous flags have no bearing on energy acceptance.
 

@@ -34,6 +34,6 @@ python3 -B "$bench/audit.py" "$BAGEL_WORK/bench8-CQjGmW/runs" "$out/report"
 
 ## 其他覆盖范围
 
-- [DF-RHF](rhf/README.md) 的白化、融合和精度已有独立实验，可从[论文复现包](../../papers/df-rhf-precision/reproduce/README.md)重新制表和绘图。
+- [DF-RHF](rhf/README.md) 的白化、融合和精度已有独立实验。[精度论文](../../papers/df-rhf-precision/README.md)沿用研究时的 1e−10 Eh 终值比较门限。本轮仅修订论文并验证交付包，未重跑计算。[修订记录](../../papers/df-rhf-precision/revision-notes.md)列出核实依据和未决问题。
 - [CASSCF](casscf/README.md) 的初态、积分和轨道稳定性研究保留 24 次运行，其中 23 次收敛。另有 [23 组对照和 9 组曲率检查](../../tools/gpu/research/casscf/data/README.md)。这些研究改变了物理或数值条件，不能合并到八例统计中。
 - [CASPT2](caspt2/README.md) 与 [NEVPT2](nevpt2/README.md) 尚无独立单卡实现的验收记录。优先事项见[开发计划](ROADMAP.md)。
