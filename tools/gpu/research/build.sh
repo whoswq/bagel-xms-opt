@@ -2,7 +2,7 @@
 # Link diagnostic drivers against the same libtool archives as a completed CUDA build.
 set -euo pipefail
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-  echo "Usage: bash build.sh CUDA_BUILD NEW_OUTPUT_DIR [packed_cpu|check_deferred|check_whitening|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active|crt_switch]" >&2
+  echo "Usage: bash build.sh CUDA_BUILD NEW_OUTPUT_DIR [packed_cpu|check_deferred|check_whitening|full_product|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active|crt_switch]" >&2
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,7 +11,7 @@ build=$(cd "$1" && pwd)
 src=$build/src
 kind=${3:-packed_cpu}
 case $kind in
-  packed_cpu|check_deferred|check_whitening|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active|crt_switch) ;;
+  packed_cpu|check_deferred|check_whitening|full_product|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active|crt_switch) ;;
   *) echo "Unknown driver $kind" >&2; exit 2;;
 esac
 mkdir "$2"
@@ -27,12 +27,14 @@ compile() {
 overlay=()
 backend=$src/cuda_backend.o
 ci=$src/cuda_ci.o
-if [[ $kind == packed_cpu || $kind == check_deferred || $kind == check_whitening ]]; then
-  compile "$here/$kind.cc" "$kind.o"
+if [[ $kind == packed_cpu || $kind == check_deferred || $kind == check_whitening || $kind == full_product ]]; then
+  driver="$here/$kind.cc"
+  if [[ $kind == full_product ]]; then driver="$here/precision/full_product.cc"; fi
+  compile "$driver" "$kind.o"
   main=("$kind.o")
-  if [[ $kind == check_whitening ]]; then
+  if [[ $kind == check_whitening || $kind == full_product ]]; then
     "${NVCC[@]}" -O3 -Xcompiler=-fPIC "${NVCCFLAGS[@]}" "-I$repo" \
-      -c "$here/$kind.cu" -o whitening_gpu.o
+      -c "$here/check_whitening.cu" -o whitening_gpu.o
     main+=(whitening_gpu.o)
   fi
 elif [[ $kind == spectral_cpu || $kind == rhf_capture ]]; then
@@ -81,7 +83,7 @@ mapfile -t archives < <(find "$src" -name 'libbagel_*.a' ! -name libbagel_cuda.a
 # Let the linker extract any PT2 objects needed by this build. Explicit
 # diagnostic CI and CASSCF objects still take precedence over the archive.
 if [[ -f "$src/libbagel_cuda.a" ]]; then archives+=("$src/libbagel_cuda.a"); fi
-if [[ $kind == check_whitening ]]; then
+if [[ $kind == check_whitening || $kind == full_product ]]; then
   # Geometry supplies the CPU operands. The probe supplies its own CUDA kernels.
   "${CXX[@]}" "${CXXFLAGS[@]}" "${LDFLAGS[@]}" -o "$kind" "${main[@]}" "$src/.libs/static.o" \
     -Wl,--start-group "${archives[@]}" -Wl,--end-group "${LIBS[@]}"

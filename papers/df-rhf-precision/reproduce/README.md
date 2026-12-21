@@ -4,7 +4,7 @@
 
 Jianxin Cheng, Independent Researcher
 
-This archive reproduces the analysis of the reported measurements without a GPU, BAGEL installation or network connection. It contains the norms used to compare matrix products and the scalar outputs of the electronic structure calculations. It cannot regenerate the input tensors, eigensystems or molecular orbitals. The two XYZ files give the geometries in angstrom in the original atom order.
+This archive reproduces the analysis of the reported measurements without a GPU, BAGEL installation or network connection. It contains column norms and scalar outputs. It cannot regenerate integral tensors, eigensystems or molecular orbitals. The two XYZ files give the original structures in angstrom. The five-system series includes all three geometries and their units in series.json.
 
 ## Reproduce the analysis
 
@@ -12,6 +12,8 @@ From the directory containing this file, check the distributed files before rege
 
 ~~~sh
 python3 -B scripts/analyze.py
+python3 -B scripts/products.py
+python3 -B scripts/series.py
 python3 -B scripts/plot.py
 ~~~
 
@@ -21,16 +23,40 @@ A successful audit means the comparisons reproduced, including deliberately reta
 
 ## Inputs
 
-* **molecules.json** contains the structures, orbital and fitting basis identifiers, AO counts, auxiliary dimensions, archived summary norms and counts. Both systems use the BAGEL definitions of aug-cc-pVDZ and aug-cc-pVDZ-JKFIT. The constructed tetraphenylethene monomer has 26 carbon and 20 hydrogen atoms. Oxazole is a product check only.
+* **molecules.json** contains the original structures, basis identifiers, dimensions, summary norms and counts. Both systems use BAGEL's aug-cc-pVDZ and aug-cc-pVDZ-JKFIT. The constructed tetraphenylethene monomer has 26 carbon and 20 hydrogen atoms. The original oxazole test covers the matrix product.
 * **columns.csv** contains the three deterministic strata for 32 anchors per molecule. AO indices start at zero. For anchor a = 1,...,32, nu = floor((n-1)a/32) and mu equals nu, nu-1 or floor(nu/2). Within a molecule all methods act on the same two binary64 operands. The reference R is the host binary128 product rounded to binary64. Each row retains the full column norms of R, the absolute product |M||b|, each result and its difference from R. The two original over_limit columns are dimensionless ratios, not binary flags. The article recalculates all decisions from norms.
 * **runs.json** stores 30 complete TPE runs. Energy is the reported binary64 total in Hartree, residual is the final commutator RMS and iterations includes the first occupied evaluation. Read scalar energies as binary64 before subtraction to recover the stored differences. The last digits of differences formed from truncated decimal strings can differ. Only the HF module timer is used for Table 3. The occupied-build timer already includes the verification work.
 * **controls.json** retains the printed SCF trajectories as eight-decimal strings, the separate first-step probes and the high-resolution fixed-orbital electronic energies. Subtract the last pair using decimal arithmetic. The two raw-integral sources in order are CPU and GPU. In the first-step probes, tagpu and tam14 use FP64 whitening with 12 and 14 exchange moduli. taoz and taoz14 use 18-modulus whitening with the same respective exchange choices. tacpu and fix/tastable denote conventional and compensated CPU evaluations.
 * **metric.json** retains the host Gram comparisons and independent whitening checks. cpuMM, gpuSYRK, gpu18 and gpu20 share fixed CPU eigenpairs. cpuVD and gpuVD use uncorrected CPU and GPU factors on CPU integrals. factors.bin denotes the two-step refined GPU factor on CPU integrals. device-residual is the corresponding check on GPU integrals. These are labels, not binary files in this collection.
 * **setup.json** records hardware, settings, the nine interleaved panel timings and two scalar results from the archived reports. The approximate largest eigenvalue is from the spectral metric report. The frozen-orbital total energy is from the initial-energy investigation. GPU options describe the native run, while gpu_base gives the base options to which the spectral overrides were applied.
 * **subspaces.json** contains the precomputed occupied-space diagnostics from separate orbital exports. For orthonormal bases X and Y of the occupied columns transformed by the same upper Cholesky factor Q of the overlap (S = Q^T Q), the diagnostic is the spectral norm of Y - X(X^T Y). The analysis checks the exported energies against the measured runs.
-* **sources.json** lists the input records and probes relative to the research directory. FILES.txt lists the packaged files.
+* **sources.json** lists the original input records and probes relative to the research directory. FILES.txt lists the packaged files.
 
-## Run labels
+## Five-system series
+
+The new calculations are independent of the original measurements. The labels oxdz, ox, napdz, nap and tpe denote Ox/D, Ox/aD, Nap/aD, Nap/aT and TPE/aD in Table 1. Naphthalene coordinates are in bohr. The other coordinates are in angstrom. Each uses the matching JKFIT basis. The auxiliary cutoff is 1e-8 except for Nap/aT at 1e-10.
+
+The files under **inputs/products** store seven measured panels as compressed text. The two complete oxazole panels count each pair once. The other panels use 32 anchors each. The four-thread data for the five systems are the primary comparison. The additional ox1 and ox4 panels use one and four threads, respectively, to prepare and evaluate a separate 96-column test. The analysis also selects the matching 96 rows directly from the complete ox panel as ox96. These controls are excluded from the pooled column count.
+
+Each row includes the norm of the sequential binary128 sum H, its binary64 rounding R, their distance and the norm of the absolute product. Differences are formed in binary128 before accumulating squared norms in long double. The fields ending in _high_error and _error measure Euclidean distances to H and R, respectively. The two _vs_ozaki18 fields store the measured distances to the 18-modulus result. The analysis checks the pair order, finite norms, triangle inequalities and nearest-rounding condition. See the docstring of products.py for the output fields. In resolution.csv the gains are ratios of distances at 18 and 20 moduli. The estimated relative uncertainty of H uses the second term in Appendix A. The excess at 20 moduli is the ratio of its distance to H to the rounding distance, minus one.
+
+**series.json** contains 77 converged records with the same SCF settings as setup.json. One MPI rank used four host threads on the GPU. CPU suffixes indicate the number of OpenMP and MKL threads. The native CPU used a CPU build. Both CPU spectral diagnostics ran on the host, linked to the CUDA build. The GPU paths used the device metric. The two research diagnostics for refinement were separate executables. All energies are in Hartree.
+
+| Label after the system name | Calculation |
+|---|---|
+| cpu4, cpu8 | Native CPU |
+| spec4, spec8 | Spectral CPU with split products |
+| corr4, corr8 | Same spectral procedure with CPU refinement |
+| native, gpu | Native GPU or spectral GPU with automatic refinement and final exchange verification |
+| ref0, ref1, refauto | Instrumented spectral GPU with zero, one or automatic updates and both evaluations at the exchange switch |
+| g14, g20 | Spectral GPU starting exchange at 14 moduli or using 20 moduli for the projection |
+| -2, -3 | Separate launches of native and gpu for every system and of cpu4 and cpu8 for Nap/aT |
+
+The CPU comparison uses four threads except for TPE with eight. The additional eight-thread Nap/aT runs measure sensitivity to host configuration. No timings from this series enter the paper. Two module times are retained for provenance. Concurrent CPU work, different locations of integral preparation and extra checks preclude a controlled speed comparison.
+
+In pairs.csv each difference is the right endpoint minus the left, evaluated in binary64. The failed_paper field applies the absolute energy tolerance of 1e-10 Hartree to the indicated comparison after checking both residuals. In steps.csv the common unconverged rows use the original eight-decimal print resolution. As in Appendix C, the diagnostic threshold is max(1e-10 max(|a|, |b|), 1e-12) in Hartree. An uncertain flag marks a decision within 1e-8 Hartree of its boundary. These flags do not enter the final energy test. The switch in series.csv uses the two evaluations of the same density in refauto. The projection and exchange comparisons use independently converged runs.
+
+## Original run labels
 
 | Label | Meaning |
 |---|---|
@@ -54,9 +80,12 @@ A successful audit means the comparisons reproduced, including deliberately reta
 | Figure 3 and Table 2 | methods.csv and methods.tex |
 | Figure 4 | defects.csv and paths.csv, with gram.csv for the fixed-eigenpair control |
 | Figure 5 | trajectories.csv and diagnostics.csv |
-| Table 1 | Molecular settings in inputs/molecules.json and inputs/setup.json |
+| Figure 6 | series.csv, with pairs.csv and steps.csv for individual comparisons |
+| Table 1 | Molecular settings in inputs/series.json and inputs/setup.json |
 | Table 3 | calculations.csv and scf.tex |
 | Table 4 | Absolute differences from checks.json (shift) and comparisons.csv (abs_Eh), in the order below |
+| Table 5 | products.csv, products.tex and resolution.csv |
+| Table 6 | series.csv and series.tex |
 | Other reported differences, timings and conditioning | checks.json |
 
 ### Table 4 source records
@@ -74,7 +103,7 @@ The table quotes archived differences rounded for display. The first three rows 
 | Independent native pair | comparisons.csv, native / cpu |
 | Independent spectral pair | comparisons.csv, device / spectral |
 
-### Interpreting the tests
+### Interpreting the original tests
 
 Figure 1(a) compares the 18-modulus output with each reference. Table 2 compares each method with R. The identical TPE rejection counts for the two comparisons at t = 1e-12 have different meanings. For Table 2, divide the absolute bound rho in rounding.csv by the Frobenius norm of R to obtain the relative reference scale. Zero recorded distance to R does not prove an exact real product.
 

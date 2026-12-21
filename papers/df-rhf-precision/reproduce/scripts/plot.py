@@ -1,4 +1,4 @@
-"""Render the five paper figures using only the CSV tables from analyze.py."""
+"""Render paper figures using only the saved CSV tables."""
 from pathlib import Path
 import csv
 import matplotlib as mpl
@@ -251,3 +251,39 @@ r.set_xlim(-0.54, 2.54)
 r.set_xticks([0, 1, 2], ["Native", "Symmetric", "Spectral"])
 r.set_ylabel(r"$|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|$ ($E_{\mathrm{h}}$)")
 save(fig, "trajectory")
+
+
+fig, l, r = pair("Retained-space residual", "Converged energy difference")
+rows = data("series")
+ticks = list(range(len(rows)))
+for ax in (l, r):
+    ax.set_xlim(-.48, len(rows) - .52)
+    ax.set_xticks(ticks, [s["label"].replace("/", "\n") for s in rows])
+    ax.tick_params(axis="x", pad=5)
+for p, k, dy, color, marker, label in [
+    (l, "cpu", -.13, blue, "o", "CPU"),
+    (l, "gpu", .13, orange, "s", "GPU"),
+]:
+    x = [t + dy for t in ticks]
+    before, after = (numbers(rows, k + "_" + v) for v in ("before", "after"))
+    p.vlines(x, after, before, color=color, lw=1)
+    p.plot(x, before, marker, color=color, label=label)
+    p.plot(x, after, marker, color=color, mfc=color, ms=4)
+logaxis(l, "y", 7e-16, 5e-5, range(-15, -4, 2))
+cutoff(l, 1e-12)
+l.legend(loc="upper left", ncol=2, columnspacing=0.9, handlelength=1)
+l.set_ylabel("Relative residual")
+for k, shift, color, marker, label in [
+    ("native", -.19, grey, "D", "Native"),
+    ("spectral", 0., blue, "o", "Spectral"),
+    ("both_refined", .19, green, "^", "Both refined"),
+]:
+    gaps = numbers(rows, k + "_abs_Eh")
+    if not all(1e-13 < y < 4e-5 for y in gaps):
+        raise ValueError("Check the log scale for the new energy differences")
+    r.plot([t + shift for t in ticks], gaps, marker, color=color, label=label)
+logaxis(r, "y", 1e-13, 4e-5, range(-13, -4, 2))
+cutoff(r, 1e-10)
+r.set_ylabel(r"$|E_{\mathrm{GPU}}-E_{\mathrm{CPU}}|$ ($E_{\mathrm{h}}$)")
+r.legend(loc="upper center", ncol=3, fontsize=7.4, handlelength=.8, handletextpad=.4, columnspacing=.9)
+save(fig, "series")

@@ -14,7 +14,7 @@ import zipfile
 root = Path(__file__).resolve().parent
 rep = root / "reproduce"
 build = root / "build"
-figs = ["reference", "cancellation", "moduli", "metric", "trajectory"]
+figs = ["reference", "cancellation", "moduli", "metric", "trajectory", "series"]
 article = "df-rhf-precision.pdf"
 source = "arxiv-source.tar.gz"
 bundle = "reproduction.zip"
@@ -28,7 +28,7 @@ def run(where, *cmd):
 
 
 def analyze(where):
-    for name in ("analyze", "plot"):
+    for name in ("analyze", "products", "series", "plot"):
         run(where, sys.executable, "-B", "scripts/" + name + ".py")
 
 
@@ -45,8 +45,9 @@ def contents(folder):
 
 def public_bytes(p):
     data = p.read_bytes()
+    plain = gzip.decompress(data) if p.suffix == ".gz" else data
     if p.suffix not in {".png", ".pdf"} and re.search(
-        rb"/(?:home|tmp)/|(?:\d{1,3}\.){3}\d{1,3}:\d+", data
+        rb"/(?:home|tmp)/|(?:\d{1,3}\.){3}\d{1,3}:\d+", plain
     ):
         sys.exit(f"Check local identifiers in {p.name}")
     return data
@@ -54,7 +55,7 @@ def public_bytes(p):
 
 def pack(*, paper_only):
     names = ["main.tex", "references.bib", "main.bbl"]
-    names += ["reproduce/results/" + k + ".tex" for k in ("methods", "scf")]
+    names += ["reproduce/results/" + k + ".tex" for k in ("methods", "scf", "series", "products")]
     names += ["reproduce/figures/" + k + ".pdf" for k in figs]
     with gzip.GzipFile(filename=str(build / source), mode="wb", mtime=0) as gz:
         with tarfile.open(mode="w", fileobj=gz) as tf:
@@ -64,7 +65,10 @@ def pack(*, paper_only):
                 item.size = len(data)
                 tf.addfile(item, BytesIO(data))
 
-    files = ["README.md", "requirements.txt", "scripts/analyze.py", "scripts/plot.py"]
+    files = ["README.md", "requirements.txt"]
+    files += ["scripts/" + k + ".py" for k in ("analyze", "plot", "products", "series")]
+    panels = ("ox", "ox1", "ox4", "oxdz", "nap", "napdz", "tpe")
+    files += ["inputs/products/" + k + ".csv.gz" for k in panels]
     files += [
         "inputs/" + name
         for name in (
@@ -75,6 +79,7 @@ def pack(*, paper_only):
             "metric.json",
             "molecules.json",
             "runs.json",
+            "series.json",
             "setup.json",
             "sources.json",
             "subspaces.json",

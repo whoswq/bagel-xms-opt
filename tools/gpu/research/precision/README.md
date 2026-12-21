@@ -1,5 +1,7 @@
 # TPE 的 DF 白化精度为何会改变 RHF 的结论
 
+[五组补充实验与复算入口](series.md)另列噁唑全量 AO 对、萘、TPE 的 binary128 舍入前对照、谱因子校正和交换复核。下文保留首次实验。
+
 2026-12-20 · TPE 单体 · aug-cc-pVDZ / aug-cc-pVDZ-JKFIT · 闭壳层 DF-RHF
 
 **同样输入 FP64 矩阵、输出 FP64 矩阵，改变点积的累加方式，白化误差可以相差五个数量级。** 固定两侧输入后，18 模 Ozaki II 在 TPE 的 93 个非零样本列上，每列都比 CPU MKL 和 GPU cuBLAS 的原生 FP64 结果更接近 binary128 参照。另三列的参考值及各方法的误差都为零。
