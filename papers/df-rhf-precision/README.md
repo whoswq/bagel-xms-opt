@@ -1,10 +1,14 @@
 # Can Native FP64 Serve as an Accuracy Benchmark for GPU Quantum Chemistry?
 
-Jianxin Cheng, Independent Researcher
+Qi Wang, Ting Wei, and Jianxin Cheng (corresponding author)
+
+*Independent Researcher*
 
 [论文](df-rhf-precision.pdf) · [正文源文件](main.tex) · [文献库](references.bib) · [修订记录](revision-notes.md)
 
 ## 交付文件
+
+以下三个压缩包保留发布时的版本。最新署名和通讯邮箱见[本地论文首页](df-rhf-precision.pdf)。
 
 | 用途 | 文件 | 使用方法 |
 | --- | --- | --- |

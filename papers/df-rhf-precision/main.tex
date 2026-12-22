@@ -1,72 +1,65 @@
 \documentclass[11pt,letterpaper]{article}
-\usepackage[margin=0.975in,top=0.99in,bottom=0.94in,headheight=14pt,headsep=14pt,footskip=26pt]{geometry}
+\usepackage[hmargin=1in,vmargin=0.89in]{geometry}
 \usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext}
 \usepackage{amsmath}
-\usepackage{newtxtext,newtxmath}
-\usepackage[scaled=.91]{helvet}
-\usepackage{microtype,graphicx,booktabs,array,caption,titlesec,fancyhdr}
+\usepackage{newtxmath}
+\usepackage{microtype,graphicx,booktabs,array,caption}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{xcolor}
-\definecolor{navy}{HTML}{163954}
-\definecolor{teal}{HTML}{006860}
-\usepackage[colorlinks,linkcolor=navy,citecolor=teal,urlcolor=teal,pdfencoding=auto]{hyperref}
+\definecolor{navy}{HTML}{154260}
+\definecolor{pine}{HTML}{00685D}
+\usepackage[colorlinks=true,citecolor=pine,linkcolor=navy,urlcolor=navy,pdfencoding=auto]{hyperref}
 \hypersetup{pdftitle={Can Native FP64 Serve as an Accuracy Benchmark for GPU Quantum Chemistry?},
-            pdfauthor={Jianxin Cheng},pdfsubject={Numerical accuracy in density-fitted Hartree-Fock theory}}
+            pdfauthor={Qi Wang, Ting Wei, and Jianxin Cheng},
+            pdfsubject={Numerical accuracy in density-fitted Hartree-Fock theory}}
+\usepackage{bookmark}
 \urlstyle{same}
-\pagestyle{fancy}\fancyhf{}
-\fancyhead[L]{\small\sffamily\color{navy} J. Cheng}
-\fancyhead[R]{\small\sffamily\color{navy} Numerical accuracy in density-fitted Hartree--Fock calculations}
-\fancyfoot[C]{\small\thepage}
-\renewcommand{\headrulewidth}{0.35pt}
-\titleformat{\section}{\sffamily\bfseries\Large\color{navy}}{\thesection}{.65em}{}
-\titleformat{\subsection}{\sffamily\bfseries\large\color{navy}}{\thesubsection}{.65em}{}
-\titlespacing*{\section}{0pt}{2.0ex plus .6ex minus .3ex}{1.0ex}
-\titlespacing*{\subsection}{0pt}{1.8ex plus .6ex minus .2ex}{.75ex}
-\captionsetup{font=small,labelfont={bf,sf,color=navy},labelsep=period,justification=raggedright,singlelinecheck=false}
-\captionsetup[table]{position=top,skip=6pt}
-\newcommand{\notes}[1]{\par\smallskip{\small\raggedright\noindent #1\par}}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\newcommand{\notes}[1]{\par\smallskip\begin{minipage}{\linewidth}\small #1\end{minipage}}
 \newcommand{\Eh}{E_{\mathrm h}}
 \newcommand{\en}[2]{\ensuremath{#1\times10^{#2}\,\Eh}}
 \newcommand{\sci}[2]{\ensuremath{#1\times10^{#2}}}
 \newcommand{\Tr}{\operatorname{Tr}}
 \newcommand{\T}{^{\mathrm T}}
 \newcommand{\norm}[1]{\lVert #1\rVert}
-\newcommand{\fig}[1]{\includegraphics[width=\linewidth]{reproduce/figures/#1.pdf}}
+\newcommand{\fig}[1]{\includegraphics[width=.95\linewidth]{reproduce/figures/#1.pdf}}
 \newcommand{\F}{_{\mathrm F}}
 \newcommand{\occ}{_{\mathrm{occ}}}
 \newcommand{\refcpu}{E_{\mathrm{CPU,spec}}}
 \setlength{\parindent}{1.25em}
-\setlength{\parskip}{.9pt plus .3pt}
-\setlength{\textfloatsep}{13pt plus 2pt minus 2pt}
-\setlength{\intextsep}{12pt plus 2pt minus 2pt}
-\renewcommand{\topfraction}{.90}
-\renewcommand{\bottomfraction}{.8}
-\renewcommand{\textfraction}{.08}
-\renewcommand{\floatpagefraction}{.91}
-\renewcommand{\bibfont}{\small}
-\setlength{\bibsep}{3.5pt plus 1pt}
-\setlength{\emergencystretch}{1.2em}
+\setlength{\abovedisplayskip}{9pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{9pt plus 2pt minus 2pt}
+\allowdisplaybreaks[2]
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\renewcommand{\topfraction}{.9}
+\renewcommand{\bottomfraction}{.55}
+\renewcommand{\textfraction}{.10}
+\renewcommand{\bibfont}{\fontsize{8.5}{9.7}\selectfont}
+\setlength{\bibsep}{1.8pt plus .4pt}
+\setlength{\emergencystretch}{1.25em}
 \raggedbottom
 \newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:~\nolinkurl{#1}}}
 \input{reproduce/results/benchmark.tex}
 \input{reproduce/results/crosscheck.tex}
 \input{reproduce/results/products.tex}
 \input{reproduce/results/series.tex}
-\widowpenalty=7000
-\clubpenalty=7000
+\widowpenalty=8000
+\clubpenalty=8000
 \begin{document}
-\thispagestyle{plain}
 \begin{center}
-{\fontsize{22}{25}\selectfont\bfseries\color{navy}Can Native FP64 Serve as an Accuracy\\[2pt] Benchmark for GPU Quantum Chemistry?\par}
-\vspace{12pt}
-{\large Jianxin Cheng\par}
-\vspace{2pt}
+{\LARGE\bfseries Can Native FP64 Serve as an Accuracy\\[3pt]
+Benchmark for GPU Quantum Chemistry?\par}
+\vspace{4pt}
+{\large Qi Wang, Ting Wei, and Jianxin Cheng\textsuperscript{*}\par}
 {\itshape Independent Researcher\par}
+{\small\textsuperscript{*}Correspondence to Jianxin Cheng
+(\href{mailto:hitomi12477@gmail.com}{hitomi12477@gmail.com})\par}
+\vspace{-6pt}
 \end{center}
-\vspace{3pt}
-\begin{list}{}{\setlength{\leftmargin}{1.35em}\setlength{\rightmargin}{1.35em}}
-\item[]\small
-\textbf{\sffamily\color{navy} Abstract.}
+\begin{abstract}
 A GPU energy can fail a comparison with native CPU double precision (FP64) and agree closely with an independent CPU calculation using compensated matrix products.
 We compare one GPU energy with two CPU energies for each of five combinations of molecule and basis set in density-fitted restricted Hartree--Fock calculations on oxazole, naphthalene and tetraphenylethene.
 The GPU uses Ozaki Scheme II for selected contractions in a spectral formulation of density fitting.
@@ -75,7 +68,7 @@ To determine which arithmetic is more accurate in a specific contraction, we app
 For both native CPU and GPU products, the relative Frobenius error in each system is within a factor of two of the binary64 unit roundoff times a measure of cancellation.
 With 16, 18 or 20 moduli, Ozaki II gives smaller errors than both native implementations on every nonzero column tested against binary128 sums. With 12 moduli the ordering reverses.
 These results identify a limitation of native FP64 as an accuracy reference under strong cancellation.
-\end{list}
+\end{abstract}
 
 \section{Introduction}
 What can a disagreement with a double-precision CPU calculation tell us about the accuracy of a GPU result?
@@ -94,7 +87,6 @@ First, we compare one converged GPU energy per system with two independently obt
 Second, we fix the operands of a sensitive matrix product and measure its error against independently accumulated binary128 sums. This test can distinguish more accurate arithmetic from closer agreement.
 Controlled substitutions in tetraphenylethene (TPE) then show how the construction of the operands affects the converged energy.
 
-\newpage
 \section{Where precision enters the fit}
 \subsection{Two ways to apply the Coulomb metric}
 For real atomic orbitals (AOs) $\phi_\mu$ and auxiliary functions $\xi_P$, write
@@ -275,7 +267,6 @@ We estimate Eq.~\eqref{eq:chi} using FP64 sums of absolute products in the numer
 We use the Frobenius norm for a block and the Euclidean norm for a column. The floor of one in the same units includes zero columns in the test. For relative errors we divide by $\norm{H}$ and omit zero denominators.
 
 
-\clearpage
 \section{Results and discussion}
 \subsection{Changing the reference for the same GPU result}
 
@@ -368,7 +359,6 @@ Since all methods reproduce the zeros, the squared relative block error is a wei
 The 32 diagonal pairs account for 90.3\% and 90.9\% of the squared error for native GPU FP64 and 14 moduli, respectively. All 32 fail in both cases. The number of off-diagonal rejections rises from 13 to 18 even as the relative block error falls from \sci{3.48}{-11} to \sci{2.74}{-11}. At 16, 18 and 20 moduli all columns pass. The modulus count needed for this product depends on the operands and scaling. It need not carry over to exchange contractions.
 
 
-\clearpage
 \subsection{What accounts for the energy agreement?}\label{sec:representation}
 In a separate TPE series we tested both whitening representations on each platform, using compensated products on the CPU and Ozaki II on the GPU.
 
@@ -399,7 +389,6 @@ For Nap/aT, switching from four to eight CPU threads shifted the native energy b
 
 For TPE the final GPU exchange check at fixed density lowered the energy by \en{1.005}{-10}, just over our tolerance, although both SCF residuals were below $10^{-10}$. Starting with 14 exchange moduli changed the verified endpoint by only \en{-1.36}{-12}. Raising the projection count from 18 to 20 had its largest effect in Ox/D, a change of \en{1.02}{-12} (Table~\ref{tab:series}).
 
-\clearpage
 \section{Conclusions}
 Native FP64 is a useful regression benchmark. To use it as an accuracy benchmark, we must first assess its own numerical error.
 If that error exceeds the tolerance of the test, even the exact result fails.
@@ -421,7 +410,6 @@ The software supplement contains the modified BAGEL (GPLv3 or later) and GEMMul8
 The Python scripts in \texttt{reproduction.zip} regenerate the tables and figures from the recorded column norms and SCF results without BAGEL or a GPU.
 
 
-\clearpage
 \appendix
 \section{Reference resolution and the effect of the modulus count}\label{app:ref}
 \paragraph{Uncertainty in the reference.}
@@ -461,7 +449,6 @@ The bound depends on both cancellation and the operand norms in $Z$. The first t
 
 For $s=12,14,16,18$, the factors $T_{s+2}/T_s$ are approximately 205, 195, 186 and 176. Over the five systems the corresponding ratios of measured block errors against $H$ range from 176 to 220, 378 to 801, 7.12 to 446 and 1.00 to 2.40, respectively. The bound describes input truncation. The actual errors also depend on the discarded digits and approach the binary64 rounding limit at the largest counts.
 
-\clearpage
 \section{Compensation and metric refinement}\label{app:metric}
 \paragraph{CPU products.}
 For a product $AY$ of inner dimension $q$, each row of $A$ and column of $Y$ is split into a high part on a power-of-two grid and a remainder. The implementation evaluates $AY$ as
@@ -502,7 +489,6 @@ The GPU stops at $s\leq10^{-12}$, allowing at most three updates. The CPU calcul
 One CPU update decreased $s$ to \sci{2.38}{-13} and $s_{\rm check}$ from \sci{4.19}{-8} to \sci{2.90}{-13}.
 For the GPU, inserting the initial measured $s=\sci{9.31}{-7}$ and $r=2874$ in Eq.~\eqref{eq:refstep} gives \sci{3.49}{-11}. The first update gave \sci{2.35}{-11}. Inserting this value gives \sci{2.22}{-20} for the next step, far below the measured \sci{2.46}{-13}. In the separate TPE controls, the independent host check of the GPU metric and refined factor gave $s_{\rm check}=\sci{2.69}{-13}$. The exact-arithmetic estimate omits rounding in both the update and the evaluation of the defect. These checks cannot separate the two contributions or assess the discarded space.
 
-\clearpage
 \section{SCF controls}\label{app:scf}
 The script \texttt{run\_series.sh} uses 30 input files for 77 SCF calculations and seven fixed-input product tests. The five primary tests account for the 14\,096 columns in Table~\ref{tab:mol}. In two additional Ox/aD tests we regenerated the operands for the same 96 AO pairs using one and four host threads, respectively. We exclude these repeats from the total.
 
@@ -537,7 +523,6 @@ In separate runs we forced zero or one GPU refinement step or let the residual d
 We flag an intermediate step if $|a-b|>\max(10^{-10}\max(|a|,|b|),10^{-12})$ for the two energies $a,b$ in Hartree. Printing to eight decimal places gives an uncertainty of up to \en{1}{-8} in each difference.
 For Nap/aT the GPU and compensated spectral CPU energies differ by \en{1.0}{-7} and \en{5}{-8} at steps 1 and 2. Both flags persist within the printing uncertainty, yet the final difference is only \en{2.05}{-12}. These diagnostics do not enter the acceptance test.
 
-\clearpage
 \bibliographystyle{unsrtnat}
 \bibliography{references}
 \end{document}
