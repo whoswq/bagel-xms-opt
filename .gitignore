@@ -35,3 +35,7 @@ NACME_*.out
 # Developer-specific environment and editor settings
 /AGENTS.local.md
 /.vscode/
+
+# Local DF-RHF manuscript review and distribution archive
+/papers/df-rhf-precision/revision-plan.md
+/papers/df-rhf-precision-source-data-019875a.tar.xz
