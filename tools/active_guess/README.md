@@ -23,7 +23,7 @@ bash "$check/build_fixed.sh" "$build" "$work/fixed"
 python3 -B "$check/compare_fixed.py" "$work/replay" --exe "$work/fixed" > "$work/checks.json"
 ```
 
-指定 `--exe` 时脚本新建输出目录，保留各例输入、日志和矩阵。省略此参数可直接复核已有目录。若有萘的 aug-cc-pVTZ 参考文件，可追加 `--archive /path/to/reference`。该目录须包含原始的 `initial.bin` 和 PySCF 的 `avas.bin`，脚本会核验文件摘要。该参考没有 Fock 能量，仅当两个空间中的 AVAS 候选数都恰好等于所需轨道数时才能使用。
+指定 `--exe` 时脚本新建输出目录，保留各例输入、日志和矩阵。省略此参数可直接复核已有目录。若有萘的 aug-cc-pVTZ 参考文件，可追加 `--archive /path/to/reference`。该目录须包含来自同一计算的原始 `initial.bin` 和 PySCF 的 `avas.bin`。导出程序读取初始轨道时检查矩阵大小，校验脚本检查 AVAS 矩阵大小并比较占据和虚轨道的活性子空间。该参考没有 Fock 能量，仅当两个空间中的 AVAS 候选数都恰好等于所需轨道数时才能使用。
 
 比较占据和虚轨道子空间时，分别检查投影矩阵与主角余弦，消除轨道符号和等价旋转的影响。脚本还检查目标重叠、旋转正交性、完整系数、密度及活性轨道正交性。对每个矩阵使用完整 Frobenius 范数，对向量使用欧氏范数，判据为
 
