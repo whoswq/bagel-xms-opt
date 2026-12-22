@@ -13,7 +13,6 @@ import zipfile
 
 root = Path(__file__).resolve().parent
 rep = root / "reproduce"
-build = root / "build"
 paper_figs = ["benchmark", "whitening"]
 figs = paper_figs + ["reference", "cancellation", "moduli", "metric", "trajectory", "series"]
 article = "df-rhf-precision.pdf"
@@ -54,7 +53,7 @@ def public_bytes(p):
     return data
 
 
-def pack(*, paper_only):
+def pack(build, *, paper_only):
     names = ["main.tex", "references.bib", "main.bbl"]
     names += ["reproduce/results/" + k + ".tex" for k in ("benchmark", "products", "crosscheck", "series")]
     names += ["reproduce/figures/" + k + ".pdf" for k in paper_figs]
@@ -101,8 +100,8 @@ def pack(*, paper_only):
             z.writestr(item, public_bytes(rep / name), compress_type=zipfile.ZIP_DEFLATED)
 
 
-def test_archives(tmp, *, paper_only):
-    src, fresh = tmp / "source", tmp / "fresh"
+def test_archives(build, *, paper_only):
+    src, fresh = build / "source", build / "fresh"
     src.mkdir()
     with tarfile.open(build / source) as f:
         f.extractall(src, filter="data")
@@ -117,8 +116,8 @@ def test_archives(tmp, *, paper_only):
         sys.exit("Source archive changed the text of the manuscript")
     print("Source archive passed three pdfLaTeX passes without BibTeX. Manuscript text matches.")
     with zipfile.ZipFile(build / bundle) as f:
-        f.extractall(tmp)
-    supplied = tmp / "reproduce"
+        f.extractall(build)
+    supplied = build / "reproduce"
     expected = (supplied / "FILES.txt").read_text().splitlines()
     if contents(supplied) != sorted(expected + ["FILES.txt"]):
         sys.exit("Reproduction package file list differs")
@@ -149,19 +148,21 @@ if __name__ == "__main__":
         help="Compile and check both archives using the existing results and figures.",
     )
     args = parser.parse_args()
-    build.mkdir(exist_ok=True)
     if not args.paper_only:
         analyze(rep)
-    tex = ("pdflatex", "-output-directory=build", "-interaction=nonstopmode", "-halt-on-error", "main.tex")
-    run(root, *tex)
-    run(root, "bibtex", "build/main")
-    for _ in range(3):
+    # Keep the output path relative to the manuscript for BibTeX.
+    with tempfile.TemporaryDirectory(prefix="build-", dir=root) as folder:
+        build = Path(folder)
+        tex = ("pdflatex", f"-output-directory={build.name}", "-interaction=nonstopmode",
+               "-halt-on-error", "main.tex")
         run(root, *tex)
-    check_tex(build)
-    pack(paper_only=args.paper_only)
-    with tempfile.TemporaryDirectory() as d:
-        test_archives(Path(d), paper_only=args.paper_only)
-    shutil.copyfile(build / "main.pdf", root / article)
-    for name in (source, bundle):
-        shutil.copyfile(build / name, root / name)
+        run(root, "bibtex", f"{build.name}/main")
+        for _ in range(3):
+            run(root, *tex)
+        check_tex(build)
+        pack(build, paper_only=args.paper_only)
+        test_archives(build, paper_only=args.paper_only)
+        (build / "main.pdf").replace(root / article)
+        for name in (source, bundle):
+            (build / name).replace(root / name)
     print("Verified the paper and both archives.")

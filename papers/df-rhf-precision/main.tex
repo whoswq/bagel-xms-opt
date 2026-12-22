@@ -356,7 +356,7 @@ The empirical scale alone cannot decide a close comparison. For Ox/aD, $u\chi_F=
 \paragraph{Effect of the modulus count.}
 At 12 moduli the block errors are 129 to 192 times those of native GPU FP64 [Fig.~\ref{fig:whitening}(b)]. Measured against $H$, the 12-modulus error exceeds both native errors on every nonzero column. At 14 moduli all five blocks improve on the native GPU, yet only 6\,882 of 14\,093 nonzero columns improve on both native methods. At 16, 18 and 20 moduli every nonzero column does so.
 
-For TPE, Eq.~\eqref{eq:test} against $H$ rejects 45 native GPU columns and 50 columns at 14 moduli. The 45 indices match those in the separate comparison of $O$ with native GPU FP64 in Table~\ref{tab:products}.
+For TPE, Eq.~\eqref{eq:test} against $H$ rejects 45 native GPU columns and 50 columns at 14 moduli. In all five systems, for each native implementation $N$, the columns on which $O$ fails against $N$ are exactly those on which $N$ fails against $H$ (Table~\ref{tab:products}).
 
 Since all methods reproduce the zeros, the squared relative block error is a weighted mean,
 \begin{equation}
@@ -368,6 +368,7 @@ Since all methods reproduce the zeros, the squared relative block error is a wei
 The 32 diagonal pairs account for 90.3\% and 90.9\% of the squared error for native GPU FP64 and 14 moduli, respectively. All 32 fail in both cases. The number of off-diagonal rejections rises from 13 to 18 even as the relative block error falls from \sci{3.48}{-11} to \sci{2.74}{-11}. At 16, 18 and 20 moduli all columns pass. The modulus count needed for this product depends on the operands and scaling. It need not carry over to exchange contractions.
 
 
+\clearpage
 \subsection{What accounts for the energy agreement?}\label{sec:representation}
 In a separate TPE series we tested both whitening representations on each platform, using compensated products on the CPU and Ozaki II on the GPU.
 
@@ -398,12 +399,21 @@ For Nap/aT, switching from four to eight CPU threads shifted the native energy b
 
 For TPE the final GPU exchange check at fixed density lowered the energy by \en{1.005}{-10}, just over our tolerance, although both SCF residuals were below $10^{-10}$. Starting with 14 exchange moduli changed the verified endpoint by only \en{-1.36}{-12}. Raising the projection count from 18 to 20 had its largest effect in Ox/D, a change of \en{1.02}{-12} (Table~\ref{tab:series}).
 
+\clearpage
 \section{Conclusions}
-Changing only the CPU comparator reverses three of the five energy decisions in Table~\ref{tab:gaps}. With compensated spectral CPU products the largest difference is \en{5.46}{-12}. Agreement depends on the representation of the Coulomb metric even with accurate products on both platforms.
+Native FP64 is a useful regression benchmark. To use it as an accuracy benchmark, we must first assess its own numerical error.
+If that error exceeds the tolerance of the test, even the exact result fails.
 
-In the fixed-input test the native block errors track $u\chi_F$ to within a factor of two. Ozaki II is more accurate on every nonzero column at 16, 18 and 20 moduli and less accurate at 12. The useful modulus count depends on the contraction and scaling.
+Under strong cancellation, a GPU can compute a more accurate matrix product with low-precision integer multipliers than with native FP64 arithmetic.
+Ozaki II allows large positive and negative terms to cancel in integer arithmetic before the final rounding. In our whitening tests, this advantage emerged when we used enough moduli to keep quantization errors small.
 
-Native FP64 remains useful for regression testing. Under strong cancellation it can reject a more accurate product. Higher-precision accumulation resolves the error of that product. The absolute error of a converged energy remains undetermined.
+With spectral whitening, we obtained reproducible DF-RHF energies in independent calculations using compensated matrix products on the CPU and Ozaki II for selected contractions on the GPU.
+For the same GPU energies, the discrepancies with the native CPU FP64 results were consistently larger and in several cases exceeded our reproducibility tolerance.
+
+To recognize advances in numerical accuracy, we must look beyond agreement with native FP64.
+Relying on this criterion alone risks underestimating what modern GPUs can achieve with algorithms such as Ozaki~II.
+We may be able to use the low-precision arithmetic units that power artificial intelligence (AI) to build more accurate and numerically stable software for electronic structure calculations and other scientific applications.
+We have only begun to explore what the low-precision hardware of the AI era can do for high-precision scientific computing.
 
 \section*{Data and software}
 The software supplement contains the modified BAGEL (GPLv3 or later) and GEMMul8 (MIT) sources, basis sets, input files, run logs and TPE orbital coefficients. Its scripts build the CPU and CUDA programs and rerun the five cases in Table~\ref{tab:mol}. The large intermediate tensors from the separate TPE controls are omitted.

@@ -2,7 +2,28 @@
 
 Jianxin Cheng, Independent Researcher
 
-[论文](df-rhf-precision.pdf) · [正文源文件](main.tex) · [文献库](references.bib) · [arXiv 源码包](arxiv-source.tar.gz) · [独立复核包](reproduction.zip)
+[论文](df-rhf-precision.pdf) · [正文源文件](main.tex) · [文献库](references.bib) · [修订记录](revision-notes.md)
+
+## 交付文件
+
+| 用途 | 文件 | 使用方法 |
+| --- | --- | --- |
+| GitLab · 源码与数据 | `../df-rhf-precision-source-data-019875a.tar.xz` | 按包内 README 配置依赖，用 `workflow/build.sh` 构建 CPU 和 CUDA 版本，再用 [run_series.sh](../../tools/gpu/research/precision/run_series.sh) 从分子输入重跑五组主测。 |
+| GitLab · 独立复核 | [reproduction.zip](reproduction.zip) | 按[复核说明](reproduce/README.md)从保存的记录重建表格和图件，无需 BAGEL 或 GPU。 |
+| arXiv · 论文源码 | [arxiv-source.tar.gz](arxiv-source.tar.gz) | 解压后连续运行三次 `pdflatex -halt-on-error main.tex`。如改动引文，需重新运行 BibTeX。 |
+
+三个包均可独立解压。源码与数据包包含修改后的 BAGEL 1.2.0（`019875a`）、GEMMul8 3.5.7 原版和实测的 `gram512` 版、基组、分子输入、日志和 TPE 轨道。`data/series/jobs.csv` 列出 77 次 SCF 和 7 次乘法检验的输入与日志。复算早期 TPE 固定矩阵诊断还需本地归档的大型中间矩阵。
+
+## 从工作区重建
+
+在本目录运行以下命令之一。构建环境为 Python 3.11.7、TeX Live（含 pdfLaTeX、BibTeX、newtx、natbib）和 Poppler。
+
+* `python3 -B build.py --paper-only` 沿用已保存的表格和图件，复编论文源码包，比较 PDF 排版文本，逐字节核对复核包。此步骤不重新分析实验数据。
+* `python3 -B build.py` 还会运行分析和绘图脚本，再从复核包独立重建结果和图件，逐字节比对。需另装[绘图依赖](reproduce/requirements.txt)。
+
+两种构建均在检查通过后更新本目录的 PDF、`arxiv-source.tar.gz` 和 `reproduction.zip`，随后自动清理临时目录。上一级的计算源码和数据包单独维护。
+
+要从研究记录更新第一批实验的快照，先运行 `python3 -B snapshot.py`，再执行上述构建步骤。该命令会先运行两项数据审计，随后更新 `reproduce/inputs/`。它不会提交计算作业或替换新增的 `series.json` 和 `products/`。上游记录若有变化，请核对正文中引用的数值。
 
 ## 同一个 GPU 结果，换用两个 CPU 参照
 
@@ -17,34 +38,6 @@ Jianxin Cheng, Independent Researcher
 表 4 使用另一批 TPE 数据，交叉比较对称与谱白化。即便两端都提高了乘法精度，白化表示不同时仍有约 4.94e−8 Hartree 的能量差。第 2.3 节推导了固定密度下库仑和交换两项的能量响应，说明为何仅凭抽样列的相消比无法预言重构替换的能量变化。附录 C 的表 5 单列校正、交换复核和投影精度对照。[修订记录](revision-notes.md)区分各轮证据、删减内容与未决问题。
 
 论文要求各端 SCF 残差小于 $10^{-10}$，收敛能量绝对差不超过 $10^{-10}$ Hartree。乘积按式 (13) 的归一化距离判定，阈值为 $10^{-12}$。未收敛步诊断另计。详见[计算入口](../../tools/gpu/research/precision/series.md)与[复核说明](reproduce/README.md)。
-
-## 使用交付文件
-
-从分子输入重新计算、从已有记录复核图表和编译论文分别使用以下材料。各包可以单独解压到空目录。
-
-* **计算源码和数据包** `df-rhf-precision-source-data-019875a.tar.xz` 包含修改后的 BAGEL 1.2.0（源码版本 `019875a`）、GEMMul8 3.5.7 原版和实测的 `gram512` 版、基组、分子输入、日志和 TPE 轨道。按包内英文 README 配置依赖，用 `workflow/build.sh` 构建 CPU 和 CUDA 版本，再用 [run_series.sh](../../tools/gpu/research/precision/run_series.sh) 从分子输入重跑五组主测。包内 `data/series/jobs.csv` 列出 77 次 SCF 和 7 次乘法检验的输入与日志。早期 TPE 对照的大型中间矩阵未随包分发。精确复算当时固定矩阵上的诊断还需要原始矩阵。
-* **独立复核包** [reproduction.zip](reproduction.zip) 保存分子坐标、逐列范数、早期 30 次和五组主测 77 次 RHF 计算的标量记录、分析脚本和结果。按[复核说明](reproduce/README.md)重建表格和图件，无需安装 BAGEL 或使用 GPU。
-* **论文源码**包含 `main.tex`、`references.bib`、生成的 `main.bbl`、四份表格宏和两幅矢量图。解压后在根目录连续运行三次 `pdflatex -halt-on-error main.tex` 即可编译。改动引文后需重新运行 BibTeX。
-
-## 从工作区重建
-
-若仅用已保存的表格和图，在本目录使用 Python 3.11.7、TeX Live（含 pdfLaTeX、BibTeX、newtx、natbib）和 Poppler 运行以下命令。
-
-~~~sh
-python3 -B build.py --paper-only
-~~~
-
-此模式不调用分析和绘图脚本。它编译正文，解包复编源码并比对 PDF 文本，再按已保存的文件清单逐字节核对复核包。它不能检出上游测量或统计结果本身的偏差。
-
-如需从已保存的输入快照重建统计和图表，另装[绘图依赖](reproduce/requirements.txt)，执行本轮使用的完整构建。
-
-~~~sh
-python3 -B build.py
-~~~
-
-完整构建还会在临时目录中仅从复核包的输入及分析与绘图脚本重建结果，逐字节核对后更新交付文件。中间产物保存在 `build/`。
-
-要从研究记录更新第一批实验的快照，先运行 `python3 -B snapshot.py`，再执行上述构建步骤。该命令会先运行两项数据审计，随后更新 `reproduce/inputs/`。它不会提交计算作业或替换新增的 `series.json` 和 `products/`。上游记录若有变化，请核对正文中引用的数值。
 
 ## 研究记录
 
