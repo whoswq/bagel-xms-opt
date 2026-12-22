@@ -2,13 +2,9 @@
 
 萘的 18 原子构型来自 [Psi4 BAKERJCC93](https://github.com/psi4/psi4/blob/e22f6fbec61193605016155fff6ac3ec3f4fd99e/psi4/share/psi4/databases/BAKERJCC93.py#L760-L781)，单位为 bohr。内存估算使用 13 个根的 CAS(10,10)。独立的[跃迁分析](../literature.md#萘-sa3-的收敛轨道和跃迁密度)使用[三态输入](inputs/naphthalene.json)。[二苯乙烯](inputs/stilbene14.json)的容量测试使用 SA3-CAS(14,14)。两者的容量估算都不计入[单卡性能基准](../../stable/README.md)。
 
-## 二苯乙烯的容量测试
+## 容量诊断的适用范围
 
-[日志摘要](results/stilbene_capacity.json)记录 CSF 表与程序哈希、CPU 核号和内存峰值。RHF 和 DF 在 GPU 上运行，CI 回退到主机，日志出现 `using host CI`。
-
-- 主机进程观测到的峰值 RSS 为 30.37 GiB，显存最高采样值为 2,927 MiB（2.86 GiB）。GPU 采样间隔 0.5 秒。这些数字只适用于启动到首个宏步期间的混合执行。
-- 首次三态 CI 共 21 次迭代，最大残差 8.36e-9。首个宏步 174.13 秒，其中 FCI 和 RDM 173.98 秒（99.92%）。首个轨道梯度为 1.08e-3。这个时间不能代表后续宏步。
-- 检测到 CI 回退后，诊断程序在首个宏步结束时主动停止，故退出码为 −15。没有完整 CASSCF 收敛或最终三态能量，也没有用于性能排名的时间。
+反式二苯乙烯的收敛能量和性能以[基准几何与 AVAS 选轨的 SA3-CAS(14,14)](../../guga/avas14/README.md)为准。本目录保留容量模型、[主机回退和制表测试数据](results/stilbene_capacity.json)及诊断输入。容量探针检测到主机 CI 回退后会在首个宏步结束时停止。
 
 ## 显存与主存
 

@@ -1,52 +1,8 @@
 {
-  "config": {
-    "template_sha256": "589888dbdbe735179d2bacf1b7ef7e0651f63bb49bb44775626b8444b030668d",
-    "input_sha256": "028ad23227f276fa7e24cd903e45c0d7cb18f25887874e2924805eebbc2fb34d",
-    "table_sha256": "1b79c5ddcf21f9a9a22368b62ee62d728965b3e80156866131330fafd6666cf9",
-    "binary_sha256": "a406d50cc377dc9f9a639c230fa2ab1d727307212afcb6a723fb06c24f029cda",
-    "cpus": [
-      4,
-      5,
-      6,
-      7,
-      8,
-      9,
-      10,
-      11
-    ]
-  },
   "stop": "host CI fallback confirmed through the first macro",
-  "elapsed_s": 198.88834882713854,
   "exit_code": -15,
-  "observed_peak_rss_KiB": 31848408,
-  "observed_peak_gpu_MiB": 2927,
-  "seconds_to_marker": {
-    "RHF_RESULT": 2.505,
-    "using host CI": 23.538,
-    "NATIVE_CSF_FCI_DONE": 181.792,
-    "STEP_RESULT 0": 197.311,
-    "MACRO_WALL 0": 197.812
-  },
-  "rhf": {
-    "energy": -537.1700014171412,
-    "residual": 4.497541473471775e-09,
-    "iterations": 15
-  },
   "fallback": true,
-  "exception": [],
-  "first_ci": [
-    "roots=3 iterations=21 true_max_rms=8.3558407665391870e-09 threshold=1.0000000000000000e-08"
-  ],
-  "first_residual": [
-    "1.08171295056326490e-03 8.35584076653918704e-09"
-  ],
-  "first_macro_s": [
-    "174.125550188"
-  ],
   "converged": false,
-  "log_sha256": "5e24da19fed009986d77e6c883e79e1928f5aa465a928d1f5f33ef1fd2daab8d",
-  "fci_rdm_s": 173.98,
-  "casscf_log_sha256": "cdccaf0bc789c36521183dc7d55e1017b631140d968bd3558c7084966da4ba3f",
   "table_generation": {
     "wall_s": 607.18,
     "peak_rss_KiB": 25244376,

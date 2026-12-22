@@ -1,0 +1,10 @@
+  WIDE_SIGMA groups=1107 cache_bytes=637632 panel_bytes=1030184 roots=3 tile=1
+ordered=64 worst=2.85427992106e-16
+diagonal=6.75086366238e-16
+compact=0 state=0 relative=5.54910291955e-16
+compact=0 state=1 relative=5.5213688785e-16
+compact=0 state=2 relative=5.6547409376e-16
+compact=1 state=0 relative=5.61470239484e-16
+compact=1 state=1 relative=5.46198735094e-16
+compact=1 state=2 relative=5.62221838653e-16
+passed checks=71 failed=0 abs_fallback=0

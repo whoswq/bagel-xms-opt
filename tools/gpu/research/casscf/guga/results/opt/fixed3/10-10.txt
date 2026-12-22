@@ -1,0 +1,424 @@
+setup n=10 m=19404 p=55 graph_ms=8.45466 index_ms=0.169421 live_ms=0.047328 dense=39293100 live=28328816 padded=31417728
+check variant=index pass=0 roots=1 root=0 rel=0
+check variant=live pass=0 roots=1 root=0 rel=0
+check variant=full pass=0 roots=1 root=0 rel=2.49639344469e-16
+ms roots=1 sample=0 repeat=12 name=project value=0.0291200001
+ms roots=1 sample=0 repeat=12 name=heads value=0.027648
+ms roots=1 sample=0 repeat=12 name=mul value=0.157354668
+ms roots=1 sample=0 repeat=12 name=live_mul value=0.146944001
+ms roots=1 sample=0 repeat=12 name=dot value=0.0247466657
+ms roots=1 sample=0 repeat=12 name=gather value=0.0296106655
+ms roots=1 sample=0 repeat=12 name=linear value=0.0284800008
+ms roots=1 sample=0 repeat=12 name=base value=0.239445329
+ms roots=1 sample=0 repeat=12 name=index value=0.236703992
+ms roots=1 sample=0 repeat=12 name=live value=0.228522658
+ms roots=1 sample=1 repeat=12 name=heads value=0.0279039983
+ms roots=1 sample=1 repeat=12 name=project value=0.0290133338
+ms roots=1 sample=1 repeat=12 name=live_mul value=0.145919994
+ms roots=1 sample=1 repeat=12 name=mul value=0.157525331
+ms roots=1 sample=1 repeat=12 name=dot value=0.0249173343
+ms roots=1 sample=1 repeat=12 name=linear value=0.0283306669
+ms roots=1 sample=1 repeat=12 name=gather value=0.0295253322
+ms roots=1 sample=1 repeat=12 name=live value=0.228863999
+ms roots=1 sample=1 repeat=12 name=index value=0.236287996
+ms roots=1 sample=1 repeat=12 name=base value=0.239445329
+ms roots=1 sample=2 repeat=12 name=project value=0.0291840006
+ms roots=1 sample=2 repeat=12 name=heads value=0.0275626648
+ms roots=1 sample=2 repeat=12 name=mul value=0.157439992
+ms roots=1 sample=2 repeat=12 name=live_mul value=0.146346673
+ms roots=1 sample=2 repeat=12 name=dot value=0.024832001
+ms roots=1 sample=2 repeat=12 name=gather value=0.0295253322
+ms roots=1 sample=2 repeat=12 name=linear value=0.0283306669
+ms roots=1 sample=2 repeat=12 name=base value=0.239445329
+ms roots=1 sample=2 repeat=12 name=index value=0.236543998
+ms roots=1 sample=2 repeat=12 name=live value=0.230144009
+ms roots=1 sample=3 repeat=12 name=heads value=0.0277333334
+ms roots=1 sample=3 repeat=12 name=project value=0.0290906671
+ms roots=1 sample=3 repeat=12 name=live_mul value=0.145493329
+ms roots=1 sample=3 repeat=12 name=mul value=0.157439992
+ms roots=1 sample=3 repeat=12 name=dot value=0.024832001
+ms roots=1 sample=3 repeat=12 name=linear value=0.0285866652
+ms roots=1 sample=3 repeat=12 name=gather value=0.0296960007
+ms roots=1 sample=3 repeat=12 name=live value=0.228266671
+ms roots=1 sample=3 repeat=12 name=index value=0.236629322
+ms roots=1 sample=3 repeat=12 name=base value=0.239701331
+ms roots=1 sample=4 repeat=12 name=project value=0.0290133338
+ms roots=1 sample=4 repeat=12 name=heads value=0.027648
+ms roots=1 sample=4 repeat=12 name=mul value=0.157439992
+ms roots=1 sample=4 repeat=12 name=live_mul value=0.147797331
+ms roots=1 sample=4 repeat=12 name=dot value=0.0248426665
+ms roots=1 sample=4 repeat=12 name=gather value=0.0296106655
+ms roots=1 sample=4 repeat=12 name=linear value=0.0284160003
+ms roots=1 sample=4 repeat=12 name=base value=0.239440009
+ms roots=1 sample=4 repeat=12 name=index value=0.236458659
+ms roots=1 sample=4 repeat=12 name=live value=0.23005867
+ms roots=1 sample=5 repeat=12 name=heads value=0.0277146678
+ms roots=1 sample=5 repeat=12 name=project value=0.0290986672
+ms roots=1 sample=5 repeat=12 name=live_mul value=0.147463992
+ms roots=1 sample=5 repeat=12 name=mul value=0.157439992
+ms roots=1 sample=5 repeat=12 name=dot value=0.024832001
+ms roots=1 sample=5 repeat=12 name=linear value=0.0284160003
+ms roots=1 sample=5 repeat=12 name=gather value=0.0295386668
+ms roots=1 sample=5 repeat=12 name=live value=0.228181347
+ms roots=1 sample=5 repeat=12 name=index value=0.236543998
+ms roots=1 sample=5 repeat=12 name=base value=0.239274666
+ms roots=1 sample=6 repeat=12 name=project value=0.0290986672
+ms roots=1 sample=6 repeat=12 name=heads value=0.0279893335
+ms roots=1 sample=6 repeat=12 name=mul value=0.157525331
+ms roots=1 sample=6 repeat=12 name=live_mul value=0.147029325
+ms roots=1 sample=6 repeat=12 name=dot value=0.0249173343
+ms roots=1 sample=6 repeat=12 name=gather value=0.0296106655
+ms roots=1 sample=6 repeat=12 name=linear value=0.0285013337
+ms roots=1 sample=6 repeat=12 name=base value=0.240298674
+ms roots=1 sample=6 repeat=12 name=index value=0.237568006
+ms roots=1 sample=6 repeat=12 name=live value=0.229461327
+ms roots=1 sample=7 repeat=12 name=heads value=0.027648
+ms roots=1 sample=7 repeat=12 name=project value=0.0291680004
+ms roots=1 sample=7 repeat=12 name=live_mul value=0.147797331
+ms roots=1 sample=7 repeat=12 name=mul value=0.158378676
+ms roots=1 sample=7 repeat=12 name=dot value=0.0248426665
+ms roots=1 sample=7 repeat=12 name=linear value=0.0285866652
+ms roots=1 sample=7 repeat=12 name=gather value=0.0297999997
+ms roots=1 sample=7 repeat=12 name=live value=0.229205325
+ms roots=1 sample=7 repeat=12 name=index value=0.237994671
+ms roots=1 sample=7 repeat=12 name=base value=0.240810677
+ms roots=1 sample=8 repeat=12 name=project value=0.0290133338
+ms roots=1 sample=8 repeat=12 name=heads value=0.0277333334
+ms roots=1 sample=8 repeat=12 name=mul value=0.158207998
+ms roots=1 sample=8 repeat=12 name=live_mul value=0.148223996
+ms roots=1 sample=8 repeat=12 name=dot value=0.0249173343
+ms roots=1 sample=8 repeat=12 name=gather value=0.0297813341
+ms roots=1 sample=8 repeat=12 name=linear value=0.0286720004
+ms roots=1 sample=8 repeat=12 name=base value=0.240298674
+ms roots=1 sample=8 repeat=12 name=index value=0.23765333
+ms roots=1 sample=8 repeat=12 name=live value=0.230314672
+oz_check m=19404 off=45 mods=13 tile=19404 work_bytes=70831933 rhs_bytes=38207 norm=16.712333134420778 abs=9.243765968937731e-14 rel=5.5311044212607515e-15 failed=0 abs_fallback=0
+oz_ms m=19404 off=45 mods=13 sample=0 repeat=5 fp64=0.278700805 ozaki=0.441926384
+oz_ms m=19404 off=45 mods=13 sample=1 repeat=5 fp64=0.27054081 ozaki=0.441945601
+oz_ms m=19404 off=45 mods=13 sample=2 repeat=5 fp64=0.270950389 ozaki=0.442144012
+oz_ms m=19404 off=45 mods=13 sample=3 repeat=5 fp64=0.27054081 ozaki=0.441753578
+oz_ms m=19404 off=45 mods=13 sample=4 repeat=5 fp64=0.270739198 ozaki=0.441753578
+oz_ms m=19404 off=45 mods=13 sample=5 repeat=5 fp64=0.270572805 ozaki=0.441344023
+oz_ms m=19404 off=45 mods=13 sample=6 repeat=5 fp64=0.27115519 ozaki=0.441715193
+oz_ms m=19404 off=45 mods=13 sample=7 repeat=5 fp64=0.27054081 ozaki=0.441344023
+oz_ms m=19404 off=45 mods=13 sample=8 repeat=5 fp64=0.270745611 ozaki=0.442163181
+oz_median_ms m=19404 off=45 mods=13 fp64=0.270739198 ozaki=0.441753578 failed=0
+oz_check m=19404 off=45 mods=18 tile=19404 work_bytes=80574333 rhs_bytes=52607 norm=16.712333134420778 abs=3.5629749651925462e-15 rel=2.1319434794261198e-16 failed=0 abs_fallback=0
+oz_ms m=19404 off=45 mods=18 sample=0 repeat=5 fp64=0.274323201 ozaki=0.58368001
+oz_ms m=19404 off=45 mods=18 sample=1 repeat=5 fp64=0.270336008 ozaki=0.583065605
+oz_ms m=19404 off=45 mods=18 sample=2 repeat=5 fp64=0.270566392 ozaki=0.582656002
+oz_ms m=19404 off=45 mods=18 sample=3 repeat=5 fp64=0.270336008 ozaki=0.582860804
+oz_ms m=19404 off=45 mods=18 sample=4 repeat=5 fp64=0.27054081 ozaki=0.582656002
+oz_ms m=19404 off=45 mods=18 sample=5 repeat=5 fp64=0.270336008 ozaki=0.583475208
+oz_ms m=19404 off=45 mods=18 sample=6 repeat=5 fp64=0.270745611 ozaki=0.581836796
+oz_ms m=19404 off=45 mods=18 sample=7 repeat=5 fp64=0.27054081 ozaki=0.582246399
+oz_ms m=19404 off=45 mods=18 sample=8 repeat=5 fp64=0.270707202 ozaki=0.582860804
+oz_median_ms m=19404 off=45 mods=18 fp64=0.27054081 ozaki=0.582860804 failed=0
+check variant=index pass=0 roots=3 root=0 rel=0
+check variant=index pass=0 roots=3 root=1 rel=0
+check variant=index pass=0 roots=3 root=2 rel=0
+check variant=live pass=0 roots=3 root=0 rel=0
+check variant=live pass=0 roots=3 root=1 rel=0
+check variant=live pass=0 roots=3 root=2 rel=0
+check variant=full pass=0 roots=3 root=0 rel=2.55114006012e-16
+check variant=full pass=0 roots=3 root=1 rel=2.57654770525e-16
+check variant=full pass=0 roots=3 root=2 rel=2.57497340047e-16
+ms roots=3 sample=0 repeat=12 name=project value=0.0512853302
+ms roots=3 sample=0 repeat=12 name=heads value=0.0486533344
+ms roots=3 sample=0 repeat=12 name=mul value=0.441685319
+ms roots=3 sample=0 repeat=12 name=live_mul value=0.370087981
+ms roots=3 sample=0 repeat=12 name=dot value=0.0480426662
+ms roots=3 sample=0 repeat=12 name=gather value=0.0650239959
+ms roots=3 sample=0 repeat=12 name=linear value=0.046608001
+ms roots=3 sample=0 repeat=12 name=base value=0.607487977
+ms roots=3 sample=0 repeat=12 name=index value=0.589653313
+ms roots=3 sample=0 repeat=12 name=live value=0.538879991
+ms roots=3 sample=1 repeat=12 name=heads value=0.0486399978
+ms roots=3 sample=1 repeat=12 name=project value=0.0517120026
+ms roots=3 sample=1 repeat=12 name=live_mul value=0.374357343
+ms roots=3 sample=1 repeat=12 name=mul value=0.448511988
+ms roots=3 sample=1 repeat=12 name=dot value=0.0478720032
+ms roots=3 sample=1 repeat=12 name=linear value=0.0466773324
+ms roots=3 sample=1 repeat=12 name=gather value=0.0656213313
+ms roots=3 sample=1 repeat=12 name=live value=0.543914676
+ms roots=3 sample=1 repeat=12 name=index value=0.593493342
+ms roots=3 sample=1 repeat=12 name=base value=0.614997327
+ms roots=3 sample=2 repeat=12 name=project value=0.0517120026
+ms roots=3 sample=2 repeat=12 name=heads value=0.0488959998
+ms roots=3 sample=2 repeat=12 name=mul value=0.448597342
+ms roots=3 sample=2 repeat=12 name=live_mul value=0.377087981
+ms roots=3 sample=2 repeat=12 name=dot value=0.0481279977
+ms roots=3 sample=2 repeat=12 name=gather value=0.0655359998
+ms roots=3 sample=2 repeat=12 name=linear value=0.0466773324
+ms roots=3 sample=2 repeat=12 name=base value=0.614485323
+ms roots=3 sample=2 repeat=12 name=index value=0.59366399
+ms roots=3 sample=2 repeat=12 name=live value=0.541525304
+ms roots=3 sample=3 repeat=12 name=heads value=0.0487253331
+ms roots=3 sample=3 repeat=12 name=project value=0.0515413322
+ms roots=3 sample=3 repeat=12 name=live_mul value=0.377599984
+ms roots=3 sample=3 repeat=12 name=mul value=0.448511988
+ms roots=3 sample=3 repeat=12 name=dot value=0.0479573309
+ms roots=3 sample=3 repeat=12 name=linear value=0.0469333343
+ms roots=3 sample=3 repeat=12 name=gather value=0.0657920018
+ms roots=3 sample=3 repeat=12 name=live value=0.545621336
+ms roots=3 sample=3 repeat=12 name=index value=0.597335994
+ms roots=3 sample=3 repeat=12 name=base value=0.618325353
+ms roots=3 sample=4 repeat=12 name=project value=0.0517973341
+ms roots=3 sample=4 repeat=12 name=heads value=0.0488959998
+ms roots=3 sample=4 repeat=12 name=mul value=0.452095985
+ms roots=3 sample=4 repeat=12 name=live_mul value=0.380416006
+ms roots=3 sample=4 repeat=12 name=dot value=0.0479573309
+ms roots=3 sample=4 repeat=12 name=gather value=0.0657920018
+ms roots=3 sample=4 repeat=12 name=linear value=0.047104001
+ms roots=3 sample=4 repeat=12 name=base value=0.618239999
+ms roots=3 sample=4 repeat=12 name=index value=0.597248018
+ms roots=3 sample=4 repeat=12 name=live value=0.547669351
+ms roots=3 sample=5 repeat=12 name=heads value=0.048981335
+ms roots=3 sample=5 repeat=12 name=project value=0.0517760031
+ms roots=3 sample=5 repeat=12 name=live_mul value=0.380672008
+ms roots=3 sample=5 repeat=12 name=mul value=0.452095985
+ms roots=3 sample=5 repeat=12 name=dot value=0.0478720032
+ms roots=3 sample=5 repeat=12 name=linear value=0.047104001
+ms roots=3 sample=5 repeat=12 name=gather value=0.0655359998
+ms roots=3 sample=5 repeat=12 name=live value=0.545877337
+ms roots=3 sample=5 repeat=12 name=index value=0.597418666
+ms roots=3 sample=5 repeat=12 name=base value=0.618325353
+ms roots=3 sample=6 repeat=12 name=project value=0.0517120026
+ms roots=3 sample=6 repeat=12 name=heads value=0.049237337
+ms roots=3 sample=6 repeat=12 name=mul value=0.452095985
+ms roots=3 sample=6 repeat=12 name=live_mul value=0.379135996
+ms roots=3 sample=6 repeat=12 name=dot value=0.0478720032
+ms roots=3 sample=6 repeat=12 name=gather value=0.0655359998
+ms roots=3 sample=6 repeat=12 name=linear value=0.0469333343
+ms roots=3 sample=6 repeat=12 name=base value=0.618666649
+ms roots=3 sample=6 repeat=12 name=index value=0.597418666
+ms roots=3 sample=6 repeat=12 name=live value=0.545962632
+ms roots=3 sample=7 repeat=12 name=heads value=0.0489893369
+ms roots=3 sample=7 repeat=12 name=project value=0.0516266674
+ms roots=3 sample=7 repeat=12 name=live_mul value=0.37922132
+ms roots=3 sample=7 repeat=12 name=mul value=0.452181339
+ms roots=3 sample=7 repeat=12 name=dot value=0.0480426662
+ms roots=3 sample=7 repeat=12 name=linear value=0.0472639985
+ms roots=3 sample=7 repeat=12 name=gather value=0.0654506683
+ms roots=3 sample=7 repeat=12 name=live value=0.546474636
+ms roots=3 sample=7 repeat=12 name=index value=0.59707731
+ms roots=3 sample=7 repeat=12 name=base value=0.618496001
+ms roots=3 sample=8 repeat=12 name=project value=0.0515413322
+ms roots=3 sample=8 repeat=12 name=heads value=0.0488959998
+ms roots=3 sample=8 repeat=12 name=mul value=0.452181339
+ms roots=3 sample=8 repeat=12 name=live_mul value=0.379053324
+ms roots=3 sample=8 repeat=12 name=dot value=0.0480426662
+ms roots=3 sample=8 repeat=12 name=gather value=0.0654506683
+ms roots=3 sample=8 repeat=12 name=linear value=0.0470186658
+ms roots=3 sample=8 repeat=12 name=base value=0.618496001
+ms roots=3 sample=8 repeat=12 name=index value=0.597248018
+ms roots=3 sample=8 repeat=12 name=live value=0.545621336
+oz_check m=58212 off=45 mods=13 tile=32768 work_bytes=96311101 rhs_bytes=38207 norm=28.95526996350614 abs=1.6022145684136677e-13 rel=5.533412641059895e-15 failed=0 abs_fallback=0
+oz_ms m=58212 off=45 mods=13 sample=0 repeat=1 fp64=0.949280024 ozaki=1.31376004
+oz_ms m=58212 off=45 mods=13 sample=1 repeat=1 fp64=0.93798399 ozaki=1.30867195
+oz_ms m=58212 off=45 mods=13 sample=2 repeat=1 fp64=0.935935974 ozaki=1.31174397
+oz_ms m=58212 off=45 mods=13 sample=3 repeat=1 fp64=0.935743988 ozaki=1.30969596
+oz_ms m=58212 off=45 mods=13 sample=4 repeat=1 fp64=0.934912026 ozaki=1.31161594
+oz_ms m=58212 off=45 mods=13 sample=5 repeat=1 fp64=0.935935974 ozaki=1.30867195
+oz_ms m=58212 off=45 mods=13 sample=6 repeat=1 fp64=0.939007998 ozaki=1.31071997
+oz_ms m=58212 off=45 mods=13 sample=7 repeat=1 fp64=0.933888018 ozaki=1.30969596
+oz_ms m=58212 off=45 mods=13 sample=8 repeat=1 fp64=0.934912026 ozaki=1.30969596
+oz_median_ms m=58212 off=45 mods=13 fp64=0.935935974 ozaki=1.30969596 failed=0
+oz_check m=58212 off=45 mods=18 tile=32768 work_bytes=112709501 rhs_bytes=52607 norm=28.95526996350614 abs=6.1788824952954121e-15 rel=2.1339405583449869e-16 failed=0 abs_fallback=0
+oz_ms m=58212 off=45 mods=18 sample=0 repeat=1 fp64=0.935455978 ozaki=1.71827197
+oz_ms m=58212 off=45 mods=18 sample=1 repeat=1 fp64=0.927743971 ozaki=1.71417606
+oz_ms m=58212 off=45 mods=18 sample=2 repeat=1 fp64=0.928767979 ozaki=1.71417606
+oz_ms m=58212 off=45 mods=18 sample=3 repeat=1 fp64=0.927743971 ozaki=1.71407998
+oz_ms m=58212 off=45 mods=18 sample=4 repeat=1 fp64=0.928608 ozaki=1.71417606
+oz_ms m=58212 off=45 mods=18 sample=5 repeat=1 fp64=0.927743971 ozaki=1.71302402
+oz_ms m=58212 off=45 mods=18 sample=6 repeat=1 fp64=0.928608 ozaki=1.71315205
+oz_ms m=58212 off=45 mods=18 sample=7 repeat=1 fp64=0.926720023 ozaki=1.71724796
+oz_ms m=58212 off=45 mods=18 sample=8 repeat=1 fp64=0.929791987 ozaki=1.71417606
+oz_median_ms m=58212 off=45 mods=18 fp64=0.928608 ozaki=1.71417606 failed=0
+check variant=diag pass=0 roots=1 root=0 rel=0
+check variant=fast pass=0 roots=1 root=0 rel=0
+check variant=fast_full pass=0 roots=1 root=0 rel=0
+ms roots=1 sample=0 repeat=12 name=control value=0.240469337
+ms roots=1 sample=0 repeat=12 name=fast value=0.226901338
+ms roots=1 sample=1 repeat=12 name=fast value=0.22673066
+ms roots=1 sample=1 repeat=12 name=control value=0.24064
+ms roots=1 sample=2 repeat=12 name=control value=0.240554675
+ms roots=1 sample=2 repeat=12 name=fast value=0.226303995
+ms roots=1 sample=3 repeat=12 name=fast value=0.227072001
+ms roots=1 sample=3 repeat=12 name=control value=0.240565345
+ms roots=1 sample=4 repeat=12 name=control value=0.240554675
+ms roots=1 sample=4 repeat=12 name=fast value=0.228181347
+ms roots=1 sample=5 repeat=12 name=fast value=0.228351995
+ms roots=1 sample=5 repeat=12 name=control value=0.240298674
+ms roots=1 sample=6 repeat=12 name=control value=0.24064
+ms roots=1 sample=6 repeat=12 name=fast value=0.227925345
+ms roots=1 sample=7 repeat=12 name=fast value=0.227413341
+ms roots=1 sample=7 repeat=12 name=control value=0.240469337
+ms roots=1 sample=8 repeat=12 name=control value=0.240728006
+ms roots=1 sample=8 repeat=12 name=fast value=0.227242664
+check variant=fast pass=0 roots=2 root=0 rel=0
+check variant=fast pass=0 roots=2 root=1 rel=0
+check variant=fast_full pass=0 roots=2 root=0 rel=0
+check variant=fast_full pass=0 roots=2 root=1 rel=0
+ms roots=2 sample=0 repeat=12 name=control value=0.424362659
+ms roots=2 sample=0 repeat=12 name=fast value=0.380416006
+ms roots=2 sample=1 repeat=12 name=fast value=0.38092801
+ms roots=2 sample=1 repeat=12 name=control value=0.424277335
+ms roots=2 sample=2 repeat=12 name=control value=0.423946649
+ms roots=2 sample=2 repeat=12 name=fast value=0.379818678
+ms roots=2 sample=3 repeat=12 name=fast value=0.382293344
+ms roots=2 sample=3 repeat=12 name=control value=0.426666647
+ms roots=2 sample=4 repeat=12 name=control value=0.426581353
+ms roots=2 sample=4 repeat=12 name=fast value=0.382719994
+ms roots=2 sample=5 repeat=12 name=fast value=0.383146673
+ms roots=2 sample=5 repeat=12 name=control value=0.426837325
+ms roots=2 sample=6 repeat=12 name=control value=0.427093357
+ms roots=2 sample=6 repeat=12 name=fast value=0.382805347
+ms roots=2 sample=7 repeat=12 name=fast value=0.383317351
+ms roots=2 sample=7 repeat=12 name=control value=0.426682681
+ms roots=2 sample=8 repeat=12 name=control value=0.426752001
+ms roots=2 sample=8 repeat=12 name=fast value=0.382464021
+check variant=fast pass=0 roots=3 root=0 rel=0
+check variant=fast pass=0 roots=3 root=1 rel=0
+check variant=fast pass=0 roots=3 root=2 rel=0
+check variant=fast_full pass=0 roots=3 root=0 rel=0
+check variant=fast_full pass=0 roots=3 root=1 rel=0
+check variant=fast_full pass=0 roots=3 root=2 rel=0
+ms roots=3 sample=0 repeat=12 name=control value=0.61098665
+ms roots=3 sample=0 repeat=12 name=fast value=0.518656015
+ms roots=3 sample=1 repeat=12 name=fast value=0.51874131
+ms roots=3 sample=1 repeat=12 name=control value=0.611498654
+ms roots=3 sample=2 repeat=12 name=control value=0.615082681
+ms roots=3 sample=2 repeat=12 name=fast value=0.52625066
+ms roots=3 sample=3 repeat=12 name=fast value=0.523775995
+ms roots=3 sample=3 repeat=12 name=control value=0.619776011
+ms roots=3 sample=4 repeat=12 name=control value=0.619946659
+ms roots=3 sample=4 repeat=12 name=fast value=0.525312006
+ms roots=3 sample=5 repeat=12 name=fast value=0.526080012
+ms roots=3 sample=5 repeat=12 name=control value=0.619605362
+ms roots=3 sample=6 repeat=12 name=control value=0.619589329
+ms roots=3 sample=6 repeat=12 name=fast value=0.525653303
+ms roots=3 sample=7 repeat=12 name=fast value=0.525141299
+ms roots=3 sample=7 repeat=12 name=control value=0.618410647
+ms roots=3 sample=8 repeat=12 name=control value=0.618570685
+ms roots=3 sample=8 repeat=12 name=fast value=0.524373353
+  CUDA_CI_GRAM m=100 n=100 k=19404 batch=3 self=1 splits=12 selected=tiled blas_us=12328.864 tiled_us=1339.392 error=3.94e-15
+  CUDA_CI_GRAM m=55 n=55 k=19404 batch=3 self=1 splits=22 selected=tiled blas_us=6076.416 tiled_us=467.968 error=4.13e-15
+  CUDA_CI_GRAM m=45 n=45 k=19404 batch=3 self=1 splits=25 selected=tiled blas_us=6050.784 tiled_us=385.024 error=4.51e-15
+rdm_check route=0 name=one root=0 rel=1.28868646343e-17
+rdm_check route=0 name=one root=1 rel=1.39999248814e-17
+rdm_check route=0 name=one root=2 rel=1.3658122857e-17
+rdm_check route=0 name=gram root=0 rel=2.13715674841e-16
+rdm_check route=0 name=gram root=1 rel=1.79595760345e-16
+rdm_check route=0 name=gram root=2 rel=2.09223487054e-16
+rdm_check route=0 name=two root=0 rel=2.5436775064e-16
+rdm_check route=0 name=two root=1 rel=2.1379105316e-16
+rdm_check route=0 name=two root=2 rel=2.48972855135e-16
+rdm_check route=13 name=one root=0 rel=1.28868646343e-17
+rdm_check route=13 name=one root=1 rel=1.39999248814e-17
+rdm_check route=13 name=one root=2 rel=1.3658122857e-17
+rdm_check route=13 name=gram root=0 rel=6.82900909341e-14
+rdm_check route=13 name=gram root=1 rel=6.79153618925e-14
+rdm_check route=13 name=gram root=2 rel=6.86604280407e-14
+rdm_check route=13 name=two root=0 rel=8.12112437944e-14
+rdm_check route=13 name=two root=1 rel=8.0765539489e-14
+rdm_check route=13 name=two root=2 rel=8.16517608741e-14
+rdm_check route=18 name=one root=0 rel=1.28868646343e-17
+rdm_check route=18 name=one root=1 rel=1.39999248814e-17
+rdm_check route=18 name=one root=2 rel=1.3658122857e-17
+rdm_check route=18 name=gram root=0 rel=1.84043626123e-16
+rdm_check route=18 name=gram root=1 rel=1.36229770215e-16
+rdm_check route=18 name=gram root=2 rel=1.41153811792e-16
+rdm_check route=18 name=two root=0 rel=2.19118987812e-16
+rdm_check route=18 name=two root=1 rel=1.62299253917e-16
+rdm_check route=18 name=two root=2 rel=1.68090120733e-16
+rdm_ms roots=3 route=0 sample=0 repeat=2 choice=-1 value=1.47404802
+rdm_ms roots=3 route=0 sample=0 repeat=2 choice=0 value=0.990719974
+rdm_ms roots=3 route=0 sample=1 repeat=2 choice=0 value=0.979456007
+rdm_ms roots=3 route=0 sample=1 repeat=2 choice=-1 value=1.47456002
+rdm_ms roots=3 route=0 sample=2 repeat=2 choice=-1 value=1.45920002
+rdm_ms roots=3 route=0 sample=2 repeat=2 choice=0 value=0.984992027
+rdm_ms roots=3 route=0 sample=3 repeat=2 choice=0 value=0.99020803
+rdm_ms roots=3 route=0 sample=3 repeat=2 choice=-1 value=1.46828794
+rdm_ms roots=3 route=0 sample=4 repeat=2 choice=-1 value=1.46006405
+rdm_ms roots=3 route=0 sample=4 repeat=2 choice=0 value=1.00505602
+rdm_ms roots=3 route=0 sample=5 repeat=2 choice=0 value=0.987136006
+rdm_ms roots=3 route=0 sample=5 repeat=2 choice=-1 value=1.47865605
+rdm_ms roots=3 route=0 sample=6 repeat=2 choice=-1 value=1.46636796
+rdm_ms roots=3 route=0 sample=6 repeat=2 choice=0 value=0.993279994
+rdm_ms roots=3 route=0 sample=7 repeat=2 choice=0 value=0.997888029
+rdm_ms roots=3 route=0 sample=7 repeat=2 choice=-1 value=1.47241604
+rdm_ms roots=3 route=13 sample=0 repeat=2 choice=-1 value=1.47251201
+rdm_ms roots=3 route=13 sample=0 repeat=2 choice=13 value=2.68705606
+rdm_ms roots=3 route=13 sample=1 repeat=2 choice=13 value=2.68798399
+rdm_ms roots=3 route=13 sample=1 repeat=2 choice=-1 value=1.47558403
+rdm_ms roots=3 route=13 sample=2 repeat=2 choice=-1 value=1.47251201
+rdm_ms roots=3 route=13 sample=2 repeat=2 choice=13 value=2.68899202
+rdm_ms roots=3 route=13 sample=3 repeat=2 choice=13 value=2.689888
+rdm_ms roots=3 route=13 sample=3 repeat=2 choice=-1 value=1.472
+rdm_ms roots=3 route=13 sample=4 repeat=2 choice=-1 value=1.46475196
+rdm_ms roots=3 route=13 sample=4 repeat=2 choice=13 value=2.68544006
+rdm_ms roots=3 route=13 sample=5 repeat=2 choice=13 value=2.68799996
+rdm_ms roots=3 route=13 sample=5 repeat=2 choice=-1 value=1.47251201
+rdm_ms roots=3 route=13 sample=6 repeat=2 choice=-1 value=1.46073604
+rdm_ms roots=3 route=13 sample=6 repeat=2 choice=13 value=2.68902397
+rdm_ms roots=3 route=13 sample=7 repeat=2 choice=13 value=2.68697596
+rdm_ms roots=3 route=13 sample=7 repeat=2 choice=-1 value=1.47916806
+rdm_ms roots=3 route=18 sample=0 repeat=2 choice=-1 value=1.47456002
+rdm_ms roots=3 route=18 sample=0 repeat=2 choice=18 value=3.32083201
+rdm_ms roots=3 route=18 sample=1 repeat=2 choice=18 value=3.31863999
+rdm_ms roots=3 route=18 sample=1 repeat=2 choice=-1 value=1.46630394
+rdm_ms roots=3 route=18 sample=2 repeat=2 choice=-1 value=1.46892798
+rdm_ms roots=3 route=18 sample=2 repeat=2 choice=18 value=3.31927991
+rdm_ms roots=3 route=18 sample=3 repeat=2 choice=18 value=3.32185602
+rdm_ms roots=3 route=18 sample=3 repeat=2 choice=-1 value=1.46329606
+rdm_ms roots=3 route=18 sample=4 repeat=2 choice=-1 value=1.46475196
+rdm_ms roots=3 route=18 sample=4 repeat=2 choice=18 value=3.318784
+rdm_ms roots=3 route=18 sample=5 repeat=2 choice=18 value=3.31609607
+rdm_ms roots=3 route=18 sample=5 repeat=2 choice=-1 value=1.472
+rdm_ms roots=3 route=18 sample=6 repeat=2 choice=-1 value=1.47812796
+rdm_ms roots=3 route=18 sample=6 repeat=2 choice=18 value=3.31665611
+rdm_ms roots=3 route=18 sample=7 repeat=2 choice=18 value=3.31974411
+rdm_ms roots=3 route=18 sample=7 repeat=2 choice=-1 value=1.468256
+oz_gram_plan k=19404 n=100 splits=21 chunk=928 partial_bytes=1680000 tile=19404 work_bytes=123925502
+oz_gram_check k=19404 n=100 route=dsyrk norm=3.8983231081353247 abs=9.9681360986997523e-15 rel=2.5570317857689806e-15 failed=0 abs_fallback=0
+oz_gram_check k=19404 n=100 route=tiled norm=3.8983231081353247 abs=1.384070094273099e-15 rel=3.5504242616131882e-16 failed=0 abs_fallback=0
+oz_gram_check k=19404 n=100 route=oz13 norm=3.8983231081353247 abs=2.7588024599075622e-13 rel=7.0768953300722515e-14 failed=0 abs_fallback=0
+oz_gram_check k=19404 n=100 route=oz18 norm=3.8983231081353247 abs=1.2620750003230061e-15 rel=3.2374817718141667e-16 failed=0 abs_fallback=0
+oz_gram_ms k=19404 n=100 sample=0 repeat=5 dgemm=1.34360962 dsyrk=5.98609276 tiled=0.495168018 oz13=0.455475187 oz18=0.565657616
+oz_gram_ms k=19404 n=100 sample=1 repeat=5 dgemm=1.34164476 dsyrk=5.9854847 tiled=0.498483181 oz13=0.454246378 oz18=0.564633608
+oz_gram_ms k=19404 n=100 sample=2 repeat=5 dgemm=1.34144001 dsyrk=5.9854847 tiled=0.496479988 oz13=0.454636812 oz18=0.565248013
+oz_gram_ms k=19404 n=100 sample=3 repeat=5 dgemm=1.34184322 dsyrk=5.9854847 tiled=0.494822407 oz13=0.45445118 oz18=0.565248013
+oz_gram_ms k=19404 n=100 sample=4 repeat=5 dgemm=1.34144001 dsyrk=5.98550415 tiled=0.495993614 oz13=0.455225611 oz18=0.565862417
+oz_gram_ms k=19404 n=100 sample=5 repeat=5 dgemm=1.34635525 dsyrk=5.98583031 tiled=0.495065594 oz13=0.453836823 oz18=0.565862417
+oz_gram_ms k=19404 n=100 sample=6 repeat=5 dgemm=1.34184961 dsyrk=5.98671341 tiled=0.497868776 oz13=0.455270386 oz18=0.566476822
+oz_gram_ms k=19404 n=100 sample=7 repeat=5 dgemm=1.34202881 dsyrk=5.98590736 tiled=0.495820808 oz13=0.454860783 oz18=0.566476822
+oz_gram_ms k=19404 n=100 sample=8 repeat=5 dgemm=1.34184961 dsyrk=5.98630409 tiled=0.496799994 oz13=0.455679989 oz18=0.567673588
+oz_gram_ms k=19404 n=100 sample=9 repeat=5 dgemm=1.34202242 dsyrk=5.98630409 tiled=0.495206404 oz13=0.454655981 oz18=0.566707182
+oz_gram_median_ms k=19404 n=100 dgemm=1.34184961 dsyrk=5.98586884 tiled=0.495907211 oz13=0.454758382 oz18=0.565862417
+check variant=index pass=1 roots=1 root=0 rel=0
+check variant=live pass=1 roots=1 root=0 rel=0
+check variant=full pass=1 roots=1 root=0 rel=3.19753281671e-16
+check variant=index pass=1 roots=3 root=0 rel=0
+check variant=index pass=1 roots=3 root=1 rel=0
+check variant=index pass=1 roots=3 root=2 rel=0
+check variant=live pass=1 roots=3 root=0 rel=0
+check variant=live pass=1 roots=3 root=1 rel=0
+check variant=live pass=1 roots=3 root=2 rel=0
+check variant=full pass=1 roots=3 root=0 rel=3.2998691267e-16
+check variant=full pass=1 roots=3 root=1 rel=3.27435641796e-16
+check variant=full pass=1 roots=3 root=2 rel=3.25727225042e-16
+check variant=diag pass=1 roots=1 root=0 rel=0
+check variant=fast pass=1 roots=1 root=0 rel=0
+check variant=fast_full pass=1 roots=1 root=0 rel=0
+check variant=fast pass=1 roots=2 root=0 rel=0
+check variant=fast pass=1 roots=2 root=1 rel=0
+check variant=fast_full pass=1 roots=2 root=0 rel=0
+check variant=fast_full pass=1 roots=2 root=1 rel=0
+check variant=fast pass=1 roots=3 root=0 rel=0
+check variant=fast pass=1 roots=3 root=1 rel=0
+check variant=fast pass=1 roots=3 root=2 rel=0
+check variant=fast_full pass=1 roots=3 root=0 rel=0
+check variant=fast_full pass=1 roots=3 root=1 rel=0
+check variant=fast_full pass=1 roots=3 root=2 rel=0
+completed

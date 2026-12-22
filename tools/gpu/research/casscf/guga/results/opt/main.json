@@ -1,0 +1,5304 @@
+{
+  "auto": {
+    "watertz": {
+      "status": "通过",
+      "energy_atol_Eh": 1e-09,
+      "accuracy_ok": true,
+      "step_atol_Eh": 1e-11,
+      "step_rtol": 1e-10,
+      "fixed_tol": 1e-12,
+      "performance_ready": true,
+      "invalid": {},
+      "acceptance_references": [
+        "watertz-cpu"
+      ],
+      "diagnostic_references": [],
+      "diagnostic_invalid": {},
+      "cpu_complete": true,
+      "references": {
+        "watertz-cpu": {
+          "rhf": {
+            "count": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 2.2737367544323206e-13
+          },
+          "states": {
+            "count": 25,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 6.679101716144942e-13
+          },
+          "gaps": {
+            "count": 50,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 3.268496584496461e-13
+          }
+        }
+      },
+      "gpu_complete": 5,
+      "gpu_started": 5,
+      "gpu_steps": [
+        [
+          15,
+          9,
+          48,
+          0
+        ]
+      ],
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-13
+        },
+        "states": {
+          "count": 25,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.679101716144942e-13
+        },
+        "gaps": {
+          "count": 50,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.268496584496461e-13
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "gpu_timing_s": {
+        "wall_s": {
+          "median": 1.09,
+          "minimum": 1.06,
+          "maximum": 1.13
+        },
+        "hf_s": {
+          "median": 0.28,
+          "minimum": 0.27,
+          "maximum": 0.29
+        },
+        "casscf_s": {
+          "median": 0.34,
+          "minimum": 0.33,
+          "maximum": 0.34
+        },
+        "active_guess_s": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0
+        }
+      },
+      "runs": {
+        "watertz-cpu": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858383078949435
+            },
+            "cpus": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.52,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.008707186467034944,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263226,
+          "rhf_rms": 7.515356021579696e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263226,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 8.935393396633525e-13,
+            "rotation_error": 1.5625251267280115e-14,
+            "density_error": 5.640094988195458e-16,
+            "seconds": 0.005201303,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900614,
+            -75.81818977549825,
+            -75.74895984924532,
+            -75.73307019543984,
+            -75.66189936927765
+          ],
+          "gaps_Eh": [
+            0.2695190635078859,
+            0.33874898976081624,
+            0.3546386435663038,
+            0.42580946972849176,
+            0.06922992625293034,
+            0.08511958005841791,
+            0.15629040622060586,
+            0.01588965380548757,
+            0.08706047996767552,
+            0.07117082616218795
+          ],
+          "orbital_rms": 4.776257053087828e-12,
+          "ci_rms": 3.901426023153919e-12,
+          "final_ci_rms": 3.901397761831884e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.006,
+            "fci_xform": 0.024,
+            "fci_rdm": 0.369,
+            "fock_q": 0.023,
+            "metric": 0.006,
+            "denom": 0.014,
+            "micro": 0.427,
+            "upd": 0.009,
+            "total": 0.906,
+            "semi": 0.012
+          },
+          "molecule_s": 0.06,
+          "hf_s": 0.16,
+          "active_guess_s": 0.01,
+          "casscf_s": 0.93
+        },
+        "watertz-gpu-1": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.06,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646729074,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.001763078,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900569,
+            -75.81818977549759,
+            -75.74895984924473,
+            -75.7330701954395,
+            -75.66189936927722
+          ],
+          "gaps_Eh": [
+            0.26951906350809907,
+            0.33874898976095835,
+            0.3546386435661901,
+            0.42580946972846334,
+            0.06922992625285929,
+            0.08511958005809106,
+            0.15629040622036428,
+            0.015889653805231774,
+            0.08706047996750499,
+            0.07117082616227322
+          ],
+          "orbital_rms": 4.773092578063301e-12,
+          "ci_rms": 3.901646187114109e-12,
+          "final_ci_rms": 3.901582149923349e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.006,
+            "fci_xform": 0.016,
+            "fci_rdm": 0.078,
+            "fock_q": 0.022,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.164,
+            "upd": 0.005,
+            "total": 0.32,
+            "semi": 0.004
+          },
+          "molecule_s": 0.01,
+          "hf_s": 0.27,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.33,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.4921397450962104e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2079226507921703e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 133575419,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "assembled": {
+              "nnz": 656146,
+              "contributions": 4211080,
+              "ao": 58,
+              "aux": 139,
+              "budget": 23768327420
+            },
+            "occupation": [],
+            "before_peak": 65100373,
+            "during_peak": 133575419
+          }
+        },
+        "watertz-gpu-2": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.12,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646729074,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.0017243,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900569,
+            -75.81818977549759,
+            -75.74895984924473,
+            -75.7330701954395,
+            -75.66189936927722
+          ],
+          "gaps_Eh": [
+            0.26951906350809907,
+            0.33874898976095835,
+            0.3546386435661901,
+            0.42580946972846334,
+            0.06922992625285929,
+            0.08511958005809106,
+            0.15629040622036428,
+            0.015889653805231774,
+            0.08706047996750499,
+            0.07117082616227322
+          ],
+          "orbital_rms": 4.773092578063301e-12,
+          "ci_rms": 3.901646187114109e-12,
+          "final_ci_rms": 3.901582149923349e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.012,
+            "fci_xform": 0.013,
+            "fci_rdm": 0.078,
+            "fock_q": 0.022,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.164,
+            "upd": 0.004,
+            "total": 0.322,
+            "semi": 0.004
+          },
+          "molecule_s": 0.02,
+          "hf_s": 0.28,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.33,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.4921397450962104e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2079226507921703e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 133575419,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "assembled": {
+              "nnz": 656146,
+              "contributions": 4211080,
+              "ao": 58,
+              "aux": 139,
+              "budget": 23768327420
+            },
+            "occupation": [],
+            "before_peak": 65100373,
+            "during_peak": 133575419
+          }
+        },
+        "watertz-gpu-3": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.13,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646729074,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.00341725,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900569,
+            -75.81818977549759,
+            -75.74895984924473,
+            -75.7330701954395,
+            -75.66189936927722
+          ],
+          "gaps_Eh": [
+            0.26951906350809907,
+            0.33874898976095835,
+            0.3546386435661901,
+            0.42580946972846334,
+            0.06922992625285929,
+            0.08511958005809106,
+            0.15629040622036428,
+            0.015889653805231774,
+            0.08706047996750499,
+            0.07117082616227322
+          ],
+          "orbital_rms": 4.773092578063301e-12,
+          "ci_rms": 3.901646187114109e-12,
+          "final_ci_rms": 3.901582149923349e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.011,
+            "fci_xform": 0.015,
+            "fci_rdm": 0.078,
+            "fock_q": 0.024,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.165,
+            "upd": 0.004,
+            "total": 0.325,
+            "semi": 0.004
+          },
+          "molecule_s": 0.02,
+          "hf_s": 0.28,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.34,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.4921397450962104e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2079226507921703e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 133575419,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "assembled": {
+              "nnz": 656146,
+              "contributions": 4211080,
+              "ao": 58,
+              "aux": 139,
+              "budget": 23768327420
+            },
+            "occupation": [],
+            "before_peak": 65100373,
+            "during_peak": 133575419
+          }
+        },
+        "watertz-gpu-4": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.09,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646729074,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.001702982,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900569,
+            -75.81818977549759,
+            -75.74895984924473,
+            -75.7330701954395,
+            -75.66189936927722
+          ],
+          "gaps_Eh": [
+            0.26951906350809907,
+            0.33874898976095835,
+            0.3546386435661901,
+            0.42580946972846334,
+            0.06922992625285929,
+            0.08511958005809106,
+            0.15629040622036428,
+            0.015889653805231774,
+            0.08706047996750499,
+            0.07117082616227322
+          ],
+          "orbital_rms": 4.773092578063301e-12,
+          "ci_rms": 3.901646187114109e-12,
+          "final_ci_rms": 3.901582149923349e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.012,
+            "fci_xform": 0.017,
+            "fci_rdm": 0.079,
+            "fock_q": 0.023,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.164,
+            "upd": 0.004,
+            "total": 0.328,
+            "semi": 0.004
+          },
+          "molecule_s": 0.02,
+          "hf_s": 0.29,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.34,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.4921397450962104e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2079226507921703e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 133575419,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "assembled": {
+              "nnz": 656146,
+              "contributions": 4211080,
+              "ao": 58,
+              "aux": 139,
+              "budget": 23768327420
+            },
+            "occupation": [],
+            "before_peak": 65100373,
+            "during_peak": 133575419
+          }
+        },
+        "watertz-gpu-5": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.08,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646729074,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.002972501,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900569,
+            -75.81818977549759,
+            -75.74895984924473,
+            -75.7330701954395,
+            -75.66189936927722
+          ],
+          "gaps_Eh": [
+            0.26951906350809907,
+            0.33874898976095835,
+            0.3546386435661901,
+            0.42580946972846334,
+            0.06922992625285929,
+            0.08511958005809106,
+            0.15629040622036428,
+            0.015889653805231774,
+            0.08706047996750499,
+            0.07117082616227322
+          ],
+          "orbital_rms": 4.773092578063301e-12,
+          "ci_rms": 3.901646187114109e-12,
+          "final_ci_rms": 3.901582149923349e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.011,
+            "fci_xform": 0.015,
+            "fci_rdm": 0.078,
+            "fock_q": 0.024,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.164,
+            "upd": 0.004,
+            "total": 0.326,
+            "semi": 0.004
+          },
+          "molecule_s": 0.01,
+          "hf_s": 0.27,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.34,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.4921397450962104e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2079226507921703e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 133575419,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "assembled": {
+              "nnz": 656146,
+              "contributions": 4211080,
+              "ao": 58,
+              "aux": 139,
+              "budget": 23768327420
+            },
+            "occupation": [],
+            "before_peak": 65100373,
+            "during_peak": 133575419
+          }
+        }
+      },
+      "medians": {
+        "ci_rdm_s": 0.078,
+        "before_peak": 65100373,
+        "during_peak": 133575419,
+        "peak_bytes": 133575419,
+        "davidson_images": 532,
+        "schur_images": 745
+      }
+    },
+    "naphthalene": {
+      "status": "通过",
+      "energy_atol_Eh": 1e-09,
+      "accuracy_ok": true,
+      "step_atol_Eh": 1e-11,
+      "step_rtol": 1e-10,
+      "fixed_tol": 1e-12,
+      "performance_ready": true,
+      "invalid": {},
+      "acceptance_references": [
+        "naphthalene-cpu"
+      ],
+      "diagnostic_references": [],
+      "diagnostic_invalid": {},
+      "cpu_complete": true,
+      "references": {
+        "naphthalene-cpu": {
+          "rhf": {
+            "count": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 6.821210263296962e-13
+          },
+          "states": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 1.2659029380301945e-10
+          },
+          "gaps": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 3.097966327914037e-11
+          }
+        }
+      },
+      "gpu_complete": 3,
+      "gpu_started": 3,
+      "gpu_steps": [
+        [
+          19,
+          5,
+          26,
+          0
+        ]
+      ],
+      "checks": {
+        "rhf": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.821210263296962e-13
+        },
+        "states": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.2659029380301945e-10
+        },
+        "gaps": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.097966327914037e-11
+        },
+        "eri": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "gpu_timing_s": {
+        "wall_s": {
+          "median": 5.75,
+          "minimum": 5.72,
+          "maximum": 5.77
+        },
+        "hf_s": {
+          "median": 2.54,
+          "minimum": 2.53,
+          "maximum": 2.55
+        },
+        "casscf_s": {
+          "median": 2.36,
+          "minimum": 2.35,
+          "maximum": 2.37
+        },
+        "active_guess_s": {
+          "median": 0.25,
+          "minimum": 0.25,
+          "maximum": 0.25
+        }
+      },
+      "runs": {
+        "naphthalene-cpu": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858383078949435
+            },
+            "cpus": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 141.48,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.0658118450778602,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.47384028259916,
+          "rhf_rms": 4.52507804302779e-12,
+          "guess": {
+            "rhf_energy": -383.47384028259916,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 2.6769774063910807e-09,
+            "rotation_error": 1.397151848926566e-13,
+            "density_error": 1.6571523001175058e-14,
+            "seconds": 0.1720843,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.59167519100066,
+            -383.44198153763443,
+            -383.37616966037535
+          ],
+          "gaps_Eh": [
+            0.14969365336622786,
+            0.21550553062530753,
+            0.06581187725907967
+          ],
+          "orbital_rms": 2.063258337519651e-12,
+          "ci_rms": 4.458493982730875e-12,
+          "final_ci_rms": 4.4606337519659505e-12,
+          "max_ci_steps": 50,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 6.629,
+            "fci_xform": 6.401,
+            "fci_rdm": 3.28,
+            "fock_q": 4.661,
+            "metric": 0.483,
+            "denom": 6.633,
+            "micro": 19.883,
+            "upd": 0.539,
+            "total": 49.138,
+            "semi": 2.843
+          },
+          "molecule_s": 5.68,
+          "hf_s": 79.98,
+          "active_guess_s": 0.18,
+          "casscf_s": 54.85
+        },
+        "naphthalene-gpu-1": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 5.77,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.06581184507359694,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.4738402825985,
+          "rhf_rms": 4.4761581986129126e-12,
+          "guess": {
+            "rhf_energy": -383.4738402825985,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 3.820015337138228e-09,
+            "rotation_error": 1.3911552377949413e-13,
+            "density_error": 1.8629233039991772e-14,
+            "seconds": 0.241416759,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.5916751910963,
+            -383.441981537761,
+            -383.3761696604848
+          ],
+          "gaps_Eh": [
+            0.1496936533352482,
+            0.21550553061149458,
+            0.06581187727624638
+          ],
+          "orbital_rms": 1.9805817786876296e-12,
+          "ci_rms": 4.434639666985179e-12,
+          "final_ci_rms": 4.435486100114555e-12,
+          "max_ci_steps": 58,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.155,
+            "fci_xform": 0.442,
+            "fci_rdm": 0.199,
+            "fock_q": 0.113,
+            "metric": 0.009,
+            "denom": 0.24,
+            "micro": 0.783,
+            "upd": 0.017,
+            "total": 2.132,
+            "semi": 0.102
+          },
+          "molecule_s": 0.03,
+          "hf_s": 2.55,
+          "active_guess_s": 0.25,
+          "casscf_s": 2.37,
+          "eri": {
+            "elements": 10000,
+            "norm_error": 5.83218e-16,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "naphthalene-cpu": {
+              "states": {
+                "common_steps": 4,
+                "max_abs_Eh": 1.1657448339974508e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 4,
+                "max_abs_Eh": 7.355538400588557e-11,
+                "steps_over": 2,
+                "indices": [
+                  1,
+                  2
+                ],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 19404,
+            "states": 3,
+            "solves": 5,
+            "iterations": 144,
+            "davidson_images": 330,
+            "model_audit_images": 29,
+            "rdm": 6,
+            "natural": 5,
+            "schur_calls": 15,
+            "schur_images": 519,
+            "mo": 5,
+            "semi": 1,
+            "denominator": 4,
+            "transport": 5,
+            "peak_bytes": 19520516425,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 2,
+            "assembled": {
+              "nnz": 24620540,
+              "contributions": 159839936,
+              "ao": 644,
+              "aux": 1408,
+              "budget": 13712264564
+            },
+            "occupation": [],
+            "before_peak": 19520516425,
+            "during_peak": 12237736525
+          }
+        },
+        "naphthalene-gpu-2": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 5.75,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.06581184507359694,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.4738402825985,
+          "rhf_rms": 4.4761581986129126e-12,
+          "guess": {
+            "rhf_energy": -383.4738402825985,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 3.820015337138228e-09,
+            "rotation_error": 1.3911552377949413e-13,
+            "density_error": 1.8629233039991772e-14,
+            "seconds": 0.244114366,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.5916751910963,
+            -383.441981537761,
+            -383.3761696604848
+          ],
+          "gaps_Eh": [
+            0.1496936533352482,
+            0.21550553061149458,
+            0.06581187727624638
+          ],
+          "orbital_rms": 1.9805817786876296e-12,
+          "ci_rms": 4.434639666985179e-12,
+          "final_ci_rms": 4.435486100114555e-12,
+          "max_ci_steps": 58,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.156,
+            "fci_xform": 0.432,
+            "fci_rdm": 0.197,
+            "fock_q": 0.114,
+            "metric": 0.009,
+            "denom": 0.24,
+            "micro": 0.782,
+            "upd": 0.017,
+            "total": 2.121,
+            "semi": 0.102
+          },
+          "molecule_s": 0.03,
+          "hf_s": 2.54,
+          "active_guess_s": 0.25,
+          "casscf_s": 2.35,
+          "eri": {
+            "elements": 10000,
+            "norm_error": 5.83218e-16,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "naphthalene-cpu": {
+              "states": {
+                "common_steps": 4,
+                "max_abs_Eh": 1.1657448339974508e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 4,
+                "max_abs_Eh": 7.355538400588557e-11,
+                "steps_over": 2,
+                "indices": [
+                  1,
+                  2
+                ],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 19404,
+            "states": 3,
+            "solves": 5,
+            "iterations": 144,
+            "davidson_images": 330,
+            "model_audit_images": 29,
+            "rdm": 6,
+            "natural": 5,
+            "schur_calls": 15,
+            "schur_images": 519,
+            "mo": 5,
+            "semi": 1,
+            "denominator": 4,
+            "transport": 5,
+            "peak_bytes": 19520516425,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 2,
+            "assembled": {
+              "nnz": 24620540,
+              "contributions": 159839936,
+              "ao": 644,
+              "aux": 1408,
+              "budget": 13712264564
+            },
+            "occupation": [],
+            "before_peak": 19520516425,
+            "during_peak": 12237736525
+          }
+        },
+        "naphthalene-gpu-3": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 5.72,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.06581184507359694,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.4738402825985,
+          "rhf_rms": 4.4761581986129126e-12,
+          "guess": {
+            "rhf_energy": -383.4738402825985,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 3.820015337138228e-09,
+            "rotation_error": 1.3911552377949413e-13,
+            "density_error": 1.8629233039991772e-14,
+            "seconds": 0.240925309,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.5916751910963,
+            -383.441981537761,
+            -383.3761696604848
+          ],
+          "gaps_Eh": [
+            0.1496936533352482,
+            0.21550553061149458,
+            0.06581187727624638
+          ],
+          "orbital_rms": 1.9805817786876296e-12,
+          "ci_rms": 4.434639666985179e-12,
+          "final_ci_rms": 4.435486100114555e-12,
+          "max_ci_steps": 58,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.158,
+            "fci_xform": 0.43,
+            "fci_rdm": 0.2,
+            "fock_q": 0.113,
+            "metric": 0.009,
+            "denom": 0.24,
+            "micro": 0.783,
+            "upd": 0.017,
+            "total": 2.124,
+            "semi": 0.102
+          },
+          "molecule_s": 0.03,
+          "hf_s": 2.53,
+          "active_guess_s": 0.25,
+          "casscf_s": 2.36,
+          "eri": {
+            "elements": 10000,
+            "norm_error": 5.83218e-16,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "naphthalene-cpu": {
+              "states": {
+                "common_steps": 4,
+                "max_abs_Eh": 1.1657448339974508e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 4,
+                "max_abs_Eh": 7.355538400588557e-11,
+                "steps_over": 2,
+                "indices": [
+                  1,
+                  2
+                ],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 19404,
+            "states": 3,
+            "solves": 5,
+            "iterations": 144,
+            "davidson_images": 330,
+            "model_audit_images": 29,
+            "rdm": 6,
+            "natural": 5,
+            "schur_calls": 15,
+            "schur_images": 519,
+            "mo": 5,
+            "semi": 1,
+            "denominator": 4,
+            "transport": 5,
+            "peak_bytes": 19520516425,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 2,
+            "assembled": {
+              "nnz": 24620540,
+              "contributions": 159839936,
+              "ao": 644,
+              "aux": 1408,
+              "budget": 13712264564
+            },
+            "occupation": [],
+            "before_peak": 19520516425,
+            "during_peak": 12237736525
+          }
+        }
+      },
+      "medians": {
+        "ci_rdm_s": 0.199,
+        "before_peak": 19520516425,
+        "during_peak": 12237736525,
+        "peak_bytes": 19520516425,
+        "davidson_images": 330,
+        "schur_images": 519
+      }
+    },
+    "rpsb6": {
+      "status": "通过",
+      "energy_atol_Eh": 1e-09,
+      "accuracy_ok": true,
+      "step_atol_Eh": 1e-11,
+      "step_rtol": 1e-10,
+      "fixed_tol": 1e-12,
+      "performance_ready": true,
+      "invalid": {},
+      "acceptance_references": [
+        "rpsb6-cpu"
+      ],
+      "diagnostic_references": [],
+      "diagnostic_invalid": {},
+      "cpu_complete": true,
+      "references": {
+        "rpsb6-cpu": {
+          "rhf": {
+            "count": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 6.821210263296962e-12
+          },
+          "states": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 4.217781679471955e-11
+          },
+          "gaps": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 4.092726157978177e-12
+          }
+        }
+      },
+      "gpu_complete": 3,
+      "gpu_started": 3,
+      "gpu_steps": [
+        [
+          28,
+          32,
+          287,
+          0
+        ]
+      ],
+      "checks": {
+        "rhf": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.821210263296962e-12
+        },
+        "states": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.217781679471955e-11
+        },
+        "gaps": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.092726157978177e-12
+        },
+        "eri": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "gpu_timing_s": {
+        "wall_s": {
+          "median": 32.77,
+          "minimum": 32.72,
+          "maximum": 32.78
+        },
+        "hf_s": {
+          "median": 4.75,
+          "minimum": 4.73,
+          "maximum": 4.76
+        },
+        "casscf_s": {
+          "median": 27.2,
+          "minimum": 27.17,
+          "maximum": 27.23
+        },
+        "active_guess_s": {
+          "median": 0.13,
+          "minimum": 0.13,
+          "maximum": 0.13
+        }
+      },
+      "runs": {
+        "rpsb6-cpu": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858383078949435
+            },
+            "cpus": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 1360.96,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.0387122298441227,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161515,
+          "rhf_rms": 6.219969858935753e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161515,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 2.539759138616028e-12,
+            "rotation_error": 9.302411593416286e-14,
+            "density_error": 2.481232698315986e-14,
+            "seconds": 0.104773989,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 288,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765429,
+            -868.110890087898,
+            -868.0720825989642
+          ],
+          "gaps_Eh": [
+            0.12672308864489423,
+            0.16553057757869283,
+            0.038807488933798595
+          ],
+          "orbital_rms": 5.420623566319633e-11,
+          "ci_rms": 4.881882591554724e-12,
+          "final_ci_rms": 4.8818498865985175e-12,
+          "max_ci_steps": 41,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 24.843,
+            "fci_xform": 80.44,
+            "fci_rdm": 212.837,
+            "fock_q": 24.905,
+            "metric": 30.904,
+            "denom": 57.629,
+            "micro": 310.451,
+            "upd": 2.019,
+            "total": 746.403,
+            "semi": 2.944
+          },
+          "molecule_s": 8.07,
+          "hf_s": 588.23,
+          "active_guess_s": 0.11,
+          "casscf_s": 763.81
+        },
+        "rpsb6-gpu-1": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 32.77,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.038712231159138355,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161583,
+          "rhf_rms": 6.229176316816121e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161583,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 1.4780109486033516e-11,
+            "rotation_error": 9.268670311160617e-14,
+            "density_error": 2.5106443445242413e-14,
+            "seconds": 0.126918272,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 287,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765018,
+            -868.11089008786,
+            -868.0720825989221
+          ],
+          "gaps_Eh": [
+            0.1267230886418247,
+            0.165530577579716,
+            0.03880748893789132
+          ],
+          "orbital_rms": 5.421314936722916e-11,
+          "ci_rms": 4.849638221135855e-12,
+          "final_ci_rms": 4.849684196766334e-12,
+          "max_ci_steps": 49,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 1.084,
+            "fci_xform": 2.889,
+            "fci_rdm": 11.048,
+            "fock_q": 0.741,
+            "metric": 0.074,
+            "denom": 2.188,
+            "micro": 8.473,
+            "upd": 0.124,
+            "total": 26.888,
+            "semi": 0.169
+          },
+          "molecule_s": 0.03,
+          "hf_s": 4.76,
+          "active_guess_s": 0.13,
+          "casscf_s": 27.2,
+          "eri": {
+            "elements": 20736,
+            "norm_error": 9.0912e-13,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "rpsb6-cpu": {
+              "states": {
+                "common_steps": 31,
+                "max_abs_Eh": 2.4724613467697054e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 31,
+                "max_abs_Eh": 4.191520019958261e-09,
+                "steps_over": 15,
+                "indices": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  22
+                ],
+                "abs_fallback": 5
+              }
+            }
+          },
+          "ci": {
+            "rows": 226512,
+            "states": 3,
+            "solves": 32,
+            "iterations": 652,
+            "davidson_images": 1507,
+            "model_audit_images": 110,
+            "rdm": 33,
+            "natural": 32,
+            "schur_calls": 0,
+            "schur_images": 0,
+            "mo": 32,
+            "semi": 1,
+            "denominator": 31,
+            "transport": 32,
+            "peak_bytes": 15315978061,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 8,
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 15315978061,
+            "during_peak": 14588745009
+          }
+        },
+        "rpsb6-gpu-2": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 32.72,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.038712231159138355,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161583,
+          "rhf_rms": 6.229176316816121e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161583,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 1.4780109486033516e-11,
+            "rotation_error": 9.268670311160617e-14,
+            "density_error": 2.5106443445242413e-14,
+            "seconds": 0.126727686,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 287,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765018,
+            -868.11089008786,
+            -868.0720825989221
+          ],
+          "gaps_Eh": [
+            0.1267230886418247,
+            0.165530577579716,
+            0.03880748893789132
+          ],
+          "orbital_rms": 5.421314936722916e-11,
+          "ci_rms": 4.849638221135855e-12,
+          "final_ci_rms": 4.849684196766334e-12,
+          "max_ci_steps": 49,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 1.032,
+            "fci_xform": 2.881,
+            "fci_rdm": 11.063,
+            "fock_q": 0.739,
+            "metric": 0.074,
+            "denom": 2.189,
+            "micro": 8.494,
+            "upd": 0.124,
+            "total": 26.86,
+            "semi": 0.168
+          },
+          "molecule_s": 0.03,
+          "hf_s": 4.75,
+          "active_guess_s": 0.13,
+          "casscf_s": 27.17,
+          "eri": {
+            "elements": 20736,
+            "norm_error": 9.0912e-13,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "rpsb6-cpu": {
+              "states": {
+                "common_steps": 31,
+                "max_abs_Eh": 2.4724613467697054e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 31,
+                "max_abs_Eh": 4.191520019958261e-09,
+                "steps_over": 15,
+                "indices": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  22
+                ],
+                "abs_fallback": 5
+              }
+            }
+          },
+          "ci": {
+            "rows": 226512,
+            "states": 3,
+            "solves": 32,
+            "iterations": 652,
+            "davidson_images": 1507,
+            "model_audit_images": 110,
+            "rdm": 33,
+            "natural": 32,
+            "schur_calls": 0,
+            "schur_images": 0,
+            "mo": 32,
+            "semi": 1,
+            "denominator": 31,
+            "transport": 32,
+            "peak_bytes": 15315978061,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 8,
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 15315978061,
+            "during_peak": 14588745009
+          }
+        },
+        "rpsb6-gpu-3": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858726896457969
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 32.78,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.038712231159138355,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161583,
+          "rhf_rms": 6.229176316816121e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161583,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 1.4780109486033516e-11,
+            "rotation_error": 9.268670311160617e-14,
+            "density_error": 2.5106443445242413e-14,
+            "seconds": 0.125493281,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 287,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765018,
+            -868.11089008786,
+            -868.0720825989221
+          ],
+          "gaps_Eh": [
+            0.1267230886418247,
+            0.165530577579716,
+            0.03880748893789132
+          ],
+          "orbital_rms": 5.421314936722916e-11,
+          "ci_rms": 4.849638221135855e-12,
+          "final_ci_rms": 4.849684196766334e-12,
+          "max_ci_steps": 49,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 1.053,
+            "fci_xform": 2.889,
+            "fci_rdm": 11.071,
+            "fock_q": 0.745,
+            "metric": 0.074,
+            "denom": 2.19,
+            "micro": 8.506,
+            "upd": 0.12,
+            "total": 26.915,
+            "semi": 0.167
+          },
+          "molecule_s": 0.04,
+          "hf_s": 4.73,
+          "active_guess_s": 0.13,
+          "casscf_s": 27.23,
+          "eri": {
+            "elements": 20736,
+            "norm_error": 9.0912e-13,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "rpsb6-cpu": {
+              "states": {
+                "common_steps": 31,
+                "max_abs_Eh": 2.4724613467697054e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 31,
+                "max_abs_Eh": 4.191520019958261e-09,
+                "steps_over": 15,
+                "indices": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  22
+                ],
+                "abs_fallback": 5
+              }
+            }
+          },
+          "ci": {
+            "rows": 226512,
+            "states": 3,
+            "solves": 32,
+            "iterations": 652,
+            "davidson_images": 1507,
+            "model_audit_images": 110,
+            "rdm": 33,
+            "natural": 32,
+            "schur_calls": 0,
+            "schur_images": 0,
+            "mo": 32,
+            "semi": 1,
+            "denominator": 31,
+            "transport": 32,
+            "peak_bytes": 15315978061,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 8,
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 15315978061,
+            "during_peak": 14588745009
+          }
+        }
+      },
+      "medians": {
+        "ci_rdm_s": 11.063,
+        "before_peak": 15315978061,
+        "during_peak": 14588745009,
+        "peak_bytes": 15315978061,
+        "davidson_images": 1507,
+        "schur_images": 0
+      }
+    }
+  },
+  "split": {
+    "watertz": {
+      "status": "通过",
+      "energy_atol_Eh": 1e-09,
+      "accuracy_ok": true,
+      "step_atol_Eh": 1e-11,
+      "step_rtol": 1e-10,
+      "fixed_tol": 1e-12,
+      "performance_ready": true,
+      "invalid": {},
+      "acceptance_references": [
+        "watertz-cpu"
+      ],
+      "diagnostic_references": [],
+      "diagnostic_invalid": {},
+      "cpu_complete": true,
+      "references": {
+        "watertz-cpu": {
+          "rhf": {
+            "count": 5,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 2.2737367544323206e-13
+          },
+          "states": {
+            "count": 25,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 5.542233338928781e-13
+          },
+          "gaps": {
+            "count": 50,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 2.4158453015843406e-13
+          }
+        }
+      },
+      "gpu_complete": 5,
+      "gpu_started": 5,
+      "gpu_steps": [
+        [
+          15,
+          9,
+          48,
+          0
+        ]
+      ],
+      "checks": {
+        "rhf": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.2737367544323206e-13
+        },
+        "states": {
+          "count": 25,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 5.542233338928781e-13
+        },
+        "gaps": {
+          "count": 50,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 2.4158453015843406e-13
+        },
+        "eri": {
+          "count": 5,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "gpu_timing_s": {
+        "wall_s": {
+          "median": 1.11,
+          "minimum": 1.08,
+          "maximum": 1.3
+        },
+        "hf_s": {
+          "median": 0.29,
+          "minimum": 0.28,
+          "maximum": 0.39
+        },
+        "casscf_s": {
+          "median": 0.34,
+          "minimum": 0.34,
+          "maximum": 0.39
+        },
+        "active_guess_s": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.01
+        }
+      },
+      "runs": {
+        "watertz-cpu": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858383078949435
+            },
+            "cpus": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.52,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.008707186467034944,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263226,
+          "rhf_rms": 7.515356021579696e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263226,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 8.935393396633525e-13,
+            "rotation_error": 1.5625251267280115e-14,
+            "density_error": 5.640094988195458e-16,
+            "seconds": 0.005201303,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900614,
+            -75.81818977549825,
+            -75.74895984924532,
+            -75.73307019543984,
+            -75.66189936927765
+          ],
+          "gaps_Eh": [
+            0.2695190635078859,
+            0.33874898976081624,
+            0.3546386435663038,
+            0.42580946972849176,
+            0.06922992625293034,
+            0.08511958005841791,
+            0.15629040622060586,
+            0.01588965380548757,
+            0.08706047996767552,
+            0.07117082616218795
+          ],
+          "orbital_rms": 4.776257053087828e-12,
+          "ci_rms": 3.901426023153919e-12,
+          "final_ci_rms": 3.901397761831884e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.006,
+            "fci_xform": 0.024,
+            "fci_rdm": 0.369,
+            "fock_q": 0.023,
+            "metric": 0.006,
+            "denom": 0.014,
+            "micro": 0.427,
+            "upd": 0.009,
+            "total": 0.906,
+            "semi": 0.012
+          },
+          "molecule_s": 0.06,
+          "hf_s": 0.16,
+          "active_guess_s": 0.01,
+          "casscf_s": 0.93
+        },
+        "watertz-gpu-1": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.3,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.008707186467319161,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.004973809,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.087708839006,
+            -75.81818977549797,
+            -75.74895984924507,
+            -75.7330701954398,
+            -75.66189936927744
+          ],
+          "gaps_Eh": [
+            0.269519063508028,
+            0.33874898976092993,
+            0.35463864356620434,
+            0.4258094697285628,
+            0.06922992625290192,
+            0.08511958005817633,
+            0.1562904062205348,
+            0.015889653805274406,
+            0.08706047996763289,
+            0.07117082616235848
+          ],
+          "orbital_rms": 4.7721358722133525e-12,
+          "ci_rms": 3.901622002303488e-12,
+          "final_ci_rms": 3.901573611945119e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.018,
+            "fci_xform": 0.019,
+            "fci_rdm": 0.092,
+            "fock_q": 0.033,
+            "metric": 0.005,
+            "denom": 0.007,
+            "micro": 0.171,
+            "upd": 0.005,
+            "total": 0.374,
+            "semi": 0.005
+          },
+          "molecule_s": 0.02,
+          "hf_s": 0.39,
+          "active_guess_s": 0.01,
+          "casscf_s": 0.39,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.4921397450962104e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.1226575225009583e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 79608155,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "graph": {
+              "rows": 1764,
+              "edges": 81680,
+              "bytes": 1170008,
+              "coefficients": 184
+            },
+            "assembled": null,
+            "occupation": [],
+            "before_peak": 65100373,
+            "during_peak": 79608155
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 8,
+              "max_abs_Eh": 5.684341886080801e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 8,
+              "max_abs_Eh": 1.8474111129762605e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 3.836930773104541e-13,
+            "gaps_Eh": 1.7053025658242404e-13
+          }
+        },
+        "watertz-gpu-2": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.1,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646730495,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.001673736,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900581,
+            -75.8181897754977,
+            -75.74895984924486,
+            -75.73307019543952,
+            -75.66189936927724
+          ],
+          "gaps_Eh": [
+            0.2695190635081133,
+            0.33874898976095835,
+            0.3546386435662896,
+            0.42580946972857703,
+            0.06922992625284508,
+            0.08511958005817633,
+            0.15629040622046375,
+            0.01588965380533125,
+            0.08706047996761868,
+            0.07117082616228743
+          ],
+          "orbital_rms": 4.772831150353551e-12,
+          "ci_rms": 3.901613392103132e-12,
+          "final_ci_rms": 3.901571259567039e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.007,
+            "fci_xform": 0.016,
+            "fci_rdm": 0.084,
+            "fock_q": 0.023,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.167,
+            "upd": 0.004,
+            "total": 0.329,
+            "semi": 0.004
+          },
+          "molecule_s": 0.02,
+          "hf_s": 0.28,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.34,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.3073986337985843e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2363443602225743e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 80675375,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "graph": {
+              "rows": 1764,
+              "edges": 81680,
+              "bytes": 1221164,
+              "coefficients": 184
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 65100373,
+            "during_peak": 80675375
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 8,
+              "max_abs_Eh": 3.552713678800501e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 8,
+              "max_abs_Eh": 2.4158453015843406e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 1.2789769243681803e-13,
+            "gaps_Eh": 1.1368683772161603e-13
+          }
+        },
+        "watertz-gpu-3": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.11,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646730495,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.001620918,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900581,
+            -75.8181897754977,
+            -75.74895984924486,
+            -75.73307019543952,
+            -75.66189936927724
+          ],
+          "gaps_Eh": [
+            0.2695190635081133,
+            0.33874898976095835,
+            0.3546386435662896,
+            0.42580946972857703,
+            0.06922992625284508,
+            0.08511958005817633,
+            0.15629040622046375,
+            0.01588965380533125,
+            0.08706047996761868,
+            0.07117082616228743
+          ],
+          "orbital_rms": 4.772831150353551e-12,
+          "ci_rms": 3.901613392103132e-12,
+          "final_ci_rms": 3.901571259567039e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.006,
+            "fci_xform": 0.016,
+            "fci_rdm": 0.083,
+            "fock_q": 0.022,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.167,
+            "upd": 0.004,
+            "total": 0.328,
+            "semi": 0.004
+          },
+          "molecule_s": 0.02,
+          "hf_s": 0.29,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.34,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.3073986337985843e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2363443602225743e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 80675375,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "graph": {
+              "rows": 1764,
+              "edges": 81680,
+              "bytes": 1221164,
+              "coefficients": 184
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 65100373,
+            "during_peak": 80675375
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 8,
+              "max_abs_Eh": 3.552713678800501e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 8,
+              "max_abs_Eh": 2.4158453015843406e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 1.2789769243681803e-13,
+            "gaps_Eh": 1.1368683772161603e-13
+          }
+        },
+        "watertz-gpu-4": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.11,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646730495,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.001468925,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900581,
+            -75.8181897754977,
+            -75.74895984924486,
+            -75.73307019543952,
+            -75.66189936927724
+          ],
+          "gaps_Eh": [
+            0.2695190635081133,
+            0.33874898976095835,
+            0.3546386435662896,
+            0.42580946972857703,
+            0.06922992625284508,
+            0.08511958005817633,
+            0.15629040622046375,
+            0.01588965380533125,
+            0.08706047996761868,
+            0.07117082616228743
+          ],
+          "orbital_rms": 4.772831150353551e-12,
+          "ci_rms": 3.901613392103132e-12,
+          "final_ci_rms": 3.901571259567039e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.007,
+            "fci_xform": 0.015,
+            "fci_rdm": 0.085,
+            "fock_q": 0.025,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.167,
+            "upd": 0.004,
+            "total": 0.333,
+            "semi": 0.004
+          },
+          "molecule_s": 0.01,
+          "hf_s": 0.29,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.34,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.3073986337985843e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2363443602225743e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 80675375,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "graph": {
+              "rows": 1764,
+              "edges": 81680,
+              "bytes": 1221164,
+              "coefficients": 184
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 65100373,
+            "during_peak": 80675375
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 8,
+              "max_abs_Eh": 3.552713678800501e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 8,
+              "max_abs_Eh": 2.4158453015843406e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 1.2789769243681803e-13,
+            "gaps_Eh": 1.1368683772161603e-13
+          }
+        },
+        "watertz-gpu-5": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas8.bgcsf",
+              "bytes": 2016288,
+              "modified_ns": 1797785034691885495
+            }
+          },
+          "wall_s": 1.08,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.00870718646730495,
+          "nao": 58,
+          "naux": 139,
+          "rhf_steps": 15,
+          "rhf_Eh": -76.05453274263203,
+          "rhf_rms": 7.515519440629067e-12,
+          "guess": {
+            "rhf_energy": -76.05453274263203,
+            "nelec": 8,
+            "nact": 8,
+            "nclosed": 1,
+            "active_occupied": 4,
+            "active_virtual": 4,
+            "external": 49,
+            "threshold": 0.2,
+            "occupied_candidates": 0,
+            "virtual_candidates": 0,
+            "orthogonality_error": 5.496913206582347e-13,
+            "rotation_error": 1.3487123110180804e-14,
+            "density_error": 2.1193415013069144e-16,
+            "seconds": 0.001667219,
+            "sources": [
+              "lone_pair(1)",
+              "lone_pair(1)",
+              "sigma(1,2)",
+              "sigma(1,3)",
+              "sigma*(1,2)",
+              "sigma*(1,3)",
+              "frontier_fill",
+              "frontier_fill"
+            ]
+          },
+          "macros": 9,
+          "micros": 48,
+          "rejected": 0,
+          "states_Eh": [
+            -76.08770883900581,
+            -75.8181897754977,
+            -75.74895984924486,
+            -75.73307019543952,
+            -75.66189936927724
+          ],
+          "gaps_Eh": [
+            0.2695190635081133,
+            0.33874898976095835,
+            0.3546386435662896,
+            0.42580946972857703,
+            0.06922992625284508,
+            0.08511958005817633,
+            0.15629040622046375,
+            0.01588965380533125,
+            0.08706047996761868,
+            0.07117082616228743
+          ],
+          "orbital_rms": 4.772831150353551e-12,
+          "ci_rms": 3.901613392103132e-12,
+          "final_ci_rms": 3.901571259567039e-12,
+          "max_ci_steps": 20,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.007,
+            "fci_xform": 0.016,
+            "fci_rdm": 0.084,
+            "fock_q": 0.023,
+            "metric": 0.004,
+            "denom": 0.006,
+            "micro": 0.167,
+            "upd": 0.004,
+            "total": 0.33,
+            "semi": 0.004
+          },
+          "molecule_s": 0.01,
+          "hf_s": 0.28,
+          "active_guess_s": 0.0,
+          "casscf_s": 0.34,
+          "eri": {
+            "elements": 4096,
+            "norm_error": 0.0,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "watertz-cpu": {
+              "states": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.3073986337985843e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 8,
+                "max_abs_Eh": 1.2363443602225743e-12,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 1764,
+            "states": 5,
+            "solves": 9,
+            "iterations": 113,
+            "davidson_images": 532,
+            "model_audit_images": 63,
+            "rdm": 10,
+            "natural": 9,
+            "schur_calls": 27,
+            "schur_images": 745,
+            "mo": 9,
+            "semi": 1,
+            "denominator": 8,
+            "transport": 9,
+            "peak_bytes": 80675375,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 0,
+            "graph": {
+              "rows": 1764,
+              "edges": 81680,
+              "bytes": 1221164,
+              "coefficients": 184
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 65100373,
+            "during_peak": 80675375
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 8,
+              "max_abs_Eh": 3.552713678800501e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 8,
+              "max_abs_Eh": 2.4158453015843406e-13,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 1.2789769243681803e-13,
+            "gaps_Eh": 1.1368683772161603e-13
+          }
+        }
+      },
+      "medians": {
+        "ci_rdm_s": 0.084,
+        "before_peak": 65100373,
+        "during_peak": 80675375,
+        "peak_bytes": 80675375,
+        "davidson_images": 532,
+        "schur_images": 745
+      }
+    },
+    "naphthalene": {
+      "status": "通过",
+      "energy_atol_Eh": 1e-09,
+      "accuracy_ok": true,
+      "step_atol_Eh": 1e-11,
+      "step_rtol": 1e-10,
+      "fixed_tol": 1e-12,
+      "performance_ready": true,
+      "invalid": {},
+      "acceptance_references": [
+        "naphthalene-cpu"
+      ],
+      "diagnostic_references": [],
+      "diagnostic_invalid": {},
+      "cpu_complete": true,
+      "references": {
+        "naphthalene-cpu": {
+          "rhf": {
+            "count": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 6.821210263296962e-13
+          },
+          "states": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 1.6285639503621496e-10
+          },
+          "gaps": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 1.546140993013978e-11
+          }
+        }
+      },
+      "gpu_complete": 3,
+      "gpu_started": 3,
+      "gpu_steps": [
+        [
+          19,
+          5,
+          26,
+          0
+        ]
+      ],
+      "checks": {
+        "rhf": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.821210263296962e-13
+        },
+        "states": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.6285639503621496e-10
+        },
+        "gaps": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 1.546140993013978e-11
+        },
+        "eri": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "gpu_timing_s": {
+        "wall_s": {
+          "median": 5.62,
+          "minimum": 5.62,
+          "maximum": 5.69
+        },
+        "hf_s": {
+          "median": 2.55,
+          "minimum": 2.55,
+          "maximum": 2.56
+        },
+        "casscf_s": {
+          "median": 2.26,
+          "minimum": 2.26,
+          "maximum": 2.28
+        },
+        "active_guess_s": {
+          "median": 0.25,
+          "minimum": 0.23,
+          "maximum": 0.25
+        }
+      },
+      "runs": {
+        "naphthalene-cpu": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858383078949435
+            },
+            "cpus": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 141.48,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.0658118450778602,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.47384028259916,
+          "rhf_rms": 4.52507804302779e-12,
+          "guess": {
+            "rhf_energy": -383.47384028259916,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 2.6769774063910807e-09,
+            "rotation_error": 1.397151848926566e-13,
+            "density_error": 1.6571523001175058e-14,
+            "seconds": 0.1720843,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.59167519100066,
+            -383.44198153763443,
+            -383.37616966037535
+          ],
+          "gaps_Eh": [
+            0.14969365336622786,
+            0.21550553062530753,
+            0.06581187725907967
+          ],
+          "orbital_rms": 2.063258337519651e-12,
+          "ci_rms": 4.458493982730875e-12,
+          "final_ci_rms": 4.4606337519659505e-12,
+          "max_ci_steps": 50,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 6.629,
+            "fci_xform": 6.401,
+            "fci_rdm": 3.28,
+            "fock_q": 4.661,
+            "metric": 0.483,
+            "denom": 6.633,
+            "micro": 19.883,
+            "upd": 0.539,
+            "total": 49.138,
+            "semi": 2.843
+          },
+          "molecule_s": 5.68,
+          "hf_s": 79.98,
+          "active_guess_s": 0.18,
+          "casscf_s": 54.85
+        },
+        "naphthalene-gpu-1": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 5.62,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.0658118450752454,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.4738402825985,
+          "rhf_rms": 4.4761581986129126e-12,
+          "guess": {
+            "rhf_energy": -383.4738402825985,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 3.820015337138228e-09,
+            "rotation_error": 1.3911552377949413e-13,
+            "density_error": 1.8629233039991772e-14,
+            "seconds": 0.239305812,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.59167519114806,
+            -383.4419815377973,
+            -383.376169660529
+          ],
+          "gaps_Eh": [
+            0.14969365335076645,
+            0.21550553061905475,
+            0.0658118772682883
+          ],
+          "orbital_rms": 2.0144404340480217e-12,
+          "ci_rms": 4.440043543615116e-12,
+          "final_ci_rms": 4.4460969460122896e-12,
+          "max_ci_steps": 58,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.074,
+            "fci_xform": 0.423,
+            "fci_rdm": 0.195,
+            "fock_q": 0.112,
+            "metric": 0.008,
+            "denom": 0.239,
+            "micro": 0.799,
+            "upd": 0.017,
+            "total": 2.043,
+            "semi": 0.098
+          },
+          "molecule_s": 0.03,
+          "hf_s": 2.55,
+          "active_guess_s": 0.25,
+          "casscf_s": 2.26,
+          "eri": {
+            "elements": 10000,
+            "norm_error": 5.83218e-16,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "naphthalene-cpu": {
+              "states": {
+                "common_steps": 4,
+                "max_abs_Eh": 1.1657448339974508e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 4,
+                "max_abs_Eh": 6.360778570524417e-11,
+                "steps_over": 2,
+                "indices": [
+                  1,
+                  2
+                ],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 19404,
+            "states": 3,
+            "solves": 5,
+            "iterations": 144,
+            "davidson_images": 330,
+            "model_audit_images": 29,
+            "rdm": 6,
+            "natural": 5,
+            "schur_calls": 15,
+            "schur_images": 519,
+            "mo": 5,
+            "semi": 1,
+            "denominator": 4,
+            "transport": 5,
+            "peak_bytes": 19520516425,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 2,
+            "graph": {
+              "rows": 19404,
+              "edges": 1652408,
+              "bytes": 22732344,
+              "coefficients": 639
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 19520516425,
+            "during_peak": 10255000545
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 4,
+              "max_abs_Eh": 2.3703705664956942e-11,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 4,
+              "max_abs_Eh": 9.947598300641403e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 1
+            },
+            "states_Eh": 5.17843545821961e-11,
+            "gaps_Eh": 1.5518253349000588e-11
+          }
+        },
+        "naphthalene-gpu-2": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 5.62,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.0658118450752454,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.4738402825985,
+          "rhf_rms": 4.4761581986129126e-12,
+          "guess": {
+            "rhf_energy": -383.4738402825985,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 3.820015337138228e-09,
+            "rotation_error": 1.3911552377949413e-13,
+            "density_error": 1.8629233039991772e-14,
+            "seconds": 0.221071878,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.59167519114806,
+            -383.4419815377973,
+            -383.376169660529
+          ],
+          "gaps_Eh": [
+            0.14969365335076645,
+            0.21550553061905475,
+            0.0658118772682883
+          ],
+          "orbital_rms": 2.0144404340480217e-12,
+          "ci_rms": 4.440043543615116e-12,
+          "final_ci_rms": 4.4460969460122896e-12,
+          "max_ci_steps": 58,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.09,
+            "fci_xform": 0.411,
+            "fci_rdm": 0.193,
+            "fock_q": 0.111,
+            "metric": 0.008,
+            "denom": 0.239,
+            "micro": 0.798,
+            "upd": 0.016,
+            "total": 2.042,
+            "semi": 0.097
+          },
+          "molecule_s": 0.03,
+          "hf_s": 2.55,
+          "active_guess_s": 0.23,
+          "casscf_s": 2.26,
+          "eri": {
+            "elements": 10000,
+            "norm_error": 5.83218e-16,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "naphthalene-cpu": {
+              "states": {
+                "common_steps": 4,
+                "max_abs_Eh": 1.1657448339974508e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 4,
+                "max_abs_Eh": 6.360778570524417e-11,
+                "steps_over": 2,
+                "indices": [
+                  1,
+                  2
+                ],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 19404,
+            "states": 3,
+            "solves": 5,
+            "iterations": 144,
+            "davidson_images": 330,
+            "model_audit_images": 29,
+            "rdm": 6,
+            "natural": 5,
+            "schur_calls": 15,
+            "schur_images": 519,
+            "mo": 5,
+            "semi": 1,
+            "denominator": 4,
+            "transport": 5,
+            "peak_bytes": 19520516425,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 2,
+            "graph": {
+              "rows": 19404,
+              "edges": 1652408,
+              "bytes": 22732344,
+              "coefficients": 639
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 19520516425,
+            "during_peak": 10255000545
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 4,
+              "max_abs_Eh": 2.3703705664956942e-11,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 4,
+              "max_abs_Eh": 9.947598300641403e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 1
+            },
+            "states_Eh": 5.17843545821961e-11,
+            "gaps_Eh": 1.5518253349000588e-11
+          }
+        },
+        "naphthalene-gpu-3": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas10-10.bgcsf",
+              "bytes": 37849992,
+              "modified_ns": 1797785034703006735
+            }
+          },
+          "wall_s": 5.69,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.0658118450752454,
+          "nao": 644,
+          "naux": 1408,
+          "rhf_steps": 19,
+          "rhf_Eh": -383.4738402825985,
+          "rhf_rms": 4.4761581986129126e-12,
+          "guess": {
+            "rhf_energy": -383.4738402825985,
+            "nelec": 10,
+            "nact": 10,
+            "nclosed": 29,
+            "active_occupied": 5,
+            "active_virtual": 5,
+            "external": 605,
+            "threshold": 0.2,
+            "occupied_candidates": 5,
+            "virtual_candidates": 5,
+            "orthogonality_error": 3.820015337138228e-09,
+            "rotation_error": 1.3911552377949413e-13,
+            "density_error": 1.8629233039991772e-14,
+            "seconds": 0.241252584,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 5,
+          "micros": 26,
+          "rejected": 0,
+          "states_Eh": [
+            -383.59167519114806,
+            -383.4419815377973,
+            -383.376169660529
+          ],
+          "gaps_Eh": [
+            0.14969365335076645,
+            0.21550553061905475,
+            0.0658118772682883
+          ],
+          "orbital_rms": 2.0144404340480217e-12,
+          "ci_rms": 4.440043543615116e-12,
+          "final_ci_rms": 4.4460969460122896e-12,
+          "max_ci_steps": 58,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.071,
+            "fci_xform": 0.436,
+            "fci_rdm": 0.196,
+            "fock_q": 0.112,
+            "metric": 0.009,
+            "denom": 0.24,
+            "micro": 0.8,
+            "upd": 0.016,
+            "total": 2.057,
+            "semi": 0.098
+          },
+          "molecule_s": 0.03,
+          "hf_s": 2.56,
+          "active_guess_s": 0.25,
+          "casscf_s": 2.28,
+          "eri": {
+            "elements": 10000,
+            "norm_error": 5.83218e-16,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "naphthalene-cpu": {
+              "states": {
+                "common_steps": 4,
+                "max_abs_Eh": 1.1657448339974508e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 4,
+                "max_abs_Eh": 6.360778570524417e-11,
+                "steps_over": 2,
+                "indices": [
+                  1,
+                  2
+                ],
+                "abs_fallback": 0
+              }
+            }
+          },
+          "ci": {
+            "rows": 19404,
+            "states": 3,
+            "solves": 5,
+            "iterations": 144,
+            "davidson_images": 330,
+            "model_audit_images": 29,
+            "rdm": 6,
+            "natural": 5,
+            "schur_calls": 15,
+            "schur_images": 519,
+            "mo": 5,
+            "semi": 1,
+            "denominator": 4,
+            "transport": 5,
+            "peak_bytes": 19520516425,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 2,
+            "graph": {
+              "rows": 19404,
+              "edges": 1652408,
+              "bytes": 22732344,
+              "coefficients": 639
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 19520516425,
+            "during_peak": 10255000545
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 4,
+              "max_abs_Eh": 2.3703705664956942e-11,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 4,
+              "max_abs_Eh": 9.947598300641403e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 1
+            },
+            "states_Eh": 5.17843545821961e-11,
+            "gaps_Eh": 1.5518253349000588e-11
+          }
+        }
+      },
+      "medians": {
+        "ci_rdm_s": 0.195,
+        "before_peak": 19520516425,
+        "during_peak": 10255000545,
+        "peak_bytes": 19520516425,
+        "davidson_images": 330,
+        "schur_images": 519
+      }
+    },
+    "rpsb6": {
+      "status": "通过",
+      "energy_atol_Eh": 1e-09,
+      "accuracy_ok": true,
+      "step_atol_Eh": 1e-11,
+      "step_rtol": 1e-10,
+      "fixed_tol": 1e-12,
+      "performance_ready": true,
+      "invalid": {},
+      "acceptance_references": [
+        "rpsb6-cpu"
+      ],
+      "diagnostic_references": [],
+      "diagnostic_invalid": {},
+      "cpu_complete": true,
+      "references": {
+        "rpsb6-cpu": {
+          "rhf": {
+            "count": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 6.821210263296962e-12
+          },
+          "states": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 4.229150363244116e-11
+          },
+          "gaps": {
+            "count": 9,
+            "failed": 0,
+            "abs_fallback": 0,
+            "missing": 0,
+            "max_error_Eh": 3.979039320256561e-12
+          }
+        }
+      },
+      "gpu_complete": 3,
+      "gpu_started": 3,
+      "gpu_steps": [
+        [
+          28,
+          32,
+          287,
+          0
+        ]
+      ],
+      "checks": {
+        "rhf": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 6.821210263296962e-12
+        },
+        "states": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 4.229150363244116e-11
+        },
+        "gaps": {
+          "count": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0,
+          "max_error_Eh": 3.979039320256561e-12
+        },
+        "eri": {
+          "count": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "missing": 0
+        }
+      },
+      "gpu_timing_s": {
+        "wall_s": {
+          "median": 30.79,
+          "minimum": 30.51,
+          "maximum": 30.83
+        },
+        "hf_s": {
+          "median": 4.75,
+          "minimum": 4.74,
+          "maximum": 4.75
+        },
+        "casscf_s": {
+          "median": 25.27,
+          "minimum": 25.03,
+          "maximum": 25.31
+        },
+        "active_guess_s": {
+          "median": 0.13,
+          "minimum": 0.12,
+          "maximum": 0.13
+        }
+      },
+      "runs": {
+        "rpsb6-cpu": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118345192,
+              "modified_ns": 1797858383078949435
+            },
+            "cpus": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 1360.96,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.0387122298441227,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161515,
+          "rhf_rms": 6.219969858935753e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161515,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 2.539759138616028e-12,
+            "rotation_error": 9.302411593416286e-14,
+            "density_error": 2.481232698315986e-14,
+            "seconds": 0.104773989,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 288,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765429,
+            -868.110890087898,
+            -868.0720825989642
+          ],
+          "gaps_Eh": [
+            0.12672308864489423,
+            0.16553057757869283,
+            0.038807488933798595
+          ],
+          "orbital_rms": 5.420623566319633e-11,
+          "ci_rms": 4.881882591554724e-12,
+          "final_ci_rms": 4.8818498865985175e-12,
+          "max_ci_steps": 41,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 24.843,
+            "fci_xform": 80.44,
+            "fci_rdm": 212.837,
+            "fock_q": 24.905,
+            "metric": 30.904,
+            "denom": 57.629,
+            "micro": 310.451,
+            "upd": 2.019,
+            "total": 746.403,
+            "semi": 2.944
+          },
+          "molecule_s": 8.07,
+          "hf_s": 588.23,
+          "active_guess_s": 0.11,
+          "casscf_s": 763.81
+        },
+        "rpsb6-gpu-1": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 30.51,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.03871223115902467,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161583,
+          "rhf_rms": 6.229176316816121e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161583,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 1.4780109486033516e-11,
+            "rotation_error": 9.268670311160617e-14,
+            "density_error": 2.5106443445242413e-14,
+            "seconds": 0.124911835,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 287,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765021,
+            -868.1108900878597,
+            -868.072082598922
+          ],
+          "gaps_Eh": [
+            0.12672308864239312,
+            0.16553057758017076,
+            0.038807488937777634
+          ],
+          "orbital_rms": 5.421327117709003e-11,
+          "ci_rms": 4.849379053199794e-12,
+          "final_ci_rms": 4.849381088968e-12,
+          "max_ci_steps": 49,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.946,
+            "fci_xform": 2.848,
+            "fci_rdm": 9.23,
+            "fock_q": 0.733,
+            "metric": 0.074,
+            "denom": 2.177,
+            "micro": 8.336,
+            "upd": 0.12,
+            "total": 24.731,
+            "semi": 0.153
+          },
+          "molecule_s": 0.02,
+          "hf_s": 4.74,
+          "active_guess_s": 0.13,
+          "casscf_s": 25.03,
+          "eri": {
+            "elements": 20736,
+            "norm_error": 9.0912e-13,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "rpsb6-cpu": {
+              "states": {
+                "common_steps": 31,
+                "max_abs_Eh": 2.4730297809583135e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 31,
+                "max_abs_Eh": 4.192429514660034e-09,
+                "steps_over": 15,
+                "indices": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  22
+                ],
+                "abs_fallback": 5
+              }
+            }
+          },
+          "ci": {
+            "rows": 226512,
+            "states": 3,
+            "solves": 32,
+            "iterations": 652,
+            "davidson_images": 1507,
+            "model_audit_images": 110,
+            "rdm": 33,
+            "natural": 32,
+            "schur_calls": 0,
+            "schur_images": 0,
+            "mo": 32,
+            "semi": 1,
+            "denominator": 31,
+            "transport": 32,
+            "peak_bytes": 15315978061,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 8,
+            "graph": {
+              "rows": 226512,
+              "edges": 33546596,
+              "bytes": 459363700,
+              "coefficients": 2311
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 15315978061,
+            "during_peak": 13506914565
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 31,
+              "max_abs_Eh": 3.524291969370097e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 31,
+              "max_abs_Eh": 1.3642420526593924e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 3.410605131648481e-13,
+            "gaps_Eh": 5.684341886080801e-13
+          }
+        },
+        "rpsb6-gpu-2": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 30.83,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.03871223115902467,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161583,
+          "rhf_rms": 6.229176316816121e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161583,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 1.4780109486033516e-11,
+            "rotation_error": 9.268670311160617e-14,
+            "density_error": 2.5106443445242413e-14,
+            "seconds": 0.121489871,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 287,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765021,
+            -868.1108900878597,
+            -868.072082598922
+          ],
+          "gaps_Eh": [
+            0.12672308864239312,
+            0.16553057758017076,
+            0.038807488937777634
+          ],
+          "orbital_rms": 5.421327117709003e-11,
+          "ci_rms": 4.849379053199794e-12,
+          "final_ci_rms": 4.849381088968e-12,
+          "max_ci_steps": 49,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 1.009,
+            "fci_xform": 2.869,
+            "fci_rdm": 9.336,
+            "fock_q": 0.743,
+            "metric": 0.074,
+            "denom": 2.184,
+            "micro": 8.41,
+            "upd": 0.127,
+            "total": 25.014,
+            "semi": 0.154
+          },
+          "molecule_s": 0.03,
+          "hf_s": 4.75,
+          "active_guess_s": 0.12,
+          "casscf_s": 25.31,
+          "eri": {
+            "elements": 20736,
+            "norm_error": 9.0912e-13,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "rpsb6-cpu": {
+              "states": {
+                "common_steps": 31,
+                "max_abs_Eh": 2.4730297809583135e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 31,
+                "max_abs_Eh": 4.192429514660034e-09,
+                "steps_over": 15,
+                "indices": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  22
+                ],
+                "abs_fallback": 5
+              }
+            }
+          },
+          "ci": {
+            "rows": 226512,
+            "states": 3,
+            "solves": 32,
+            "iterations": 652,
+            "davidson_images": 1507,
+            "model_audit_images": 110,
+            "rdm": 33,
+            "natural": 32,
+            "schur_calls": 0,
+            "schur_images": 0,
+            "mo": 32,
+            "semi": 1,
+            "denominator": 31,
+            "transport": 32,
+            "peak_bytes": 15315978061,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 8,
+            "graph": {
+              "rows": 226512,
+              "edges": 33546596,
+              "bytes": 459363700,
+              "coefficients": 2311
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 15315978061,
+            "during_peak": 13506914565
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 31,
+              "max_abs_Eh": 3.524291969370097e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 31,
+              "max_abs_Eh": 1.3642420526593924e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 3.410605131648481e-13,
+            "gaps_Eh": 5.684341886080801e-13
+          }
+        },
+        "rpsb6-gpu-3": {
+          "metadata": {
+            "binary": {
+              "name": "probe",
+              "bytes": 118650712,
+              "modified_ns": 1797861018239612473
+            },
+            "cpus": [
+              4,
+              5,
+              6,
+              7
+            ],
+            "platform": "Linux",
+            "machine": "x86_64",
+            "settings": {
+              "MKL_DYNAMIC": "FALSE",
+              "OMP_PLACES": "cores",
+              "OMP_WAIT_POLICY": "PASSIVE",
+              "OMP_PROC_BIND": "close",
+              "CUDA_VISIBLE_DEVICES": "0",
+              "OMP_DYNAMIC": "FALSE",
+              "OMP_MAX_ACTIVE_LEVELS": "2",
+              "OMP_NUM_THREADS": "4",
+              "OMP_STACKSIZE": "1G",
+              "MKL_NUM_THREADS": "4"
+            },
+            "gpu": "NVIDIA GeForce RTX 3090, 535.309.01, 24576 MiB",
+            "table": {
+              "name": "cas12-12.bgcsf",
+              "bytes": 715822152,
+              "modified_ns": 1797785050689306740
+            }
+          },
+          "wall_s": 30.79,
+          "threads": 4,
+          "orbital_extrapolation": false,
+          "extrapolated_steps": 0,
+          "extrapolated_macros": [],
+          "minimum_adjacent_gap_Eh": 0.03871223115902467,
+          "nao": 468,
+          "naux": 2276,
+          "rhf_steps": 28,
+          "rhf_Eh": -868.1073953161583,
+          "rhf_rms": 6.229176316816121e-12,
+          "guess": {
+            "rhf_energy": -868.1073953161583,
+            "nelec": 12,
+            "nact": 12,
+            "nclosed": 76,
+            "active_occupied": 6,
+            "active_virtual": 6,
+            "external": 380,
+            "threshold": 0.2,
+            "occupied_candidates": 6,
+            "virtual_candidates": 6,
+            "orthogonality_error": 1.4780109486033516e-11,
+            "rotation_error": 9.268670311160617e-14,
+            "density_error": 2.5106443445242413e-14,
+            "seconds": 0.127089148,
+            "sources": [
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas",
+              "avas"
+            ]
+          },
+          "macros": 32,
+          "micros": 287,
+          "rejected": 0,
+          "states_Eh": [
+            -868.2376131765021,
+            -868.1108900878597,
+            -868.072082598922
+          ],
+          "gaps_Eh": [
+            0.12672308864239312,
+            0.16553057758017076,
+            0.038807488937777634
+          ],
+          "orbital_rms": 5.421327117709003e-11,
+          "ci_rms": 4.849379053199794e-12,
+          "final_ci_rms": 4.849381088968e-12,
+          "max_ci_steps": 49,
+          "tightest_ci_threshold": 5.0000000000000005e-12,
+          "stages_s": {
+            "setup": 0.975,
+            "fci_xform": 2.875,
+            "fci_rdm": 9.32,
+            "fock_q": 0.742,
+            "metric": 0.074,
+            "denom": 2.185,
+            "micro": 8.427,
+            "upd": 0.12,
+            "total": 24.982,
+            "semi": 0.153
+          },
+          "molecule_s": 0.03,
+          "hf_s": 4.75,
+          "active_guess_s": 0.13,
+          "casscf_s": 25.27,
+          "eri": {
+            "elements": 20736,
+            "norm_error": 9.0912e-13,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "intermediate": {
+            "rpsb6-cpu": {
+              "states": {
+                "common_steps": 31,
+                "max_abs_Eh": 2.4730297809583135e-09,
+                "steps_over": 0,
+                "indices": [],
+                "abs_fallback": 0
+              },
+              "gaps": {
+                "common_steps": 31,
+                "max_abs_Eh": 4.192429514660034e-09,
+                "steps_over": 15,
+                "indices": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  22
+                ],
+                "abs_fallback": 5
+              }
+            }
+          },
+          "ci": {
+            "rows": 226512,
+            "states": 3,
+            "solves": 32,
+            "iterations": 652,
+            "davidson_images": 1507,
+            "model_audit_images": 110,
+            "rdm": 33,
+            "natural": 32,
+            "schur_calls": 0,
+            "schur_images": 0,
+            "mo": 32,
+            "semi": 1,
+            "denominator": 31,
+            "transport": 32,
+            "peak_bytes": 15315978061,
+            "dense_solves": 0,
+            "spectral_schur": 0,
+            "davidson_restarts": 8,
+            "graph": {
+              "rows": 226512,
+              "edges": 33546596,
+              "bytes": 459363700,
+              "coefficients": 2311
+            },
+            "assembled": null,
+            "occupation": [
+              "compact"
+            ],
+            "before_peak": 15315978061,
+            "during_peak": 13506914565
+          },
+          "vs_auto": {
+            "states": {
+              "common_steps": 31,
+              "max_abs_Eh": 3.524291969370097e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "gaps": {
+              "common_steps": 31,
+              "max_abs_Eh": 1.3642420526593924e-12,
+              "steps_over": 0,
+              "indices": [],
+              "abs_fallback": 0
+            },
+            "states_Eh": 3.410605131648481e-13,
+            "gaps_Eh": 5.684341886080801e-13
+          }
+        }
+      },
+      "medians": {
+        "ci_rdm_s": 9.32,
+        "before_peak": 15315978061,
+        "during_peak": 13506914565,
+        "peak_bytes": 15315978061,
+        "davidson_images": 1507,
+        "schur_images": 0
+      }
+    }
+  }
+}

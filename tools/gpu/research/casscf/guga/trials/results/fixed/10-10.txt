@@ -1,0 +1,109 @@
+check pass=0 roots=1 variant=split root=0 rel=2.49639344469e-16
+check pass=0 roots=1 variant=fused root=0 rel=2.49353560256e-16
+ms roots=1 sample=0 name=split value=0.229896009
+ms roots=1 sample=0 name=fused value=0.240896001
+ms roots=1 sample=1 name=fused value=0.240554675
+ms roots=1 sample=1 name=split value=0.229888007
+ms roots=1 sample=2 name=split value=0.230741337
+ms roots=1 sample=2 name=fused value=0.240554675
+ms roots=1 sample=3 name=fused value=0.24064
+ms roots=1 sample=3 name=split value=0.231253326
+ms roots=1 sample=4 name=split value=0.230570674
+ms roots=1 sample=4 name=fused value=0.240738675
+ms roots=1 sample=5 name=fused value=0.240725338
+ms roots=1 sample=5 name=split value=0.230997324
+ms roots=1 sample=6 name=split value=0.230637327
+ms roots=1 sample=6 name=fused value=0.240896001
+ms roots=1 sample=7 name=fused value=0.24098134
+ms roots=1 sample=7 name=split value=0.230144009
+check pass=0 roots=2 variant=split root=0 rel=2.49639344469e-16
+check pass=0 roots=2 variant=split root=1 rel=2.52398918072e-16
+check pass=0 roots=2 variant=fused root=0 rel=2.49353560256e-16
+check pass=0 roots=2 variant=fused root=1 rel=2.51830737303e-16
+ms roots=2 sample=0 name=split value=0.383986682
+ms roots=2 sample=0 name=fused value=0.38007465
+ms roots=2 sample=1 name=fused value=0.379135996
+ms roots=2 sample=1 name=split value=0.384682655
+ms roots=2 sample=2 name=split value=0.387327999
+ms roots=2 sample=2 name=fused value=0.38220799
+ms roots=2 sample=3 name=fused value=0.380330682
+ms roots=2 sample=3 name=split value=0.386205316
+ms roots=2 sample=4 name=split value=0.388693333
+ms roots=2 sample=4 name=fused value=0.384256005
+ms roots=2 sample=5 name=fused value=0.384594679
+ms roots=2 sample=5 name=split value=0.390314668
+ms roots=2 sample=6 name=split value=0.390400022
+ms roots=2 sample=6 name=fused value=0.384341329
+ms roots=2 sample=7 name=fused value=0.384426683
+ms roots=2 sample=7 name=split value=0.389546663
+check pass=0 roots=3 variant=split root=0 rel=2.55114006012e-16
+check pass=0 roots=3 variant=split root=1 rel=2.57654770525e-16
+check pass=0 roots=3 variant=split root=2 rel=2.57497340047e-16
+check pass=0 roots=3 variant=fused root=0 rel=2.55878104133e-16
+check pass=0 roots=3 variant=fused root=1 rel=2.57619359786e-16
+check pass=0 roots=3 variant=fused root=2 rel=2.57306904639e-16
+ms roots=3 sample=0 name=split value=0.525738657
+ms roots=3 sample=0 name=fused value=0.511471987
+ms roots=3 sample=1 name=fused value=0.515864015
+ms roots=3 sample=1 name=split value=0.534186661
+ms roots=3 sample=2 name=split value=0.534101307
+ms roots=3 sample=2 name=fused value=0.516949356
+ms roots=3 sample=3 name=fused value=0.515583992
+ms roots=3 sample=3 name=split value=0.534629345
+ms roots=3 sample=4 name=split value=0.534272015
+ms roots=3 sample=4 name=fused value=0.517546654
+ms roots=3 sample=5 name=fused value=0.515839994
+ms roots=3 sample=5 name=split value=0.533752024
+ms roots=3 sample=6 name=split value=0.532895982
+ms roots=3 sample=6 name=fused value=0.516351998
+ms roots=3 sample=7 name=fused value=0.515839994
+ms roots=3 sample=7 name=split value=0.534424007
+check pass=0 roots=5 variant=split root=0 rel=2.72103933893e-16
+check pass=0 roots=5 variant=split root=1 rel=2.73493130448e-16
+check pass=0 roots=5 variant=split root=2 rel=2.73459727695e-16
+check pass=0 roots=5 variant=split root=3 rel=2.75859174313e-16
+check pass=0 roots=5 variant=split root=4 rel=2.75223498977e-16
+check pass=0 roots=5 variant=fused root=0 rel=2.72351482531e-16
+check pass=0 roots=5 variant=fused root=1 rel=2.7409034192e-16
+check pass=0 roots=5 variant=fused root=2 rel=2.73146273359e-16
+check pass=0 roots=5 variant=fused root=3 rel=2.7703421323e-16
+check pass=0 roots=5 variant=fused root=4 rel=2.76289632489e-16
+ms roots=5 sample=0 name=split value=0.845141351
+ms roots=5 sample=0 name=fused value=0.813311994
+ms roots=5 sample=1 name=fused value=0.840533316
+ms roots=5 sample=1 name=split value=0.845055997
+ms roots=5 sample=2 name=split value=0.846592009
+ms roots=5 sample=2 name=fused value=0.814165354
+ms roots=5 sample=3 name=fused value=0.81536001
+ms roots=5 sample=3 name=split value=0.845055997
+ms roots=5 sample=4 name=split value=0.843178689
+ms roots=5 sample=4 name=fused value=0.813482702
+ms roots=5 sample=5 name=fused value=0.815189362
+ms roots=5 sample=5 name=split value=0.844629347
+ms roots=5 sample=6 name=split value=0.845226705
+ms roots=5 sample=6 name=fused value=0.813738644
+ms roots=5 sample=7 name=fused value=0.812970638
+ms roots=5 sample=7 name=split value=0.844799995
+check pass=1 roots=1 variant=split root=0 rel=3.25647118214e-16
+check pass=1 roots=1 variant=fused root=0 rel=3.25373726921e-16
+check pass=1 roots=2 variant=split root=0 rel=3.25647118214e-16
+check pass=1 roots=2 variant=split root=1 rel=3.30250654036e-16
+check pass=1 roots=2 variant=fused root=0 rel=3.25373726921e-16
+check pass=1 roots=2 variant=fused root=1 rel=3.30288665193e-16
+check pass=1 roots=3 variant=split root=0 rel=3.31443962162e-16
+check pass=1 roots=3 variant=split root=1 rel=3.37920300794e-16
+check pass=1 roots=3 variant=split root=2 rel=3.33906022705e-16
+check pass=1 roots=3 variant=fused root=0 rel=3.31767627993e-16
+check pass=1 roots=3 variant=fused root=1 rel=3.38182949806e-16
+check pass=1 roots=3 variant=fused root=2 rel=3.36485476743e-16
+check pass=1 roots=5 variant=split root=0 rel=3.51217794036e-16
+check pass=1 roots=5 variant=split root=1 rel=3.55704069565e-16
+check pass=1 roots=5 variant=split root=2 rel=3.53577949868e-16
+check pass=1 roots=5 variant=split root=3 rel=3.60066093618e-16
+check pass=1 roots=5 variant=split root=4 rel=3.55670127203e-16
+check pass=1 roots=5 variant=fused root=0 rel=3.49977551401e-16
+check pass=1 roots=5 variant=fused root=1 rel=3.55815811221e-16
+check pass=1 roots=5 variant=fused root=2 rel=3.5420504407e-16
+check pass=1 roots=5 variant=fused root=3 rel=3.60257607662e-16
+check pass=1 roots=5 variant=fused root=4 rel=3.55379322232e-16
+completed

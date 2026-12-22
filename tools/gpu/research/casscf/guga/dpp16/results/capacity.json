@@ -1,0 +1,39 @@
+{
+  "orbitals": 16,
+  "states": 5,
+  "rows": 34763300,
+  "pairs": 136,
+  "ordered_links": 14148656940,
+  "projection_nnz": 2349133930,
+  "row_pair_cells": 4727808800,
+  "column_bits": 26,
+  "global_offset_bits": 34,
+  "tile_rows": 262144,
+  "subspace": 4,
+  "bytes": {
+    "bgcsf_file": 269446835312,
+    "bgcsf_host_both_orientations": 298961537624,
+    "old_graph_edge_payload_only": 70743284700,
+    "full_sigma_one_state": 75923047200,
+    "ordered_one_state": 71195238400,
+    "default_basis_images": 58402344000,
+    "one_vector": 278106400,
+    "roots": 1390532000,
+    "tiled_sigma_and_ordered_shared": 572522496,
+    "short_basis_images": 13905320000,
+    "short_davidson_large_buffers": 16964490400
+  },
+  "GiB": {
+    "bgcsf_file": 250.94192,
+    "bgcsf_host_both_orientations": 278.429629,
+    "old_graph_edge_payload_only": 65.884818,
+    "full_sigma_one_state": 70.708848,
+    "ordered_one_state": 66.305733,
+    "default_basis_images": 54.391421,
+    "one_vector": 0.259007,
+    "roots": 1.295034,
+    "tiled_sigma_and_ordered_shared": 0.533203,
+    "short_basis_images": 12.950338,
+    "short_davidson_large_buffers": 15.799413
+  }
+}
