@@ -18,7 +18,7 @@ def packed():
 
 
 def solver(code):
-    start = code.index('struct DeviceCI final')
+    start = code.index('template<class Operator=')
     end = code.index('\n#endif\n\nstd::unique_ptr<CasCI>', start)
     return code[start:end]
 
@@ -45,7 +45,7 @@ def combined():
 #include "paths.h"
 #include <cstdlib>
 ''' + main
-    begin = main.index('  if (est>available)')
+    begin = main.index('  const size_t streamed=plan::streamed_bytes')
     end = main.index('#else', begin)
     return main[:begin] + r'''  const size_t links=offsets[size_t(rows)*n*(n+1)/2];
   size_t limit=SIZE_MAX;
@@ -80,7 +80,7 @@ def combined():
               SIZE_MAX-config.matrix_budget(SIZE_MAX),limit,room,est,d.reserve,d.budget);
   switch (d.route) {
 ''' + ''.join(f'''    case choice::Route::{kind}:
-      return std::unique_ptr<CasCI>(new {cls}(n,rows,ndet,states,offsets,columns,values,
+      return std::unique_ptr<CasCI>(new {cls}<>(n,rows,ndet,states,offsets,columns,values,
                                               ex,compress,expand,d.budget,config));
 ''' for kind, cls in [('native', 'DeviceCI'), ('pair', 'PackedCI'), ('split', 'IndexedCI')]) + '''
     default: return {};

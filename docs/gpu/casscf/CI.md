@@ -8,7 +8,21 @@
 
 - 小空间可[装配矩阵](../../../src/multi/casscf/cuda/ci/matrix.cuh)并全对角化。实对称稠密矩阵存储为 $O(N^2)$，全谱求解为 $O(N^3)$。
 - 可容纳显式稀疏矩阵时，含 $L$ 个非零元的矩阵对 $b$ 列的[乘法](../../../src/multi/casscf/cuda/ci/spmm.cuh)约需 $O(Lb)$ 次运算。积分更新后刷新数值。
-- [隐式作用](../../../src/multi/casscf/cuda/ci/sigma.cuh)先将单激发生成元作用于向量，再收缩成对活性指标和逆向激发。设单激发连接数为 $K$，完整面板乘法的主要工作为 $O(Kb+Nba^4)$，中间面板为 $O(Nba^2)$。对角元保留自连接和重复目标的交叉项。占据数缓存只用于通过结构及作用检查的扩展。表或预算不适用时回到主机 CI。
+- [隐式作用](../../../src/multi/casscf/cuda/ci/sigma.cuh)先将单激发生成元作用于向量，再收缩成对活性指标和逆向激发。设单激发连接数为 $K$，完整面板乘法的主要工作为 $O(Kb+Nba^4)$，中间面板为 $O(Nba^2)$。对角元保留自连接和重复目标的交叉项。占据数缓存只用于通过结构及作用检查的扩展。
+
+## 显存预算与逐态工作区
+
+每个几何构型在建立 CI 时查询空闲显存。[统一预算](../../../src/util/cuda/resources.h)按 `memory_fraction` 限制本阶段可用空间，并扣除已经驻留的缓冲区。日志 `CUDA_CI_ROUTE` 中的 `available`、`batched` 和 `streamed` 以字节计。`streamed=0` 表示超出逐态表示的范围。以最后一条 `selected` 和实际 `CUDA_CI` 求解计数核实执行路径。
+
+1. 常规工作区放得下时选 `batched`。全谱、显式矩阵和隐式作用沿用原有选择条件。
+2. 常规预算不足时，检查[逐态表示](../../../src/multi/casscf/cuda/ci/wide.cuh)。支持 2 至 14 个轨道、至多 14 个电子的实数单重态和 1 至 3 个根。目标 CSF 用 22 位索引，激发连接偏移用 32 位。预算计入图、单根面板、未压缩的双向投影表、全部根的 Davidson 空间与临时开销。可选占据缓存另扣 DF 预留量。
+3. 两种工作区都放不下或逐态图与输入表不符时选 `host`。显存不足不会触发磁盘暂存。CI 与轨道部分分别记录后端。
+
+[自旋路径](../../../src/multi/casscf/cuda/ci/paths.h)按 BGCSF01 顺序生成单激发图。程序在首次使用前逐行核对有序生成元的列号、方向和系数。`GUGA_GRAPH verified=1` 表明核对通过。[投影块](../../../src/multi/casscf/cuda/ci/blocks.h)仅在两个方向都逐项一致且节约空间时共享，否则继续使用原始 CSR。日志 `CSF_MAP` 记录选择。
+
+逐态路径依次计算各列的 Hamiltonian 作用和各态密度，面板从 $O(Nra^2)$ 降至 $O(Na^2)$。所有根仍在同一 Davidson 子空间内求解。通过独立真残差检查后可保留少量[搜索方向](../../../src/multi/casscf/cuda/ci/history.cuh)，与初猜一起旋转，再检查正交性并重算像。Davidson 子空间参数超过 20 时退回主机求根。逐态路径不装配稠密矩阵，耦合 Schur 请求交给原有回退路径。
+
+[主机测试](../../../tools/gpu/research/casscf/checks/check_plan.cc)覆盖预算边界和索引宽度。[固定向量检查](../../../tools/gpu/research/casscf/guga/wide/check.cu)对照原始 CSR，检查有序投影、对角元及两种 Hamiltonian 作用。[选路检查](../../../tools/gpu/research/casscf/guga/wide/check_dispatch.cc)链接生产库，以同一张表检查预算不足、表不一致、两种 GPU 布局及逐态与加权密度。诊断不计入整程计时。
 
 ## Davidson、密度和响应
 

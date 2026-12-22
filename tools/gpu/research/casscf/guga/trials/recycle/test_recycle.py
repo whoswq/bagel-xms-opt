@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from overlay import HERE, once, transform
+from overlay import CI, HERE, once, transform
 
 sys.path.insert(0, str(HERE.parents[1]))
 
@@ -22,19 +22,21 @@ class Recycle(unittest.TestCase):
             code = transform(base.generate(variant))
             self.assertEqual(code.count('DAV_RECYCLE'), 1)
             self.assertEqual(code.count('rotate_panel(dav.saved)'), 1)
+            self.assertIn('dav.recycle=true;', code)
+            code = (CI / 'davidson.cuh').read_text()
             self.assertEqual(code.count('count=states+restore('), 1)
             self.assertEqual(code.count('remember(blas,n,states,'), 1)
             self.assertEqual(code.count('CUDA_CI_DAVIDSON_FALLBACK'), 1)
             self.assertIn('apply(vectors.p,products.p,states);', code)
             self.assertIn('apply(q,hq,count,true);', code)
-            self.assertIn('if (restarts==prior_restarts && !mixed)', code)
+            self.assertIn('if (recycle && restarts==prior_restarts && !mixed)', code)
             self.assertIn('if (audit.active)', code)
             self.assertLess(code.index('if (audit.active)'), code.index('remember(blas,n,states,'))
 
     def test_cpu_policy(self):
         # Reuse the exact C++ policy with an ordinary, synchronous launch
         # for append and tiny scalar matrix products in column-major order.
-        body = once((HERE / 'history.cuh').read_text(),
+        body = once((CI / 'history.cuh').read_text(),
                     'append<<<dim3((n+255)/256,saved),256>>>', 'append_host')
         source = once((HERE / 'host.cc.in').read_text(), '// insert history', body)
         with tempfile.TemporaryDirectory(dir=HERE) as folder:

@@ -130,7 +130,9 @@ def observe(text, tasks):
                     fallback=list(dict.fromkeys(s.strip() for s in fallback)))
     for tag in ('GPU_REQUEST', 'CUDA_METRIC', 'CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_CAS_HANDOFF',
                 'CUDA_CAS_LEASE', 'CUDA_CAS_OPTIONS', 'CUDA_CAS_ADAPTIVE', 'CUDA_CAS_TRIAL',
-                'CUDA_CI_PRECISION', 'CASPT2_GPU_REQUEST',
+                'CUDA_CAS_DEVICE', 'CUDA_CI_PRECISION', 'CUDA_CI_ROUTE', 'CUDA_CI_PLAN',
+                'WIDE_SIGMA', 'GUGA_GRAPH',
+                'CSF_MAP', 'DAV_RECYCLE', 'CASPT2_GPU_REQUEST',
                 'CUDA_SCF_WHITEN', 'CASPT2_GPU_K2EXT_PLAN', 'CASPT2_GPU_FOCK', 'NEVPT2_HANDOFF',
                 'NEVPT2_GEMM', 'CAS_RESPONSE', 'CAS_RESPONSE_STAGE', 'AVAS_TIMING'):
         if rows := records(text, tag):

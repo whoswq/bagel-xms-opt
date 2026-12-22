@@ -83,7 +83,28 @@ static void check_resident_layout() {
   assert(!response_storage(12,0,3,2,0).slot);
 }
 
+static void check_ci_memory() {
+  const size_t compact=streamed_bytes(12,200000,900000,3,10000000,2000000,2000000);
+  assert(compact>0);
+  const size_t full=compact*2;
+  assert(ci_route(full,full,compact)==CiRoute::batched);
+  assert(ci_route(full-1,full,compact)==CiRoute::streamed);
+  assert(ci_route(compact,full,compact)==CiRoute::streamed);
+  assert(ci_route(compact-1,full,compact)==CiRoute::host);
+  assert(ci_route(compact,full,0)==CiRoute::host);
+  assert(ci_route(full,full,0)==CiRoute::batched);
+  assert(streamed_bytes(14,1<<22,1<<24,3,UINT_MAX,1,1)>0);
+  assert(!streamed_bytes(14,(1<<22)+1,1<<24,3,1,1,1));
+  assert(!streamed_bytes(14,100,200,3,size_t(UINT_MAX)+1,1,1));
+  assert(!streamed_bytes(14,100,200,4,1000,1,1));
+  assert(!streamed_bytes(15,100,200,3,1000,1,1));
+  assert(!streamed_bytes(12,100,200,3,1000,0,1));
+  assert(streamed_bytes(12,100,200,3,1000,11,12)-
+         streamed_bytes(12,100,200,3,1000,10,10)==3*12);
+}
+
 int main() {
+  check_ci_memory();
   check_davidson_correction();
   check_resident_layout();
   {

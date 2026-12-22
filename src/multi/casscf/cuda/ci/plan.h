@@ -5,6 +5,31 @@
 
 namespace bagel { namespace gpu { namespace plan {
 
+// The streamed graph packs 22-bit CSF indices and uses 32-bit offsets.
+// Budget the uncompressed projection maps, even if shared blocks later fit.
+// Optional occupation caches must fit in the remainder after the DF reserve.
+constexpr int streamed_subspace=20;
+enum class CiRoute { host, batched, streamed };
+
+inline size_t streamed_bytes(int n,int rows,int ndet,int roots,size_t links,
+                             size_t compress,size_t expand) {
+  if (n<2 || n>14 || roots<1 || roots>3 || rows<roots || rows>(1<<22) ||
+      ndet<rows || !links || links>UINT_MAX || !compress || !expand ||
+      compress>UINT_MAX || expand>UINT_MAX) return 0;
+  const size_t p=n*(n+1)/2,m=rows,d=ndet,s=roots;
+  const size_t graph=4*(m*p+1)+5*links+(p-n+9)*m+(1u<<20);
+  const size_t panels=(2*m*p+m+1)*sizeof(double);
+  const size_t maps=12*(compress+expand)+8*(m+d+2);
+  const size_t solver=8*(m*(2*s*(streamed_subspace+1)+6*s+8)+d*s);
+  // Graph setup, library workspaces and transient buffers.
+  return (size_t(2)<<30)+graph+panels+maps+solver;
+}
+
+inline CiRoute ci_route(size_t available,size_t batched,size_t streamed) {
+  if (batched<=available) return CiRoute::batched;
+  return streamed && streamed<=available ? CiRoute::streamed : CiRoute::host;
+}
+
 // Per-geometry measurements on the first Davidson block. All timings here
 // are microseconds. A paired rotation produces both QW and (HQ)W.
 struct DavidsonTrial {

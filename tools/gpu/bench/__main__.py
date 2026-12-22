@@ -30,7 +30,8 @@ def main(argv=None):
             p.add_argument('--lock', type=Path)
             p.add_argument('--cpu-binary', type=Path, default=os.getenv('BAGEL_CPU_BINARY'))
             p.add_argument('--gpu-binary', type=Path, default=os.getenv('BAGEL_GPU_BINARY'))
-            p.add_argument('--wide-probe', type=Path)
+            p.add_argument('--wide-probe', type=Path,
+                           help='optional legacy per-root diagnostic for dz14 (default: regular GPU binary)')
             p.add_argument('--cuda-build', type=Path)
     for name in ('audit', 'report'):
         p = commands.add_parser(name)

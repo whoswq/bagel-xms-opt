@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Diagnostic only. Included inside bagel::gpu after sigma.cuh.
 #pragma once
+#include <src/multi/casscf/cuda/ci/graph_base.cuh>
 namespace guga {
 
 constexpr unsigned column_mask=(1u<<18)-1,reverse_bit=1u<<31;
 __device__ inline double value(unsigned link,const double* lut) {
   return lut[(link>>18)&8191];
 }
-
-struct Tables {
-  const unsigned *csf,*base,*pattern,*off,*edge;
-};
-struct Pair {
-  int p,q,pp,qq;  // orbital indices and ternary place values
-};
 
 // Emit the two orientations in the same order as csf_sigma::Operator.
 // The spatial target is unique. Branches inside it are paths on the
@@ -71,18 +65,6 @@ __global__ void horizontal(int rows,int pairs,const unsigned* off,const unsigned
     } else pos+=off[x+1]-off[x];
   }
   if (!Write) ptr[r]=pos;
-}
-
-inline unsigned scan(Buffer<unsigned>& data) {
-  const int len=int(data.count);
-  check(cudaMemset(data.p+len-1,0,sizeof(unsigned)));
-  size_t bytes=0;
-  check(cub::DeviceScan::ExclusiveSum(nullptr,bytes,data.p,data.p,len));
-  Buffer<unsigned char> tmp(bytes);
-  check(cub::DeviceScan::ExclusiveSum(tmp.p,bytes,data.p,data.p,len));
-  unsigned count;
-  check(cudaMemcpy(&count,data.p+len-1,sizeof(count),cudaMemcpyDeviceToHost));
-  return count;
 }
 
 struct Graph {

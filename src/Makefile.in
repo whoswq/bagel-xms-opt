@@ -437,6 +437,8 @@ cuda_cas = pt2/nevpt2/cuda/factors.h $(cas_cuda)/df/nevpt2.cuh df/cuda/cas_lease
 
 cuda_ci = casopt/projected_rfo.h $(cas_cuda)/plan.h $(cas_cuda)/ci/ci.h $(cas_cuda)/ci/plan.h $(cas_cuda)/ci/tuning.h \
   $(cas_cuda)/ci/davidson.cuh $(cas_cuda)/ci/precondition.h $(cas_cuda)/ci/denominator.h $(cas_cuda)/ci/denominator.cuh \
+  $(cas_cuda)/ci/paths.h $(cas_cuda)/ci/graph_base.cuh $(cas_cuda)/ci/wide.cuh \
+  $(cas_cuda)/ci/blocks.h $(cas_cuda)/ci/blocks.cuh $(cas_cuda)/ci/history.cuh \
   $(cas_cuda)/ci/gram.cuh $(cas_cuda)/ci/matrix.cuh $(cas_cuda)/ci/schur.h $(cas_cuda)/ci/schur.cuh \
   $(cas_cuda)/ci/sigma.cuh $(cas_cuda)/ci/spin.h $(cas_cuda)/ci/spin.cuh $(cas_cuda)/ci/spmm.cuh \
   $(cas_cuda)/ci/trust_region.h $(cas_cuda)/ci/trust_region.cuh

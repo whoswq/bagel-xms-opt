@@ -399,6 +399,7 @@ __global__ void residual(int n,const double* e,const double* z,double* r) {
 }  // namespace ci_schur
 
 struct CasCISchurImpl final : CasCISchur {
+  bool coupled=true;
   CasCiSigma& op;
   cublasHandle_t blas;
   const plan::CiPlan config;
@@ -450,7 +451,7 @@ struct CasCISchurImpl final : CasCISchur {
 
   bool begin(int ncsf,int ns,int active,int recycle,const double* columns,const double* energies,
              const double* weights,int maxit,double tolerance,double floor) override {
-    if (recycle>256 || ns<=0 || ns>64 || ns!=op.capacity || active>32 || ncsf!=op.rows ||
+    if (!coupled || recycle>256 || ns<=0 || ns>64 || ns!=op.capacity || active>32 || ncsf!=op.rows ||
         active*(active+1)/2!=op.pairs || size_t(op.rp)*ns>std::numeric_limits<int>::max())
       return false;
     rows=ncsf; states=ns; a=active; aa=a*a; np=op.pairs;

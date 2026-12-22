@@ -47,11 +47,13 @@ class Trials(unittest.TestCase):
         self.assertIn('GUGA_GROUP',emit('split+group5+recycle+csf'))
         self.assertIn('DAV_RECYCLE',emit('wide+recycle+csf'))
         combo=emit('split+kernels+recycle+csf')
-        self.assertIn('FusedSigma sigma;',combo)
+        self.assertIn('template<class Operator=FusedSigma>',combo)
         self.assertNotIn('policy.index.shared',combo)
-        self.assertEqual(combo.count('maps.apply<'),4)
-        self.assertIn('else to_det.apply(dav.saved',combo)
-        self.assertIn('else to_csf.apply(dav.saved',combo)
+        self.assertEqual(combo.count('maps.apply<'),2)
+        self.assertIn('lift(dav.saved',combo)
+        self.assertIn('project(dav.saved',combo)
+        self.assertIn('compact_maps=true;',combo)
+        self.assertIn('dav.recycle=true;',combo)
         with self.assertRaises(ValueError):
             emit('split+csf+recycle')
         with self.assertRaises(ValueError):

@@ -3,6 +3,7 @@
 // cuBLAS contraction. The streamed candidate uses the graph and strip kernels.
 #include "paths.h"
 #include <cub/device/device_scan.cuh>
+#include <src/multi/casscf/cuda/ci/ci.h>
 #include <src/multi/casscf/cuda/ci/plan.h>
 #include <src/multi/casscf/cuda/ci/tuning.h>
 #include <src/util/cuda/runtime.cuh>
@@ -13,8 +14,7 @@
 #include <random>
 namespace bagel { namespace gpu {
 #include <src/multi/casscf/cuda/ci/sigma.cuh>
-#include "graph.cuh"
-#include "wide/sigma.cuh"
+#include <src/multi/casscf/cuda/ci/wide.cuh>
 } }
 using namespace bagel::gpu;
 
@@ -48,7 +48,7 @@ int main(int argc,char** argv) {
   in.seekg(u.back()*12,std::ios::cur);
   const auto offset=read<uint64_t>(in,size_t(n)*n*m+1);
   const auto col=read<unsigned>(in,nnz);
-  const auto val=read<double>(in,nnz);
+  auto val=read<double>(in,nnz);
   if (offset.front() || offset.back()!=hdr[6] || !std::is_sorted(offset.begin(),offset.end()) ||
       *std::max_element(col.begin(),col.end())>=unsigned(m)) throw runtime_error("Invalid reference CSR");
   auto contract=[&](int a,int r,const double* x) {
@@ -60,7 +60,13 @@ int main(int argc,char** argv) {
   Blas blas;
   check(cublasCreate(&blas.h));
   WideSigma op;
-  op.setup_graph(n,2*hdr[2],m,3,nnz,0,plan::CiPlan{});
+  if (!op.setup_graph(n,2*hdr[2],m,3,nnz)) throw runtime_error("Invalid streamed graph");
+  const CiCsr ex{offset.data(),col.data(),val.data(),size_t(nnz)};
+  if (!op.matches(ex)) throw runtime_error("Reference table rejected");
+  const double saved=val.front();
+  val.front()=std::numeric_limits<double>::quiet_NaN();
+  if (op.matches(ex)) throw runtime_error("Invalid generator accepted");
+  val.front()=saved;
   op.occupation.resize(op.cache_cells());
   op.sparse.tiled=true;
   std::mt19937 gen(4711);

@@ -20,8 +20,15 @@ def destination(args):
     return LOCAL / ('runs' if args.command == 'run' else 'prepared') / tag
 
 
+def driver_for(args, name):
+    case = CASES[name]
+    if args.wide_probe and case['legacy'].get('wide_ci'):
+        return 'wide'
+    return case['driver']
+
+
 def binary(args, name, mode):
-    driver = CASES[name]['driver']
+    driver = driver_for(args, name)
     if driver == 'guga':
         if not args.cuda_build or not (args.cuda_build/'src/Makefile').is_file():
             raise ValueError('dpp16 requires --cuda-build with a configured CUDA build')
@@ -29,8 +36,6 @@ def binary(args, name, mode):
             raise ValueError('Use the four-thread GUGA driver')
         return DPP / 'full.sh'
     if driver == 'wide':
-        if not args.wide_probe:
-            raise ValueError('dz14 requires --wide-probe with per-root GPU workspaces')
         exe = args.wide_probe
     else:
         exe = args.cpu_binary if mode == 'cpu' else args.gpu_binary
@@ -111,7 +116,7 @@ def run(args, root):
     lock = args.lock or Path(os.environ.get('BAGEL_WORK', LOCAL)) / f'.gpu{args.device}.lock'
     if not args.lock and not os.environ.get('BAGEL_WORK'):
         LOCAL.mkdir(parents=True, exist_ok=True)
-    jobs = [dict(case=case, backend=mode, sample=i, driver=CASES[case]['driver'])
+    jobs = [dict(case=case, backend=mode, sample=i, driver=driver_for(args, case))
             for i in range(1, args.repeat+1) for case, mode in specs]
     write(root/'plan.json', dict(method=args.method, tasks=args.tasks, precision=args.precision, device=device,
                                  reuse_df=not args.no_reuse_df, threads=args.threads, jobs=jobs))

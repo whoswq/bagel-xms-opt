@@ -32,7 +32,7 @@ HISTORICAL_CASES = DEFAULT
 CASES, OPT_IN_CASES = {}, {}
 for name, case in SUITE['cases'].items():
     group = OPT_IN_CASES if case['driver'] == 'guga' else CASES
-    group[name] = Profile(case['label'], **case['legacy'], wide_ci=case['driver'] == 'wide',
+    group[name] = Profile(case['label'], **case['legacy'],
                           gpu_only=not case['cpu'])
 DPP16 = HERE.parent / 'guga' / 'dpp16'
 

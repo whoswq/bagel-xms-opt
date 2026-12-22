@@ -524,6 +524,8 @@ struct State {
   Buffer<Status> status;
   Buffer<double> panel;
   int ritz_size=-1;
+  bool recycle=false;
+  #include "history.cuh"
 
   // Optional ablation levels. 0: generalized, 1: incremental with cuSOLVER,
   // 2: add small Ritz kernels, 3: force narrow panels, default: auto.
@@ -678,7 +680,8 @@ struct State {
                    int cap,size_t ndet,double tolerance,double* host_roots,double* host_energies,
                    double& max_rms,double& audit_sec,int& iterations,size_t& sigma_calls) {
     const double minus=-1.,one=1.;
-    int offset=0,count=states;
+    int offset=0,count=states+restore(blas,n,states,cap,route.split);
+    const size_t prior_restarts=restarts;
     const int limit=level!=1 ? fast_limit() : 0;
     double previous=0.,current=0.;
     bool mixed=false;
@@ -794,6 +797,8 @@ struct State {
         return false;
       }
       max_rms=audit.max_rms;
+      if (recycle && restarts==prior_restarts && !mixed)
+        remember(blas,n,states,iterations,ndet,tolerance);
       vectors.download(host_roots,size_t(states)*n);
       values.download(host_energies,states);
       return true;
@@ -836,7 +841,12 @@ struct State {
     sigma_calls=0;
     iterations=0;
     const int level=mode();
+    if (saved && saved<=states && products.count>=size_t(n)*saved && cap>=states+saved)
+      check(cudaMemcpyAsync(basis.p+block,products.p,size_t(n)*saved*sizeof(double),cudaMemcpyDeviceToDevice));
+    else
+      saved=0;
     const auto route=select_plan(gemm,level,n,states,cap);
+    if (!route.incremental) { saved=0; gauged=false; }
     if (route.incremental) {
       if (incremental(blas,n,apply,gemm,route,level,states,maxiter,cap,ndet,tolerance,host_roots,host_energies,
                       max_rms,audit_sec,iterations,sigma_calls)) return true;

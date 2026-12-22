@@ -320,6 +320,7 @@ struct CasCiSigma {
   // together have (2*pairs+1) columns per root, enough for all n*n
   // ordered excitations during RDM formation. Keep W double2-aligned.
   Buffer<> values,row_values,h,v,trials,panels;
+  size_t cache_cells() const { return 2*size_t(rp); }
   double* b() const { return panels.p; }
   double* w() const { return panels.p+((size_t(rp)*capacity+1)/2)*2; }
   ci_sigma::SparsePlan sparse;

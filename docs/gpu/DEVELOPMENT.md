@@ -47,7 +47,9 @@ python3 -m tools.gpu.bench audit --runs .local/benchmarks/runs
 python3 -m tools.gpu.bench report --runs .local/benchmarks/runs
 ```
 
-常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。`dz14` 使用逐根工作区的 `--wide-probe`（先用[诊断构建脚本](../../tools/gpu/research/build.sh)生成 `probe`，再用[工作区构建脚本](../../tools/gpu/research/casscf/guga/build.sh) 的 `trial-wide+recycle+csf` 模式生成专用程序），`dpp16` 使用 GUGA 的 `--cuda-build`，都只测 GPU。方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。两种有解析响应的方法可分别请求 `gradient`、`nac` 或联合求解。用 `--precision fp64` 和 `--no-reuse-df` 隔离算术及交接，不改变模型。
+常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。两项都只测 GPU CASSCF 能量。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`dpp16` 仍使用 GUGA 的 `--cuda-build`。
+
+方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。两种有解析响应的方法可分别请求 `gradient`、`nac` 或联合求解。用 `--precision fp64` 和 `--no-reuse-df` 隔离算术及交接，不改变模型。
 
 ## 数值比较
 
@@ -81,6 +83,21 @@ $$ D_{ij}=\left|(E_i^A-E_j^A)-(E_i^B-E_j^B)\right|. $$
 ## 回归与归档
 
 在仓库根目录运行 `python3 -m unittest discover -s tools/gpu/bench/tests` 和 `python3 -B tools/gpu/test_gpu.py`。主机配置测试见 [check_options.cc](../../tools/gpu/check_options.cc) 和 [check_backend_options.cc](../../tools/gpu/check_backend_options.cc)，用同一构建的头文件和库链接并启用断言。设备核验见 [DF 交接与分块](../../tools/gpu/research/casscf/checks/check_lease.cu)、[K2ext](../../tools/gpu/research/caspt2/check_ozaki.cc) 和 [Z 作用](../../tools/gpu/check_response.cc)。
+
+复核 CI 选路时，使用启用 cuSOLVER 的共享库构建、同一套 MPI 和主机编译器。以下命令用于独立的算子诊断，需预先将 `CUDA_VISIBLE_DEVICES` 设为空闲单卡的物理编号，并将构建依赖加入头文件、链接及动态库搜索路径。使用可同时容纳两种布局的设备和已有的 `cas12-12.bgcsf`。诊断调整传给工厂的预算，不改变基准输入。
+
+```bash
+g=tools/gpu/research/casscf/guga
+lock="$BAGEL_WORK/.gpu${CUDA_VISIBLE_DEVICES:?}.lock"
+out=$(mktemp -d "$BAGEL_WORK/ci-check.XXXXXXXX")
+nvcc -O3 -arch=native -std=c++17 -Xcompiler=-fopenmp -I. -I"$g" \
+  "$g/wide/check.cu" -o "$out/check" -lcublas
+mpicxx -O2 -std=c++17 -fopenmp -I. -I"$BUILD_DIR" -I"$CUDA_HOME/include" \
+  "$g/wide/check_dispatch.cc" -L"$BUILD_DIR/src/.libs" -lbagel -L"$CUDA_HOME/lib64" -lcudart -o "$out/dispatch"
+export LD_LIBRARY_PATH="$BUILD_DIR/src/.libs:${LD_LIBRARY_PATH:-}"
+flock "$lock" "$out/check" "$tables/cas12-12.bgcsf"
+flock "$lock" "$out/dispatch" "$tables/cas12-12.bgcsf"
+```
 
 双态 MRCI 的[回归程序](../../tools/gpu/check_mrci.py)使用已有 LiH 参考输入。运行 `python3 -B -m tools.gpu.check_mrci "$BAGEL_CPU_BINARY"` 对照默认路径与完整四阶跃迁密度。单卡测试改用 CUDA 程序并加 `--cuda`，只加速参考态。
 

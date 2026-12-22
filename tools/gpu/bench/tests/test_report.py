@@ -34,6 +34,19 @@ def check(method, log, tasks=('energy',)):
 
 
 class Report(TestCase):
+    def test_ci_route(self):
+        text = """CUDA_CAS_DEVICE sm=80 copy_GBs=501.25
+CUDA_CI_ROUTE selected=streamed available=1024 batched=2048 streamed=900
+GUGA_GRAPH rows=10 edges=61 bytes=345 coefficients=4 verified=1
+CSF_MAP compact=0 original_bytes=312
+CUDA_CI_ROUTE selected=host reason=incompatible_table
+"""
+        coverage = observe(text, ['energy'])['coverage']
+        self.assertEqual([r['selected'] for r in coverage['CUDA_CI_ROUTE']], ['streamed', 'host'])
+        self.assertEqual(coverage['CUDA_CAS_DEVICE'][0]['copy_GBs'], 501.25)
+        self.assertEqual(coverage['GUGA_GRAPH'][0]['verified'], 1)
+        self.assertEqual(coverage['CSF_MAP'][0]['compact'], 0)
+
     def test_parser(self):
         self.assertEqual(check('xms-caspt2', XMS)['energies']['xms'], [-3,-2,-1])
         for bad in (XMS.replace('E=-3','E=nan'), XMS.replace('converged=1','converged=0'),

@@ -50,7 +50,15 @@ def generate(kind):
     if kind not in ('graph', 'packed', 'pair', 'fast', 'split', 'guard', 'verify'):
         raise ValueError('Choose auto, implicit, graph, packed, pair, fast, split, guard, or verify')
     code = replace_once(code, '#include "sigma.cuh"', '#include "sigma.cuh"\n#include "graph.cuh"')
-    code = replace_once(code, '  CasCiSigma sigma;', '  GugaSigma sigma;')
+    # Private Schur variants bind to a single operator. Keep the original
+    # batched budget and disable production dispatch in this diagnostic.
+    begin = code.index('  const size_t streamed=plan::streamed_bytes')
+    end = code.index('#else', begin)
+    code = code[:begin] + '''  if (est>available) return {};
+  return std::make_unique<DeviceCI<>>(n,rows,ndet,states,offsets,columns,values,ex,compress,expand,
+                                       config.matrix_budget(available-est),config);
+''' + code[end:]
+    code = replace_once(code, 'template<class Operator=CasCiSigma>', 'template<class Operator=GugaSigma>')
     schur = (ci / 'schur.cuh').read_text().replace('CasCiSigma&', 'GugaSigma&')
     code = replace_once(code, '#include "schur.cuh"', schur)
     # Use the trace on the first CSF, not the determinant dimension
@@ -87,9 +95,8 @@ def generate(kind):
         code = replace_once(code, '  size_t previous_peak=0;', '  size_t previous_peak=0;\n  SplitRdm split;')
         code = replace_once(code, '    gram.hardware=config.device;',
                             '    split.left.hardware=split.right.hardware=gram.hardware=config.device;')
-        code = replace_once(code, '    double* ordered=sigma.panels.p;', '')
         begin = code.index('    sigma.ordered(states,csf.p,ordered);')
-        end = code.index('    ci_rdm::assemble<<<', begin)
+        end = code.index('    }\n    ci_rdm::assemble<<<', begin)
         code = (code[:begin] +
                 '    split.apply(blas.h,sigma,states,csf.p,one.p,tmp.p);\n' + code[end:])
     if kind in ('packed', 'pair'):

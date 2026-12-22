@@ -53,7 +53,7 @@
 
 ### dz14
 
-[三态反式二苯乙烯](dz14/input.json)沿用 [dz](#dz) 的 Å 坐标与 π 目标。独立的逐态 CI 工作区程序通过 `--wide-probe` 指定。CSF 表约 12.8 GiB，已有符合条件的表可直接复用。无 CPU 计时。
+[三态反式二苯乙烯](dz14/input.json)沿用 [dz](#dz) 的 Å 坐标与 π 目标。使用常规 CUDA 版 `BAGEL` 和约 12.8 GiB 的 CSF 表。程序[根据可用显存选择 CI 工作区](../../docs/gpu/casscf/CI.md#显存预算与逐态工作区)。仅在明确点名时单独测 GPU CASSCF 能量，无 CPU 计时。
 
 ### dpp16
 
