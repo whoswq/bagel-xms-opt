@@ -9,12 +9,17 @@ from pathlib import Path
 import re
 from statistics import median
 import subprocess
+import sys
 from time import perf_counter
 
 
-TOL = 1e-9
-THRESH = 1e-10
-MAXITER = 200
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+from tools.gpu.bench.accuracy import ENERGY as TOL, measure
+from tools.gpu.bench.cases import METHODS
+
+XMS = METHODS['xms-caspt2']
+THRESH = XMS['smith']['thresh']
+MAXITER = XMS['smith']['maxiter']
 
 
 def require(ok, message):
@@ -29,11 +34,7 @@ def save(path, data):
 
 
 def job(options, table=None):
-    opt = dict(enabled=True, auto_codegen=2, caspt2_iter_profile=True)
-    opt.update(options)
-    task = dict(title='smith', method='caspt2', ms=True, xms=True, sssr=True,
-                shift=.2, shift_imag=True, frozen=True, thresh=THRESH,
-                maxtile=24, maxiter=MAXITER, smith_opt=opt)
+    task = dict(title='smith', smith_opt=dict(XMS['smith_opt'], **options), **XMS['smith'])
     if table:
         task.update(ci_basis='csf', csf_table=str(table))
     return dict(bagel=[dict(title='load_ref', file='ref'), task])
@@ -135,13 +136,9 @@ def compare(ref, run):
         a, b = ref[key+'_Eh'], run[key+'_Eh']
         require(len(a) == len(b), 'inconsistent number of states or gaps')
         errors = [abs(x-y) for x, y in zip(a, b)]
-        result[key] = dict(checked=len(errors), failed=sum(x > TOL for x in errors), abs_fallback=0,
+        level = measure(max(errors, default=0.), TOL)['accuracy']
+        result[key] = dict(checked=len(errors), failed=sum(x > TOL for x in errors), abs_fallback=0, accuracy=level,
                            max_abs_Eh=max(errors, default=0.), abs_Eh=errors)
-    residuals = [abs(x-y) for a, b in zip(ref['displayed_residuals'], run['displayed_residuals'])
-                 for x, y in zip(a[:-1], b[:-1])]
-    result['iterations'] = dict(common_unconverged_state_steps=len(residuals),
-                                max_displayed_residual_difference=max(residuals, default=None),
-                                states_Eh=None, gaps_Eh=None)
     return result
 
 
@@ -217,7 +214,7 @@ def benchmark(args, case, roots, programs, options):
             times = {k: median(s['seconds'][k] for s in samples) for k in samples[0]['seconds']
                      if all(k in s['seconds'] for s in samples)}
             medians[name] = dict(samples=len(samples), seconds=times)
-    failed = len(errors) + sum(s[k]['failed'] for s in stats.values() for k in ('states', 'gaps'))
+    failed = len(errors) + sum(s[k]['accuracy'] == 'investigate' for s in stats.values() for k in ('states', 'gaps'))
     return dict(reference=baseline, runs=runs, errors=errors, comparisons=stats, medians=medians, failed=failed)
 
 
@@ -289,4 +286,6 @@ def main():
 
 
 if __name__ == '__main__':
+    from tools.gpu.bench.compat import forward
+    forward('xms-caspt2')
     raise SystemExit(main())

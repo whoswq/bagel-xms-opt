@@ -1,3 +1,5 @@
-# GPU 编译、输入与运行参数
+# GPU 工具
 
-[正式文档](../../docs/gpu/REFERENCE.md) · [开发入口](../../docs/gpu/README.md)
+[统一运行入口](bench/__main__.py)支持 `list`、`prepare`、`run`、`audit`、`report`。从仓库根目录按[开发规范](../../docs/gpu/DEVELOPMENT.md)操作。输入见[标准集](../../examples/gpu/PARAMETERS.md)。
+
+[研究程序](research/README.md)用于固定输入核验、复现实验和开发诊断。正式结果见[标准结果](../../docs/gpu/BENCHMARK.md)。

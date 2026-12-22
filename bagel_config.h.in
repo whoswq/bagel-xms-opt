@@ -1,5 +1,11 @@
 /* bagel_config.h.in.  Generated from configure.ac by autoheader.  */
 
+/* cuSOLVER available to CUDA kernels */
+#undef BAGEL_HAS_CUSOLVER
+
+/* GEMMul8 available to CUDA kernels */
+#undef BAGEL_HAS_GEMMUL8
+
 /* Compile SMITH generated code */
 #undef COMPILE_SMITH
 
@@ -23,6 +29,12 @@
 
 /* Define to 1 if you have the <inttypes.h> header file. */
 #undef HAVE_INTTYPES_H
+
+/* Define to 1 if you have the `cublas' library (-lcublas). */
+#undef HAVE_LIBCUBLAS
+
+/* Define to 1 if you have the `cudart' library (-lcudart). */
+#undef HAVE_LIBCUDART
 
 /* Define to 1 if you have the `slater' library (-lslater). */
 #undef HAVE_LIBSLATER

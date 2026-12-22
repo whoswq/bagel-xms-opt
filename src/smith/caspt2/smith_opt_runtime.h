@@ -90,10 +90,6 @@ inline bool v2_stream_label_allowed(const char* label) {
   return false;
 }
 
-inline bool v2_temp_overwrite_enabled() {
-  return ::bagel::smith_opt::active_config().v2_temp_overwrite;
-}
-
 inline bool v2_small_work_enabled() {
   return ::bagel::smith_opt::active_config().v2_small_work;
 }

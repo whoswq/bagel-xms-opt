@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/df/cuda/df_jk.h>
+#include <src/util/cuda/resources.h>
 #include <src/df/cuda/cas_lease.h>
 #include <src/df/cuda/metric.cuh>
 #include <src/df/cuda/metric_subspace.cuh>
@@ -58,7 +59,7 @@ class CudaDF final : public DFBackend {
   DeviceBasis device;
   Blas blas;
   int n, q;
-  size_t budget, pairs, n2;
+  size_t budget, pairs, n2, raw_host_bytes = 0;
   Buffer<> metric_inv, L, slab, half, density, coeff, jmat, kmat, rho;
   vector<double> host;
   const double one = 1., zero = 0.;
@@ -145,7 +146,11 @@ class CudaDF final : public DFBackend {
     device.init(ao, cfg.profile);
     size_t free, total;
     check(cudaMemGetInfo(&free, &total));
-    budget = size_t(free * cfg.fraction) / sizeof(double);
+    // The basis has already been uploaded. Later storage plans debit the
+    // aggregate budget for those bytes, so include them exactly once here.
+    const size_t remaining = MemoryBudget{free,total}.remaining(cfg.fraction,traffic.live);
+    if (!remaining) throw runtime_error("Insufficient CUDA DF memory budget");
+    budget = (traffic.live + remaining) / sizeof(double);
     if (budget < 2 * size_t(q) * q + 5 * n2 + 10 * (n2 + pairs) + 2 * size_t(n) * q)
       throw runtime_error("Insufficient CUDA DF memory budget");
     if (cfg.ozaki2 || cfg.pipeline) {
@@ -198,7 +203,8 @@ class CudaDF final : public DFBackend {
     // planes and left projector can both be released before CAS starts.
     const size_t keep = left_only ? raw : raw + metric;
     const size_t planes = (pairs+1)*q*sizeof(double) + n2*sizeof(int);
-    const size_t limit = std::min(budget_bytes(), free + traffic.live);
+    const size_t limit = traffic.live + MemoryBudget{free,total}.remaining(1.,traffic.live,budget_bytes());
+    if (traffic.live>budget_bytes()) return false;
     const size_t need = cas_df_min_bytes(q,n,closed,active);
     if (limit <= keep || need > limit - keep) return false;
     // The compressed RHF planes are optional. When both representations
@@ -247,7 +253,8 @@ class CudaDF final : public DFBackend {
     }
     if (cfg.profile)
       std::cout << "  CUDA_HANDOFF raw_bytes=" << base->raw.count*sizeof(double)
-                << " reuse_whitened=" << (lease.whitened || bool(lease.packed)) << " raw_host_bytes=0" << std::endl;
+                << " reuse_whitened=" << (lease.whitened || bool(lease.packed))
+                << " raw_host_bytes=" << raw_host_bytes << std::endl;
     return lease;
 #else
     throw std::logic_error("No RHF DF pipeline");
@@ -300,6 +307,7 @@ class CudaDF final : public DFBackend {
       check(cudaGetLastError());
       panel.download(dst + first * q, count * q);
     }
+    raw_host_bytes = n2 * bytes;
     if (cfg.profile)
       std::cout << "  CUDA_DF_EXPORT pairs=" << pairs << " cols=" << cols << " bytes=" << n2 * bytes
                 << " seconds=" << std::chrono::duration<double>(Clock::now() - start).count() << std::endl;

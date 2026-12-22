@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-audit every attempted run of the current eight-case benchmark."""
+"""Audit the standard CASSCF suite, archived cases or an explicitly named long run."""
 import argparse
 import csv
 from itertools import combinations
@@ -8,9 +8,13 @@ import math
 from pathlib import Path
 import re
 import struct
+import sys
 from statistics import median
 
-from settings import CASES, FINAL_EH, FIXED_TOL, HERE, STEP_ABS_EH, STEP_REL, file_record, job, require, same_file, template, write_report
+from settings import (CASES, DPP16, FINAL_EH, FIXED_TOL, HERE, HISTORICAL_CASES, OPT_IN_CASES, STEP_ABS_EH,
+                      STEP_REL, file_record, job, require, same_file, template, write_report)
+from tools.gpu.bench.accuracy import LEVELS, measure
+from tools.gpu.bench.methods.casscf import read_guess
 
 
 def one(pattern, text):
@@ -56,26 +60,6 @@ def trajectory(cpu, gpu):
         result[key] = dict(common_steps=len(common), max_abs_Eh=peak,
                            steps_over=len(flagged), indices=flagged, abs_fallback=fallback)
     return result
-
-
-def read_guess(path, mol, hf, guess, energy):
-    g = json.loads(path.read_text())
-    z = {'C': 6, 'N': 7, 'O': 8, 'H': 1}
-    ne = sum(z[a['atom']] for a in mol['geometry']) - hf['charge']
-    closed = (ne - guess['nelec']) // 2
-    require(g['rhf_energy'] == energy and g['nelec'] == guess['nelec']
-            and g['nclosed'] == closed and g['nact'] == guess['nact']
-            and g['threshold'] == guess['threshold'] and g['active_occupied'] == g['nelec'] // 2
-            and g['active_virtual'] == g['nact'] - g['active_occupied'], 'Wrong initial reference')
-    orbitals = g.pop('orbitals')
-    require(len(orbitals) == closed + g['nact'] + g['external'] and g['external'] >= 0
-            and all(o['mo'] == i+1 and o['occupation'] == (2 if i < ne // 2 else 0)
-                    and math.isfinite(o['energy']) and math.isfinite(o['weight'])
-                    for i, o in enumerate(orbitals)), 'Invalid MO diagnostics')
-    require(all(0 <= g[k] < math.inf for k in ('orthogonality_error', 'density_error', 'rotation_error', 'seconds'))
-            and g['rotation_error'] <= FIXED_TOL * math.sqrt(len(orbitals)), 'Invalid orbital rotation')
-    g['sources'] = [o['source'] for o in orbitals[closed:closed+g['nact']]]
-    return g
 
 
 def table_path(folder):
@@ -125,7 +109,7 @@ def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive
     e, err, it = one(r'RHF_RESULT energy=(\S+) residual=(\S+) iterations=(\d+)', log)
     require(math.isfinite(float(e)) and 0 <= float(err) < hf['thresh']
             and 0 < int(it) <= hf['maxiter'], 'RHF residual or iteration limit')
-    initial = read_guess(folder / guess['diagnostics'], mol, hf, guess, float(e))
+    initial = read_guess(folder / guess['diagnostics'], name, guess, float(e))
     n = cas['nstate']
     last, grad, roots = one(r'^CAS_FINAL (\d+) (\S+) (.*)$', log)
     states = vector(roots, n)
@@ -187,6 +171,11 @@ def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive
         ns, solves = map(int, one(r'CUDA_CI rows=\d+ states=(\d+) solves=(\d+)', log))
         require(ns == n and solves > 0 and int(one(r'CUDA_CAS_HESSIAN steps=(\d+)', log)) == micros,
                 'Missing GPU CI or Hessian work')
+        if CASES[name].wide_ci:
+            roots, tile = one(r'^\s*WIDE_SIGMA .*roots=(\d+) tile=(\d+)\b', log)
+            require(int(roots) == n and int(tile) == 1 and 'using host CI' not in log,
+                    'Expected per-root GPU CI without host fallback')
+            run['ci_workspace'] = 'per-root'
         # A downstream consumer can require host DF. A run with no raw
         # transformations then has no raw ERI candidate to verify. Keep
         # standalone acceptance strict and record the missing coverage.
@@ -202,25 +191,33 @@ def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive
                 'Missing or invalid ERI norm')
         run['eri'] = dict(elements=int(checked), norm_error=float(norm),
                           abs_fallback=int(fallback), failed=int(failed))
+        target = re.search(r'CUDA_CAS_ERI [^\n]* target=(\S+)', log)
+        if target:
+            score = measure(float(norm), float(target[1]))
+            run['eri'].update(score, guard_failed=int(failed), failed=int(score['ratio'] > 1))
     return run, steps
 
 
-def compare(cpu, gpu, n):
+def compare(reference, gpu, n, *, gpu_only=False):
     """One check per RHF, requested state and unordered gap, even for invalid runs."""
     absent = dict(rhf_Eh=None, states_Eh=[0.] * n)
     rows = []
-    for result in (cpu, gpu):
+    for result in (reference, gpu):
         if result is not None:
             require(len(result['states_Eh']) == n and all(math.isfinite(v) for _, _, v in quantities(result)),
                     'Missing or nonfinite energy')
-    for left, right in zip(quantities(cpu or absent), quantities(gpu or absent), strict=True):
+    for left, right in zip(quantities(reference or absent), quantities(gpu or absent), strict=True):
         group, label, a = left
         b = right[-1]
         require(left[:2] == right[:2], 'Different root counts')
-        error = b - a if cpu and gpu else None
+        error = b - a if reference and gpu else None
         require(error is None or math.isfinite(error), 'Nonfinite energy difference')
-        rows.append(dict(group=group, quantity=label, cpu_Eh=a if cpu else None, gpu_Eh=b if gpu else None,
-                         gpu_minus_cpu_Eh=error, failed=int(error is None or abs(error) > FINAL_EH)))
+        row = dict(group=group, quantity=label, cpu_Eh=a if reference and not gpu_only else None,
+                   gpu_Eh=b if gpu else None, gpu_minus_cpu_Eh=None if gpu_only else error,
+                   failed=int(error is None or abs(error) > FINAL_EH))
+        if gpu_only:
+            row.update(gpu_reference_Eh=a if reference else None, gpu_minus_reference_Eh=error)
+        rows.append(row)
     return rows
 
 
@@ -228,13 +225,15 @@ def summarize(samples):
     totals = {}
     for key in ('rhf', 'states', 'gaps'):
         items = [r for r in samples if r['group'] == key]
-        errors = [abs(r['gpu_minus_cpu_Eh']) for r in items if r['gpu_minus_cpu_Eh'] is not None]
+        values = (r.get('gpu_minus_reference_Eh', r['gpu_minus_cpu_Eh']) for r in items)
+        errors = [abs(v) for v in values if v is not None]
         totals[key] = dict(count=len(items), failed=sum(r['failed'] for r in items), abs_fallback=0,
-                           missing=len(items)-len(errors), max_error_Eh=max(errors, default=None))
+                           missing=len(items)-len(errors), max_error_Eh=max(errors, default=None),
+                           accuracy=measure(max(errors), FINAL_EH)['accuracy'] if errors else 'unpaired')
     return totals
 
 
-def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
+def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False, compare_steps=False):
     profile = CASES[name]
     n = template(name)['bagel'][-1]['nstate']
     runs, invalid, differences = {}, {}, []
@@ -253,20 +252,40 @@ def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
             invalid[tag] = str(error)
             return None, {}
 
-    # Decide the reference from the profile and the verified CPU thread count,
-    # before looking at any CPU/GPU differences.
-    primary = name + '-cpu'
-    references = {primary: load(primary, False)}
-    for path in sorted(root.glob(primary + '-*')):
-        count = path.name[len(primary)+1:]
-        require(re.fullmatch(r'[1-9]\d*', count), f'Invalid CPU sample name {path.name}')
-        cpu, frames = load(path.name, False)
-        if cpu and cpu['threads'] != int(count):
-            invalid[path.name] = 'CPU thread count differs from sample name'
-            cpu = None
-        references[path.name] = cpu, frames
+    # Choose references before computing differences. A GPU-only case never reads CPU logs.
+    comparison = 'gpu_vs_gpu' if profile.gpu_only else 'cpu_vs_gpu'
+    references = {}
+    if not profile.gpu_only:
+        primary = name + '-cpu'
+        references[primary] = load(primary, False)
+        for path in sorted(root.glob(primary + '-*')):
+            count = path.name[len(primary)+1:]
+            require(re.fullmatch(r'[1-9]\d*', count), f'Invalid CPU sample name {path.name}')
+            cpu, frames = load(path.name, False)
+            if cpu and cpu['threads'] != int(count):
+                invalid[path.name] = 'CPU thread count differs from sample name'
+                cpu = None
+            references[path.name] = cpu, frames
+    prefix = name + '-gpu-'
+    ids = []
+    for path in root.glob(prefix + '*'):
+        suffix = path.name[len(prefix):]
+        require(re.fullmatch(r'[1-9]\d*', suffix), f'Invalid GPU sample name {path.name}')
+        ids.append(int(suffix))
+    # Never drop a slow sample, a failed attempt or an interior hole.
+    requested = max([minimum, *ids])
+    tags = (prefix + str(i) for i in range(1, requested + 1))
+    gpu_runs = {tag: load(tag, True) for tag in tags}
+    samples = [run for run, _ in gpu_runs.values() if run]
+    if profile.gpu_only:
+        for tag, (run, frames) in gpu_runs.items():
+            # Older probes stored only an opaque backend check. Reproduce their
+            # reference selection, but retain all current finite endpoints.
+            if run and ('accuracy' in run['eri'] or not run['eri']['failed']):
+                references[tag] = run, frames
+                break
     official = list(references)
-    if profile.reference_threads is not None:
+    if not profile.gpu_only and profile.reference_threads is not None:
         threads = profile.reference_threads
         official = [tag for tag, (cpu, _) in references.items() if cpu and cpu['threads'] == threads]
         required = f'{primary}-{threads}'
@@ -278,37 +297,26 @@ def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
             invalid[required] = 'missing'
             official.append(required)
     diagnostics = [tag for tag in references if tag not in official]
-    prefix = name + '-gpu-'
-    ids = []
-    for path in root.glob(prefix + '*'):
-        suffix = path.name[len(prefix):]
-        require(re.fullmatch(r'[1-9]\d*', suffix), f'Invalid GPU sample name {path.name}')
-        ids.append(int(suffix))
-    # Never drop a slow sample, a failed attempt or an interior hole.
-    samples = []
-    requested = max([minimum, *ids])
-    for i in range(1, requested + 1):
-        tag = prefix + str(i)
-        gpu, steps = load(tag, True)
-        if gpu:
-            samples.append(gpu)
-        for reference, (cpu, cpu_steps) in references.items():
+    for tag, (gpu, steps) in gpu_runs.items():
+        if tag in references:
+            continue
+        for reference, (baseline, ref_steps) in references.items():
             matched = gpu
-            if cpu and gpu:
+            if baseline and gpu:
                 if (not same_file(table_path(root / reference), table_path(root / tag))
-                        or cpu['nao'] != gpu['nao'] or cpu['naux'] != gpu['naux']
-                        or cpu['guess']['external'] != gpu['guess']['external']):
-                    invalid[reference] = 'CPU/GPU basis or CSF table mismatch'
+                        or baseline['nao'] != gpu['nao'] or baseline['naux'] != gpu['naux']
+                        or baseline['guess']['external'] != gpu['guess']['external']):
+                    invalid[tag if profile.gpu_only else reference] = 'Basis or CSF table mismatch'
                     matched = None
-                else:
-                    gpu.setdefault('intermediate', {})[reference] = trajectory(cpu_steps, steps)
+                elif compare_steps:
+                    gpu.setdefault('intermediate', {})[reference] = trajectory(ref_steps, steps)
             role = 'acceptance' if reference in official else 'diagnostic'
-            differences.extend(dict(run=tag, reference=reference, role=role, **row)
-                               for row in compare(cpu, matched, n))
+            differences.extend(dict(run=tag, reference=reference, role=role, comparison=comparison, **row)
+                               for row in compare(baseline, matched, n, gpu_only=profile.gpu_only))
     checks = summarize([row for row in differences if row['role'] == 'acceptance'])
     per_reference = {ref: summarize([row for row in differences if row['reference'] == ref])
                      for ref in official + diagnostics}
-    cpu_complete = all(references[ref][0] for ref in official)
+    cpu_complete = None if profile.gpu_only else all(references[ref][0] for ref in official)
     diagnostic_invalid = {ref: invalid.pop(ref) for ref in diagnostics if ref in invalid}
     checks['eri'] = dict(count=requested,
                          failed=sum(r['eri']['failed'] for r in samples),
@@ -326,10 +334,17 @@ def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
     hardware = [s['metadata'] for s in samples]
     same_profile = bool(samples) and all(v == hardware[0] for v in hardware)
     legacy = any(run['metadata'].get('legacy') for run in samples + [runs[r] for r in official if r in runs])
-    accuracy_ok = not invalid and all(c['failed'] == 0 for c in checks.values())
-    ready = (accuracy_ok and not legacy and same_profile and samples[0]['threads'] == profile.threads
-             and len(samples) >= profile.repeats and len(steps) == 1)
-    failures = [f"{runs[ref]['threads']} 线程 CPU 能量超限"
+    enough_samples = len(samples) >= (2 if profile.gpu_only else 1)
+    complete = enough_samples and not invalid
+    accuracy_ok = complete and all(c['failed'] == 0 for c in checks.values())
+    peak = max(checks[k]['max_error_Eh'] or 0. for k in ('rhf', 'states', 'gaps'))
+    accuracy = measure(peak, FINAL_EH)['accuracy'] if complete else 'unpaired'
+    if complete:
+        accuracy = max([accuracy] + [s['eri'].get('accuracy', 'within_target') for s in samples],
+                       key=LEVELS.index)
+    ready = (complete and not legacy and same_profile and samples[0]['threads'] == profile.threads
+             and len(samples) >= profile.repeats)
+    failures = ['GPU 重复能量超限' if profile.gpu_only else f"{runs[ref]['threads']} 线程 CPU 能量超限"
                 for ref, groups in per_reference.items()
                 if ref in official and any(c['failed'] > c['missing'] for c in groups.values())]
     if checks['eri']['failed'] > missing:
@@ -337,10 +352,12 @@ def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
     if any(message not in ('missing', 'unfinished') for message in invalid.values()):
         status = '运行或核验失败'
     elif failures:
-        status = '、'.join(failures + ([] if cpu_complete else ['CPU 缺测']))
+        status = '、'.join(failures + (['CPU 缺测'] if cpu_complete is False else []))
     elif not samples:
         status = 'GPU 缺测'
-    elif not cpu_complete:
+    elif not enough_samples:
+        status = '缺少 GPU 重复性对照'
+    elif cpu_complete is False:
         status = 'CPU 缺测'
     elif not same_profile or samples[0]['threads'] != profile.threads:
         status = 'GPU 运行条件不一致'
@@ -351,9 +368,12 @@ def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
     elif legacy:
         status = '历史样本缺少可复核的程序记录'
     else:
-        status = '通过'
+        status = 'GPU 重复性通过' if profile.gpu_only else '通过'
     return dict(status=status, energy_atol_Eh=FINAL_EH, accuracy_ok=accuracy_ok,
-                step_atol_Eh=STEP_ABS_EH, step_rtol=STEP_REL, fixed_tol=FIXED_TOL,
+                accuracy=accuracy, accepted=False, complete=complete,
+                gpu_only=profile.gpu_only, comparison=comparison,
+                cpu_status='开销过高，未测' if profile.gpu_only else ('已测' if cpu_complete else '缺测'),
+                fixed_tol=FIXED_TOL,
                 performance_ready=ready, invalid=invalid,
                 acceptance_references=official, diagnostic_references=diagnostics,
                 diagnostic_invalid=diagnostic_invalid,
@@ -362,9 +382,11 @@ def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
 
 
 def table(reports):
+    modes = {r.get('gpu_only', False) for r in reports.values()}
+    comparison = ' 或 '.join(label for gpu, label in ((False, 'CPU/GPU'), (True, 'GPU/GPU')) if gpu in modes)
     rows = ['| 体系与输入 | 方法与基组<br>AO / 辅助函数 | CPU 线程数 / 总耗时（s） | GPU 主机线程<br>完成 / 计划 | '
             'GPU 步数<br>RHF / 宏步 / 微步 | GPU 耗时（s）<br>RHF / 初猜 / CASSCF / 总计 | '
-            'GPU 终值（Hartree）<br>RHF、S₀ 起各态 | CPU/GPU 最大绝对误差（Hartree）<br>RHF / 各态 / 能隙 | 验收 |',
+            f'GPU 终值（Hartree）<br>RHF、S₀ 起各态 | {comparison} 最大绝对误差（Hartree）<br>RHF / 各态 / 能隙 | 验收 |',
             '|---|---|---:|---:|---|---|---:|---|---|']
     for name, report in reports.items():
         p = CASES[name]
@@ -372,24 +394,31 @@ def table(reports):
         model = f"SA{cas['nstate']}-CAS({guess['nelec']},{guess['nact']})"
         basis = mol['basis'].replace('pvdz', 'pVDZ').replace('pvtz', 'pVTZ')
         steps = ', '.join('/'.join(map(str, s[:3])) for s in report['gpu_steps']) or '—'
-        cpu_times, errors = [], []
+        gpu_only = report.get('gpu_only', False)
+        cpu_times = [report['cpu_status']] if gpu_only else []
+        errors = []
         for ref, groups in report['references'].items():
-            cpu = report['runs'].get(ref)
             label = '（诊断）' if ref in report['diagnostic_references'] else ''
-            cpu_times.append((f"{cpu['threads']} / {cpu['wall_s']:.2f}" if cpu else '—') + label)
+            if not gpu_only:
+                cpu = report['runs'].get(ref)
+                cpu_times.append((f"{cpu['threads']} / {cpu['wall_s']:.2f}" if cpu else '—') + label)
             maxima = (groups[k]['max_error_Eh'] for k in ('rhf', 'states', 'gaps'))
             errors.append(' / '.join(f'{v:.3e}' if v is not None else '—' for v in maxima) + label)
+        if gpu_only:
+            errors = ['GPU/GPU', *errors] if errors else ['GPU/GPU', '—']
         samples = [r for tag, r in report['runs'].items() if '-gpu-' in tag]
         gpu_threads = sorted({r['threads'] for r in samples})
         threads = ', '.join(map(str, gpu_threads)) or f'{p.threads}（计划）'
         times = report['gpu_timing_s']
         gpu_time = ' / '.join(f"{times[k]['median']:.3f}" if times[k]['median'] else '&lt;0.005' for k in
                               ('hf_s', 'active_guess_s', 'casscf_s', 'wall_s')) if times else '—'
-        energies = '<br>'.join(f'{e:.12f}' for group, _, e in quantities(samples[0])
-                              if group != 'gaps') if samples else '—'
+        displayed = (report['runs'].get(next(iter(report['references']), None)) if gpu_only
+                     else next(iter(samples), None))
+        energies = '<br>'.join(f'{e:.12f}' for group, _, e in quantities(displayed)
+                              if group != 'gaps') if displayed else '—'
         example = next(iter(report['runs'].values()), None)
         size = f"<br>{example['nao']} / {example['naux']}" if example else ''
-        rows.append(f"| [{p.label}](inputs/{name}.json) | {model}<br>{basis}{size} | {'<br>'.join(cpu_times)} | "
+        rows.append(f"| {p.label} (`examples/gpu/{name}/input.json`) | {model}<br>{basis}{size} | {'<br>'.join(cpu_times)} | "
                     f"{threads}<br>{report['gpu_complete']} / {p.repeats} | {steps} | {gpu_time} | {energies} | "
                     f"{'<br>'.join(errors)} | {report['status']} |")
     return '\n'.join(rows)
@@ -400,7 +429,7 @@ def audit(root, out, names, repeat=None, extrapolation=None):
     reports, differences = {}, []
     for name in names:
         reports[name], rows = case_report(root, name, repeat or CASES[name].repeats, extrapolation)
-        differences.extend(rows)
+        differences.extend(dict(row, cpu_status=reports[name]['cpu_status']) for row in rows)
     out.mkdir(parents=True)
     write_report(out / 'results.json', reports)
     with (out / 'timing.csv').open('x', newline='') as f:
@@ -409,49 +438,95 @@ def audit(root, out, names, repeat=None, extrapolation=None):
                 'tightest_ci_threshold', 'wall_s', 'molecule_s', 'hf_s', 'active_guess_s', 'casscf_s',
                 'rhf_rms', 'orbital_rms', 'ci_rms', 'final_ci_rms', 'rhf_Eh')
         width = max(template(name)['bagel'][-1]['nstate'] for name in names)
-        writer.writerow(['run', 'role', *keys, *(f'E{i}_Eh' for i in range(width))])
+        writer.writerow(['run', 'role', 'comparison', 'cpu_status', *keys, *(f'E{i}_Eh' for i in range(width))])
         for report in reports.values():
             for tag, r in report['runs'].items():
                 energies = r['states_Eh']
                 role = 'diagnostic' if tag in report['diagnostic_references'] else 'acceptance'
-                writer.writerow([tag, role, *(r[k] for k in keys), *energies, *([''] * (width-len(energies)))])
+                writer.writerow([tag, role, report['comparison'], report['cpu_status'], *(r[k] for k in keys),
+                                 *energies, *([''] * (width-len(energies)))])
     with (out / 'differences.csv').open('x', newline='') as f:
-        writer = csv.DictWriter(f, fieldnames=list(differences[0]), lineterminator='\n')
+        # A single GPU sample has no independent comparison. Still write a valid CSV header.
+        columns = ['run', 'reference', 'role', 'comparison', 'cpu_status', 'group', 'quantity', 'cpu_Eh',
+                   'gpu_Eh', 'gpu_minus_cpu_Eh', 'gpu_reference_Eh', 'gpu_minus_reference_Eh', 'failed']
+        writer = csv.DictWriter(f, fieldnames=columns, lineterminator='\n')
         writer.writeheader()
         writer.writerows(differences)
     return reports
 
 
-def update_readme(reports):
-    require(list(reports) == list(CASES), 'Only a complete case list may replace the benchmark table')
-    path = HERE / 'README.md'
-    start, end = '<!-- BEGIN CASES -->', '<!-- END CASES -->'
-    before, rest = path.read_text().split(start)
-    _, after = rest.split(end)
-    before = re.sub(r'^> 下表为.*?历史快照。.*?\n\n', '', before, flags=re.M)
-    path.write_text(before + start + '\n' + table(reports) + '\n' + end + after)
+def audit_dpp16(root, out, reference):
+    """Compare two converged GPU jobs. Preserve individual states and gaps as diagnostics."""
+    sys.path.insert(0, str(DPP16))
+    try:
+        from analyze_full import collect, trajectory as read_trajectory
+    finally:
+        sys.path.pop(0)
+
+    out.mkdir(parents=True)
+    if (root / 'job.log').is_file():
+        collect(root, out / 'logs')
+        root = out / 'logs'
+    require(json.loads((root / 'input.json').read_text()) ==
+            json.loads((reference / 'input.json').read_text()), 'Different dpp16 input')
+
+    def read(folder):
+        run = read_trajectory(folder)
+        require(run['converged'], 'Incomplete dpp16 trajectory')
+        steps = run['steps']
+        states = steps[-1]['ci']['energies_Eh']
+        item = {key: run[key] for key in ('rhf_Eh', 'solves', 'micro', 'rejected', 'rdm_checks',
+                                         'casscf_s', 'wall_s', 'device_sample_GiB', 'scope_peak_bytes')}
+        item.update(states_Eh=states, mean_Eh=math.fsum(states)/5, orbital_rms=steps[-1]['grad'],
+                    ci_rms=steps[-1]['ci']['rms'])
+        return item
+
+    baseline = read(reference)
+    sample = read(root)
+    checks = summarize(compare(baseline, sample, 5))
+    error = abs(sample['mean_Eh'] - baseline['mean_Eh'])
+    mean = dict(count=1, failed=int(error > FINAL_EH), abs_fallback=0, max_error_Eh=error)
+    peak = max(error, *(r['max_error_Eh'] for r in checks.values()))
+    accuracy = measure(peak, FINAL_EH)['accuracy']
+    return dict(reference_gpu=baseline, sample_gpu=sample, tolerance_Eh=FINAL_EH,
+                checks=dict(checks, state_average=mean), accepted=False,
+                accuracy=accuracy, accuracy_ok=accuracy == 'within_target')
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('root', type=Path)
     p.add_argument('out', type=Path)
-    p.add_argument('--cases', choices=CASES, nargs='+')
+    selection = p.add_mutually_exclusive_group()
+    selection.add_argument('--cases', choices=(*CASES, *OPT_IN_CASES), nargs='+',
+                           help='Defaults to the standard suite. Use dpp16 alone for a raw or compact GUGA job.')
+    selection.add_argument('--historical-eight', action='store_true',
+                           help='Recheck the original eight-case archive without requiring the later GPU workspace')
     p.add_argument('--repeat', type=int, help='Minimum requested number of GPU samples for diagnostics')
-    p.add_argument('--update-readme', action='store_true', help='Update the single table for all eight cases')
+    p.add_argument('--reference', type=Path, help='Explicit compact GUGA reference archive')
     p.add_argument('--orbital-extrapolation', choices=['gpu', 'both'],
                    help='Require extrapolation on GPU only or on both backends')
     args = p.parse_args()
-    if args.repeat is not None and args.repeat < 1 or args.update_readme and (args.cases or args.repeat or args.orbital_extrapolation):
-        p.error('Use positive counts. Publishing requires the default full suite.')
-    reports = audit(args.root, args.out, args.cases or list(CASES), args.repeat, args.orbital_extrapolation)
+    if args.repeat is not None and args.repeat < 1:
+        p.error('Use positive counts.')
+    if OPT_IN_CASES.keys() & set(args.cases or ()):
+        if args.cases != ['dpp16'] or args.orbital_extrapolation or args.repeat not in (None, 1):
+            p.error('Audit dpp16 alone, one GPU run at a time, without extrapolation')
+        if not args.reference:
+            p.error('Provide an explicit --reference archive for dpp16')
+        report = audit_dpp16(args.root, args.out, args.reference)
+        write_report(args.out / 'results.json', {'dpp16': report})
+        print('dpp16', report['accuracy'], report['checks'])
+        return int(report['accuracy'] == 'investigate')
+    names = args.cases or list(HISTORICAL_CASES)
+    reports = audit(args.root, args.out, names, args.repeat, args.orbital_extrapolation)
     print(table(reports))
-    if args.update_readme and all(r['performance_ready'] for r in reports.values()):
-        update_readme(reports)
-    if not all(r['accuracy_ok'] for r in reports.values()):
+    if any(not r['complete'] or r['accuracy'] == 'investigate' for r in reports.values()):
         return 1
     return 0 if all(r['performance_ready'] for r in reports.values()) else 2
 
 
 if __name__ == '__main__':
+    from tools.gpu.bench.compat import forward
+    forward('casscf')
     raise SystemExit(main())

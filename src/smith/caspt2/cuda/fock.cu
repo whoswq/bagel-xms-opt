@@ -2,6 +2,7 @@
 #include <src/smith/caspt2/cuda/fock.h>
 #include <src/smith/caspt2/cuda/device.h>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <climits>
 #include <cmath>
 
@@ -107,7 +108,7 @@ struct Caspt2Fock::Storage {
   void require(size_t bytes) {
     size_t free,total;
     check(cudaMemGetInfo(&free,&total));
-    if ((budget && bytes>budget) || bytes>free-free/5+kept.count*sizeof(double))
+    if ((budget && bytes>budget) || bytes>MemoryBudget{free,total}.available(0.8)+kept.count*sizeof(double))
       throw runtime_error("budget");
     peak=std::max(peak,bytes);
   }

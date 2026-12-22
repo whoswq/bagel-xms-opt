@@ -88,6 +88,7 @@ PRE_UNINSTALL = :
 POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
+@BAGEL_CUDA_TRUE@am__append_1 = -DBAGEL_CUDA
 subdir = src/ci/fci
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/ax_boost_base.m4 \
@@ -249,6 +250,8 @@ MPICC = @MPICC@
 MPICXX = @MPICXX@
 NM = @NM@
 NMEDIT = @NMEDIT@
+NVCC = @NVCC@
+NVCCFLAGS = @NVCCFLAGS@
 OBJDUMP = @OBJDUMP@
 OBJEXT = @OBJEXT@
 OTOOL = @OTOOL@
@@ -334,7 +337,6 @@ noinst_LTLIBRARIES = libbagel_fci.la
 libbagel_fci_la_SOURCES = fci_base.cc fci.cc mofile.cc harrison_compute.cc knowles_compute.cc harrison_denom.cc knowles_denom.cc fci_rdm.cc fci_rdm_alpha.cc fci_rdmderiv.cc \
 fci_io.cc determinants.cc civec.cc dvec.cc space.cc distcivec.cc distfci.cc distfci_rdm.cc dist_form_sigma.cc modelci.cc
 
-@BAGEL_CUDA_TRUE@am__append_1 = -DBAGEL_CUDA
 AM_CXXFLAGS = -I$(top_srcdir) $(am__append_1)
 all: all-am
 

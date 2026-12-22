@@ -77,16 +77,22 @@ class DeferredDF final : private detail::PendingFit::Tasks {
     }
   }
 
-  void finish() {
+  // A dual handoff takes the finished block without exposing an
+  // intermediate geometry. The caller then publishes both owners once.
+  std::shared_ptr<DFBlock> finish(bool take_block = false) {
     if (geom_.df_) throw std::logic_error("Unexpected host DF replacement");
     const size_t completed = std::min(next.load(), task_.size());
     Timer timer;
     run();
-    geom_.df_ = std::move(fit_);
+    auto fit = std::move(fit_);
+    if (!take_block) geom_.df_ = fit;
     std::ostringstream line;
     line << "  CUDA_HOST_DF overlapped=" << completed << " tasks=" << task_.size()
          << " wait_s=" << timer.tick();
     std::cout << line.str() << std::endl;
+    if (!take_block) return nullptr;
+    if (fit->block().size()!=1) throw std::logic_error("Expected one host AO block");
+    return fit->block(0);
   }
 
  private:

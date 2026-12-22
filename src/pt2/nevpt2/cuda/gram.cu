@@ -3,6 +3,7 @@
 #include <src/pt2/nevpt2/cuda/ozaki.cuh>
 #include <src/pt2/cuda/csf_pairs.cuh>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <climits>
 #include <cmath>
 
@@ -25,7 +26,7 @@ __global__ void pack_triple(int n, int k, int c, const double* b, double* panel)
 size_t nevpt2_gram(int n, size_t rows, int tile, const double* singles,
                     const double* v, const double* vt, const DoubleSlab& produce,
                     size_t limit, double* gram3, double* projected,
-                    const GramCsf* csf, GramStats* stats, int ozaki) {
+                    const GramCsf* csf, GramStats* stats, int ozaki, int device, int ozaki_moduli) {
   if (n<1 || n>40 || !rows || tile<1 || !singles || !produce || !v || !gram3 || !projected)
     throw runtime_error("unsupported NEVPT2 Gram dimensions or input");
   const int p=n*n, h=p*(p+1)/2, width=vt ? 2*p : p, rhs=p+width;
@@ -33,11 +34,12 @@ size_t nevpt2_gram(int n, size_t rows, int tile, const double* singles,
   const size_t fixed=sizeof(double)*(size_t(h)*rhs+size_t(p)*width);
   const size_t per_row=sizeof(double)*(h+rhs+n*p);
   const size_t h2d=device_traffic().h2d, d2h=device_traffic().d2h;
+  check(cudaSetDevice(device));
   Blas blas;
   check(cublasCreate(&blas.h));
   size_t available,total;
   check(cudaMemGetInfo(&available,&total));
-  const size_t budget=std::min(available-available/5,limit ? limit : available);
+  const size_t budget=MemoryBudget{available,total}.available(0.8,limit);
   size_t cap=std::min(rows,size_t(tile)), extra=0;
   if (fixed>budget) throw runtime_error("insufficient device memory for the NEVPT2 Grams");
 
@@ -60,6 +62,16 @@ size_t nevpt2_gram(int n, size_t rows, int tile, const double* singles,
       extra=sparse;
     }
   }
+  // Shrink the streamed slab before falling back. The final transpose
+  // temporarily reuses B, requiring at least p columns even for tiny slabs.
+  const size_t room=budget-fixed-extra;
+  if (room/per_row>=size_t(p)) {
+    cap=std::min(cap,room/per_row);
+  } else {
+    const size_t transpose=sizeof(double)*size_t(p)*h;
+    cap=room<=transpose ? 0 : std::min(cap,(room-transpose)/(per_row-sizeof(double)*h));
+  }
+  if (!cap) throw runtime_error("insufficient device memory for one NEVPT2 Gram row");
   const size_t bytes=fixed+extra+cap*per_row+sizeof(double)*(std::max(cap,size_t(p))-cap)*h;
   if (bytes>budget)
     throw runtime_error("insufficient device memory for the NEVPT2 Gram slab");
@@ -81,7 +93,7 @@ size_t nevpt2_gram(int n, size_t rows, int tile, const double* singles,
   }
   // A short final slab cannot amortize a new timing/validation pair.
   // Keep one-off shapes in native precision unless an explicit probe is requested.
-  nevpt2_ozaki::Route route(ozaki,budget-bytes);
+  nevpt2_ozaki::Route route(ozaki,budget-bytes,ozaki_moduli);
   const double one=1., zero=0.;
   for (size_t off=0;off<rows;off+=cap) {
     const int k=std::min(cap,rows-off);

@@ -15,6 +15,7 @@
 #include <src/smith/smith_opt_config.h>
 #include <src/smith/caspt2/density_four_task.h>
 #include <src/util/f77.h>
+#include <src/util/math/cas_response.h>
 #include <src/util/math/matrix.h>
 #include <src/util/parallel/mpi_interface.h>
 #include <src/util/parallel/thread_budget.h>
@@ -207,7 +208,7 @@ inline void blas_dgemm(const char* transa, const char* transb,
   const int ilda = static_cast<int>(lda);
   const int ildb = static_cast<int>(ldb);
   const int ildc = static_cast<int>(ldc);
-  ::dgemm_(transa, transb, &im, &in, &ik, &alpha, a, &ilda, b, &ildb, &beta, c, &ildc);
+  cas_response::gemm(transa, transb, im, in, ik, alpha, a, ilda, b, ildb, beta, c, ildc, "density");
 }
 
 inline double blas_ddot(const size_t n, const double* a, const double* b) {

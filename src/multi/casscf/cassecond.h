@@ -38,6 +38,8 @@ class CASSecond : public CASSCF {
     // convergence threshold for micro iteration relative to stepsize
     double thresh_microstep_;
 
+    Matrix run_trans_natorb();
+
     // compute orbital gradient
     std::shared_ptr<RotFile> compute_gradient(std::shared_ptr<const Matrix> cfock, std::shared_ptr<const Matrix> afock, std::shared_ptr<const Matrix> qxr) const;
     // compute exact diagonal Hessian

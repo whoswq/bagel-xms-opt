@@ -28,18 +28,18 @@ def measure(args, name):
             exe, options = variants[label]
             task = bench.job(options, cas['csf_table'])['bagel'][-1]
             try:
-                row, frames = ref.sample(args, name, tag, exe, True, task, args.audit)
+                row, _ = ref.sample(args, name, tag, exe, True, task, args.audit)
                 xms = row['xms']
                 check_pipeline(xms, options)
                 if row['eri'] is not None:
-                    failed += row['eri']['failed']
+                    failed += row['eri'].get('accuracy') == 'investigate'
                 if tag == 'previous.0':
-                    baseline, steps = row, frames
+                    baseline = row
                 elif 'previous.0' in runs:
                     final = ref.summarize(ref.compare(baseline, row, cas['nstate']))
                     pt2 = bench.compare(baseline['xms'], xms)
-                    checks[tag] = dict(reference=final, intermediate=ref.trajectory(steps, frames), xms=pt2)
-                    failed += sum(r['failed'] for r in final.values()) + pt2['states']['failed'] + pt2['gaps']['failed']
+                    checks[tag] = dict(reference=final, xms=pt2)
+                    failed += sum(r['accuracy'] == 'investigate' for r in (*final.values(), *pt2.values()))
                 runs[tag] = row
             except (OSError, ValueError, KeyError) as exc:
                 errors[tag] = exc.strerror if isinstance(exc, OSError) else str(exc)

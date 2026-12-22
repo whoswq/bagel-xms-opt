@@ -26,6 +26,7 @@
 #include <typeinfo>
 #include <src/bagel.h>
 #include <src/global.h>
+#include <src/util/cuda/options.h>
 #ifdef BAGEL_CUDA
 #include <src/scf/hf/cuda/job.h>
 #include <future>
@@ -102,7 +103,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
   shared_ptr<Dimer> dimer;
 
   map<string, shared_ptr<const void>> saved;
-  auto keys = idata->get_child("bagel");
+  auto keys = gpu::resolve_blocks(*idata->get_child("bagel"));
 #ifdef BAGEL_CUDA
   unique_ptr<gpu::RHFJob> gpu_job;
   shared_ptr<const PTree> gpu_options;
@@ -132,7 +133,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
   // timer for each method
   Timer timer(-1);
 
-  shared_ptr<const Matrix> rhf_fock;
+  shared_ptr<const Matrix> rhf_fock, rhf_overlap;
   bool request_fock = false, using_guess = false;
 
   auto dispatch_method_block = [&](shared_ptr<const PTree> itree,
@@ -144,13 +145,33 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     if (title == "active_guess") {
       if (!rhf_fock || !cur_ref || cur_ref->geom() != cur_geom)
         throw runtime_error("active_guess must immediately follow a converged closed-shell RHF");
-      cur_ref = active_guess::generate(*itree, *cur_ref, *rhf_fock);
+      cur_ref = active_guess::generate(*itree, *cur_ref, *rhf_fock, rhf_overlap.get());
       rhf_fock.reset();
+      rhf_overlap.reset();
       using_guess = true;
       return;
     }
     if (using_guess && title != "print" && title != "save_ref") {
-      if (title == "casscf") itree = active_guess::casscf_input(*itree, *cur_ref);
+      if (title == "casscf" || title == "caspt2")
+        itree = active_guess::casscf_input(*itree, *cur_ref);
+      // Only the first method consumes these orbitals. Later entries may
+      // start from a different geometry or an already optimized reference.
+      if (title == "forces" || title == "force" || title == "nacme" || title == "dgrad") {
+        const auto input = itree->get_child("method");
+        if (input->size() == 0) throw runtime_error("active_guess: missing derivative method");
+        const auto first = *input->begin();
+        const auto name = to_lower(first->get<string>("title", ""));
+        if (name == "caspt2" || name == "casscf") {
+          auto methods = make_shared<PTree>();
+          methods->push_back(active_guess::casscf_input(*first, *cur_ref));
+          auto it = input->begin();
+          for (++it; it != input->end(); ++it) methods->push_back(make_shared<PTree>(**it));
+          auto forces = make_shared<PTree>(*itree);
+          forces->erase("method");
+          forces->add_child("method", methods);
+          itree = forces;
+        }
+      }
       using_guess = false;
     }
 
@@ -218,7 +239,8 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
       // RHF may run without a host tensor. Orbital projection and export
       // need no DF data. CASSCF still goes through the normal DF check.
       if (gpu_job && title == "hf") {
-        cur_ref = gpu_job->compute(itree, cur_geom, cur_ref, request_fock ? &rhf_fock : nullptr);
+        cur_ref = gpu_job->compute(itree, cur_geom, cur_ref, request_fock ? &rhf_fock : nullptr,
+                                   request_fock ? &rhf_overlap : nullptr);
         return;
       }
 #endif
@@ -235,6 +257,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
         throw runtime_error("active_guess requires molecular real RHF");
       RHF solver(itree, cur_geom, cur_ref);
       solver.compute(&rhf_fock);
+      rhf_overlap = solver.ao_overlap();
       if (!rhf_fock) throw runtime_error("active_guess: RHF did not converge");
       cur_ref = solver.conv_to_ref();
     } else if (title == "optimize") {
@@ -416,15 +439,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
       dyson->write_molden();
     } else {
       // otherwise, they are considered single point energy calculation
-      auto method = itree;
-#ifdef BAGEL_CUDA
-      if (gpu_options) {
-        auto copy = make_shared<PTree>(*itree);
-        copy->add_child("_gpu", make_shared<PTree>(*gpu_options));
-        method = copy;
-      }
-#endif
-      tie(ignore, cur_ref) = get_energy(title, method, cur_geom, cur_ref);
+      tie(ignore, cur_ref) = get_energy(title, itree, cur_geom, cur_ref);
     }
   };
 

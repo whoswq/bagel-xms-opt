@@ -271,15 +271,6 @@ struct SoSciLbfgsState {
     history.clear();
   }
 
-  void reset_all() {
-    history.clear();
-    last_step.reset();
-    last_grad.reset();
-    prev_coeff.reset();
-    has_prev = false;
-    consecutive_rejects = 0;
-  }
-
   // Transport ALL stored RotFiles into the new post-natural active basis A_new = A_pre * U_nat
   void transport_natorb(const int c, const int a, const int v, const Matrix& u_nat) {
     for (auto& p : history) {

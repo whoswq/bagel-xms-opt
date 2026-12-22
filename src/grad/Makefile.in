@@ -88,6 +88,7 @@ PRE_UNINSTALL = :
 POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
+@BAGEL_CUDA_TRUE@am__append_1 = -DBAGEL_CUDA
 subdir = src/grad
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/ax_boost_base.m4 \
@@ -239,6 +240,8 @@ MPICC = @MPICC@
 MPICXX = @MPICXX@
 NM = @NM@
 NMEDIT = @NMEDIT@
+NVCC = @NVCC@
+NVCCFLAGS = @NVCCFLAGS@
 OBJDUMP = @OBJDUMP@
 OBJEXT = @OBJEXT@
 OTOOL = @OTOOL@
@@ -322,7 +325,7 @@ top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 noinst_LTLIBRARIES = libbagel_grad.la
 libbagel_grad_la_SOURCES = gradeval_base.cc gradeval.cc cphf.cc cpcasscf.cc gradtask.cc force.cc finite.cc hess.cc dkhgrad.cc
-AM_CXXFLAGS = -I$(top_srcdir)
+AM_CXXFLAGS = -I$(top_srcdir) $(am__append_1)
 all: all-am
 
 .SUFFIXES:

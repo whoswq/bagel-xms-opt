@@ -107,7 +107,7 @@ void report(const string& path, const Reference& guess, const Projections& p, co
 } // namespace
 
 shared_ptr<const Reference> active_guess::generate(const PTree& input, const Reference& rhf,
-                                                   const Matrix& fock) {
+                                                   const Matrix& fock, const Matrix* overlap) {
   const auto start = Clock::now();
   if (!rhf.coeff() || rhf.coeffB() || rhf.nact() || rhf.nstate() != 1 || !isfinite(rhf.energy(0)))
     throw runtime_error("active_guess requires a closed-shell RHF reference");
@@ -126,8 +126,10 @@ shared_ptr<const Reference> active_guess::generate(const PTree& input, const Ref
     throw runtime_error("active_guess: invalid RHF coefficients or Fock matrix");
 
   const auto p = project(input,rhf);
+  const auto projected = Clock::now();
   const Matrix f = c % fock * c;
   const auto s = active_guess::select(p,f,occ,ne/2,nact-ne/2,threshold);
+  const auto selected = Clock::now();
   auto rotated = make_shared<Coeff>(c * s.rotation);
   const Matrix fu = f * s.rotation;
   VectorB energies(nmo);
@@ -136,7 +138,8 @@ shared_ptr<const Reference> active_guess::generate(const PTree& input, const Ref
     if (!isfinite(energies[j])) throw runtime_error("active_guess: nonfinite orbital energy");
   }
   const double rotation_error = orthogonality(s.rotation % s.rotation);
-  const double error = orthogonality(*rotated % Overlap(rhf.geom()) * *rotated);
+  const double error = overlap ? orthogonality(*rotated % *overlap * *rotated)
+                               : orthogonality(*rotated % Overlap(rhf.geom()) * *rotated);
   const auto density = c.form_density_rhf(occ);
   const double density_error = (*density - *rotated->form_density_rhf(occ)).norm();
   if (!(rotation_error <= 1.e-12*sqrt(double(nmo))) || !isfinite(error) ||
@@ -146,6 +149,14 @@ shared_ptr<const Reference> active_guess::generate(const PTree& input, const Ref
   auto guess = make_shared<Reference>(rhf.geom(),rhf.hcore(),rotated,closed,nact,nmo-closed-nact,rhf.energy());
   guess->set_occup(rhf.occup());
   guess->set_eig(energies);
+  if (mpi__->rank() == 0) {
+    ostringstream timing;
+    timing << "  AVAS_TIMING backend=cpu projection=" << chrono::duration<double>(projected-start).count()
+           << " select=" << chrono::duration<double>(selected-projected).count()
+           << " rotation_checks=" << chrono::duration<double>(Clock::now()-selected).count()
+           << " reused_overlap=" << bool(overlap);
+    cout << timing.str() << endl;
+  }
   const auto path = input.get<string>("diagnostics","");
   int failed = 0;
   try {

@@ -26,6 +26,7 @@
 #ifndef __SRC_GRAD_CPCASSCF_H
 #define __SRC_GRAD_CPCASSCF_H
 
+#include <cmath>
 #include <string>
 #include <vector>
 #include <src/ci/fci/distfci.h>
@@ -49,6 +50,16 @@ struct ZOrbitalCache;
 struct ZOrbitalWork;
 struct CPCASSCFSharedContext;
 
+constexpr double default_z_threshold = 1.0e-8;
+
+inline double z_threshold(const std::shared_ptr<const PTree>& input) {
+  const double value = input && input->get_child_optional("zthresh")
+      ? input->get<double>("zthresh") : default_z_threshold;
+  if (!(value > 0.) || !std::isfinite(value))
+    throw std::invalid_argument("zthresh must be finite and positive");
+  return value;
+}
+
 struct ZBatchTarget {
   std::shared_ptr<const PairFile<Matrix, Dvec>> grad;
   std::shared_ptr<const Matrix> additional_den;
@@ -60,7 +71,7 @@ struct ZBatchTarget {
   int namd_istate;
   int namd_jstate;
   ZBatchTarget()
-      : native_ctx(nullptr), project_all(false), thresh(1.0e-8), maxiter(100),
+      : native_ctx(nullptr), project_all(false), thresh(default_z_threshold), maxiter(100),
         namd_istate(-1), namd_jstate(-1) {}
 };
 
@@ -95,6 +106,7 @@ class ZResponseDensity {
   public:
     ZResponseDensity(std::shared_ptr<const Dvec> reference, std::shared_ptr<const Determinants> det,
                      const std::vector<double>& weights);
+    const std::vector<std::shared_ptr<const Matrix>>& reference_pairs() const { return reference_pairs_; }
     std::tuple<std::shared_ptr<RDM<1>>,std::shared_ptr<RDM<2>>> compute(const Dvec& trial) const;
     bool supports_trial_sigma(const Dvec& trial) const;
     std::tuple<std::shared_ptr<RDM<1>>,std::shared_ptr<RDM<2>>> compute_profiled(

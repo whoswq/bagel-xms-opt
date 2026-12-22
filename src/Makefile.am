@@ -18,7 +18,7 @@ TestSuite_LDADD = libbagel.la $(INTLIBS)
 
 # CUDA objects exchange plain descriptors and buffer pointers through host
 # entry points. No device link step or CUDA headers in the CPU ABI.
-cuda_common = util/cuda/runtime.cuh integral/cuda/integrals.cuh
+cuda_common = util/cuda/runtime.cuh util/cuda/resources.h integral/cuda/integrals.cuh
 cuda_basis = util/constants.h integral/cuda/basis.h integral/cuda/device_basis.cuh
 cuda_ozaki = gpu/ozaki2.cuh gpu/packed_encode.cuh gpu/cas_fast_encode.cuh gpu/cas_crt13.cuh gpu/int8_mma.cuh
 cuda_df = df/cuda/df_jk.h df/cuda/resident_df.h df/cuda/cas_lease.h df/cuda/metric.cuh \
@@ -42,39 +42,41 @@ if BAGEL_CUDA
 AM_CXXFLAGS += -DBAGEL_CUDA
 libbagel_la_LIBADD += libbagel_cuda.a
 cuda_objects = cuda_integrals.o cuda_df.o cuda_scf.o cuda_backend.o cuda_ci.o cuda_nevpt2.o cuda_nevpt2_gram.o \
-  cuda_caspt2.o cuda_caspt2_residual.o cuda_caspt2_denominator.o cuda_caspt2_k2ext.o cuda_caspt2_fock.o cuda_caspt2_rdm.o
+  cuda_caspt2.o cuda_caspt2_residual.o cuda_caspt2_denominator.o cuda_caspt2_k2ext.o cuda_caspt2_fock.o cuda_caspt2_rdm.o cuda_response.o
 cuda_compile = $(NVCC) -O3 -Xcompiler=-fPIC -I$(top_srcdir) -I. $(NVCCFLAGS)
 
 libbagel_cuda.a: $(cuda_objects)
 	$(AR) rcs $@ $^
 
+cuda_response.o: $(srcdir)/grad/cas_response.cu grad/cas_shells.h util/math/cas_response.h util/cuda/runtime.cuh util/cuda/resources.h
+	$(cuda_compile) --default-stream per-thread -c $< -o $@
 cuda_integrals.o: $(srcdir)/integral/cuda/integrals.cu $(cuda_common) $(cuda_basis) integral/cuda/rys.cuh rys_tables.inc
 	$(cuda_compile) -c $< -o $@
 cuda_df.o: $(srcdir)/df/cuda/df_jk.cu $(cuda_common) $(cuda_basis) $(cuda_df) $(cuda_ozaki)
 	$(cuda_compile) -c $< -o $@
-cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h util/cuda/runtime.cuh \
+cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h util/cuda/runtime.cuh util/cuda/resources.h \
   df/cuda/df_jk.h df/cuda/storage.h integral/cuda/basis.h
 	$(cuda_compile) -c $< -o $@
-cuda_caspt2.o: $(srcdir)/smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/device.h smith/caspt2/cuda/subspace.h util/cuda/runtime.cuh
+cuda_caspt2.o: $(srcdir)/smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/device.h smith/caspt2/cuda/subspace.h util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
 cuda_caspt2_residual.o: $(srcdir)/smith/caspt2/cuda/residual.cu smith/caspt2/cuda/residual.h smith/caspt2/cuda/subspace.h \
-  smith/caspt2/cuda/schur.cuh smith/caspt2/cuda/pairs.cuh smith/caspt2/cuda/triples.cuh util/cuda/runtime.cuh
+  smith/caspt2/cuda/schur.cuh smith/caspt2/cuda/pairs.cuh smith/caspt2/cuda/triples.cuh util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
-cuda_caspt2_denominator.o: $(srcdir)/smith/caspt2/cuda/denominator.cu smith/caspt2/cuda/denominator.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh
+cuda_caspt2_denominator.o: $(srcdir)/smith/caspt2/cuda/denominator.cu smith/caspt2/cuda/denominator.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
-cuda_caspt2_fock.o: $(srcdir)/smith/caspt2/cuda/fock.cu smith/caspt2/cuda/fock.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh
+cuda_caspt2_fock.o: $(srcdir)/smith/caspt2/cuda/fock.cu smith/caspt2/cuda/fock.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
-cuda_caspt2_k2ext.o: $(srcdir)/smith/caspt2/cuda/k2ext.cu smith/caspt2/cuda/k2ext.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh \
+cuda_caspt2_k2ext.o: $(srcdir)/smith/caspt2/cuda/k2ext.cu smith/caspt2/cuda/k2ext.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh util/cuda/resources.h \
   pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/external.h
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
-cuda_caspt2_rdm.o: $(srcdir)/smith/caspt2/cuda/rdm.cu smith/caspt2/cuda/rdm.h smith/caspt2/cuda/device.h $(cuda_csf) util/cuda/runtime.cuh
+cuda_caspt2_rdm.o: $(srcdir)/smith/caspt2/cuda/rdm.cu smith/caspt2/cuda/rdm.h smith/caspt2/cuda/device.h $(cuda_csf) util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) -c $< -o $@
-cuda_nevpt2_gram.o: $(srcdir)/pt2/nevpt2/cuda/gram.cu pt2/nevpt2/cuda/gram.h $(cuda_csf) util/cuda/runtime.cuh \
+cuda_nevpt2_gram.o: $(srcdir)/pt2/nevpt2/cuda/gram.cu pt2/nevpt2/cuda/gram.h $(cuda_csf) util/cuda/runtime.cuh util/cuda/resources.h \
   pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/external.h
 	$(cuda_compile) -c $< -o $@
-cuda_nevpt2.o: $(srcdir)/pt2/nevpt2/cuda/external.cu pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/external.h util/cuda/runtime.cuh
+cuda_nevpt2.o: $(srcdir)/pt2/nevpt2/cuda/external.cu pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/external.h util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) -c $< -o $@
-cuda_ci.o: $(srcdir)/$(cas_cuda)/ci/ci.cu util/cuda/runtime.cuh $(cuda_ci)
+cuda_ci.o: $(srcdir)/$(cas_cuda)/ci/ci.cu util/cuda/runtime.cuh util/cuda/resources.h $(cuda_ci)
 	$(cuda_compile) -c $< -o $@
 cuda_backend.o: $(srcdir)/$(cas_cuda)/casscf.cu $(cuda_common) $(cuda_ozaki) $(cuda_cas)
 	$(cuda_compile) -c $< -o $@
@@ -86,12 +88,12 @@ rys_tables.inc: $(srcdir)/integral/cuda/tables.py integral/rys/_eriroot_1.cc int
 CLEANFILES = $(cuda_objects) libbagel_cuda.a rys_tables.inc rys_tables.inc.tmp
 endif
 
-EXTRA_DIST = smith/caspt2/cuda/fock.cu smith/caspt2/cuda/fock.h \
+EXTRA_DIST = grad/cas_response.cu grad/cas_shells.h util/math/cas_response.h smith/caspt2/cuda/fock.cu smith/caspt2/cuda/fock.h \
   smith/caspt2/cuda/k2ext.cu smith/caspt2/cuda/k2ext.h \
   smith/caspt2/cuda/denominator.cu smith/caspt2/cuda/denominator.h \
   smith/caspt2/cuda/residual.cu smith/caspt2/cuda/residual.h smith/caspt2/cuda/device.h \
   smith/caspt2/cuda/schur.cuh smith/caspt2/cuda/pairs.cuh smith/caspt2/cuda/triples.cuh \
-  smith/caspt2/resident_layout.h smith/caspt2/resident_solver.h \
+  smith/caspt2/resident_layout.h smith/caspt2/resident_solver.h smith/caspt2/ci_projection.h \
   smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/subspace.h \
   smith/caspt2/cuda/rdm.cu smith/caspt2/cuda/rdm.h pt2/cuda/csf.h pt2/cuda/csf_pairs.cuh \
   casopt/pt2_handoff.h pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/gram.cu pt2/nevpt2/cuda/gram.h \
@@ -100,4 +102,4 @@ EXTRA_DIST = smith/caspt2/cuda/fock.cu smith/caspt2/cuda/fock.h \
   $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) $(cuda_cas) \
   $(cuda_ci) $(cas_cuda)/ci/ci.cu $(cas_cuda)/casscf.cu df/cuda/df_jk.cu integral/cuda/integrals.cu integral/cuda/rys.cuh \
   integral/cuda/tables.py df/deferred_df.h scf/hf/cuda/resident.cu scf/hf/cuda/resident.h \
-  $(cas_cuda)/options.h $(cas_cuda)/README.md casopt/orbital_extrapolation.h
+  $(cas_cuda)/options.h util/cuda/options.h casopt/orbital_extrapolation.h

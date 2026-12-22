@@ -41,6 +41,7 @@
 #endif
 
 #include <src/smith/denom.h>
+#include <src/util/math/cas_response.h>
 #include <src/smith/indexrange.h>
 #include <src/smith/multitensor.h>
 #include <src/smith/orthogonal.h>
@@ -272,7 +273,8 @@ class OrthogonalResidualContext {
     const int ldai = static_cast<int>(lda);
     const int ldbi = static_cast<int>(ldb);
     const int ldci = static_cast<int>(ldc);
-    ::dgemm_(ta, tb, &mi, &ni, &ki, &alpha, A, &ldai, B, &ldbi, &beta, C, &ldci);
+    cas_response::gemm(ta, tb, mi, ni, ki, alpha, A, ldai, B, ldbi, beta, C, ldci,
+                       cas_response::Adjoint::phase());
   }
 
   // The active coupling uses (mu,u,g,i,a). Put the virtual index next to mu
@@ -860,7 +862,8 @@ class OrthogonalResidualContext {
             const IndexRange& virt,
             const double e0loc,
             const double shift2,
-            const double fock_tol = 1.0e-11) {
+            const double fock_tol = 1.0e-11,
+            const double v2_offdiag = 0.) {
     ready_ = false;
     istate_ = istate;
     if (mpi__->size() != 1) return false;
@@ -894,20 +897,26 @@ class OrthogonalResidualContext {
       std::vector<double> fcc, fvv;
       unpack_mat2(f1, closed, closed, fcc);
       unpack_mat2(f1, virt, virt, fvv);
-      double max_err = 0.0;
+      double max_err = 0.0, max_off = 0.;
       for (size_t j = 0; j < nc_; ++j) {
         for (size_t i = 0; i < nc_; ++i) {
           const double target = (i == j) ? eig_c_[i] : 0.0;
-          max_err = std::max(max_err, std::abs(fcc[i + nc_ * j] - target));
+          const double diff = std::abs(fcc[i + nc_ * j] - target);
+          if (!std::isfinite(diff)) return false;
+          if (i == j) max_err = std::max(max_err, diff);
+          else max_off = std::max(max_off, diff);
         }
       }
       for (size_t j = 0; j < nv_; ++j) {
         for (size_t i = 0; i < nv_; ++i) {
           const double target = (i == j) ? eig_v_[i] : 0.0;
-          max_err = std::max(max_err, std::abs(fvv[i + nv_ * j] - target));
+          const double diff = std::abs(fvv[i + nv_ * j] - target);
+          if (!std::isfinite(diff)) return false;
+          if (i == j) max_err = std::max(max_err, diff);
+          else max_off = std::max(max_off, diff);
         }
       }
-      if (!std::isfinite(max_err) || max_err > fock_tol)
+      if (max_err > fock_tol || max_off > std::max(v2_offdiag, fock_tol))
         return false;
     }
 

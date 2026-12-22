@@ -45,7 +45,7 @@ def combined():
 #include "paths.h"
 #include <cstdlib>
 ''' + main
-    begin = main.index('  if (est>free ||')
+    begin = main.index('  if (est>available)')
     end = main.index('#else', begin)
     return main[:begin] + r'''  const size_t links=offsets[size_t(rows)*n*(n+1)/2];
   size_t limit=SIZE_MAX;
@@ -56,6 +56,7 @@ def combined():
     limit=std::stoull(input)<<20;
   }
   const size_t live=device_traffic().live;
+  const size_t cap=live+available;
   const size_t room=choice::available(free,cap,live,config,limit);
   cudaDeviceProp hw{};
   int device;

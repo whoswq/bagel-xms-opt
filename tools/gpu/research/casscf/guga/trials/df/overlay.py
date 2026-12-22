@@ -7,23 +7,25 @@ from overlay import CUDA, replace_once
 
 
 def transform(code):
-    marker = '  const size_t cap=size_t(total*fraction);'
-    return '#include "trials/df/limits.h"\n'+replace_once(code, marker, r'''  const size_t cap=df_trial::cap(size_t(total*fraction));
+    marker = '  const size_t available=MemoryBudget{free,total}.remaining(fraction,device_traffic().live);'
+    return '#include "trials/df/limits.h"\n'+replace_once(code, marker, r'''  const size_t live=device_traffic().live;
+  const size_t cap=df_trial::cap(live+MemoryBudget{free,total}.remaining(fraction,live));
+  const size_t available=cap>live ? cap-live : 0;
   const size_t extra=2*size_t(rows)*(n*(n+1)/2)*sizeof(double);
   const size_t df=SIZE_MAX-config.matrix_budget(SIZE_MAX);
-  const size_t live=device_traffic().live;
   std::printf("  CI_DF_BUDGET cap=%zu live=%zu free=%zu ci=%zu df=%zu cache=%zu claim=%zu\n",
               cap,live,free,est,df,extra,df_trial::amount("BAGEL_TRIAL_CI_MIB"));
-  if (est>free || est>cap || live>cap-est)
+  if (est>available)
     throw runtime_error("Diagnostic budget cannot hold the base CI solve");''')
 
 
 def backend():
     text = (CUDA / 'casscf.cu').read_text()
     impl = (CUDA / 'resident.cuh').read_text()
-    impl = replace_once(impl, 'const size_t cap=size_t(fraction*std::min(total,free+held));',
-                        'const size_t cap=df_trial::cap(size_t(fraction*std::min(total,free+held)));')
-    impl = replace_once(impl, '    const auto layout=plan::resident_layout(n,q,c,a,budget,use_ozaki);',
+    impl = replace_once(impl, 'const size_t budget=MemoryBudget{free,total}.remaining(fraction,held)/sizeof(double);',
+                        '''const size_t ceiling=df_trial::cap(held+MemoryBudget{free,total}.remaining(fraction,held));
+    const size_t budget=ceiling>held ? (ceiling-held)/sizeof(double) : 0;''')
+    impl = replace_once(impl, '    auto layout=plan::resident_layout(n,q,c,a,budget,use_ozaki);',
                        r'''    const size_t claim=df_trial::amount("BAGEL_TRIAL_CI_MIB")/sizeof(double);
     // Restrict only the speculative DF panel. Do not take the same
     // reservation twice from allocations made after the CI setup.

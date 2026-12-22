@@ -2,6 +2,7 @@
 #include <src/smith/caspt2/cuda/denominator.h>
 #include <src/smith/caspt2/cuda/device.h>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <cmath>
 #include <climits>
 #if defined(BAGEL_CUSOLVER) && __has_include(<cusolverDn.h>)
@@ -68,7 +69,7 @@ struct Caspt2Denom::Storage {
     check(cublasSetStream(blas.h,cudaStreamPerThread));
     size_t avail,total;
     check(cudaMemGetInfo(&avail,&total));
-    const size_t budget=std::min(limit ? limit : avail,avail-avail/5);
+    const size_t budget=MemoryBudget{avail,total}.available(0.8,limit);
     const size_t nn=size_t(n)*n;
     const size_t fixed=(verify ? 5 : 4)*nn+n;
     if (fixed>=budget/sizeof(double)) throw runtime_error("budget");

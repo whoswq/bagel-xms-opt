@@ -15,8 +15,8 @@ import re
 
 
 ROOT = Path(__file__).resolve().parents[4]
-GEOMETRIES = ROOT / "tools/gpu/research/casscf/stable/inputs"
-SETUP = ROOT / "papers/df-rhf-precision/reproduce/inputs/setup.json"
+GEOMETRIES = ROOT / "examples/gpu"
+
 CASES = {"ox": "ox", "oxdz": "ox", "nap": "naphthalene", "napdz": "naphthalene", "tpe": "tpe"}
 BOHR = 0.52917721067  # src/util/constants.h, in angstrom
 # Keep the export limited to diagnostic fields, independent of host banners.
@@ -31,11 +31,11 @@ FIELDS = {
 }
 
 
-def inputs():
-    setup = json.loads(SETUP.read_text())
+def inputs(setup_path):
+    setup = json.loads(setup_path.read_text())
     data = {}
     for case, name in CASES.items():
-        molecule = json.loads((GEOMETRIES / (name + ".json")).read_text())["bagel"][0]
+        molecule = json.loads((GEOMETRIES / name / "input.json").read_text())["bagel"][0]
         del molecule["gpu"]
         if case == "oxdz":
             molecule.update(basis="cc-pvdz", df_basis="cc-pvdz-jkfit")
@@ -213,8 +213,8 @@ def parse(key, text, document, threads):
                 orbital_moduli=resident.get("orbital_moduli"))
 
 
-def collect(workdir):
-    documents = inputs()
+def collect(workdir, setup_path):
+    documents = inputs(setup_path)
     actual = {f.stem: json.loads(f.read_text()) for f in (workdir / "inputs").glob("*.json")}
     check(actual.keys() == documents.keys(), "missing or unexpected input files")
     for key, expected in documents.items():
@@ -239,6 +239,7 @@ def collect(workdir):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--setup", required=True, type=Path, help="Archived reproduce/inputs/setup.json")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("inputs").add_argument("new_dir", type=Path)
     collector = sub.add_parser("collect")
@@ -247,7 +248,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.action == "inputs":
         args.new_dir.mkdir()
-        for key, data in inputs().items():
+        for key, data in inputs(args.setup).items():
             (args.new_dir / (key + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     else:
-        args.output_json.write_text(json.dumps(collect(args.workdir), indent=2, allow_nan=False) + "\n")
+        args.output_json.write_text(json.dumps(collect(args.workdir, args.setup), indent=2, allow_nan=False) + "\n")

@@ -68,7 +68,7 @@ struct Event {
 // with B untransposed, alpha=1, beta=0 or 1. The handle uses the default
 // stream and host scalars. Budget excludes the caller's permanent buffers.
 class Route {
-  int mode_;
+  int mode_, moduli_;
   size_t budget_;
   Buffer<unsigned char> work_;
 #ifdef BAGEL_GEMMUL8
@@ -117,7 +117,8 @@ class Route {
 
 public:
   Nevpt2GemmStats stats;
-  Route(int mode,size_t scratch_bytes):mode_(mode),budget_(scratch_bytes) {
+  Route(int mode,size_t scratch_bytes,int moduli=18):mode_(mode),moduli_(moduli),budget_(scratch_bytes) {
+    if (moduli<12 || moduli>20) throw runtime_error("invalid NEVPT2 modulus count");
     if (mode<0 || mode>2) throw runtime_error("invalid NEVPT2 Ozaki mode");
 #ifdef BAGEL_GEMMUL8
     if (mode && scratch_bytes) {
@@ -173,7 +174,7 @@ public:
     // The trial output lives after it and can be recycled for other shapes.
     auto candidate=[&](void* work,double* out,bool loaded) {
       return gemmul8::gemm<double>(h,op,CUBLAS_OP_N,m,n,k,&one,a,lda,b,k,&beta,
-                                   out,m,18,true,work,nullptr,nullptr,true,false,loaded,false);
+                                   out,m,moduli_,true,work,nullptr,nullptr,true,false,loaded,false);
     };
     const double query=candidate(nullptr,c,false).at(0);
     const size_t tail=detail::validation_bytes+(trial ? count*sizeof(double) : 0);

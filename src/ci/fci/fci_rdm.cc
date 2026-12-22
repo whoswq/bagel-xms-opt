@@ -820,9 +820,11 @@ ProjectedFCI::nevpt2_gram(int state, const RDM<2>& rdm2, const Matrix& eri,
         csf.transposed=singles_t.data();
       }
       gpu::GramStats stats{};
+      const int device=options->get<int>("nevpt2_opt.device",options->get<int>("_gpu.device",0));
+      const int moduli=options->get<int>("nevpt2_opt.ozaki_moduli",18);
       const size_t bytes=gpu::nevpt2_gram(n,rows,int(tile),table ? singles.data() : det_singles->data(),
           eri.data(),width>p ? reverse.data() : nullptr,produce,limit,gram3.data(),gram->data(),
-          csf.transposed ? &csf : nullptr,&stats,ozaki);
+          csf.transposed ? &csf : nullptr,&stats,ozaki,device,moduli);
       on_device=true;
       if (profile) cout << "NEVPT2_CUDA_GRAM bytes=" << bytes << " seconds="
                         << std::chrono::duration<double>(std::chrono::steady_clock::now()-gram_start).count()
@@ -831,6 +833,7 @@ ProjectedFCI::nevpt2_gram(int state, const RDM<2>& rdm2, const Matrix& eri,
                         << " ozaki=" << stats.gemm.ozaki_calls << " fp64=" << stats.gemm.fp64_calls
                         << " probes=" << stats.gemm.ozaki_probes << " rejected=" << stats.gemm.ozaki_rejected
                         << " abs_fallback=" << stats.gemm.ozaki_abs_fallback
+                        << " device=" << device << " moduli=" << (stats.gemm.ozaki_calls ? moduli : 0)
                         << " err_e15=" << 1.e15*stats.gemm.ozaki_error
                         << " ratio=" << stats.gemm.ozaki_ratio << endl;
     } catch (const runtime_error& e) {

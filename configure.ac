@@ -155,13 +155,15 @@ AS_IF([test "x$enable_cuda" = xyes], [
     AS_IF([test ! -f "$with_gemmul8/include/gemmul8.hpp" || test ! -f "$with_gemmul8/lib/libgemmul8.a"],
           [AC_MSG_ERROR([expected GEMMul8 headers and lib/libgemmul8.a under --with-gemmul8=DIR])])
     gemmul8_root=`cd "$with_gemmul8" && pwd`
+    AC_DEFINE([BAGEL_HAS_GEMMUL8], [1], [GEMMul8 available to CUDA kernels])
     NVCCFLAGS="-std=c++20 -DBAGEL_GEMMUL8 -I$gemmul8_root/include $NVCCFLAGS"
     LIBS="$gemmul8_root/lib/libgemmul8.a -lcublasLt $LIBS"
-    AC_CHECK_LIB([cusolver], [cusolverDnDsyevd], [
-      NVCCFLAGS="-DBAGEL_CUSOLVER $NVCCFLAGS"
-      LIBS="-lcusolver $LIBS"
-    ], [AC_MSG_WARN([cuSOLVER unavailable, disabling gpu.resident_scf])])
-  ], [NVCCFLAGS="-std=c++14 $NVCCFLAGS"])
+  ], [NVCCFLAGS="-std=c++17 $NVCCFLAGS"])
+  AC_CHECK_LIB([cusolver], [cusolverDnDsyevd], [
+    AC_DEFINE([BAGEL_HAS_CUSOLVER], [1], [cuSOLVER available to CUDA kernels])
+    NVCCFLAGS="-DBAGEL_CUSOLVER $NVCCFLAGS"
+    LIBS="-lcusolver $LIBS"
+  ], [AC_MSG_WARN([cuSOLVER unavailable, disabling gpu.resident_scf])])
 ])
 AC_CONFIG_FILES([Makefile
                  src/Makefile

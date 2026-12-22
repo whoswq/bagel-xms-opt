@@ -25,7 +25,7 @@ def streamed():
     # Leave two GiB for short-lived graph, response, DF and library buffers.
     # Reserve all Davidson vectors, both U maps and host-visible outputs.
     begin = code.index('  // The implicit diagonal caches')
-    end = code.index('  const size_t cap=size_t(total*fraction);', begin)
+    end = code.index('  const size_t available=MemoryBudget', begin)
     code = code[:begin] + '''  if (n>14 || rows>(1<<22) || states>3 || ex.nnz>UINT_MAX) return {};
   const size_t p=n*(n+1)/2,m=rows,d=ndet,s=states;
   const size_t graph=4*(m*p+1)+5*ex.nnz+(p-n+9)*m+(1u<<20);

@@ -83,6 +83,10 @@ void SpinFreeMethod<DataType>::update_amplitude(shared_ptr<MultiTensor_<DataType
     // not the best structure, but I am assuming that this does not take too much time...
     for (int jst = 0; jst != nst; ++jst) {
       if (!t->at(jst) || !r->at(ist)) continue;
+      // MRCI keeps all reference sectors even with a state-specific
+      // preconditioner. Independent SS-SR eigenbases do not share a
+      // mode index. Only MS-MR admits back-transformation across states.
+      if (info_->method() == "mrci" && info_->sssr() && ist != jst) continue;
 
       {
       const ViewType ishalf = denom_->shalf("xx", ist);

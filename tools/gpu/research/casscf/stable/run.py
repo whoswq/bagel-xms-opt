@@ -10,22 +10,12 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
-from settings import CASES, file_record, job, write
+from settings import CASES, DPP16, OPT_IN_CASES, file_record, job, write
 
 
 def environment(device):
-    threads = len(os.sched_getaffinity(0))
-    env = {
-        k: v for k, v in os.environ.items()
-        if not k.startswith(('BAGEL_CAS_', 'BAGEL_CUDA_SIGMA_', 'BAGEL_PROBE_'))
-    }
-    env.update(
-        CUDA_VISIBLE_DEVICES=device, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads),
-        OMP_PLACES='cores', OMP_PROC_BIND='close', OMP_DYNAMIC='FALSE', MKL_DYNAMIC='FALSE',
-        OMP_STACKSIZE='1G', OMP_MAX_ACTIVE_LEVELS='2', OMP_WAIT_POLICY='PASSIVE', KMP_BLOCKTIME='0',
-        I_MPI_FABRICS='shm', I_MPI_PIN='0', OPENBLAS_NUM_THREADS='1',
-    )
-    return env
+    from tools.gpu.bench.environment import settings
+    return settings(len(os.sched_getaffinity(0)), device)
 
 
 def launch(exe, spec, root, name, gpu, lock, metadata, env):
@@ -54,13 +44,36 @@ def launch(exe, spec, root, name, gpu, lock, metadata, env):
     return True
 
 
+def run_dpp16(args, cpus, parser):
+    """One explicitly requested, single-card GUGA run, without a BGCSF01 table."""
+    profile = OPT_IN_CASES['dpp16']
+    if (args.cases != ['dpp16'] or args.tables is not None or args.backend not in (None, 'gpu')
+            or args.repeat not in (None, profile.repeats) or args.orbital_extrapolation or args.wide_probe):
+        parser.error('Run dpp16 alone: CUDA_BUILD NEW_DIRECTORY --cases dpp16 (one GPU run, no tables)')
+    if len(cpus) != profile.threads:
+        parser.error(f'Pin {profile.threads} CPU cores for dpp16 with taskset')
+    build = args.probe.resolve(strict=True)
+    if not (build / 'src/Makefile').is_file():
+        parser.error('dpp16 requires a configured CUDA build directory')
+    lock = args.lock or Path(os.environ.get('BAGEL_WORK', '.')) / f'.gpu{args.device}.lock'
+    env = environment(args.device)
+    env.update(GUGA_PERSIST='1', GUGA_TRIAL_FP32='1', GUGA_TRIAL_PASSES='2',
+               GUGA_REUSE_TAIL='1', GUGA_SAVE_EVERY='10', GUGA_TRANSFER_PCT='45')
+    return subprocess.run(['bash', DPP16 / 'full.sh', build, args.output, lock,
+                           ','.join(map(str, cpus)), '48000000000'], env=env).returncode
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('probe', type=Path)
-    ap.add_argument('tables', type=Path)
+    ap.add_argument('probe', type=Path, help='Probe executable, or CUDA build directory for dpp16')
+    ap.add_argument('tables', type=Path, nargs='?', help='CSF table directory, omitted for dpp16')
     ap.add_argument('output', type=Path)
-    ap.add_argument('--cases', choices=CASES, nargs='+')
-    ap.add_argument('--backend', choices=['cpu', 'gpu', 'both'], default='both')
+    ap.add_argument('--wide-probe', type=Path,
+                    help='GPU executable with per-root CI workspace, required for wide GPU cases')
+    ap.add_argument('--cases', choices=(*CASES, *OPT_IN_CASES), nargs='+',
+                    help='Defaults to standard cases matching CPU affinity. Long dpp16 runs only when named alone.')
+    ap.add_argument('--backend', choices=['cpu', 'gpu', 'both'],
+                    help='Default: both where available. GPU-only cases skip the CPU phase.')
     ap.add_argument('--repeat', type=int, help='Number of GPU samples to add per case')
     ap.add_argument('--device', default='0')
     ap.add_argument('--lock', type=Path)
@@ -68,14 +81,34 @@ def main():
                     help='Enable guarded extrapolation on every backend launched here')
     args = ap.parse_args()
     cpus = sorted(os.sched_getaffinity(0))
-    names = args.cases or [k for k, p in CASES.items() if len(cpus) == p.threads]
+    names = args.cases or [k for k, p in CASES.items() if not p.gpu_only and len(cpus) == p.threads]
     if not names or len(set(names)) != len(names):
         ap.error('Select unique --cases or use taskset to pin 4 or 8 CPU cores')
     if args.repeat is not None and args.repeat < 1 or not args.device.isdecimal():
         ap.error('Use one device index and positive repetition count')
+    if OPT_IN_CASES.keys() & set(names):
+        return run_dpp16(args, cpus, ap)
+    if args.tables is None:
+        ap.error('The standard suite requires PROBE TABLES OUTPUT')
+    args.backend = args.backend or 'both'
+    cpu_names = [name for name in names if not CASES[name].gpu_only]
+    if args.backend == 'cpu' and not cpu_names:
+        ap.error(f'Only GPU runs are supported for {", ".join(names)}')
     exe = args.probe.resolve(strict=True)
+    gpu_probes = dict.fromkeys(names, exe)
+    # Resolve the per-root build and its CSF tables before starting any job.
+    # A regular probe may fall back to an expensive host CI on the first macro.
+    wide = [name for name in names if CASES[name].wide_ci and args.backend != 'cpu']
+    if wide:
+        if not args.wide_probe or not args.wide_probe.is_file() or not os.access(args.wide_probe, os.X_OK):
+            ap.error(f'GPU runs for {", ".join(wide)} require an executable --wide-probe PATH')
+        wide_exe = args.wide_probe.resolve(strict=True)
+        for name in wide:
+            job(name, True, args.tables, args.orbital_extrapolation)
+            gpu_probes[name] = wide_exe
+    binaries = {path: file_record(path) for path in {exe, *gpu_probes.values()}}
     lock = args.lock or Path(f'.gpu{args.device}.lock')
-    metadata = dict(binary=file_record(exe), cpus=cpus, platform=platform.system(), machine=platform.machine())
+    metadata = dict(cpus=cpus, platform=platform.system(), machine=platform.machine())
     args.output.mkdir(parents=True, exist_ok=True)
     ok = True
     for gpu in (False, True):
@@ -88,18 +121,21 @@ def main():
             metadata['gpu'] = subprocess.check_output(
                 ['nvidia-smi', '-i', args.device, '--query-gpu=name,uuid,driver_version,memory.total',
                  '--format=csv,noheader'], text=True).strip()
-        for name in names:
+        for name in names if gpu else cpu_names:
             if not gpu and args.backend == 'both' and (args.output / f'{name}-cpu').exists():
                 continue
             spec = job(name, gpu, args.tables, args.orbital_extrapolation)
-            metadata['table'] = file_record(Path(spec['bagel'][-1]['csf_table']))
+            binary = gpu_probes[name] if gpu else exe
+            record = dict(metadata, binary=binaries[binary], table=file_record(Path(spec['bagel'][-1]['csf_table'])))
             count = (args.repeat or CASES[name].repeats) if gpu else 1
             for _ in range(count):
-                ok &= launch(exe, spec, args.output, name, gpu, lock, metadata, env)
-    if file_record(exe) != metadata['binary']:
+                ok &= launch(binary, spec, args.output, name, gpu, lock, record, env)
+    if any(file_record(path) != record for path, record in binaries.items()):
         raise ValueError('Executable changed during the benchmark')
     return int(not ok)
 
 
 if __name__ == '__main__':
+    from tools.gpu.bench.compat import forward
+    forward('casscf')
     sys.exit(main())

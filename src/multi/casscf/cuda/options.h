@@ -25,6 +25,7 @@ struct CasGpuOptions {
   bool ozaki2 = false, csf = true, ci_spectrum = true, schur_block = true;
   bool adaptive = false, trial_fp32 = false, cumulative_recovery = false;
   bool adaptive_davidson = false, adaptive_schur = false;
+  bool strict_fp64 = false;
 
   template<class Tree>
   static CasGpuOptions parse(const Tree& input) {
@@ -43,6 +44,14 @@ struct CasGpuOptions {
     opt.adaptive_schur = cas_option(input, "adaptive_schur", opt.adaptive);
     opt.trial_fp32 = cas_option(input, "trial_fp32", false) && !opt.adaptive;
     opt.cumulative_recovery = cas_option(input, "cumulative_recovery", false);
+    const auto precision = cas_option(input, "precision", std::string("fast"));
+    if (precision != "fast" && precision != "fp64")
+      throw std::invalid_argument("CASSCF GPU precision must be fast or fp64");
+    opt.strict_fp64 = precision == "fp64";
+    if (opt.strict_fp64) {
+      opt.ozaki2 = opt.adaptive = opt.trial_fp32 = false;
+      opt.adaptive_davidson = opt.adaptive_schur = false;
+    }
     return opt;
   }
 };

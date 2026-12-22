@@ -26,6 +26,7 @@
 #ifdef COMPILE_SMITH
 
 #include <src/smith/caspt2/MSCASPT2.h>
+#include <src/smith/caspt2/ci_projection.h>
 #include <src/smith/caspt2/fast_density_deci.h>
 #include <src/smith/smith_opt_config.h>
 #include <src/ci/fci/ci_deriv_pairs.h>
@@ -34,11 +35,13 @@
 #include <src/ci/fci/native_csf/csf_ci_kernel.h>
 #include <src/util/parallel/thread_budget.h>
 #include <algorithm>
+#include <cstdio>
 #include <cstdint>
 #include <exception>
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <vector>
 #ifdef _OPENMP
 #include <omp.h>
@@ -47,6 +50,77 @@
 using namespace std;
 using namespace bagel;
 using namespace bagel::SMITH;
+
+namespace bagel { namespace SMITH {
+
+struct CIProjectionCache {
+  using Panels = std::pair<std::shared_ptr<Matrix>, std::shared_ptr<Matrix>>;
+  struct Entry {
+    Panels panels;
+    // Unregister before releasing the host storage, including during unwinding.
+    cas_response::Immutable d2, d3f;
+    explicit Entry(const Panels& p) : panels(p),
+        d2(p.first->data(), p.first->size()), d3f(p.second->data(), p.second->size()) {}
+  };
+  std::shared_ptr<const Dvec> ci;
+  std::shared_ptr<const Matrix> fock;
+  bool folded = false;
+  std::vector<std::unique_ptr<Entry>> states;
+  size_t built = 0, hits = 0, bytes = 0;
+  const char* reason = nullptr;
+
+  bool prepare(const std::shared_ptr<const Dvec>& c, const std::shared_ptr<const Matrix>& f,
+               bool fold, size_t ndet, size_t p, size_t nstates, size_t ijmax) {
+    if (!cas_response::enabled()) return false;
+    if (reason)
+      return !states.empty() && ci == c && fock == f && folded == fold && states.size() == nstates;
+
+    reason = "size";
+    const size_t limit = std::numeric_limits<int>::max();
+    if (!ndet || !p || !nstates || ndet > limit || p > limit || nstates > limit/(p+1)) return false;
+    const size_t pairs = p*(p+1)/2, rhs = nstates*(p+1);
+    if (pairs > limit || !cas_response::eligible(ndet, rhs, pairs)) return false;
+    // Never turn a slabbed calculation into a fully resident calculation.
+    // Count both matrices of every state against the CI element budget.
+    reason = "host_budget";
+    if (ndet > ijmax/2/nstates/pairs) return false;
+    const size_t words = 2*nstates*ndet*pairs;
+    const auto& cfg = smith_opt::active_config();
+    const size_t available = smith_opt::state_memory_budget_bytes(
+        cfg, smith_opt::StateMemoryPhase::CIContract);
+    if (words > available/sizeof(double)/4) return false;
+    // Allow one full GEMM scratch allocation in addition to all resident inputs.
+    reason = "device_budget";
+    if (!cas_response::fits(words + ndet*pairs + (pairs+ndet)*rhs)) return false;
+    try {
+      states.resize(nstates);
+    } catch (const std::bad_alloc&) {
+      reason = "allocation";
+      return false;
+    }
+    ci = c;
+    fock = f;
+    folded = fold;
+    reason = "ok";
+    return true;
+  }
+};
+
+static thread_local CIProjectionCache* projection_cache = nullptr;
+
+CIProjectionBatch::CIProjectionBatch(bool enable) : previous_(projection_cache) {
+  if (enable) cache_.reset(new (std::nothrow) CIProjectionCache);
+  projection_cache = cache_.get();
+}
+
+CIProjectionBatch::~CIProjectionBatch() {
+  projection_cache = previous_;
+  if (cache_ && cache_->reason)
+    std::fprintf(stdout, "CAS_RESPONSE_CI_CACHE built=%zu hits=%zu host_bytes=%zu reason=%s\n",
+                 cache_->built, cache_->hits, cache_->bytes, cache_->reason);
+}
+
+} }  // namespace bagel::SMITH
 
 namespace {
 
@@ -326,7 +400,7 @@ bool pack_ci_density_raw(PackedCIDensities& w, const int state, const Matrix& fo
     den3f_buf.resize(n6);
     for (size_t idx = 0; idx < n6; ++idx)
       den3f_buf[idx] = scale * d3p[idx];
-    dgemm_("N", "T", n5, n, n, -scale, d4p, n5, fock.data(), n, 1.0, den3f_buf.data(), n5);
+    cas_response::gemm("N", "T", n5, n, n, -scale, d4p, n5, fock.data(), n, 1.0, den3f_buf.data(), n5, "ci");
     den3f_ptr = den3f_buf.data();
     d3_scale = 1.0;
   }
@@ -532,9 +606,27 @@ bool weights_three_is_diagonal_only(const PackedCIDensities& w, const int diag_s
 void contract_ci_chunk(size_t offset, size_t count, double factor, const Civec& ket,
                        const Dvec& d1, const Matrix& d2f, const Matrix& fock,
                        const PackedCIDensities& weights, Dvec& ci_deriv, bool fold_fock,
-                       const int diagonal_state = -1) {
+                       const int diagonal_state, CIProjectionCache* cache, size_t state) {
   const auto& det = *d1.det();
-  auto packed = ci_deriv::packed_derivatives(d1, offset, count, d2f, fock, fold_fock);
+  // Only these two left operands are target-independent. The density weights,
+  // one-body projection and scatter below are evaluated for every target.
+  CIProjectionCache::Panels packed;
+  if (cache && !cache->states.empty() && cache->states[state]) {
+    packed = cache->states[state]->panels;
+    ++cache->hits;
+  } else {
+    packed = ci_deriv::packed_derivatives(d1, offset, count, d2f, fock, fold_fock);
+    if (cache && !cache->states.empty()) {
+      try {
+        cache->states[state].reset(new CIProjectionCache::Entry(packed));
+        ++cache->built;
+        cache->bytes += (packed.first->size() + packed.second->size()) * sizeof(double);
+      } catch (const std::bad_alloc&) {
+        cache->states.clear();
+        cache->reason = "allocation";
+      }
+    }
+  }
   const int p = d1.ij(), states = weights.zero.size();
   const int pairs = weights.two.ndim();
   const size_t rhs = weights.two.mdim();
@@ -543,14 +635,20 @@ void contract_ci_chunk(size_t offset, size_t count, double factor, const Civec& 
   if (diagonal_state >= 0 && diagonal_state < states) {
     for (size_t first = 0; first < rhs; ) {
       const int width = std::min<size_t>(rhs - first, std::numeric_limits<int>::max());
-      dgemm_("N", "N", count, width, pairs, 1.0, packed.first->data(), count,
-             weights.two.element_ptr(0, first), pairs, 0.0, product.element_ptr(0, first), count);
+      cas_response::gemm("N", "N", count, width, pairs, 1.0, packed.first->data(), count,
+             weights.two.element_ptr(0, first), pairs, 0.0, product.element_ptr(0, first), count, "ci");
       first += width;
     }
     const size_t diag_col = static_cast<size_t>(diagonal_state) * panel_w;
-    dgemm_("N", "N", count, panel_w, pairs, 1.0, packed.second->data(), count,
-           weights.three.element_ptr(0, diag_col), pairs, 1.0, product.element_ptr(0, diag_col), count);
+    cas_response::gemm("N", "N", count, panel_w, pairs, 1.0, packed.second->data(), count,
+           weights.three.element_ptr(0, diag_col), pairs, 1.0, product.element_ptr(0, diag_col), count, "ci");
   } else {
+    // Use the same dispatcher for both products in the generated projection.
+    const auto dgemm_ = [](const char* ta, const char* tb, int m, int n, int k,
+                           double alpha, const double* a, int lda, const double* b,
+                           int ldb, double beta, double* c, int ldc) {
+      cas_response::gemm(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc, "ci");
+    };
     #include <src/smith/caspt2/ci_deriv_gemms.inc>
   }
   // The first column in each target panel also receives its one-body projection.
@@ -721,7 +819,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
       const size_t rows=table->ncsf();
       std::vector<double> sum(rows*nstates,0.0);
       auto gemm=[](int m,int n,int k,const double* a,const double* b,double beta,double* c,int ldc) {
-        dgemm_("N","N",m,n,k,1.0,a,m,b,k,beta,c,ldc);
+        cas_response::gemm("N","N",m,n,k,1.0,a,m,b,k,beta,c,ldc, "ci");
       };
       const bool can_csf_par = ::bagel::smith_opt::can_parallel_local_states(opt_cfg, nstates);
       const size_t pairs = norb2 * (norb2 + 1) / 2;
@@ -1090,6 +1188,10 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
   }
   ensure_denci();
   cout << "    * CI Fock correction: " << (fold_fock ? "folded weights" : "determinant columns") << endl;
+  CIProjectionCache* cache = nullptr;
+  if (projection_cache && mode == "packed" && npass == 1 && mpi__->size() == 1 &&
+      projection_cache->prepare(info_->ref()->civectors(), fockact_, fold_fock, ndet, norb2, nstates, ijmax))
+    cache = projection_cache;
   for (int nst = 0; nst != nstates; ++nst) {
     if (npass > 1)
       cout << "       - CI derivative contraction (state " << setw(2) << nst + 1 << ") will be done with " << npass << " passes" << endl;
@@ -1123,7 +1225,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
         const size_t isize = std::min(nsize, ndet-ioffset);
         if (weights) {
           contract_ci_chunk(ioffset, isize, factor, *info_->ref()->civectors()->data(nst),
-                            *d1, *rdm2fderiv_, *fockact_, *weights, *ci_deriv_, fold_fock, diag_state);
+                            *d1, *rdm2fderiv_, *fockact_, *weights, *ci_deriv_, fold_fock, diag_state, cache, nst);
         } else {
           tie(rdm0deriv_, rdm1deriv_, rdm2deriv_, rdm3fderiv_)
             = SpinFreeMethod<double>::feed_rdm_deriv(info_, fockact_, nst, ioffset, isize, rdm2fderiv_);
@@ -1597,7 +1699,7 @@ shared_ptr<VectorB> MSCASPT2::MSCASPT2::contract_rdm_deriv(shared_ptr<const CIWf
     const size_t nact4 = nact2 * nact2;
     const size_t nact5 = nact4 * nact;
     shared_ptr<RDM<3>> den3cif = den4cirdmt->clone();
-    dgemm_("N", "T", nact5, nact, nact, -1.0, den4cirdmt->data(), nact5, fock->data(), nact, 1.0, den3cif->data(), nact5);
+    cas_response::gemm("N", "T", nact5, nact, nact, -1.0, den4cirdmt->data(), nact5, fock->data(), nact, 1.0, den3cif->data(), nact5, "ci");
 
     const size_t nact6 = nact4 * nact2;
     blas::ax_plus_y_n(1.0, den3cirdmt->data(), nact6, den3cif->data());
@@ -1631,8 +1733,8 @@ shared_ptr<VectorB> MSCASPT2::MSCASPT2::contract_rdm_deriv(shared_ptr<const CIWf
     {
       shared_ptr<Matrix> dtensor = rdm1deriv_->clone();
       // TODO these operations should be made half (nact4 -> nunique)
-      dgemm_("N", "T", size, nact2, nact4, 1.0, rdm2deriv_->data(), size, den3cif->data(), nact2, 1.0, dtensor->data(), size);
-      dgemm_("N", "N", size, nact2, nact4, 1.0, rdm3fderiv_->data(), size, den4cirdmt->data(), nact4, 1.0, dtensor->data(), size);
+      cas_response::gemm("N", "T", size, nact2, nact4, 1.0, rdm2deriv_->data(), size, den3cif->data(), nact2, 1.0, dtensor->data(), size, "ci");
+      cas_response::gemm("N", "N", size, nact2, nact4, 1.0, rdm3fderiv_->data(), size, den4cirdmt->data(), nact4, 1.0, dtensor->data(), size, "ci");
 
       {
         const size_t lena = ciwfn->det()->lena();

@@ -11,6 +11,7 @@ class Caspt2Space {
   struct Storage;
   std::unique_ptr<Storage> data_;
 public:
+  static int team_limit(std::size_t rows, int capacity, int planned) noexcept;
   Caspt2Space(std::size_t rows, int capacity, std::size_t budget);
   ~Caspt2Space();
   std::size_t bytes() const;

@@ -9,6 +9,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from metric_reference import replace, source
+sys.path.insert(0, str(HERE.parents[3]))
+from tools.gpu.benchmark import gpu_options
 
 
 def capture():
@@ -37,7 +39,7 @@ def inputs(folder):
             if name == 'cpu-high':
                 hf['compensated_df'] = True
         elif name == 'gpu-fp64':
-            mol['gpu'] = json.loads((HERE.parent/'rhf_native_fp64.json').read_text())['gpu_options']
+            mol['gpu'] = gpu_options(dict(device=0, memory_fraction=.95), 'resident-fp64', False)
         else:
             mol['gpu'].update(metric_inverse='spectral', reference_metric=False, ozaki2_metric_moduli=18)
         (folder/(name+'.json')).write_text(json.dumps({'bagel': [mol, hf]}, indent=2))

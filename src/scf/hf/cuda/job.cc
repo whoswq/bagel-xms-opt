@@ -7,6 +7,7 @@
 #include <src/wfn/geometry.h>
 #include <src/util/string_util.h>
 #include <src/util/parallel/thread_budget.h>
+#include <iterator>
 
 using namespace std;
 using namespace bagel;
@@ -37,18 +38,31 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     throw runtime_error("CUDA requires a molecular spherical DF-RHF single point with a fitting basis and GPU Fock");
 
   shared_ptr<const PTree> guess, cas;
-  bool host_pt2=false, adjacent=false;
+  bool adjacent=false;
   for (++it; it != blocks.end(); ++it) {
     auto block = *it;
     const auto title = to_lower(block->get<string>("title", ""));
     if (!guess && !cas && title == "active_guess") guess = block;
     else if (!cas && title == "casscf") cas = block;
     else if (cas && title == "nevpt2") {
-      host_pt2=host_pt2 || !adjacent || !casopt::accepts_packed(*block);
+      keep_host_ao |= !adjacent || !casopt::accepts_packed(*block);
+    } else if (!cas && (title == "forces" || title == "force" || title == "nacme" || title == "dgrad")) {
+      // Analytic derivatives build their own CASSCF reference. Both the Z
+      // equations and the DF derivatives need the original host AO tensor.
+      const auto methods = block->get_child_optional("method");
+      if (std::next(it) != blocks.end() || option(*block, "numerical", false) ||
+          !methods || methods->size() != 1)
+        throw runtime_error("CUDA requires a final analytic derivative block with one CASSCF or XMS-CASPT2 method");
+      cas = *methods->begin();
+      const auto name = to_lower(cas->get<string>("title", ""));
+      if ((name != "casscf" && !(name == "caspt2" && option(*cas, "smith.xms", false))) ||
+          cas->get_child_optional("_gpu") || cas->get<string>("algorithm", "second") != "second")
+        throw runtime_error("CUDA derivatives require CASSCF or XMS-CASPT2 with a second-order reference");
+      keep_host_ao = true;
 #ifdef COMPILE_SMITH
-    } else if (cas && title == "smith" && to_lower(block->get<string>("method", "caspt2")) == "caspt2") {
+    } else if (cas && title == "smith") {
       // A sole adjacent consumer can also audit the same triangle on CPU.
-      host_pt2=host_pt2 || !adjacent || !casopt::accepts_packed(*block);
+      keep_host_ao |= !adjacent || !casopt::accepts_packed(*block);
 #endif
     } else if (cas && title == "save_ref") {
       adjacent=false;
@@ -117,15 +131,18 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
 
   if (!integrals || verify) host = HostDF::Immediate;
   if (cas) {
-    if (cas->get<bool>("restart", false)
-        || !cas->get<bool>("casscf_opt.enabled", false) || !cas->get<bool>("df", true))
+    const bool device_cas = option(*cas,"casscf_opt.gpu.enabled",false);
+    if (device_cas && (cas->get<bool>("restart", false)
+        || !cas->get<bool>("casscf_opt.enabled", false) || !cas->get<bool>("df", true)))
       throw runtime_error("CUDA after HF requires DF-CASSCF with casscf_opt enabled");
     host = HostDF::Immediate;
-    // Spectral reuse changes the auxiliary representation for all CAS
-    // transforms. Opt into it explicitly to preserve legacy trajectories.
-    // A single adjacent, compatible NEVPT2 can consume the device store.
-    // Reserve host DF for all other PT2 sequences, including extra roots.
-    if (!host_pt2 && cfg.pipeline && option(opt, "reuse_cas_df", metric_inverse != MetricInverse::Spectral) &&
+    // Raw leases and host AO have the same metric. Spectral leases use
+    // (WB, I) and cannot share the host derivative representation (B, M).
+    const bool compatible = device_cas && option(*cas,"casscf_opt.gpu.device",0)==cfg.device &&
+        option(*cas,"casscf_opt.gpu.memory_fraction",.8)>=cfg.fraction &&
+        !(keep_host_ao && metric_inverse==MetricInverse::Spectral);
+    if (compatible && cfg.pipeline &&
+        option(*cas, "casscf_opt.gpu.reuse_cas_df", metric_inverse != MetricInverse::Spectral) &&
         metric_inverse != MetricInverse::ProjectedCholesky &&
         cas->get<string>("casscf_opt.df_store", "packed_whitened") == "packed_whitened" &&
         cas->get<string>("casscf_opt.hessian", "df_projected") == "df_projected" &&

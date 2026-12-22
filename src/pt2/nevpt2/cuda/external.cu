@@ -2,6 +2,7 @@
 #include <src/pt2/nevpt2/cuda/external.h>
 #include <src/pt2/nevpt2/cuda/ozaki.cuh>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <climits>
 #include <cmath>
 
@@ -207,7 +208,7 @@ Plan plan(const Nevpt2ExternalInput& in) {
   product(q,product(v,o+a));
   size_t avail,total;
   check(cudaMemGetInfo(&avail,&total));
-  const size_t limit=std::min(avail-avail/5,in.max_bytes ? in.max_bytes : avail)/sizeof(double);
+  const size_t limit=MemoryBudget{avail,total}.available(0.8,in.max_bytes)/sizeof(double);
   size_t budget=limit;
   // Permanent inputs: IA, canonical energies, four matrices each of
   // dimensions a and a^2, and deterministic output reductions.
@@ -229,9 +230,11 @@ Plan plan(const Nevpt2ExternalInput& in) {
     const double wave=128.*std::ceil(std::sqrt(double(sm)));
     size_t dim=128*size_t(std::ceil(std::max(wave,std::sqrt(double(l2)))/128.));
     const size_t pitch=(q+63)/64*64;
-    // Per matrix side 8 bytes of input plus 18 INT8 residues. Per
-    // Gram entry allow 2 FP64 values and 18 INT32 partial products.
-    while (dim>128 && (52.*pitch+88.*dim)*dim>budget*sizeof(double)) dim/=2;
+    // Two FP64 input panels and one INT8 residue per modulus.
+    // Each Gram entry needs two FP64 values and one INT32 per modulus.
+    const double panel_bytes=2.*(8+in.ozaki_moduli);
+    const double gram_bytes=16.+4.*in.ozaki_moduli;
+    while (dim>128 && (panel_bytes*pitch+gram_bytes*dim)*dim>budget*sizeof(double)) dim/=2;
     width=std::max<size_t>(1,dim/(o+a));
     // Balance the tail across panels instead of paying for another
     // large, single-use shape. Only two panel widths can result.
@@ -279,6 +282,7 @@ void run(const Nevpt2ExternalInput& in,Nevpt2ExternalResult& result) {
       (!in.va && !in.device_va) || !in.veig || !in.rdm1 || !in.kmat || !in.rdm2 ||
       !in.kmat2 || !in.hrdm1 || !in.kmatp || !in.hrdm2 || !in.kmatp2)
     throw runtime_error("missing NEVPT2 input");
+  check(cudaSetDevice(in.device));
   Blas blas;
   check(cublasCreate(&blas.h));
   const auto cfg=plan(in);
@@ -301,7 +305,7 @@ void run(const Nevpt2ExternalInput& in,Nevpt2ExternalResult& result) {
   Buffer<> factors(cfg.factors),raw(cfg.gram),work(cfg.work),partial(partial_size);
   check(cudaMemset(partial.p,0,partial_size*sizeof(double)));
   const double threshold=in.norm_thresh;
-  nevpt2_ozaki::Route route(in.ozaki,cfg.scratch);
+  nevpt2_ozaki::Route route(in.ozaki,cfg.scratch,in.ozaki_moduli);
   auto gram=[&](int nx,int ny,const double* left,const double* right,bool repeat) {
     route.gemm(blas.h,CUBLAS_OP_T,nx,ny,q,left,right,raw.p,false,repeat);
     return Gram{raw.p,nx};

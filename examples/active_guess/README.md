@@ -85,4 +85,4 @@ $$ B=(I-QQ^T)C^T S_{AT}S_{TT}^{-1/2}. $$
 
 同一作业内，CASSCF 继承 `nact` 和 RHF 电荷，`nclosed` 等于 RHF 电子对数减去 $N/2$。例如单正离子的电荷在 `hf` 块中设置为 `"charge": 1`。若在 CASSCF 中显式给出这些值，它们必须一致。手动 `active` 列表、CASSCF 重启和外部 RDM 与本初猜互斥。另起 CPU 作业加载 `start.archive` 时，须在 CASSCF 中明确给出活性空间和电荷。
 
-单卡作业按 [GPU 指南](../../docs/gpu/REFERENCE.md)在分子块中启用 CUDA，接续 CASSCF 时需启用 `casscf_opt.enabled`。本目录的输入用于检查轨道，功能验证见[固定输入测试](../../tools/active_guess/README.md)。性能与最终能量验收统一见[单卡基准](../../tools/gpu/research/casscf/stable/README.md)。
+单卡作业按 [GPU 指南](../../docs/gpu/common/DISPATCH.md)在分子块中启用 CUDA，接续 CASSCF 时需启用 `casscf_opt.enabled`。本目录的输入用于检查轨道，功能验证见[固定输入测试](../../tools/active_guess/README.md)。性能与最终能量验收统一见[单卡基准](../../docs/gpu/BENCHMARK.md)。

@@ -30,6 +30,12 @@
 #include <src/grad/finite.h>
 #include <src/util/parallel/mpi_interface.h>
 #include <src/wfn/get_energy.h>
+#include <src/multi/casscf/cuda/options.h>
+#include <src/util/math/cas_response.h>
+#ifdef BAGEL_CUDA
+#include <src/casopt/pt2_handoff.h>
+#endif
+#include <sstream>
 
 using namespace std;
 using namespace bagel;
@@ -69,9 +75,53 @@ shared_ptr<GradFile> Force::compute() {
   const string method = to_lower(cinput->get<string>("title", ""));
   vector<double> energyvec;
 
+#ifdef BAGEL_CUDA
+  unique_ptr<cas_response::Session> response;
+#endif
+  if (!numerical_ && (method == "casscf" || method == "caspt2") &&
+      gpu::cas_option(*cinput, "casscf_opt.gpu.response", false)) {
+    const auto node = cinput->get_child("casscf_opt")->get_child("gpu");
+    cas_response::Options opt;
+    opt.device = gpu::cas_option(*node, "device", 0);
+    opt.fraction = gpu::cas_option(*node, "response_fraction", opt.fraction);
+    opt.min_flops = gpu::cas_option(*node, "response_min_flops", opt.min_flops);
+    opt.verify = gpu::cas_option(*node, "response_verify", false);
+    if (opt.device < 0 || !(opt.fraction > 0. && opt.fraction <= 1.) ||
+        !std::isfinite(opt.min_flops) || opt.min_flops < 0.)
+      throw invalid_argument("invalid CAS response device, memory fraction or work threshold");
+#ifdef BAGEL_CUDA
+    if (mpi__->size() == 1)
+      response.reset(new cas_response::Session(opt));
+    else
+      cout << "CAS_RESPONSE backend=cpu reason=multi_rank" << endl;
+#else
+    cout << "CAS_RESPONSE backend=cpu reason=cpu_build" << endl;
+#endif
+  }
+
   const bool export_grad = idata_->get<bool>("export", false);
   const bool export_single = idata_->get<bool>("export_single", false);
   const bool compute_dipole = idata_->get<bool>("dipole", false);
+
+  // GradEval constructs the CASSCF reference and runs SMITH synchronously.
+  // End the handoff before the first derivative target, also on fallback.
+  auto make_caspt2 = [&]() {
+#ifdef BAGEL_CUDA
+    unique_ptr<casopt::PT2Handoff> handoff;
+    if (mpi__->size() == 1 && cinput->get<bool>("casscf_opt.gpu.enabled", false)) {
+      auto smith = cinput->get_child("smith");
+      smith->put("title", "smith");
+      if (!smith->get_child_optional("smith_opt")) {
+        if (auto opt = cinput->get_child_optional("smith_opt"))
+          smith->add_child("smith_opt", opt);
+      }
+      const int device = cinput->get<int>("casscf_opt.gpu.device", 0);
+      if (casopt::accepts_packed(*smith) && smith->get<int>("smith_opt.device", device) == device)
+        handoff.reset(new casopt::PT2Handoff());
+    }
+#endif
+    return make_shared<GradEval<CASPT2Grad>>(cinput, geom_, ref_);
+  };
 
   if (jobtitle == "forces") {
 
@@ -96,9 +146,15 @@ shared_ptr<GradFile> Force::compute() {
 
     } else if (method == "caspt2") {
 
-      auto force = make_shared<GradEval<CASPT2Grad>>(cinput, geom_, ref_);
+      auto force = make_caspt2();
       energyvec = force->energyvec();
       ref = force->ref();
+      if (idata_->get<bool>("response_diagnostics", false)) {
+        ostringstream record;
+        record << setprecision(17) << "CAS_REFERENCE";
+        for (double e : ref->energy()) record << ' ' << e;
+        cout << record.str() << endl;
+      }
       if (compute_dipole)
         force->compute_dipole();
       vector<pair<string, shared_ptr<const GradInfo>>> jobs;
@@ -191,7 +247,7 @@ shared_ptr<GradFile> Force::compute() {
 
     } else if (method == "caspt2") {
 
-      auto force = make_shared<GradEval<CASPT2Grad>>(cinput, geom_, ref_);
+      auto force = make_caspt2();
       energyvec = force->energyvec();
       ref = force->ref();
       if (compute_dipole)
@@ -249,6 +305,17 @@ shared_ptr<GradFile> Force::compute() {
 
 
 void Force::force_export(const string jobtitle, shared_ptr<const GradInfo> gradinfo, const vector<double> energy, shared_ptr<const GradFile> out, const bool export_single) {
+  // The normal ten-decimal export cannot resolve the per-atom audit tolerance.
+  if (idata_->get<bool>("response_diagnostics", false)) {
+    ostringstream record;
+    record << setprecision(17) << "CAS_DERIVATIVE " << jobtitle << ' ' << gradinfo->target_state()
+           << ' ' << (jobtitle == "nacme" ? gradinfo->target_state2() : gradinfo->target_state());
+    for (size_t i = 0; i < out->mdim(); ++i)
+      for (size_t j = 0; j < 3; ++j) record << ' ' << out->element(j, i);
+    record << "\nCAS_SPECTRUM";
+    for (double e : energy) record << ' ' << e;
+    cout << record.str() << endl;
+  }
   if (export_single) {
     auto wholemuffle = make_shared<Muffle>("FORCE.out");
 

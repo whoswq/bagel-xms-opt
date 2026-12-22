@@ -315,41 +315,6 @@ struct SymmetricAOTHCK {
 
     if (prof) prof->micro_exchange += now_sec() - t0;
   }
-
-  // Symmetric AO-THC-K matrix action for Z-CASSCF preconditioning:
-  //   K_out(n x n) += alpha * K^THC(sym(T_mat * P_mat^T))
-  // where T_mat (n x k) and P_mat (n x k) have k columns (e.g., k = nclosed + nact).
-  void add_thc_ao_K_sym(const double* T_mat, const int ldT,
-                        const double* X_P_cached /* k x P */, const int k,
-                        const double alpha, double* K_out /* n x n */) const {
-    if (!ready || k <= 0) return;
-    const size_t P2 = static_cast<size_t>(P) * static_cast<size_t>(P);
-    std::vector<double> X_T(static_cast<size_t>(k) * P);
-    dgemm_("T", "N", k, P, n, 1.0, T_mat, ldT, X_AO.data(), n, 0.0, X_T.data(), k);
-    std::vector<double> W(P2);
-    dgemm_("T", "N", P, P, k, 1.0, X_T.data(), k, X_P_cached, k, 0.0, W.data(), P);
-
-    std::vector<double> M(P2);
-    const double* Zp = Z.data();
-    const double* Wp = W.data();
-    const double fac = 0.5 * alpha;
-#ifdef _OPENMP
-    #pragma omp parallel for schedule(static) if (!omp_in_parallel())
-#endif
-    for (int j = 0; j < P; ++j) {
-      for (int i = 0; i <= j; ++i) {
-        const size_t ij = i + static_cast<size_t>(P) * j;
-        const size_t ji = j + static_cast<size_t>(P) * i;
-        const double val = fac * Zp[ij] * (Wp[ij] + Wp[ji]);
-        M[ij] = val;
-        M[ji] = val;
-      }
-    }
-    std::vector<double>().swap(W);
-    std::vector<double> U(static_cast<size_t>(P) * n);
-    dgemm_("N", "T", P, n, P, 1.0, M.data(), P, X_AO.data(), n, 0.0, U.data(), P);
-    dgemm_("N", "N", n, n, P, 1.0, X_AO.data(), n, U.data(), P, 1.0, K_out, n);
-  }
 };
 
 // Fast Exact-Coulomb + THC-Exchange split for CPCASSCF complete_orbital_sigma Term 1:

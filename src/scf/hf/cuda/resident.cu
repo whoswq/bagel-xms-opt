@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <src/util/cuda/resources.h>
 #include <src/scf/hf/cuda/resident.h>
 #include <src/df/cuda/df_jk.h>
 #include <src/util/cuda/runtime.cuh>
@@ -384,7 +385,7 @@ class State final : public ResidentSCF {
     check(cublasCreate(&blas.h));
     size_t free, total;
     check(cudaMemGetInfo(&free, &total));
-    const size_t allowance = std::min(free, df.scf_headroom());
+    const size_t allowance = df.scf_headroom() ? MemoryBudget{free, total}.available(1., df.scf_headroom()) : 0;
     const size_t budget = before + allowance;
     const size_t ld = size_t(depth) + 1;
     const size_t fixed = (size_t(nn)*6 + ld*ld + n + ld + 2) * sizeof(double)

@@ -26,7 +26,7 @@ echo "  JOBS      : $JOBS"
 
 # Prevent autotools from attempting regeneration on fresh git checkouts.
 touch "$REPO_ROOT/aclocal.m4" "$REPO_ROOT/bagel_config.h.in" "$REPO_ROOT/configure"
-find "$REPO_ROOT" -name "Makefile.in" -exec touch {} +
+find "$REPO_ROOT" -name .local -prune -o -name "Makefile.in" -exec touch {} +
 
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
@@ -40,6 +40,11 @@ CONFIGURE_ARGS=(
   "--prefix=$PREFIX"
 )
 
+if [[ "${ENABLE_SMITH:-1}" == 1 ]]; then
+  CONFIGURE_ARGS+=("--enable-smith")
+else
+  CONFIGURE_ARGS+=("--disable-smith")
+fi
 if [[ "${ENABLE_CUDA:-0}" == 1 ]]; then
   CONFIGURE_ARGS+=("--enable-cuda")
   if [[ -n "${GEMMUL8_ROOT:-}" ]]; then

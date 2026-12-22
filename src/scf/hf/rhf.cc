@@ -247,7 +247,8 @@ void RHF::report_initial() const {
 
 void RHF::report_convergence(double residual, int iterations) const {
   ostringstream report;
-  report << setprecision(17) << "  RHF_RESULT energy=" << energy_ << " residual=" << residual << " iterations=" << iterations;
+  report << setprecision(17) << "  RHF_THRESH scf=" << thresh_scf_ << " overlap=" << thresh_overlap_
+         << "\n  RHF_RESULT energy=" << energy_ << " residual=" << residual << " iterations=" << iterations;
   cout << report.str() << endl;
 }
 

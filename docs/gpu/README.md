@@ -1,22 +1,18 @@
-# BAGEL 单卡 GPU 开发
+# BAGEL 单卡开发
 
-当前可以从分子几何和基组出发，在一个 MPI 进程内完成闭壳层 DF-RHF 和单重态 DF-CASSCF 的能量计算。先查[功能与验证状态](STATUS.md)，再按问题选择入口。
+| 任务 | 入口 |
+| --- | --- |
+| 查阅已确认的性能、工作量和精度 | [标准结果](BENCHMARK.md) |
+| 选择体系和计算条件 | [参数与输入](../../examples/gpu/PARAMETERS.md) · [机器可读清单](../../examples/gpu/suite.json) |
+| 编译、运行、复现、比较数值 | [开发规范](DEVELOPMENT.md) |
+| 核对实现范围和技术取舍 | [实现概览](IMPLEMENTATIONS.md) · [技术决策](DECISION.md) |
+| 理解公共机制 | [配置与调度](common/DISPATCH.md) · [内存](common/MEMORY.md) · [计算精度](common/PRECISION.md) |
+| 从几何生成参考态 | [RHF](rhf/FLOW.md) · [DF](rhf/DF.md) · [AVAS](active_guess/FLOW.md) · [CASSCF](casscf/FLOW.md) |
+| 跟踪多参考计算 | [XMS-CASPT2](caspt2/FLOW.md) · [SC-NEVPT2](nevpt2/FLOW.md) · [MRCI](mrci/FLOW.md) |
+| 跟踪解析导数 | [CASSCF 响应](casscf/RESPONSE.md) · [XMS 响应](caspt2/RESPONSE.md) |
 
-| 开发任务 | 从哪里读 | 从哪里验证 |
-|---|---|---|
-| 研究准简并 Dyall 二阶与三阶微扰 | [论文和复算](../../papers/spin-scalar-dyall/README.md) · [理论与程序](../../tools/gpu/research/nevpt2/invariant/README.md) | [乙烯交点与扭转的 16 电子 FCI](../../tools/gpu/research/nevpt2/invariant/torsion/README.md) · [cc-pVDZ 交点对照](../../tools/gpu/research/nevpt2/invariant/torsion/ccpvdz/README.md) · [MR-CISD 核验](../../tools/gpu/research/nevpt2/invariant/torsion/ccpvdz/mrci/README.md) · [十个体系与导数](../../tools/gpu/research/nevpt2/invariant/cubic/README.md) |
-| 构建第一个可运行版本 | [环境与开发流程](DEVELOPMENT.md) | [水分子 RHF](rhf/TESTING.md) |
-| 修改三中心积分、白化或 J/K | [RHF](rhf/README.md) | [固定输入和能量对照](rhf/TESTING.md) |
-| 修改 DF 交接、轨道优化或 CI | [CASSCF](casscf/README.md) | [算子、调度与八例基准](casscf/TESTING.md) |
-| 评估微扰方法适配 | [CASPT2](caspt2/README.md) · [NEVPT2](nevpt2/README.md) | 先确认实际后端和 CPU 参考 |
-| 判断某段实现能否删除 | [实现清单](IMPLEMENTATIONS.md) · [技术决策](DECISION.md) | [验证规范](VALIDATION.md) |
+## 维护约定
 
-## 从输入追踪到结果
+算法、源文件、调用关系和回退条件写入对应方法页。改变程序行为时同步修改该页，将足以影响后续选型的成功和失败尝试记入技术决策。实现概览仅列支持范围。
 
-1. [任务入口](../../src/run_bagel.cc)读取 JSON。[RHF 任务检查](../../src/scf/hf/cuda/job.cc)决定输入是否满足单卡条件。普通输入走 CPU。
-2. GPU 计算积分和 Fock 矩阵。根据配置，密度更新、DIIS 与对角化可在主机或设备完成。收敛后的轨道可交给 [active_guess](../../examples/active_guess/README.md)。
-3. CASSCF 复用满足条件的 DF 缓冲区，或重新准备积分。主机控制宏迭代，设备加速张量收缩、CI 和轨道响应。日志中的实际选路决定该次运行覆盖了什么。
-4. 在启用 SMITH 的构建中，CASSCF 后可以直接接 [XMS-CASPT2 能量](caspt2/README.md)。可用 `smith_opt.reuse_df` 复用设备上的白化 DF 积分，由 GPU 构造 Fock 并生成四指标积分。默认沿用主机 DF。单卡支持 CSF 密度矩阵、四指标积分的 Gram 乘积、实数大分母求解，以及单右端 A1 Schur 消元和迭代子空间。
-5. 分开检查同一输入的算子、独立求解的收敛终值和耗时。短程跟踪只解释局部行为。
-
-[完整参数与构建参考](REFERENCE.md)保留原有英文接口细节。研究报告和数值记录随[实验工具](../../tools/gpu/research/README.md)维护。下一项工作见[开发计划](ROADMAP.md)。
+计算参数以单份基础输入和清单为准，比较规则只在开发规范定义。标准结果只展示项目负责人最近确认的一组测量。新报告先保存在本地，确认后再替换对应结果，并归档旧版。历史性能、失败记录、参数扫描、逐次日志、分析、论文和工作计划留在本地。不要另建 STATUS、ROADMAP 或临时性能总结。

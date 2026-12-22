@@ -1,4 +1,4 @@
-"""Use the benchmark dz input verbatim except for the active problem and root count."""
+"""Use the standard dz14 case and guard its relationship to dz."""
 import argparse
 import json
 from pathlib import Path
@@ -20,7 +20,9 @@ def spec():
             cas['ci_basis'] == 'csf' and cas['csf_table'] == 'cas10-10.bgcsf', 'Changed dz benchmark')
     guess.update(nelec=14, nact=14)
     cas.update(nstate=3, csf_table='cas14-14.bgcsf')
-    return job
+    standard = template('dz14', gpu=True)
+    require(standard == job, 'Standard dz14 no longer matches the four documented changes to dz')
+    return standard
 
 
 if __name__ == '__main__':

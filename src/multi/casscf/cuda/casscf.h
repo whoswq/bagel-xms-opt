@@ -3,6 +3,8 @@
 #include <src/df/cuda/cas_lease.h>
 #include <cstddef>
 #include <memory>
+#include <stdexcept>
+#include <vector>
 
 namespace bagel {
 namespace gpu {
@@ -11,6 +13,7 @@ namespace plan { struct Hardware; enum class TrialGuard; }
 class CasDF {
  public:
   virtual ~CasDF() = default;
+  virtual bool streamed() const { return false; }
   virtual void half(const double* x, int ld, int k, double* out) = 0;
   // Accumulate the Gram matrix of the immediately preceding half transform.
   virtual void gram(int k, double factor, double* fock) = 0;
@@ -95,11 +98,21 @@ class CasDF {
   // Schur coupling needs CA on the host before pairs() consumes the cache.
   virtual void copy_ca(double* out) = 0;
 };
+// The host store belongs to PackedWhitenedDF and outlives the device
+// object. Only allocate it when a complete device triangle does not fit.
+struct CasDFHostStore {
+  std::vector<double>* triangle = nullptr;
+  size_t bytes = 0;
+};
+struct CasDFCapacity : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 // With a metric, input is raw B(q,n,n). Otherwise it is already whitened
 // L(q,n*(n+1)/2). A host copy is optional for validation and replay.
 std::unique_ptr<CasDF> make_cas_df(int device, double fraction, int q, int n,
                                    int closed, int active, bool ozaki, const double* input,
                                    const double* metric = nullptr, double* host_copy = nullptr,
-                                   CasDFLease lease = {}, bool trial_fp32 = false);
+                                   CasDFLease lease = {}, bool trial_fp32 = false,
+                                   CasDFHostStore spill = {});
 }
 }

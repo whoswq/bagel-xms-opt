@@ -354,7 +354,8 @@ libbagel_scf_la_SOURCES = scf_base.cc atomicdensities.cc slater2e.cc \
 	giaohf/fock_london.cc giaohf/rhf_london.cc fmm/fmm.cc \
 	fmm/box.cc $(am__append_1)
 AM_CXXFLAGS = -I$(top_srcdir)
-noinst_HEADERS = hf/rhf_backend.h hf/compensated_df.h hf/cuda/job.h hf/cuda/options.h
+noinst_HEADERS = hf/rhf_backend.h hf/compensated_df.h hf/cuda/job.h \
+	hf/cuda/options.h
 all: all-am
 
 .SUFFIXES:

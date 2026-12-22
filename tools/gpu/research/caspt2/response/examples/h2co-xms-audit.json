@@ -1,0 +1,97 @@
+{
+  "bagel": [
+    {
+      "title": "load_ref",
+      "file": "../../refs/h2co"
+    },
+    {
+      "title": "forces",
+      "grads": [
+        {
+          "title": "force",
+          "target": 0,
+          "ciderivative": true,
+          "maxziter": 400
+        },
+        {
+          "title": "force",
+          "target": 1,
+          "ciderivative": true,
+          "maxziter": 400
+        },
+        {
+          "title": "nacme",
+          "target": 0,
+          "target2": 1,
+          "nacmtype": "full",
+          "ciderivative": true,
+          "maxziter": 400
+        },
+        {
+          "title": "nacme",
+          "target": 1,
+          "target2": 0,
+          "nacmtype": "full",
+          "ciderivative": true,
+          "maxziter": 400
+        }
+      ],
+      "export": true,
+      "response_diagnostics": true,
+      "method": [
+        {
+          "title": "caspt2",
+          "nclosed": 5,
+          "nact": 6,
+          "nstate": 2,
+          "nspin": 0,
+          "charge": 0,
+          "thresh": 1e-11,
+          "thresh_fci": 1e-13,
+          "maxiter": 200,
+          "maxiter_fci": 100,
+          "casscf_opt": {
+            "enabled": true,
+            "df_store": "native",
+            "denominator": "native",
+            "hessian": "native",
+            "adaptive_micro": false,
+            "z_operator": "df_cached",
+            "z_batch": "off",
+            "gpu": {
+              "enabled": false,
+              "response": true,
+              "response_verify": true,
+              "response_min_flops": 20000.0
+            }
+          },
+          "zthresh": 1e-13,
+          "smith_opt": {
+            "enabled": true,
+            "auto_codegen": 2,
+            "caspt2_iter_profile": true
+          },
+          "smith": {
+            "title": "smith",
+            "method": "caspt2",
+            "ms": true,
+            "xms": true,
+            "sssr": true,
+            "shift": 0.2,
+            "shift_imag": true,
+            "frozen": false,
+            "thresh": 1e-12,
+            "maxtile": 24,
+            "maxiter": 200,
+            "smith_opt": {
+              "enabled": true,
+              "auto_codegen": 2,
+              "caspt2_iter_profile": true
+            }
+          },
+          "algorithm": "noopt"
+        }
+      ]
+    }
+  ]
+}

@@ -30,7 +30,7 @@ def collect(root, variant, name):
             (wd/folder.name).symlink_to(folder)
         for folder in (root/('runs-'+variant)).glob(name+'-gpu-*'):
             (wd/folder.name).symlink_to(folder)
-        report, _ = case_report(wd, name, 1, adaptive_gpu=adaptive)
+        report, _ = case_report(wd, name, 1, adaptive_gpu=adaptive, compare_steps=True)
         runs = []
         for tag, run in report['runs'].items():
             if '-gpu-' not in tag:

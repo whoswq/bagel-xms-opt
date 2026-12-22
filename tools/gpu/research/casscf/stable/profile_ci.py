@@ -8,7 +8,7 @@ import sqlite3
 from statistics import median
 
 import audit
-from settings import CASES, file_record, job, require, same_file, write_report
+from settings import CASES, FINAL_EH, file_record, job, require, same_file, write_report
 
 
 TPE_STEPS = 3
@@ -39,7 +39,7 @@ def check_short(folder):
     e, rms, iterations = audit.one(r'RHF_RESULT energy=(\S+) residual=(\S+) iterations=(\d+)', text)
     require(math.isfinite(float(e)) and 0 <= float(rms) < hf['thresh']
             and 0 < int(iterations) <= hf['maxiter'], 'RHF residual or iteration limit')
-    initial = audit.read_guess(folder / guess['diagnostics'], mol, hf, guess, float(e))
+    initial = audit.read_guess(folder / guess['diagnostics'], 'tpe', guess, float(e))
     frames = re.findall(r'^STEP_RESULT (\d+) (.*)$', text, re.M)
     walls = re.findall(r'^MACRO_WALL (\d+) (\S+)$', text, re.M)
     residuals = re.findall(r'^STEP_RMS (\d+) (\S+) (\S+)$', text, re.M)
@@ -147,7 +147,7 @@ def kernels(path, match=(), launches=False):
 def measure(root, name, minimum, extrapolate=False):
     # Short TPE profiles cannot satisfy case_report's convergence checks.
     report, _ = audit.case_report(root, name, minimum, 'gpu' if extrapolate else None)
-    require(report['accuracy_ok'], f"{name}: {report['status']} {report['invalid']}")
+    require(report['complete'] and report['accuracy'] != 'investigate', f"{name}: {report['status']} {report['invalid']}")
     samples = []
     for tag, run in report['runs'].items():
         if '-gpu-' not in tag:
@@ -177,8 +177,11 @@ def measure(root, name, minimum, extrapolate=False):
                             log='run.log'))
     metas = [report['runs'][r['tag']]['metadata'] for r in samples]
     require(all(meta == metas[0] for meta in metas), f'Different GPU conditions for {name}')
+    references = {ref: {k: report['runs'][ref][k] for k in ('rhf_Eh', 'states_Eh', 'threads', 'macros', 'micros')}
+                  for ref in report['acceptance_references']}
+    gpu_only = CASES[name].gpu_only
     return dict(samples=samples, metadata=metas[0], checks=report['checks'],
-                cpu_logs={ref: {k: report['runs'][ref][k] for k in ('rhf_Eh', 'states_Eh', 'threads', 'macros', 'micros')} for ref in report['acceptance_references']},
+                cpu_logs={} if gpu_only else references, gpu_references=references if gpu_only else {},
                 medians={k: median(r[k] for r in samples) for k in ('wall_s', 'casscf_s', 'ci_rdm_s')})
 
 
@@ -203,6 +206,15 @@ def compare_runs(left, right, name, repeat, extrapolate=False):
     before = measure(left, name, repeat)
     after = measure(right, name, repeat, extrapolate)
     result = compare(before, after)
+    if CASES[name].gpu_only:
+        a, b = (next(iter(r['gpu_references'])) for r in (before, after))
+        require(same_file(audit.table_path(left / a), audit.table_path(right / b)), 'Different CSF tables')
+        def values(r):
+            roots = r['states_Eh']
+            return [r['rhf_Eh'], *roots, *audit.gaps(roots)]
+        x, y = values(before['gpu_references'][a]), values(after['gpu_references'][b])
+        require(len(x) == len(y) and all(abs(u-v) <= FINAL_EH for u, v in zip(x, y)),
+                'Different GPU reference energies or gaps')
     for ref in before['cpu_logs']:
         require(same_file(left / ref / 'run.log', right / ref / 'run.log'),
                 f'Different CPU reference logs for {ref}')

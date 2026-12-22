@@ -621,9 +621,7 @@ struct MacroDFCache {
     auto sigma = trot->clone();
     const int nocc = c + a;
     if (fused_jk && include_G_terms && supports_device_hessian(coeff,*cfock,*afock,*qxr_in)) {
-      const double start=prof ? now_sec() : 0.;
       if (fused_jk->hessian(v,coeff.data(),cfock->data(),afock->data(),qxr_in->data(),trot->data(),sigma->data())) {
-        if (prof) prof->micro_exchange+=now_sec()-start;
         return sigma;
       }
     }
@@ -647,7 +645,7 @@ struct MacroDFCache {
       if (fused_jk) {
         // Ya already includes the final 1-RDM and one quarter of Q' + Q''.
         fused_jk->response(Tc.data(), Ta.data(), Yc.data(), Ya.data());
-        if (prof) prof->micro_exchange += now_sec() - tj0;
+        if (prof) prof->micro_fused_response += now_sec() - tj0;
       } else {
         const Matrix Ta_g = Ta * rdm1;
         add_projected_J(Tc, Ta_g, Yc, Ya);

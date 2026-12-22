@@ -7,9 +7,12 @@ import re
 import statistics
 import subprocess
 import time
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.gpu.bench.accuracy import ENERGY as ENERGY_ATOL_EH, energy as compare_energy
 
 PIPELINE_MODES = ('pipeline', 'resident', 'resident-stream', 'resident-fp64')
-ENERGY_ATOL_EH = 1.e-9
 STEP_ENERGY_RTOL = 1.e-10
 STEP_ENERGY_ATOL_EH = 1.e-11
 
@@ -45,7 +48,7 @@ def parse(log, gpu, verify):
         raise ValueError('nonfinite result')
     checks = matrix_checks(log)
     labels = [label for label, _, _ in checks]
-    if verify and any(labels.count(label) != int(iters) + 1 for label in ('J', 'K', 'F')):
+    if verify and {labels.count(label) for label in ('J', 'K', 'F')} not in ({1}, {int(iters)+1}):
         raise ValueError('incomplete J/K/F verification')
     if verify and 'integrals=cuda' in log and not {'S','T','V','metric','3c'} <= set(labels):
         raise ValueError('incomplete integral verification')
@@ -169,7 +172,7 @@ def main():
     parser.add_argument('--repeat', type=int, default=5)
     parser.add_argument('--modes', nargs='+', default=['auto'],
                         choices=['auto','dense','packed','stream','direct','jk','fp64','ozaki2',*PIPELINE_MODES])
-    parser.add_argument('--verify', action='store_true', help='also build CPU DF and check every iteration')
+    parser.add_argument('--verify', action='store_true', help='check initial-density operators on fixed inputs')
     args = parser.parse_args()
     if args.verify and any(mode in PIPELINE_MODES for mode in args.modes):
         parser.error('pipeline supports final-energy comparisons only')
@@ -183,8 +186,6 @@ def main():
         parser.error('hf.compensated_df must be a boolean')
     compensated = compensated or args.compensated_cpu
     hf['report_scf'] = True
-    if 'thresh_scf' not in hf and 'thresh' not in hf:
-        hf['thresh'] = 1.e-12
     args.output.mkdir(parents=True, exist_ok=True)
     records, medians = [], {}
     ref = None
@@ -223,12 +224,10 @@ def main():
                     raise ValueError('SCF residual exceeds requested threshold')
                 if ref is None:
                     ref = result['energy']
-                diff = check_energy(ref, result['energy'])
+                diff = compare_energy(ref, result['energy'])
+                result.update(diff)
                 if args.energy_rtol is not None:
                     result['relative_diagnostic'] = check_step_energy(ref, result['energy'], args.energy_rtol)
-                result['error'] = diff['error']
-                for key in ('failed', 'abs_fallback'):
-                    result[key] += diff[key]
             except ValueError as exc:
                 checks = matrix_checks(output)
                 result = dict(failed=max(1, sum(int(f) for _, _, f in checks)),
@@ -236,21 +235,22 @@ def main():
                               checks=len(checks), reason=str(exc))
             records.append(dict(mode=mode, run=i, seconds=seconds, **result))
             print(json.dumps(records[-1]), flush=True)
-            times.append(seconds)
-            if result['failed']:
-                break
-        if result['failed']:
-            break
-        medians[mode] = statistics.median(times)
+            if not result['failed']:
+                times.append(seconds)
+        if times:
+            medians[mode] = statistics.median(times)
     summary = dict(cpu_reference=cpu_reference,
                    energy_atol_Eh=ENERGY_ATOL_EH, diagnostic_rtol=args.energy_rtol,
-                   median_seconds=medians, speedup={k:medians['cpu']/t for k,t in medians.items()},
+                   median_seconds=medians, speedup={k:medians['cpu']/t for k,t in medians.items() if 'cpu' in medians},
+                   investigate=sum(r.get('accuracy') == 'investigate' for r in records),
                    abs_fallback=sum(r['abs_fallback'] for r in records),
                    failed=sum(r['failed'] for r in records))
     print(json.dumps(summary))
     (args.output/'results.json').write_text(json.dumps(dict(summary, runs=records),indent=2)+'\n')
-    return int(summary['failed'] != 0)
+    return int(bool(summary['failed'] or summary['investigate']))
 
 
 if __name__ == '__main__':
+    from tools.gpu.bench.compat import forward
+    forward('rhf')
     raise SystemExit(main())

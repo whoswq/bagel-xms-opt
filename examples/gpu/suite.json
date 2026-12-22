@@ -1,0 +1,222 @@
+{
+  "cases": {
+    "watertz": {
+      "label": "水",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 58,
+      "aux": 139,
+      "electrons": 10,
+      "csf": 1764,
+      "frozen": 1,
+      "legacy": {
+        "threads": 4,
+        "repeats": 5
+      }
+    },
+    "fulvene": {
+      "label": "富烯",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 114,
+      "aux": 558,
+      "electrons": 42,
+      "csf": 175,
+      "frozen": 6,
+      "legacy": {
+        "threads": 4,
+        "repeats": 5
+      }
+    },
+    "ox": {
+      "label": "噁唑",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 142,
+      "aux": 526,
+      "electrons": 36,
+      "csf": 13860,
+      "frozen": 5,
+      "legacy": {
+        "threads": 8,
+        "repeats": 5
+      }
+    },
+    "oxirane": {
+      "label": "环氧乙烷",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 230,
+      "aux": 496,
+      "electrons": 24,
+      "csf": 490,
+      "frozen": 3,
+      "legacy": {
+        "threads": 4,
+        "repeats": 5
+      }
+    },
+    "dz": {
+      "label": "反式二苯乙烯",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 256,
+      "aux": 1256,
+      "electrons": 96,
+      "csf": 19404,
+      "frozen": 14,
+      "legacy": {
+        "threads": 8,
+        "repeats": 5
+      }
+    },
+    "tpe": {
+      "label": "四苯乙烯",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 778,
+      "aux": 2876,
+      "electrons": 176,
+      "csf": 19404,
+      "frozen": 26,
+      "legacy": {
+        "threads": 4,
+        "repeats": 3
+      }
+    },
+    "naphthalene": {
+      "label": "萘",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 644,
+      "aux": 1408,
+      "electrons": 68,
+      "csf": 19404,
+      "frozen": 10,
+      "legacy": {
+        "threads": 4,
+        "repeats": 2,
+        "reference_threads": 4
+      }
+    },
+    "rpsb6": {
+      "label": "11-顺式 RPSB6",
+      "driver": "bagel",
+      "default": true,
+      "cpu": true,
+      "ao": 468,
+      "aux": 2276,
+      "electrons": 164,
+      "csf": 226512,
+      "frozen": 22,
+      "legacy": {
+        "threads": 4,
+        "repeats": 3
+      }
+    },
+    "dz14": {
+      "label": "反式二苯乙烯 dz14",
+      "driver": "wide",
+      "default": false,
+      "cpu": false,
+      "ao": 256,
+      "aux": 1256,
+      "electrons": 96,
+      "csf": 2760615,
+      "frozen": 14,
+      "legacy": {
+        "threads": 8,
+        "repeats": 5
+      }
+    },
+    "dpp16": {
+      "label": "未取代 DPP 平行二聚体",
+      "driver": "guga",
+      "default": false,
+      "cpu": false,
+      "ao": 320,
+      "aux": 1584,
+      "electrons": 140,
+      "csf": 34763300,
+      "frozen": 20,
+      "legacy": {
+        "threads": 4,
+        "repeats": 1
+      }
+    }
+  },
+  "methods": {
+    "rhf": {},
+    "casscf": {},
+    "xms-caspt2": {
+      "smith": {
+        "method": "caspt2",
+        "ms": true,
+        "xms": true,
+        "sssr": true,
+        "shift": 0.2,
+        "shift_imag": true,
+        "frozen": true,
+        "thresh": 1e-10,
+        "maxtile": 24,
+        "maxiter": 200
+      },
+      "smith_opt": {
+        "enabled": true,
+        "auto_codegen": 2,
+        "caspt2_iter_profile": true
+      },
+      "gpu": {
+        "gpu_subspace": true,
+        "gpu_residual": true,
+        "gpu_df": true,
+        "gpu_rdm": true,
+        "reuse_df": true
+      }
+    },
+    "sc-nevpt2": {
+      "istate": 0,
+      "cpu": {
+        "backend": "reference"
+      },
+      "gpu": {
+        "backend": "cuda",
+        "gpu_gram": true,
+        "reuse_df": true,
+        "ozaki": "auto"
+      }
+    },
+    "mrci": {
+      "method": "mrci",
+      "qrot": true,
+      "xms": false,
+      "smith_opt": {
+        "profile": true
+      }
+    }
+  },
+  "derivatives": {
+    "zthresh": 1e-10,
+    "gradient": {
+      "title": "force",
+      "target": 1,
+      "ciderivative": true,
+      "maxziter": 400
+    },
+    "nac": {
+      "title": "nacme",
+      "target": 0,
+      "target2": 1,
+      "nacmtype": "full",
+      "ciderivative": true,
+      "maxziter": 400
+    }
+  }
+}

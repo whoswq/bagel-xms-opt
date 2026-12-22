@@ -1,0 +1,99 @@
+{
+  "bagel": [
+    {
+      "title": "molecule",
+      "basis": "cc-pvdz",
+      "df_basis": "svp-jkfit",
+      "angstrom": true,
+      "geometry": [
+        {
+          "atom": "Li",
+          "xyz": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            0.0,
+            0.0,
+            1.6
+          ]
+        }
+      ]
+    },
+    {
+      "title": "hf",
+      "thresh": 1e-11,
+      "maxiter": 200,
+      "compensated_df": true,
+      "report_scf": true
+    },
+    {
+      "title": "forces",
+      "grads": [
+        {
+          "title": "force",
+          "target": 0,
+          "ciderivative": true,
+          "maxziter": 400
+        },
+        {
+          "title": "force",
+          "target": 1,
+          "ciderivative": true,
+          "maxziter": 400
+        },
+        {
+          "title": "nacme",
+          "target": 0,
+          "target2": 1,
+          "nacmtype": "full",
+          "ciderivative": true,
+          "maxziter": 400
+        },
+        {
+          "title": "nacme",
+          "target": 1,
+          "target2": 0,
+          "nacmtype": "full",
+          "ciderivative": true,
+          "maxziter": 400
+        }
+      ],
+      "export": true,
+      "response_diagnostics": true,
+      "method": [
+        {
+          "title": "casscf",
+          "nclosed": 1,
+          "nact": 2,
+          "nstate": 2,
+          "nspin": 0,
+          "charge": 0,
+          "thresh": 1e-11,
+          "thresh_fci": 1e-13,
+          "maxiter": 200,
+          "maxiter_fci": 100,
+          "casscf_opt": {
+            "enabled": true,
+            "df_store": "packed_whitened",
+            "denominator": "native",
+            "hessian": "df_projected",
+            "adaptive_micro": false,
+            "z_operator": "df_cached",
+            "z_batch": "off",
+            "gpu": {
+              "enabled": true,
+              "response": true,
+              "response_min_flops": 20000.0
+            }
+          },
+          "zthresh": 1e-13
+        }
+      ]
+    }
+  ]
+}

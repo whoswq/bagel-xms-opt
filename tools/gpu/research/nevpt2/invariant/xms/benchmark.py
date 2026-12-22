@@ -10,8 +10,6 @@ import subprocess
 import sys
 
 import numpy as np
-import pyscf
-from pyscf import fci
 
 CASES = ('lih', 'water', 'h2co')
 
@@ -94,6 +92,7 @@ def parse_reference(text, case):
 
 def export(folder, text, case):
     """Recover singlet CI vectors in PySCF order and verify the archive energies."""
+    from pyscf import fci
     n, p, a, nuc, _, e0, e1 = field(text, 'MO_EXPORT')
     n, p, a, nuc = int(n), int(p), int(a), float(nuc)
     cas = reference(case)['bagel'][2]
@@ -225,6 +224,7 @@ def trials(args, case):
 
 
 def main():
+    import pyscf
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bagel', type=Path, required=True)
     parser.add_argument('--probe', type=Path, required=True)

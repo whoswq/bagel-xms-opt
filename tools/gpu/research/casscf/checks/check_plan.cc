@@ -61,6 +61,14 @@ static void check_resident_layout() {
   auto dual=plan(fixed+2*slab);
   assert(dual.ozaki && dual.batch==1 && dual.panel==slab);
   assert(plan(fixed+2*slab,false).batch==2);
+  const size_t host=78*16*sizeof(double);
+  const size_t stream_min=fixed-78*16+2*slab;
+  assert(!plan(stream_min).batch);
+  assert(!streamed_layout(12,16,3,2,stream_min-1,host).batch);
+  assert(!streamed_layout(12,16,3,2,stream_min,host-1).batch);
+  auto streamed=streamed_layout(12,16,3,2,stream_min,host);
+  assert(streamed.batch==1 && streamed.fixed+streamed.panel==stream_min && !streamed.ozaki);
+  assert(streamed.panel>=12*12 && streamed.panel>=12*16);
   // n*n dominates. Even when a single Q panel fits, X needs one AO
   // square. Requiring both panels first would reject a usable FP64 path.
   constexpr size_t base=190*5+2*20*19+3*80+2*19*4+4+16;

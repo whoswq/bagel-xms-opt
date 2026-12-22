@@ -89,7 +89,7 @@ def collect(source, variants, cases, cpu):
                     (root / reference.name).symlink_to(reference)
                 for run in directory.glob(name + '-gpu-*'):
                     (root / run.name).symlink_to(run)
-                report, _ = case_report(root, name, CASES[name].repeats)
+                report, _ = case_report(root, name, CASES[name].repeats, compare_steps=True)
                 data[variant][name] = report
                 samples = []
                 for key, info in report['runs'].items():

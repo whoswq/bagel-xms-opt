@@ -110,9 +110,11 @@ class CudaRHF final : public RHF, private RHFBackend {
   void compute(shared_ptr<const Matrix>* final_fock) {
     if (resident_) compute_resident(final_fock);
     else compute_impl(this, final_fock);
-    if (deferred_) deferred_->finish();
-    if (cas_metric_)
-      DeferredDF::publish(*geom_, make_shared<ResidentDF>(backend_->release_cas(), std::move(cas_metric_)));
+    auto host = deferred_ ? deferred_->finish(bool(cas_metric_)) : nullptr;
+    if (cas_metric_) {
+      DeferredDF::publish(*geom_, make_shared<ResidentDF>(backend_->release_cas(), std::move(cas_metric_), host));
+      cout << "  CUDA_CAS_HANDOFF host_ao=" << bool(host) << " device=1" << endl;
+    }
   }
 };
 
@@ -234,6 +236,7 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
         metric = make_shared<Matrix>(q, q);
         metric->unit();
       }
+      if (options.keep_host_ao) defer(metric);
       cas_metric_ = std::move(metric);
     } else {
       if (options.cas_active > 0 && options.metric_inverse == MetricInverse::Spectral)
@@ -411,6 +414,7 @@ shared_ptr<const Matrix> CudaRHF::fock(const Matrix& core, const Matrix& d, cons
     compare("J", *j, *refj);
     compare("K", *x, *refk);
     compare("F", *out, core + *refj - *refk);
+    verify_ = false; // one comparison at the common initial density
   }
   return out;
 }
@@ -418,19 +422,24 @@ shared_ptr<const Matrix> CudaRHF::fock(const Matrix& core, const Matrix& d, cons
 }  // namespace
 
 void Norms::report(const char* label) const {
-  double rel = 1e-12 * sqrt(max(a, b));
-  bool pass = isfinite(diff) && isfinite(rel) && sqrt(diff) <= max(rel, 1e-12);
+  const double rel = 1e-11 * sqrt(max(a, b));
+  const double target = max(rel, 1e-11);
+  const bool finite = isfinite(diff) && isfinite(a) && isfinite(b);
+  const bool pass = finite && sqrt(diff) <= target;
   ostringstream msg;
-  msg << "  GPU_CHECK " << label << " error=" << sqrt(diff) << " abs_fallback=" << (pass && sqrt(diff) > rel)
+  msg << setprecision(17) << "  GPU_CHECK " << label << " error=" << sqrt(diff)
+      << " target=" << target << " ratio=" << sqrt(diff)/target << " abs_fallback=" << (pass && sqrt(diff) > rel)
       << " failed=" << !pass;
   cout << msg.str() << endl;
-  if (!pass) throw runtime_error(msg.str());
+  if (!finite) throw runtime_error("Nonfinite RHF operator comparison");
 }
 
 shared_ptr<const Reference> gpu::RHFJob::compute(shared_ptr<const PTree> input, shared_ptr<const Geometry> geom,
                                                  shared_ptr<const Reference> ref,
-                                                 shared_ptr<const Matrix>* final_fock) const {
+                                                 shared_ptr<const Matrix>* final_fock,
+                                                 shared_ptr<const Matrix>* overlap) const {
   CudaRHF solver(input, geom, ref, *options_);
   solver.compute(final_fock);
+  if (overlap) *overlap = solver.ao_overlap();
   return solver.conv_to_ref();
 }

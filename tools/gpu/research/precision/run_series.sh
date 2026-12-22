@@ -13,11 +13,12 @@ cpu=$(cd "$1" && pwd)/src/BAGEL
 cuda=$(cd "$2" && pwd)
 gpu=$cuda/src/BAGEL
 test -x "$cpu" && test -x "$gpu" || { echo "Build CPU and CUDA BAGEL first" >&2; exit 2; }
+setup=$(realpath "${BAGEL_RHF_SETUP:?Set BAGEL_RHF_SETUP to archived reproduce/inputs/setup.json}")
 mkdir "$3"
 cd "$3"
 out=$PWD
 mkdir columns logs
-python3 -B "$here/series.py" inputs inputs
+python3 -B "$here/series.py" --setup "$setup" inputs inputs
 bash "$here/../build.sh" "$cuda" full full_product
 bash "$here/../build.sh" "$cuda" spec spectral_cpu
 python3 -B "$here/refined_cpu.py" --build "$cuda" refined
@@ -65,7 +66,7 @@ done
 for t in 4 1; do
   launch "ox$t-product" "$t" full/full_product inputs/ox-cpu.json "columns/ox$t.csv" --sample
 done
-python3 -B "$here/series.py" collect "$out" series.json
+python3 -B "$here/series.py" --setup "$setup" collect "$out" series.json
 mkdir products
 for table in columns/*.csv; do gzip -nc "$table" >"products/${table##*/}.gz"; done
 echo "Results in $out"

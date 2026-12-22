@@ -1,6 +1,6 @@
 # BAGEL for CPU XMS-CASPT2 and single-GPU electronic structure
 
-This fork of BAGEL 1.2.0 accelerates XMS-CASPT2 on multicore CPUs and develops single-GPU support for closed-shell DF-RHF and state-averaged DF-CASSCF. The GPU path can prepare the CASSCF reference for a CPU XMS-CASPT2 calculation.
+This fork of BAGEL 1.2.0 accelerates XMS-CASPT2 on multicore CPUs and develops single-GPU support for closed-shell DF-RHF and state-averaged DF-CASSCF. Selected integral transformations, perturbation solvers and analytic response operations also run on the GPU.
 
 ## CPU XMS-CASPT2
 
@@ -25,15 +25,11 @@ export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OMP_STACKSIZE=1G
 install/bin/BAGEL examples/xms_opt/01_single_point_efn_det.json
 ```
 
-## Single-GPU DF-RHF and DF-CASSCF
+## Single-GPU electronic structure
 
-The [GPU developer guide](docs/gpu/README.md) covers [DF-RHF](docs/gpu/rhf/README.md) and [DF-CASSCF](docs/gpu/casscf/README.md). See the [build and test instructions](docs/gpu/DEVELOPMENT.md) and [current validation status](docs/gpu/STATUS.md) before running benchmarks.
+The [GPU guide](docs/gpu/README.md) links to the [implementation matrix](docs/gpu/IMPLEMENTATIONS.md), [build and comparison rules](docs/gpu/DEVELOPMENT.md), [standard inputs](examples/gpu/PARAMETERS.md) and [confirmed measurements](docs/gpu/BENCHMARK.md).
 
-For the same physical inputs, each converged RHF energy, state energy, and reported energy gap must agree with the CPU reference within **1e-9 Hartree**. The [validation rules](docs/gpu/VALIDATION.md) distinguish this comparison from solver convergence and intermediate iteration diagnostics.
-
-- [Eight-system benchmark and inputs](tools/gpu/research/casscf/stable/README.md)
-- [DF-RHF precision paper](papers/df-rhf-precision/README.md) and [reproduction package](papers/df-rhf-precision/reproduce/README.md)
-- [Design decisions](docs/gpu/DECISION.md) and [roadmap](docs/gpu/ROADMAP.md)
+Run `python3 -m tools.gpu.bench list` to inspect the suite. The default set contains eight cases. The two large GPU calculations require explicit selection.
 
 ## Upstream BAGEL
 

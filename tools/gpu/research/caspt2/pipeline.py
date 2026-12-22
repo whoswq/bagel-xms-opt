@@ -9,7 +9,7 @@ import reference as ref
 
 
 def measure(args, name):
-    runs, steps, errors = {}, {}, {}
+    runs, errors = {}, {}
     cas = ref.job(name, True, args.tables)['bagel'][-1]
     for gpu in (False, True):
         label = 'gpu' if gpu else 'cpu'
@@ -22,7 +22,7 @@ def measure(args, name):
                 options['gpu_verify'] = True
         task = bench.job(options, cas['csf_table'])['bagel'][-1]
         try:
-            runs[label], steps[label] = ref.sample(args, name, label, args.probe, gpu, task, args.audit)
+            runs[label], _ = ref.sample(args, name, label, args.probe, gpu, task, args.audit)
             if gpu and args.gpu_residual:
                 check_pipeline(runs[label]['xms'], options)
         except (OSError, ValueError, KeyError) as exc:
@@ -32,13 +32,12 @@ def measure(args, name):
         cpu, gpu = runs['cpu'], runs['gpu']
         checks = ref.summarize(ref.compare(cpu, gpu, cas['nstate']))
         xms = bench.compare(cpu['xms'], gpu['xms'])
-        failed = sum(d['failed'] for d in checks.values())
+        failed = sum(d['accuracy'] == 'investigate' for d in checks.values())
         result['raw_eri_checked'] = gpu['eri'] is not None
         if result['raw_eri_checked']:
-            failed += gpu['eri']['failed']
-        failed += xms['states']['failed'] + xms['gaps']['failed']
-        result.update(checks=checks, intermediate=ref.trajectory(steps['cpu'], steps['gpu']),
-                      xms=xms, failed=failed)
+            failed += gpu['eri'].get('accuracy') == 'investigate'
+        failed += sum(d['accuracy'] == 'investigate' for d in xms.values())
+        result.update(checks=checks, xms=xms, failed=failed)
     return result
 
 

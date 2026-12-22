@@ -18,6 +18,7 @@ struct GramStats {
 std::size_t nevpt2_gram(int n, std::size_t rows, int tile, const double* singles,
                        const double* v, const double* vt, const DoubleSlab& produce,
                        std::size_t limit, double* gram3, double* projected,
-                       const GramCsf* csf=nullptr, GramStats* stats=nullptr, int ozaki=0);
+                       const GramCsf* csf=nullptr, GramStats* stats=nullptr, int ozaki=0,
+                       int device=0, int ozaki_moduli=18);
 
 } }

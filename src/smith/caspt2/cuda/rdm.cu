@@ -3,6 +3,7 @@
 #include <src/smith/caspt2/cuda/device.h>
 #include <src/pt2/cuda/csf_pairs.cuh>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <climits>
 #include <cmath>
 #include <mutex>
@@ -156,8 +157,8 @@ Caspt2GramStats Caspt2GramBatch::run(const void* owner, int n, size_t rows, int 
   const size_t h2d=device_traffic().h2d, d2h=device_traffic().d2h;
   size_t available,total;
   check(cudaMemGetInfo(&available,&total));
-  if (cache) available+=cache->bytes();
-  const size_t budget=std::min(available-available/5,limit ? limit : available);
+  if (cache) available+=std::min(cache->bytes(),total-available);
+  const size_t budget=MemoryBudget{available,total}.available(0.8,limit);
   const size_t offsets_bytes=sizeof(uint64_t)*(g.singles+1);
   const size_t columns_bytes=sizeof(uint32_t)*ex.nnz;
   const size_t values_bytes=sizeof(double)*ex.nnz;
@@ -223,7 +224,7 @@ Caspt2GramStats caspt2_gram(int n, size_t rows, int bw, const GramCsf& csf,
   check(cublasCreate(&blas.h));
   size_t available,total;
   check(cudaMemGetInfo(&available,&total));
-  const size_t budget=std::min(available-available/5,limit ? limit : available);
+  const size_t budget=MemoryBudget{available,total}.available(0.8,limit);
   if (ex.nnz>budget/(sizeof(uint32_t)+sizeof(double))) throw runtime_error("budget");
   const size_t fixed=sizeof(uint64_t)*(g.singles+1)+(sizeof(uint32_t)+sizeof(double))*ex.nnz
                     +sizeof(double)*(g.singles+rows*g.cols+g.count);

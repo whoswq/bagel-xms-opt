@@ -19809,9 +19809,16 @@ then :
   as_fn_error $? "expected GEMMul8 headers and lib/libgemmul8.a under --with-gemmul8=DIR" "$LINENO" 5
 fi
     gemmul8_root=`cd "$with_gemmul8" && pwd`
+
+printf "%s\n" "#define BAGEL_HAS_GEMMUL8 1" >>confdefs.h
+
     NVCCFLAGS="-std=c++20 -DBAGEL_GEMMUL8 -I$gemmul8_root/include $NVCCFLAGS"
     LIBS="$gemmul8_root/lib/libgemmul8.a -lcublasLt $LIBS"
-    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for cusolverDnDsyevd in -lcusolver" >&5
+
+else $as_nop
+  NVCCFLAGS="-std=c++17 $NVCCFLAGS"
+fi
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for cusolverDnDsyevd in -lcusolver" >&5
 printf %s "checking for cusolverDnDsyevd in -lcusolver... " >&6; }
 if test ${ac_cv_lib_cusolver_cusolverDnDsyevd+y}
 then :
@@ -19849,18 +19856,17 @@ printf "%s\n" "$ac_cv_lib_cusolver_cusolverDnDsyevd" >&6; }
 if test "x$ac_cv_lib_cusolver_cusolverDnDsyevd" = xyes
 then :
 
-      NVCCFLAGS="-DBAGEL_CUSOLVER $NVCCFLAGS"
-      LIBS="-lcusolver $LIBS"
+
+printf "%s\n" "#define BAGEL_HAS_CUSOLVER 1" >>confdefs.h
+
+    NVCCFLAGS="-DBAGEL_CUSOLVER $NVCCFLAGS"
+    LIBS="-lcusolver $LIBS"
 
 else $as_nop
   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: WARNING: cuSOLVER unavailable, disabling gpu.resident_scf" >&5
 printf "%s\n" "$as_me: WARNING: cuSOLVER unavailable, disabling gpu.resident_scf" >&2;}
 fi
 
-
-else $as_nop
-  NVCCFLAGS="-std=c++14 $NVCCFLAGS"
-fi
 
 fi
 ac_config_files="$ac_config_files Makefile src/Makefile src/util/Makefile src/util/input/Makefile src/util/io/Makefile src/util/parallel/Makefile src/util/math/Makefile src/asd/multisite/Makefile src/asd/dimer/Makefile src/asd/dmrg/Makefile src/asd/orbital/Makefile src/asd/Makefile src/wfn/Makefile src/grad/Makefile src/integral/Makefile src/scf/Makefile src/df/Makefile src/prop/Makefile src/smith/Makefile src/molecule/Makefile src/pt2/Makefile src/ci/Makefile src/ci/ciutil/Makefile src/ci/fci/Makefile src/ci/zfci/Makefile src/ci/ras/Makefile src/response/Makefile src/multi/Makefile src/multi/casscf/Makefile src/multi/zcasscf/Makefile src/mat1e/Makefile src/opt/Makefile src/basis/Makefile"

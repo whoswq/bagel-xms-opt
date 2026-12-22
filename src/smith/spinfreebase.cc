@@ -413,7 +413,11 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
   // BAGEL_SSSR_OFFDIAG_RDM4 = f (default) | full (legacy: rdm4 for every pair) | check (both; compare
   // rdm3/rdm4f of the two routes and keep the legacy values).
   const string& offdiag_mode = smith_opt::active_config().sssr_offdiag_rdm4;
-  const bool skip_offdiag_rdm4 = build_full_diagonal && info_->sssr() && offdiag_mode != "full";
+  // MRCI norm and residual queues consume transition RDM4 (e.g. Gamma85)
+  // even when the denominator is state-specific. Only the SS-SR CASPT2
+  // queues are known to admit the contracted representation here.
+  const bool skip_offdiag_rdm4 = build_full_diagonal && info_->method() == "caspt2" &&
+                                 info_->sssr() && offdiag_mode != "full";
   if (skip_offdiag_rdm4)
     cout << "    * SS-SR: full rdm4 only for diagonal state pairs (off-diagonal pairs via rdm34f"
          << (offdiag_mode == "check" ? ", checked against rdm34" : "") << ")" << endl << endl;

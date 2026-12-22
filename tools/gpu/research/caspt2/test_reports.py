@@ -1,20 +1,22 @@
 """Offline checks of published XMS runs, independent of CUDA and the raw logs."""
 from itertools import combinations
 import json
+import os
 from pathlib import Path
 from statistics import median
 import unittest
 
 import bench
-from check_results import FALLBACK, check_device, check_df, check_pipeline, records
+from check_results import FALLBACK, check_device, check_df, check_pipeline, matches_saved, records
 
 
 ROOTS = {'fulvene': 3, 'oxirane': 3, 'ox': 8, 'dz': 5}
 
 
+@unittest.skipUnless(os.getenv("BAGEL_XMS_ARCHIVE"), "historical reports require BAGEL_XMS_ARCHIVE")
 class ReportTests(unittest.TestCase):
     def cases(self, label, names):
-        path = Path(__file__).with_name('results') / label / 'results.json'
+        path = Path(os.environ['BAGEL_XMS_ARCHIVE']) / label / 'results.json'
         data = json.loads(path.read_text())
         self.assertEqual(data['failed'], 0)
         self.assertEqual(data['tolerance_Eh'], bench.TOL)
@@ -34,7 +36,7 @@ class ReportTests(unittest.TestCase):
     def compare(self, ref, run, saved):
         self.assertEqual(run['iters'], ref['iters'])
         diff = bench.compare(ref, run)
-        self.assertEqual(diff, saved)
+        self.assertTrue(matches_saved(diff, saved))
         for key in ('states', 'gaps'):
             self.assertEqual(diff[key]['failed'], 0)
 
@@ -111,6 +113,16 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(lines[0]['reason'], 'none' if active else FALLBACK[reason])
                 if kind == 'K2EXT':
                     self.assertEqual(lines[0]['device_factors'], '1' if label == 'partial' else '0')
+
+
+class SyntheticReports(unittest.TestCase):
+    def test_missing_or_changed_roots(self):
+        ref = dict(states_Eh=[-2., -1.], gaps_Eh=[1.], displayed_residuals=[[1.e-10], [1.e-11]])
+        self.assertEqual(bench.compare(ref, ref)['states']['failed'], 0)
+        run = dict(ref, states_Eh=[-2., -.99], gaps_Eh=[1.01])
+        self.assertEqual(bench.compare(ref, run)['gaps']['failed'], 1)
+        with self.assertRaisesRegex(ValueError, 'inconsistent number'):
+            bench.compare(ref, dict(run, states_Eh=[-2.]))
 
 
 if __name__ == '__main__':

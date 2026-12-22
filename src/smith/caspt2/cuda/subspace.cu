@@ -2,6 +2,7 @@
 #include <src/smith/caspt2/cuda/subspace.h>
 #include <src/smith/caspt2/cuda/device.h>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <cmath>
 #include <math_constants.h>
 
@@ -74,6 +75,17 @@ __global__ void reduce(int blocks, const double* in, double* out) {
 }
 } // namespace
 
+// Limit concurrent solves before allocating any of the per-state bases.
+// Storage and the A1 operator still check the actual workspace at allocation.
+int Caspt2Space::team_limit(size_t rows, int capacity, int planned) noexcept {
+  if (planned <= 1 || !rows || capacity < 2 || capacity > max_vectors) return planned;
+  size_t available, total;
+  if (cudaSetDevice(Caspt2Device::current()) != cudaSuccess ||
+      cudaMemGetInfo(&available, &total) != cudaSuccess) return planned;
+  const size_t count = MemoryBudget{available, total}.available(0.8) / sizeof(double) / rows / (2*capacity+3);
+  return std::max(1, int(std::min<size_t>(planned, count)));
+}
+
 struct Caspt2Space::Storage {
   size_t n, bytes;
   int cap, blocks;
@@ -86,7 +98,7 @@ struct Caspt2Space::Storage {
     check(cudaSetDevice(Caspt2Device::current()));
     size_t available, total;
     check(cudaMemGetInfo(&available, &total));
-    const size_t budget = std::min(available - available/5, limit ? limit : available);
+    const size_t budget = MemoryBudget{available, total}.available(0.8, limit);
     int dev, sm;
     check(cudaGetDevice(&dev));
     check(cudaDeviceGetAttribute(&sm, cudaDevAttrMultiProcessorCount, dev));

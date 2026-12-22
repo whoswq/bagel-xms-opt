@@ -9,13 +9,13 @@ from statistics import median
 import sys
 
 from matched import HERE, spec
-from settings import CASES, FINAL_EH, require, template, write_report
+from settings import CASES, FINAL_EH, INPUTS, require, template, write_report
 from audit import read_guess
 sys.path.insert(0, str(HERE.parent))
 from wide.report import collect, once
 from trials.summary import wide
 
-SOURCE = HERE / 'results/input.json'
+SOURCE = INPUTS / 'dz14/input.json'
 VARIANTS = ('stream', 'reuse14')
 
 
@@ -44,7 +44,7 @@ def audit(folder, variant):
     require(0 < run['rhf_iterations'] <= hf['maxiter'] and
             all(0 <= c['iterations'] <= cas['maxiter_fci'] for c in run['ci_checks']),
             'RHF or CI iteration limit')
-    require(run['threads'] == CASES['dz'].threads and 'using 8 threads per process' in log and
+    require(run['threads'] == CASES['dz14'].threads and 'using 8 threads per process' in log and
             'CUDA DF-RHF device=0 n=256 aux=1256 ' in log and ' match=0' not in log,
             'Unexpected thread count or GPU path')
     require('adaptive_fci_thresh=off' in log and 'CASOPT_ORBITAL_EXTRAPOLATION' not in log and
@@ -52,7 +52,7 @@ def audit(folder, variant):
             'Unexpected optimizer or CI variant')
     run['cpus'] = read(folder/'config.json')['cpus']
     run['thresholds'] = {k:cas[k] for k in ('thresh','thresh_fci','thresh_micro','thresh_microstep')}
-    run['guess'] = g = read_guess(folder/'guess.json',mol,hf,guess,run['rhf_Eh'])
+    run['guess'] = g = read_guess(folder/'guess.json','dz14',guess,run['rhf_Eh'])
     mos = read(folder/'guess.json')['orbitals'][g['nclosed']:g['nclosed']+guess['nact']]
     require(len(mos)==14 and g['nclosed']==41 and g['occupied_candidates']==g['virtual_candidates']==7 and
             all(m['source']=='avas' and not m['auto_filled'] and m['weight']>=guess['threshold'] for m in mos),
@@ -84,13 +84,10 @@ def summarize(rows):
     return result
 
 
-def compare(root, count):
+def compare(root, count, reference_path=None):
     changes = verify_spec(read(SOURCE))
     # The CPU benchmark shares the entire RHF input. Its subsequent SA5
     # energies are for a different active problem and cannot be compared.
-    reference = read(HERE.parent/'trials/results/samples.json')['split-strict']['dz']['runs']
-    cpu_hf = reference['dz-cpu']['rhf_Eh']
-    gpu_hf = reference['dz-gpu-1']['rhf_Eh']
     runs = {key:[] for key in VARIANTS}
     first_input = read(root/'stream/input.json')
     for variant in VARIANTS:
@@ -111,16 +108,21 @@ def compare(root, count):
                         max_norm=max(r['eri']['norm_error'] for r in all_runs))
     state_diff = max(abs(v) for d in checks for v in d['states_Eh'])
     gap_diff = max(abs(v) for d in checks for v in d['gaps_Eh'].values())
-    hf_delta = [abs(r['rhf_Eh']-cpu_hf) for r in all_runs]
-    hf = dict(reference_cpu_Eh=cpu_hf, max_cpu_difference_Eh=max(hf_delta),
-              max_gpu_difference_Eh=max(abs(r['rhf_Eh']-gpu_hf) for r in all_runs),
-              count=len(hf_delta), failed=sum(d>FINAL_EH for d in hf_delta), abs_fallback=0)
+    hf = None
+    if reference_path:
+        reference = read(reference_path)['split-strict']['dz']['runs']
+        cpu_hf = reference['dz-cpu']['rhf_Eh']
+        gpu_hf = reference['dz-gpu-1']['rhf_Eh']
+        hf_delta = [abs(r['rhf_Eh']-cpu_hf) for r in all_runs]
+        hf = dict(reference_cpu_Eh=cpu_hf, max_cpu_difference_Eh=max(hf_delta),
+                  max_gpu_difference_Eh=max(abs(r['rhf_Eh']-gpu_hf) for r in all_runs),
+                  count=len(hf_delta), failed=sum(d>FINAL_EH for d in hf_delta), abs_fallback=0)
     results = dict(changes_from_dz=changes, cpu_reference_available=False,
                    benchmark_rhf=hf,
                    paired_checks=final, paired=paired, min_gap_Eh=min(r['min_gap_Eh'] for r in all_runs),
                    versus_first=dict(max_state_Eh=state_diff,max_gap_Eh=gap_diff,failed=sum(c['failed'] for c in checks)),
                    summary={k:summarize(rows) for k,rows in runs.items()}, runs=runs)
-    results['gpu_ok'] = (not hf['failed'] and all(not q['failed'] for q in final.values())
+    results['gpu_ok'] = ((hf is None or not hf['failed']) and all(not q['failed'] for q in final.values())
                          and not results['versus_first']['failed'])
     return results
 
@@ -129,7 +131,8 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('root', type=Path)
     p.add_argument('output', type=Path)
-    p.add_argument('--pairs', type=int, default=CASES['dz'].repeats)
+    p.add_argument('--reference', type=Path, help='Optional archived dz trial samples.json for RHF')
+    p.add_argument('--pairs', type=int, default=CASES['dz14'].repeats)
     p.add_argument('--single', choices=VARIANTS, help='Check one run directory without pairing')
     args = p.parse_args()
     if args.single:
@@ -138,7 +141,7 @@ if __name__ == '__main__':
         write_report(args.output,run)
         sys.exit(int(run['eri']['failed']))
     require(args.pairs>0,'No paired runs')
-    report = compare(args.root,args.pairs)
+    report = compare(args.root,args.pairs,args.reference)
     write_report(args.output,report)
     print(json.dumps({k:v for k,v in report.items() if k not in ('paired','runs')}))
     sys.exit(0 if report['gpu_ok'] else 1)

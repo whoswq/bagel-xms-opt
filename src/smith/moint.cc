@@ -244,7 +244,7 @@ bool device_k2ext(size_t q, size_t p, const double* b, double* dst, Visit visit,
   string reason="none";
   try {
     if (!engine && !cfg.gpu_verify && gpu::Caspt2Device::ozaki()!=2 && double(q)*p*p<(1u<<29)) throw runtime_error("small");
-    if (p*p>INT_MAX) throw runtime_error("unsupported_dimensions");
+    if (p>INT_MAX || q>INT_MAX) throw runtime_error("unsupported_dimensions");
     vector<gpu::K2Tile> tiles;
     visit([&](const auto& x, const auto& y, double* xy, double* yx) {
       // SMITH orders pairs by hash, SYRK orders them by physical column.
@@ -419,7 +419,13 @@ void K2ext<double>::init() {
   // Aux index blocking
   const bool device_only=df->block().empty() && mpi__->size()==1;
   const IndexRange aux(device_only ? make_shared<const StaticDist>(df->naux(),1) : df->adist_now());
-  if (info_->method()=="caspt2" && !info_->grad() && smith_opt::local_rma_active() && aux.nblock()==1 &&
+  // Response jobs retain the original host AO integrals for derivative
+  // consumers. Only the explicitly requested DF transform may be offloaded.
+  bool local_transform = !info_->grad();
+#ifdef BAGEL_CUDA
+  local_transform |= gpu::Caspt2Device::df() && !df->block().empty();
+#endif
+  if (info_->method()=="caspt2" && local_transform && smith_opt::local_rma_active() && aux.nblock()==1 &&
       local_k2ext(*df,*coeff_,blocks_[0],blocks_[1],aux.front().size(),data_->storage_window(),stage_))
     return;
 
@@ -662,7 +668,8 @@ void MOFock<double>::init() {
   };
 #ifdef BAGEL_CUDA
   const auto& cfg=smith_opt::active_config();
-  if (gpu::Caspt2Device::df() && info_->method()=="caspt2" && !info_->grad() &&
+  if (gpu::Caspt2Device::df() && info_->method()=="caspt2" &&
+      (!info_->grad() || (df && !df->block().empty())) &&
       smith_opt::local_rma_active(cfg) && df && nact && ncore+nclosed>0) {
     const auto start=chrono::steady_clock::now();
     auto* transfer=casopt::PT2Handoff::current();
@@ -749,6 +756,9 @@ void MOFock<double>::init() {
   }
 #endif
   if (!stage_.engine && !fock1) host();
+  // K2ext uses the Fock engine's own half transform. Gradients retain raw
+  // host AO integrals for recovery and, in audit mode, the host triangle.
+  if (info_->grad() && stage_.packed) stage_.packed->device.reset();
   core_energy_=0.;
   if (ncore+nclosed) {
     shared_ptr<const Matrix> den=coeff_->form_density_rhf(ncore+nclosed);

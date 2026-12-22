@@ -84,7 +84,8 @@ void CASSecond::compute() {
   casopt::ScopedConfigGuard casopt_cfg_guard(casopt_cfg);
   casopt::CasMacroProfile casopt_prof;
   const double t_cas_all0 = casopt_cfg.profile ? casopt::now_sec() : 0.0;
-  const auto leased_df = dynamic_pointer_cast<const gpu::ResidentDF>(geom_->df());
+  auto leased_df = dynamic_pointer_cast<const gpu::ResidentDF>(geom_->df());
+  if (leased_df && !leased_df->available()) leased_df.reset();
   const bool single_rank_df = mpi__->size() == 1 && geom_->df() && (leased_df || geom_->df()->block().size() == 1);
 
   // Milestone 2: Geometry-lifetime packed upper-triangle whitened DF store & reusable micro scratch (freed before CASPT2/grad!)
@@ -139,6 +140,11 @@ void CASSecond::compute() {
   bool device_csf = false;
   if (auto gpu_opt = idata_->get_child_optional("_gpu")) {
     options = gpu::CasGpuOptions::parse(*gpu_opt);
+    cout << "  CUDA_CAS_OPTIONS device=" << options.device << " memory_fraction=" << options.fraction
+         << " precision=" << (options.strict_fp64 ? "fp64" : "fast")
+         << " ozaki2=" << options.ozaki2 << " trial_fp32=" << options.trial_fp32
+         << " adaptive=" << options.adaptive << " davidson=" << options.adaptive_davidson
+         << " schur=" << options.adaptive_schur << endl;
     device_csf = options.csf && idata_->get<string>("ci_basis","default") == "csf" && external_rdm_.empty();
     adaptive_precision = options.adaptive;
     precision.cumulative_recovery = options.cumulative_recovery;
@@ -163,12 +169,28 @@ void CASSecond::compute() {
         });
       }
     }
-    packed_df.device = gpu::make_cas_df(options.device, options.fraction, packed_df.q, packed_df.n,
-        nclosed_, nact_, options.ozaki2,
-        on_device && !leased_df ? df->block(0)->data() : packed_df.L_tri.data(),
-        on_device ? df->data2()->data() : nullptr, nullptr,
-        leased_df ? leased_df->take() : gpu::CasDFLease{}, options.trial_fp32);
-    packed_df.ready = true;
+    // Never advertise a partial triangle to a subsequent PT2 consumer.
+    // Budget the optional host copy against live allocations and the job
+    // limit, including any derivative AO tensor retained by the geometry.
+    size_t spill_bytes = thread_budget::available_extra_worker_bytes(0, 0);
+    if (casopt_cfg.memory_mib_set)
+      spill_bytes=min(spill_bytes,size_t(casopt_cfg.memory_mib)*1024*1024/2);
+    try {
+      packed_df.device = gpu::make_cas_df(options.device, options.fraction, packed_df.q, packed_df.n,
+          nclosed_, nact_, options.ozaki2,
+          on_device && !leased_df ? df->block(0)->data() : packed_df.L_tri.data(),
+          on_device ? df->data2()->data() : nullptr, nullptr,
+          leased_df ? leased_df->take() : gpu::CasDFLease{}, options.trial_fp32,
+          {&packed_df.L_tri,spill_bytes});
+      packed_df.ready = true;
+      if (packed_df.device->streamed()) adaptive_precision=false;
+    } catch (const gpu::CasDFCapacity& error) {
+      if (df->block().empty()) throw;
+      cout << "  GPU_FALLBACK stage=casscf backend=cpu reason=memory " << error.what() << endl;
+      packed_df.release();
+      if (csf_setup.valid()) csf_setup.get();
+      if (!fci_) initialize_fci();
+    }
     casopt_prof.setup_total += casopt::now_sec() - start;
   }
 #endif
@@ -209,7 +231,8 @@ void CASSecond::compute() {
           view(table->excitations()),view(table->transform()),view(table->expansion()),
           {packed_df.device->hardware(),packed_df.n,packed_df.q,nclosed_+nact_,
            options.ci_spectrum,options.adaptive_davidson,options.adaptive_schur,
-           options.schur_block && !idata_->get_child_optional("casscf_opt.ci_krylov_recycle")});
+           options.schur_block && !idata_->get_child_optional("casscf_opt.ci_krylov_recycle"),
+           options.strict_fp64});
     if (!ci_backend) cout << "  CUDA_CI unavailable for this build, shape or memory budget; using host CI" << endl;
     casopt_prof.setup_total += casopt::now_sec() - start;
   }
@@ -292,6 +315,8 @@ void CASSecond::compute() {
   double orb_rho2 = -1.0;
   double last_fci_rdm_sec = 0.0;
   const double base_fci_thresh = fci_ ? fci_->thresh() : 1.0e-10;
+  double min_fci_thresh=base_fci_thresh, max_fci_thresh=base_fci_thresh;
+  double final_orbital_rms=0.;
   struct ScopedFciThreshRestore {
     shared_ptr<FCI_base> fci;
     double base;
@@ -300,33 +325,6 @@ void CASSecond::compute() {
   } fci_thresh_guard(fci_, base_fci_thresh);
   bool converged = false;
   shared_ptr<const Matrix> final_core,final_active;
-
-  auto run_trans_natorb = [&]() -> Matrix {
-    auto trans = make_shared<Matrix>(nact_, nact_);
-    VectorB occup(nact_);
-    auto cnew = make_shared<Coeff>(*coeff_);
-    if (auto* ci=gpu::active_ci()) {
-      ci->natural(fci_->rdm1_av()->data(),trans->data(),occup.data(),coeff_->ndim(),
-                  coeff_->element_ptr(0,nclosed_),cnew->element_ptr(0,nclosed_));
-    } else {
-      trans->add_diag(2.0);
-      blas::ax_plus_y_n(-1.0, fci_->rdm1_av()->data(), nact_ * nact_, trans->data());
-      trans->diagonalize(occup);
-      cnew->copy_block(0, nclosed_, cnew->ndim(), nact_, coeff_->slice(nclosed_, nocc_) * *trans);
-    }
-    if (natocc_) {
-      cout << " " << endl;
-      cout << "  ========       state-averaged       ======== " << endl;
-      cout << "  ======== natural occupation numbers ======== " << endl;
-      int cnt = 0;
-      for (auto& i : occup)
-        cout << setprecision(4) << "   Orbital " << cnt++ << " : " << (i < 2.0 ? 2.0 - i : 0.0) << endl;
-      cout << "  ============================================ " << endl;
-    }
-    fci_->rotate_rdms(trans);
-    coeff_ = cnew;
-    return *trans;
-  };
 
   const bool print_ci_all_iters = idata_->get<bool>("print_ci_all_iters", casopt_cfg.print_ci_all_iters);
   int last_macro_iters = 0;
@@ -358,6 +356,7 @@ void CASSecond::compute() {
     const double t_macro_wall0 = casopt::now_sec();
     const bool do_prof = casopt_cfg.enabled && casopt_cfg.profile;
     if (do_prof) ++casopt_prof.n_macro;
+    const casopt::MacroTimer macro_timer{do_prof ? &casopt_prof : nullptr, t_macro_wall0};
 
     Matrix u_nat(nact_, nact_);
     u_nat.unit();
@@ -386,14 +385,19 @@ void CASSecond::compute() {
       }
       fci_exact_this_iter = (eff_fci_thresh <= base_fci_thresh);
       fci_->set_thresh(eff_fci_thresh);
+      min_fci_thresh=min(min_fci_thresh,eff_fci_thresh);
+      max_fci_thresh=max(max_fci_thresh,eff_fci_thresh);
       Timer fci_time(0);
       if (external_rdm_.empty()) {
         fci_->compute();
+        const double rdm_start=do_prof ? casopt::now_sec() : 0.;
         if (do_prof) {
+          casopt_prof.fci_solve += rdm_start - tx1;
           casopt_prof.fci_dav_sigmas += fci_->last_fci_davidson_sigma_calls();
           casopt_prof.fci_audit_sigmas += fci_->last_fci_audit_sigma_calls();
         }
         fci_->compute_rdm12();
+        if (do_prof) casopt_prof.rdm += casopt::now_sec() - rdm_start;
       } else {
         if (iter != 0)
           throw runtime_error("\"external_rdm\" should be used with maxiter == 1");
@@ -418,6 +422,7 @@ void CASSecond::compute() {
         const double prev_sn = sosci_state.last_step ? sosci_state.last_step->norm() : sosci_state.trust_radius;
         sosci_state.trust_radius = max(1.0e-4, 0.5 * min(sosci_state.trust_radius, prev_sn));
         ++sosci_state.consecutive_rejects;
+        if (do_prof) ++casopt_prof.rejected;
         sosci_state.clear_history();
         sosci_state.has_prev = false;
         muffle_->unmute();
@@ -455,6 +460,7 @@ void CASSecond::compute() {
           (orbital.applied > 1. && !(dE <= 1.e-9))) {
         if (orbital.applied > 1.) orbital.disabled = true;
         orbital.reset();
+        if (do_prof) ++casopt_prof.rejected;
         coeff_ = tr_prev_coeff;
         if (tr_prev_ci_guess) fci_->set_next_guess(tr_prev_ci_guess);
         if (!tr_prev_energies.empty()) energy_ = tr_prev_energies;
@@ -495,6 +501,7 @@ void CASSecond::compute() {
     // fully optimized CI energy.  If the model fails, restore the preceding
     // orbitals and finish with the robust augmented-Hessian optimizer.
     if (bfgs_active && bfgs_previous_coeff && energy_av() > bfgs_previous_energy + 1.0e-8) {
+      if (do_prof) ++casopt_prof.rejected;
       coeff_ = bfgs_previous_coeff;
       if (bfgs_previous_ci_guess) fci_->set_next_guess(bfgs_previous_ci_guess);
       bfgs_active = false;
@@ -539,6 +546,7 @@ void CASSecond::compute() {
         qxr_mat = make_shared<Qvec>(coeff_->mdim(), nact_, coeff_, nclosed_, fci_, fci_->rdm2_av());
       }
       const int d = nocc_ + nvirt_;
+      const double projection_start=do_prof ? casopt::now_sec() : 0.;
       bool projected = false;
       if (packed_df.device && coeff_->mdim() == d && qxr_mat->ndim() == d && qxr_mat->mdim() == nact_) {
         auto fc = make_shared<Matrix>(d, d);
@@ -558,7 +566,10 @@ void CASSecond::compute() {
         grad = compute_gradient(cfock, afock, qxr_mat);
         gradient=grad->rms();
       }
-      if (do_prof) casopt_prof.fock_core_act_qvec += casopt::now_sec() - tfq0;
+      if (do_prof) {
+        casopt_prof.fock_core_act_qvec += projection_start - tfq0;
+        casopt_prof.gradient += casopt::now_sec() - projection_start;
+      }
     };
 
     eval_fock_and_grad();
@@ -586,11 +597,14 @@ void CASSecond::compute() {
         const double tx1 = casopt::now_sec();
         if (do_prof) casopt_prof.fci_transform += tx1 - tx0;
         fci_->compute();
+        const double rdm_start=do_prof ? casopt::now_sec() : 0.;
         if (do_prof) {
+          casopt_prof.fci_solve += rdm_start - tx1;
           casopt_prof.fci_dav_sigmas += fci_->last_fci_davidson_sigma_calls();
           casopt_prof.fci_audit_sigmas += fci_->last_fci_audit_sigma_calls();
         }
         fci_->compute_rdm12();
+        if (do_prof) casopt_prof.rdm += casopt::now_sec() - rdm_start;
         u_nat = run_trans_natorb();
         energy_ = fci_->energy();
         last_fci_rdm_sec = casopt::now_sec() - tx1;
@@ -604,6 +618,7 @@ void CASSecond::compute() {
           final_active=afock;
         }
         converged = true;
+        final_orbital_rms=gradient;
         if (!print_ci_all_iters && fci_ && external_rdm_.empty()) fci_->print_ci();
         muffle_->unmute();
         cout << endl << "    * Second-order optimization converged. *   " << endl << endl;
@@ -1105,7 +1120,6 @@ void CASSecond::compute() {
         } else if (resident_tr) {
           device->device_product(nvirt_,coeff_->data(),cfock->data(),afock->data(),qxr_mat->data(),
                                  tr_gpu->trial_device(),tr_gpu->image_device());
-          if (do_prof) casopt_prof.micro_exchange += casopt::now_sec() - tmic0;
         } else if (use_thc_hess_eff) {
           sigma = macro_cache.eval_hess_trial_common(
               trot, *coeff_, cfock, afock, qxr_mat,
@@ -1128,6 +1142,9 @@ void CASSecond::compute() {
         } else {
           sigma = compute_hess_trial(trot, half, halfa, cfock, afock, qxr_mat);
         }
+        // Wall time for the orbital HVP call, excluding CI Schur and AH.
+        // Do not synchronize a resident CUDA solve for instrumentation.
+        if (do_prof) casopt_prof.micro_hvp += casopt::now_sec() - tmic0;
         if (!any_ci_schur_pass && iter >= 1) {
           orb_micro_time_sum += casopt::now_sec() - tmic0;
           ++orb_micro_count;
@@ -1160,7 +1177,6 @@ void CASSecond::compute() {
         }
         if (do_prof) {
           const double tmic2 = casopt::now_sec();
-          if (resident_ah) casopt_prof.micro_exchange += tmic1 - tmic0;
           casopt_prof.micro_aughess += tmic2 - tmic1;
           casopt_prof.micro_total += tmic2 - tmic0;
         }
@@ -1402,6 +1418,18 @@ void CASSecond::compute() {
   if (casopt_cfg.enabled && casopt_cfg.profile && mpi__->rank() == 0) {
     casopt_prof.semicanon_total = casopt::now_sec() - t_semi0;
     casopt_prof.print(cout);
+    ostringstream diagnostic;
+    diagnostic << setprecision(17) << "  CAS_THRESH orbital=" << thresh_
+               << " fci=" << base_fci_thresh << " fci_min=" << min_fci_thresh
+               << " fci_max=" << max_fci_thresh << " micro=" << thresh_micro_
+               << " microstep=" << thresh_microstep_;
+    if (converged) {
+      diagnostic << " orbital_rms=" << final_orbital_rms;
+      if (fci_ && fci_->has_fci_max_rms()) diagnostic << " fci_rms=" << fci_->last_fci_max_rms();
+      diagnostic << "\n  CAS_RESULT";
+      for (double value : energy_) diagnostic << " " << value;
+    }
+    cout << diagnostic.str() << endl;
     if (packed_df.device && converged) {
       ostringstream out;
       out << "  CUDA_CASSCF energies" << setprecision(17);
@@ -1415,6 +1443,7 @@ void CASSecond::compute() {
     packed_df.device->materialize_raw(fci_->jop()->mo2e_1ext()->block(0)->data());
   if (auto* transfer=casopt::PT2Handoff::current()) {
     if (!converged) throw runtime_error("DF handoff requires a converged CASSCF");
+    if (packed_df.device && packed_df.device->streamed()) packed_df.device.reset();
     if (packed_df.ready) transfer->packed=std::move(packed_df);
   }
   packed_df.release();
@@ -1724,14 +1753,19 @@ shared_ptr<RotFile> CASSecond::compute_hess_trial(shared_ptr<const RotFile> trot
 }
 
 
-void CASSecond::trans_natorb() {
+Matrix CASSecond::run_trans_natorb() {
   auto trans = make_shared<Matrix>(nact_, nact_);
-  trans->add_diag(2.0);
-  blas::ax_plus_y_n(-1.0, fci_->rdm1_av()->data(), nact_*nact_, trans->data());
-
   VectorB occup(nact_);
-  trans->diagonalize(occup);
-
+  auto cnew = make_shared<Coeff>(*coeff_);
+  if (auto* ci=gpu::active_ci()) {
+    ci->natural(fci_->rdm1_av()->data(),trans->data(),occup.data(),coeff_->ndim(),
+                coeff_->element_ptr(0,nclosed_),cnew->element_ptr(0,nclosed_));
+  } else {
+    trans->add_diag(2.0);
+    blas::ax_plus_y_n(-1.0, fci_->rdm1_av()->data(), nact_ * nact_, trans->data());
+    trans->diagonalize(occup);
+    cnew->copy_block(0, nclosed_, cnew->ndim(), nact_, coeff_->slice(nclosed_, nocc_) * *trans);
+  }
   if (natocc_) {
     cout << " " << endl;
     cout << "  ========       state-averaged       ======== " << endl;
@@ -1741,10 +1775,11 @@ void CASSecond::trans_natorb() {
       cout << setprecision(4) << "   Orbital " << cnt++ << " : " << (i < 2.0 ? 2.0 - i : 0.0) << endl;
     cout << "  ============================================ " << endl;
   }
-
   fci_->rotate_rdms(trans);
-
-  auto cnew = make_shared<Coeff>(*coeff_);
-  cnew->copy_block(0, nclosed_, cnew->ndim(), nact_, coeff_->slice(nclosed_, nocc_) * *trans);
   coeff_ = cnew;
+  return *trans;
+}
+
+void CASSecond::trans_natorb() {
+  run_trans_natorb();
 }

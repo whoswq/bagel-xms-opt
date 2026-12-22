@@ -1,2 +1,0 @@
-symmetric_pairs=302253 auxiliary=2876
-sample_pairs=17 sample_elements=48892 nonzero=48858 mismatch=2024 reference_norm=3.2100226505031331 difference_norm=6.131856461029181e-26

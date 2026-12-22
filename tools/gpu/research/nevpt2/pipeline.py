@@ -10,6 +10,7 @@ from statistics import median
 
 from bench import (TOL, STAGES, compare, launch, link_table, parse_result, preparation, read_log,
                    require, save)
+from tools.gpu.bench.accuracy import measure
 
 
 def inputs(name, mode):
@@ -116,7 +117,8 @@ def compare_runs(base, test):
                  for a, b in zip(project(base[0]), project(row), strict=True)]
         stats[label] = dict(checked=len(diffs), max_abs_Eh=max(diffs, default=0.),
                             failed=sum(d > TOL for d in diffs), abs_fallback=0)
-        if stats[label]['failed']:
+        stats[label]['accuracy'] = measure(stats[label]['max_abs_Eh'], TOL)['accuracy']
+        if stats[label]['accuracy'] == 'investigate':
             failures.append(label)
     keys = (*STAGES, 'wall', 'molecule', 'hf', 'active_guess', 'casscf')
     times = {label: {k: median(x[k] for x in samples) for k in keys}

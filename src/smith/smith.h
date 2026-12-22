@@ -77,6 +77,8 @@ class Smith : public Method {
 
   public:
     Smith(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>, std::shared_ptr<const Reference>);
+    Smith(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>, std::shared_ptr<const Reference>,
+          const smith_opt::SmithOptConfig&);
     const smith_opt::SmithOptConfig& opt_config() const { return opt_cfg_; }
 
     void compute() override;

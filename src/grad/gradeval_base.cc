@@ -35,6 +35,7 @@
 #include "mkl_service.h"
 #endif
 #include <src/grad/gradeval_base.h>
+#include <src/grad/cas_shells.h>
 #include <src/grad/dkhgrad.h>
 #include <src/integral/rys/gradbatch.h>
 #include <src/integral/rys/gnaibatch.h>
@@ -69,6 +70,44 @@ struct GradMKLGuard {
   GradMKLGuard(const GradMKLGuard&) = delete;
   GradMKLGuard& operator=(const GradMKLGuard&) = delete;
 };
+
+// A CPU-only operator retains the original single nowait loop. On a
+// device plan, all workers fill disjoint shells before the owning
+// thread contracts the batch and reuses its storage for the next one.
+template<class Work>
+void contract_shells(size_t count, ::bagel::thread_budget::ParallelExceptionSlot& exc,
+#ifdef BAGEL_CUDA
+                     cas_response::ShellBatch& batch, int natom, double* gradient,
+#endif
+                     const Work& work) {
+  for (size_t first=0; first<count;) {
+    size_t end=count;
+#ifdef BAGEL_CUDA
+    if (batch) end=batch.end();
+    if (!end) break;  // The owning thread recorded an exception.
+#endif
+#ifdef _OPENMP
+    #pragma omp for schedule(dynamic, 16) nowait
+#endif
+    for (size_t idx=first; idx<end; ++idx)
+      exc.run([&]() { work(idx); });
+#ifdef BAGEL_CUDA
+    if (batch) {
+#ifdef _OPENMP
+      #pragma omp barrier
+      #pragma omp master
+#endif
+      {
+        if (!exc.run([&]() { batch.accumulate(natom, gradient); })) batch.stop();
+      }
+#ifdef _OPENMP
+      #pragma omp barrier
+#endif
+    }
+#endif
+    first=end;
+  }
+}
 
 }  // namespace
 
@@ -189,6 +228,23 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
 #endif
   const size_t g_stride = ntarget * static_cast<size_t>(natom) * 3;
   vector<double> grad_threads(static_cast<size_t>(nth) * g_stride, 0.0);
+#ifdef BAGEL_CUDA
+  cas_response::ShellBatch three(naux, nbas, 3, ntarget, triples.size(), [&](size_t idx) {
+    const auto& u = triples[idx];
+    const auto& a = aux_shells[u.i2];
+    const auto& i = ao_shells[u.i1];
+    const auto& j = ao_shells[u.i0];
+    return cas_response::Tile{a.offset, i.offset, j.offset, int(a.sh->nbasis()), int(i.sh->nbasis()),
+                              int(j.sh->nbasis()), {}, 0, i.sh==j.sh ? 0.5 : 1.0};
+  }, [&](size_t k) { return q_ptrs[k]; });
+  cas_response::ShellBatch metric(1, naux, 2, ntarget, pairs2.size(), [&](size_t idx) {
+    const auto& u = pairs2[idx];
+    const auto& i = aux_shells[u.i1];
+    const auto& j = aux_shells[u.i0];
+    return cas_response::Tile{0, i.offset, j.offset, 1, int(i.sh->nbasis()),
+                              int(j.sh->nbasis()), {}, 0, i.sh==j.sh ? -0.25 : -0.5};
+  }, [&](size_t k) { return targets[k].o2->data(); });
+#endif
 
   ::bagel::thread_budget::ParallelExceptionSlot exc;
 #ifdef _OPENMP
@@ -208,13 +264,11 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
     vector<double> db_buf;
 
     // 1. 3-index 2-electron DF derivative integrals (exact GradTask3 math, evaluated ONCE across all K targets)
-    const size_t n_triples = triples.size();
-#ifdef _OPENMP
-    #pragma omp for schedule(dynamic, 16) nowait
+    contract_shells(triples.size(), exc,
+#ifdef BAGEL_CUDA
+                    three, natom, grad_threads.data(),
 #endif
-    for (size_t idx = 0; idx < n_triples; ++idx) {
-      if (exc.has_exception()) continue;
-      exc.run([&]() {
+                    [&](size_t idx) {
         const TripleIdx& tr = triples[idx];
         const ShellRef& s0 = ao_shells[tr.i0];
         const ShellRef& s1 = ao_shells[tr.i1];
@@ -233,13 +287,16 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
         const int n1 = s1.sh->nbasis();
         const int n0 = s0.sh->nbasis();
         const size_t sblock = static_cast<size_t>(n2) * static_cast<size_t>(n1) * static_cast<size_t>(n0);
-        if (db_buf.size() < sblock) db_buf.resize(sblock);
 
         array<int, 4> jatom = {{-1, s2.atom, s1.atom, s0.atom}};
         if (gradbatch.swap0123()) { swap(jatom[0], jatom[2]); swap(jatom[1], jatom[3]); }
         if (gradbatch.swap01()) swap(jatom[0], jatom[1]);
         if (gradbatch.swap23()) swap(jatom[2], jatom[3]);
 
+#ifdef BAGEL_CUDA
+        if (three) { three.pack(idx, jatom, gradbatch); return; }
+#endif
+        if (db_buf.size() < sblock) db_buf.resize(sblock);
         const double scale = 0.5 * (s1.sh == s0.sh ? 1.0 : 2.0);
         for (size_t k = 0; k < ntarget; ++k) {
           const double* qptr = q_ptrs[k];
@@ -263,17 +320,14 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
             }
           }
         }
-      });
-    }
+    });
 
     // 2. 2-index 2-electron metric derivative integrals (exact GradTask2 math, evaluated ONCE across all K targets)
-    const size_t n_pairs2 = pairs2.size();
-#ifdef _OPENMP
-    #pragma omp for schedule(dynamic, 16) nowait
+    contract_shells(pairs2.size(), exc,
+#ifdef BAGEL_CUDA
+                    metric, natom, grad_threads.data(),
 #endif
-    for (size_t idx = 0; idx < n_pairs2; ++idx) {
-      if (exc.has_exception()) continue;
-      exc.run([&]() {
+                    [&](size_t idx) {
         const PairIdx& pr = pairs2[idx];
         const ShellRef& s0 = aux_shells[pr.i0];
         const ShellRef& s1 = aux_shells[pr.i1];
@@ -294,6 +348,9 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
 
         const int n0 = s0.sh->nbasis();
         const int n1 = s1.sh->nbasis();
+#ifdef BAGEL_CUDA
+        if (metric) { metric.pack(idx, jatom, gradbatch); return; }
+#endif
         const double scale = 0.25 * (s1.sh == s0.sh ? 1.0 : 2.0);
         for (size_t k = 0; k < ntarget; ++k) {
           const Matrix& den2 = *targets[k].o2;
@@ -312,8 +369,7 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
             }
           }
         }
-      });
-    }
+    });
 
     // 3. 1-electron derivative integrals (exact GradTask1 + GradTask1s math, evaluated ONCE across all K targets)
     const size_t n_pairs1 = pairs1.size();

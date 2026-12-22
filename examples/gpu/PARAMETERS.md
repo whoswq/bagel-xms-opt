@@ -1,0 +1,82 @@
+# 单卡基准输入与参数
+
+[清单](suite.json)指定常规集合、可用后端和各方法追加的任务。每个体系的 `input.json` 保存完整几何、RHF、AVAS 和 CASSCF 条件。[开发说明](../../docs/gpu/DEVELOPMENT.md)介绍构建、制表、运行和数值比较。[测量表](../../docs/gpu/BENCHMARK.md)单列实际使用的构建和线程数。
+
+## 体系
+
+常规集合为以下前八项。最后两项只接受显式、单独指定的 GPU CASSCF 能量任务。均为闭壳层 RHF 和等权单重态平均，`nspin=0`。SA𝑛 中每个态的权重为 1/𝑛。辅助基组一律为同名轨道基组加 `-jkfit`。AO 采用球谐函数。下表双占数为 CASSCF 非活性轨道数，冻核数为后续冻结原子内层时从双占空间中扣除的轨道数。单独 CASSCF 不扣除该列。
+
+| 体系 | 原子 | 电子 | 电荷 | 基组 | AO / 辅助函数 | 双占 / 冻核 | 态数与 CAS | 单重态 CSF |
+|---|---:|---:|---:|---|---:|---:|---|---:|
+| [水](watertz/input.json) | 3 | 10 | 0 | cc-pVTZ | 58 / 139 | 1 / 1 | SA5 (8,8) | 1,764 |
+| [富烯](fulvene/input.json) | 12 | 42 | 0 | cc-pVDZ | 114 / 558 | 18 / 6 | SA3 (6,6) | 175 |
+| [噁唑](ox/input.json) | 8 | 36 | 0 | aug-cc-pVDZ | 142 / 526 | 12 / 5 | SA8 (12,10) | 13,860 |
+| [环氧乙烷](oxirane/input.json) | 7 | 24 | 0 | aug-cc-pVTZ | 230 / 496 | 9 / 3 | SA3 (6,7) | 490 |
+| [反式二苯乙烯](dz/input.json) | 26 | 96 | 0 | cc-pVDZ | 256 / 1,256 | 43 / 14 | SA5 (10,10) | 19,404 |
+| [四苯乙烯](tpe/input.json) | 46 | 176 | 0 | aug-cc-pVDZ | 778 / 2,876 | 83 / 26 | SA3 (10,10) | 19,404 |
+| [萘](naphthalene/input.json) | 18 | 68 | 0 | aug-cc-pVTZ | 644 / 1,408 | 29 / 10 | SA3 (10,10) | 19,404 |
+| [11-顺式 RPSB6](rpsb6/input.json) | 54 | 164 | +1 | cc-pVDZ | 468 / 2,276 | 76 / 22 | SA3 (12,12) | 226,512 |
+| [反式二苯乙烯，大活性空间](dz14/input.json) | 26 | 96 | 0 | cc-pVDZ | 256 / 1,256 | 41 / 14 | SA3 (14,14) | 2,760,615 |
+| [未取代 DPP 平行二聚体](dpp16/input.json) | 28 | 140 | 0 | cc-pVDZ | 320 / 1,584 | 62 / 20 | SA5 (16,16) | 34,763,300 |
+
+### watertz
+
+[水](watertz/input.json)沿用[水分子选轨示例](../../examples/active_guess/water.json)的 bohr 坐标。指定面外 p 孤对、面内 sp² 孤对和两条 O–H 键。
+
+### fulvene
+
+[富烯](fulvene/input.json)采用[示例 01](../../examples/xms_opt/01_single_point_efn_det.json)的 Å 坐标。五元环和环外碳分别定义局部 π 平面。
+
+### ox
+
+[噁唑](ox/input.json)采用[示例 02](../../examples/xms_opt/02_large_cas_efn_native_csf.json)的 Å 坐标。目标为五元环 π 和 O、N 的面内 sp² 孤对。
+
+### oxirane
+
+[环氧乙烷](oxirane/input.json)采用 ASE G2 的 CH2OCH2 构型，单位为 Å。指定氧的面外 p 孤对与两条 C–O 键。
+
+### dz
+
+[反式二苯乙烯](dz/input.json)采用[几何生成器](../../tools/gpu/research/casscf/full_inputs.py)中 `stilbene()` 的 Å 坐标。中心双键与两个扭转苯环各有一个局部 π 平面。
+
+### tpe
+
+[四苯乙烯](tpe/input.json)取[模型生成器](../../tools/gpu/inputs.py)中 `make(1)` 的单体，单位为 Å。分别指定中心双键与四个苯环的局部 π 平面。
+
+### naphthalene
+
+[萘](naphthalene/input.json)采用 Psi4 数据库 BAKERJCC93 的平面构型，单位为 bohr。十个碳原子均以面外 p 轨道为目标。
+
+### rpsb6
+
+[11-顺式 RPSB6](rpsb6/input.json)取 AmberTools 25 的 `grad_rpsb_meoh_rhf_321g.in` 中前 54 个量子区原子，保留原顺序和 Å 坐标，去除外部点电荷。目标为十二个 π 中心，以相邻原子定义各中心的局部平面。
+
+### dz14
+
+[三态反式二苯乙烯](dz14/input.json)沿用 [dz](#dz) 的 Å 坐标与 π 目标。独立的逐态 CI 工作区程序通过 `--wide-probe` 指定。CSF 表约 12.8 GiB，已有符合条件的表可直接复用。无 CPU 计时。
+
+### dpp16
+
+[平行 DPP 二聚体](dpp16/input.json)的[模型](../../tools/gpu/research/casscf/guga/dpp16/dpp.xyz)由 DF-RHF/cc-pVDZ 优化的单体恢复平面及反演对称、沿法向平移而成，间距 4.5 Å。未优化二聚体几何。目标为 C、O 面外 p 轨道。专用 [GUGA 驱动](../../tools/gpu/research/casscf/guga/dpp16/full.sh)由 `--cuda-build` 指定的构建生成，采用四个主机线程、48 GB 作业上限、常驻进程和两次试探精度切换。输入中 CSF 文件名为占位符，不生成 16 轨道全表。无 CPU 计时。
+
+## 求解参数
+
+| 项目 | 输入设置 |
+|---|---|
+| RHF | `thresh=1e-11`，`maxiter=100`，`report_scf=true` |
+| AO 重叠 | 水和萘显式给出 `molecule.thresh_overlap=1e-10`，其余沿用程序缺省值 |
+| AVAS | `threshold=0.2`，定向孤对和键优先保留，π 投影筛选后按前线轨道补足或截取。实际轨道见各作业的 `guess.json` |
+| CASSCF | `thresh=1e-10`，`maxiter=200`，原生 CSF，末步半正则化 |
+| CI | `thresh_fci=1e-10`，`maxiter_fci=100`。保留求解器对有效门限的调整 |
+| 微迭代 | `thresh_micro=1e-10`，`thresh_microstep=1e-4`，`maxiter_micro=100` |
+| XMS-CASPT2 | SS-SR，冻核，虚移 0.2 Eh，`thresh=1e-10`，`maxiter=200`，`maxtile=24` |
+| CASSCF 或 XMS 导数 | `zthresh=1e-10`，每项 `maxziter=400`。梯度取 S₁，完整导数耦合取 S₀、S₁，支持单独或联合请求 |
+| SC-NEVPT2 | 沿用基态连续计算 `istate=0`，使用同一套态平均 CASSCF 参考。多根微扰和导数未纳入 |
+| MRCI | 能量任务输出 +Q 和 +Qrot。冻结核、求解门限和最大迭代数沿用 SMITH 缺省值。MRCI 求解器仍在 CPU 执行 |
+
+## 构建与运行环境
+
+- `prepare` 无须可执行文件。未指定 `--tables` 时保留表名。运行时读取 `--tables` 或 `.local/benchmarks/tables` 下的 BGCSF01 表，检查电子数与轨道数后写入完整路径。
+- 常规 CPU 输入移除分子 GPU 块并启用 `compensated_df`。单卡模板指定设备 0、显存比例 0.95、驻留 SCF、参考度量、RHF 度量与交换 20 模、DF 复用。实际后端、模数、混合精度和回退以记录为准。`--precision fp64` 请求原生双精度，`--no-reuse-df` 显式关闭相邻阶段的 DF 交接。
+- 默认 CPU 与 GPU 主机均使用四线程、各一次独立进程。用 `--threads`、`--device` 和 `--repeat` 指定资源及样本数。进程继承启动者的 CPU 亲和性，OpenMP 按核紧密绑定，MKL 与 OpenMP 同线程数，OpenBLAS 单线程。计时排除锁等待，重复样本报告中位数，单样本单列。
+- 运行目录中 `environment/system.json` 记录 CPU 型号、核数、亲和性、内存限制、GPU 型号和显存、构建选项、程序版本与工作区改动。每次的 `metadata.json` 和 `run.log` 分别记录启动参数、线程设置及实际执行信息。CUDA、编译器、MPI、MKL、GEMMul8 等版本依据构建和运行环境记录，无法取得的值留空。

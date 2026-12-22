@@ -102,6 +102,7 @@ struct CiPlan {
   bool spectrum=true;
   bool adaptive_davidson=false,adaptive_schur=false;
   bool schur_block=true;
+  bool strict_fp64=false;
 
   // Only stage an off-diagonal FP32 matrix if the cache and the packed
   // trial block fit alongside the FP64 operator and the DF reserve.

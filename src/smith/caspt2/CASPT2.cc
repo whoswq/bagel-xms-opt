@@ -78,6 +78,24 @@ using namespace bagel;
 using namespace bagel::SMITH;
 
 namespace {
+// Both the sequential and batch solvers use the same protected Schur
+// target. The extra audit cap is local to the lambda batch check.
+double residual_target(const SMITH_Info<double>& info, bool schur, bool check,
+                       const char* kind, int state, std::ostream& log) {
+  const double input = info.thresh();
+  double target = (schur && info.grad())
+      ? std::min(input, std::max(1.0e-13, 0.1 * input)) : input;
+  if (check) target = std::min(target, 1.0e-12);
+  if (::bagel::smith_opt::active_config().caspt2_iter_profile) {
+    std::ostringstream line;
+    line << std::setprecision(17) << "CASPT2_RESIDUAL_TARGET kind=" << kind
+         << " state=" << state << " input=" << input << " effective=" << target
+         << " schur=" << int(schur) << '\n';
+    log << line.str();
+  }
+  return target;
+}
+
 bool mixed_lambda_source(const SMITH_Info<double>& info, const int nstates) {
   return ::bagel::smith_opt::active_config().lambda_source &&
          nstates > 1 && info.do_ms() && info.sssr() && info.orthogonal_basis() &&
@@ -91,6 +109,20 @@ bool solver_mem_opt_enabled() {
 bool caspt2_iter_profile_enabled() {
   return ::bagel::smith_opt::active_config().caspt2_iter_profile;
 }
+
+#ifdef BAGEL_CUDA
+// Resolve the thread-local session before entering the state teams. Respect
+// the same diagnostic exclusions and solver settings for both solves.
+bool resident_response_enabled(const SMITH_Info<double>& info) {
+  const auto& cfg = ::bagel::smith_opt::active_config();
+  return info.grad() && info.do_ms() && cfg.subspace_batch &&
+         cfg.fused_linear_rm && cfg.pt2_fuse_update &&
+         cfg.gpu_subspace && gpu::Caspt2Device::residual() &&
+         cas_response::enabled() && !::bagel::namd::active_context() &&
+         cfg.orth_residual != "check" && cfg.aibj_schur != "check" &&
+         cfg.lambda_batch != "check";
+}
+#endif
 
 double steady_now_sec() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -423,22 +455,6 @@ void mt_scale_parallel(const double alpha, MultiTensor_<double>& x) {
             px[j] *= alpha;
         });
   }
-}
-
-void fill_scaled_tensor_parallel(const double alpha, const Tensor_<double>& src, Tensor_<double>& dst) {
-  const int nth = ::bagel::thread_budget::worker_threads();
-  auto& dwin = dst.storage_window();
-  RMAWindow<double>::visit_local(
-      {&src.storage_window()}, {&dwin},
-      [nth, alpha](size_t n, const std::vector<const double*>& in, const std::vector<double*>& out) {
-        const double* ps = in[0];
-        double* pd = out[0];
-#ifdef _OPENMP
-        #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(n >= 16384 && nth > 1)
-#endif
-        for (size_t j = 0; j < n; ++j)
-          pd[j] = alpha * ps[j];
-      });
 }
 
 void tensor_axpy_parallel(const double alpha, const Tensor_<double>& src, Tensor_<double>& dst) {
@@ -2823,12 +2839,23 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
       + iter_red_bytes + work_red_bytes;
   const size_t state_budget_bytes = ::bagel::smith_opt::state_memory_budget_bytes(
       opt_cfg, ::bagel::smith_opt::StateMemoryPhase::PT2Solver, worker_bytes);
-  const auto pt2_sched = can_state_par
+  auto pt2_sched = can_state_par
       ? ::bagel::thread_budget::choose_state_schedule(
             nstates_, ::bagel::thread_budget::total_threads(),
             worker_bytes, state_budget_bytes,
             opt_cfg.state_teams, opt_cfg.state_inner_threads)
       : ::bagel::thread_budget::StateSchedule{1, ::bagel::thread_budget::total_threads()};
+
+#ifdef BAGEL_CUDA
+  const bool resident_gradient = resident_response_enabled(*info_);
+  if (resident_gradient && orth_res_global_ok && use_aibj_schur && !opt_cfg.state_teams &&
+      !opt_cfg.state_inner_threads && !opt_cfg.gpu_device_mib) {
+    const int teams = gpu::Caspt2Space::team_limit(eff_ortho_elems, eff_subspace, pt2_sched.outer_teams);
+    if (teams < pt2_sched.outer_teams)
+      pt2_sched = ::bagel::thread_budget::choose_state_schedule(
+          nstates_, ::bagel::thread_budget::total_threads(), worker_bytes, state_budget_bytes, teams);
+  }
+#endif
 
   int effective_max_recycle = 0;
   if (opt_cfg.lambda_recycle && opt_cfg.lambda_recycle_max_vecs > 0 && phase2_eligible &&
@@ -2861,6 +2888,16 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
   }
   const bool capture_energy_krylov = !t_orthogonal_ && info_->grad() && effective_max_recycle > 0;
   std::vector<StateKrylovCache> saved_krylov(capture_energy_krylov ? nstates_ : 0);
+  double v2_offdiag = 0.;
+#ifdef BAGEL_CUDA
+  // The V2 diagonal queue already uses just the eigenvalues in cc/vv.
+  // Reuse its measured bound only after both the maximum and Frobenius
+  // checks, with the default tolerance and an unshared device budget.
+  if (resident_gradient && use_aibj_schur && pt2_sched.outer_teams == 1 &&
+      auto_rt::auto_codegen_v2_enabled() && opt_cfg.diag_fock_tol == 0. &&
+      !opt_cfg.gpu_device_mib && diag_fock_schur->is_diagonal)
+    v2_offdiag = diag_fock_schur->max_offdiag;
+#endif
 
   if (use_aibj_schur) {
     const double pct = ortho_elems ? (100.0 * static_cast<double>(aibj_elems) / static_cast<double>(ortho_elems)) : 0.0;
@@ -2940,12 +2977,23 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     energy_out = 0.0;
     const double shift2 = info_->shift() * info_->shift();
     const double ti0 = iprof ? now_sec() : 0.0;
+    // These branches return before the usual per-state diagnostic. Report
+    // the source test separately from a converged iterative residual.
+    auto report_skipped_lambda = [&](const char* reason, double bound) {
+      if (iter_profile && t_orthogonal_) {
+        std::ostringstream report;
+        report << "CASPT2_LAMBDA_SKIP state=" << i << " reason=" << reason
+               << " source_rms_bound=" << std::setprecision(17) << bound << '\n';
+        log_out << report.str();
+      }
+    };
     // Wave 6 2(b): exact spectator zero-weight skip (max(|heff(i,J)|, |heff(i,I)|) < 1e-14)
     const bool spectator_zero_src =
         static_cast<bool>(t_orthogonal_) && info_->sssr() &&
         (!s[i] || !s[i]->at(i)) &&
         (!lambda_diag.active || lambda_diag.weights[i] == 0.0);
     if (spectator_zero_src) {
+      report_skipped_lambda("spectator", 0.);
       if (lambda_diag.active && lambda_diag.diag[i])
         lambda_diag.diag[i].reset();
       if (consume_s) s[i].reset();
@@ -3026,6 +3074,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     double carried_amp_norm = -1.0;
 
     if (zero_source) {
+      report_skipped_lambda("source", zero_tol);
       if (use_ws && !amplitude->data(i))
         amplitude->attach_state_data(i, ws.acquire_for_state(*amplitude, i, /*zero_it=*/true));
       else
@@ -3103,13 +3152,24 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     // Phase 5B A1: exact pure-orthogonal inter-sector-only residual context (zero rdm4f/Gammas/to_red/to_orth).
     bagel::SMITH::CASPT2::OrthogonalResidualContext a1_ctx;
     bool state_use_a1 = false;
+    const bool use_v2_diagonal = state_use_schur && obj.f1_ == f1_ && v2_offdiag > 1.e-11;
     if (orth_res_global_ok && obj.f1_ && denom_) {
       obj.set_rdm(i, i);
       if (obj.rdm1_ && obj.rdm2_ && obj.rdm3_) {
         state_use_a1 = a1_ctx.init(i, *obj.f1_, *obj.rdm1_, *obj.rdm2_, *obj.rdm3_,
                                    *denom_, *dv_all, closed_, active_, virt_,
-                                   e0loc_diag, shift2);
+                                   e0loc_diag, shift2, 1.e-11, use_v2_diagonal ? v2_offdiag : 0.);
       }
+    }
+    // Sequential lambda can use a different residual implementation.
+    // Do not recycle an action from the V2 diagonal shortcut into it.
+    const bool compatible_action = !(state_use_a1 && use_v2_diagonal);
+    const bool save_state_krylov = capture_energy_krylov && compatible_action;
+    if (iter_profile && state_use_a1 && use_v2_diagonal) {
+      std::ostringstream report;
+      report << "CASPT2_V2_DIAG state=" << i << " max_offdiag=" << std::setprecision(17)
+             << v2_offdiag << '\n';
+      log_out << report.str();
     }
     if (state_use_a1)
       a1_ctx.zero_nullspace_mt(*source->data(i));
@@ -3163,25 +3223,30 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
       ensure_work(false);
 
     ScopedKrylovRestore krylov_guard;
-    if (t_orthogonal_ && effective_max_recycle > 0 && fuse_upd_all && fused_rm && opt_cfg.subspace_batch)
+    if (t_orthogonal_ && compatible_action && effective_max_recycle > 0 &&
+        fuse_upd_all && fused_rm && opt_cfg.subspace_batch)
       krylov_guard.engage(t_orthogonal_.get(), &op_fp, i, state_use_schur);
 
     AibjSchurContext schur_ctx;
     shared_ptr<Tensor_<double>> b_d;
     shared_ptr<MultiTensor_<double>> schur_source;
+    // Apply the gradient stopping criterion to both the host and resident
+    // seven-sector solves, including the non-deferred Schur path.
+    const double conv_thresh = residual_target(*info_, state_use_schur,
+        t_orthogonal_ && opt_cfg.lambda_batch == "check", t_orthogonal_ ? "lambda" : "T", i, log_out);
     const bool request_device = opt_cfg.gpu_subspace && !t_orthogonal_ && !info_->grad();
     const int device_teams = std::max(1,pt2_sched.outer_teams);
     bool resident_done = false;
 #ifdef BAGEL_CUDA
     bagel::SMITH::CASPT2::ResidentSolver run;
     double resident_begin = 0.;
-    const bool try_resident = request_device && gpu::Caspt2Device::residual() &&
+    const bool try_resident = (request_device || resident_gradient) && gpu::Caspt2Device::residual() &&
         state_use_schur && state_use_a1 && fuse_upd_all && fused_rm && opt_cfg.subspace_batch &&
         dv_all && auto_rt::pt2_denom_mode()>=2 && ::bagel::smith_opt::local_rma_active(opt_cfg) &&
         info_->maxiter()>0 && !opt_cfg.smith_iter_energy && !check_orth_residual &&
-        !check_aibj_schur && !capture_energy_krylov;
-    // A warm start needs the host Schur RHS for projection first.
-    const bool defer_resident = try_resident && ::bagel::namd::active_context();
+        !check_aibj_schur;
+    // Form the projected RHS and handle zero-step adjoints before dispatch.
+    const bool defer_resident = try_resident && (t_orthogonal_ || ::bagel::namd::active_context());
 #endif
     if (state_use_schur) {
       b_d = std::move(source->data(i)->at(Excitations::aibj));
@@ -3199,7 +3264,8 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
         if (try_resident && !defer_resident) {
           resident_begin = iprof ? now_sec() : 0.;
           resident_done = run.run(a1_ctx,*dv_all,*source->data(i),eff_subspace,info_->maxiter(),1.,
-                                  pow(full_ortho_size,0.25),info_->thresh(),device_teams,log_out,b_d.get());
+                                  pow(full_ortho_size,0.25),conv_thresh,device_teams,log_out,b_d.get(),
+                                  save_state_krylov, -1, resident_gradient);
         }
 #endif
         if (!resident_done) {
@@ -3284,6 +3350,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
       }
 
       if (!resident_done && schur_source->rms() < 1.0e-15) {
+        report_skipped_lambda("schur_source", 1.e-15);
         auto amp7 = use_ws ? ws.acquire_matching(*schur_source, /*zero_it=*/true) : schur_source->clone();
         auto amp_aibj = b_d->clone();
         if (state_use_a1) {
@@ -3331,14 +3398,6 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     }
 
     shared_ptr<MultiTensor_<double>> rhs_mt = state_use_schur ? schur_source : source->data(i);
-    // In Schur mode with nuclear gradients/NACME, r_D == 0 identically while full 8-sector
-    // Davidson drives r_R tighter when r_D dominates ||r_full||; tighten the 7-sector stopping
-    // criterion cleanly (at most ~1 cheap 7-sector iter) to keep dF/dN strictly inside tolerance.
-    double conv_thresh = (state_use_schur && info_->grad())
-        ? std::min(info_->thresh(), std::max(1.0e-13, 0.1 * info_->thresh()))
-        : info_->thresh();
-    if (t_orthogonal_ && opt_cfg.lambda_batch == "check")
-      conv_thresh = std::min(conv_thresh, 1.0e-12);
 
     // Exact full 8-sector FP64 V2 verification helper (runs on check modes or high metric conditioning).
     auto verify_full_v2_residual = [&](const bool is_schur_end) {
@@ -3643,7 +3702,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     auto capture_recycle_from_solver = [&](const bool is_zero_iter_exit) {
       if (effective_max_recycle <= 0 || is_zero_iter_exit || !solver) return;
       StateKrylovCache* target_cache = nullptr;
-      if (capture_energy_krylov) {
+      if (save_state_krylov) {
         saved_krylov[i].schur_mode = state_use_schur;
         target_cache = &saved_krylov[i];
       } else if (t_orthogonal_ && krylov_guard.active) {
@@ -3670,10 +3729,11 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     };
 
 #ifdef BAGEL_CUDA
-    if (defer_resident && device_eligible && !seeded_krylov) {
+    if (defer_resident && dview_b08 && !seeded_krylov) {
       resident_begin = iprof ? now_sec() : 0.;
       resident_done = run.run(a1_ctx,*dview_b08,*solver_rhs,eff_subspace,info_->maxiter(),
-                              rhs_scale,pow(full_ortho_size,0.25),conv_thresh,device_teams,log_out);
+                              rhs_scale,pow(full_ortho_size,0.25),conv_thresh,device_teams,log_out,
+                              nullptr,false,-1,resident_gradient);
     }
     if (resident_done) {
       device_steps = run.iterations.size();
@@ -3692,6 +3752,11 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
       error = run.iterations.back().error;
       conv = true;
       state_conv[i] = 1;
+      if (save_state_krylov) {
+        saved_krylov[i].schur_mode = true;
+        append_orthonormal_pair_move_w(saved_krylov[i], *run.amplitude,
+                                       std::move(run.action), effective_max_recycle);
+      }
       amplitude->attach_state_data(i,std::move(run.amplitude));
       residual->attach_state_data(i,std::move(run.sigma));
       if (run.recovered)
@@ -4239,9 +4304,10 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
       obj.t2.reset();
       obj.r.reset();
     }
-    if (iter_profile && !t_orthogonal_) {
+    if (iter_profile) {
       std::ostringstream report;
-      report << "CASPT2_STATE state=" << i << " iters=" << (prof.pt_iters - initial_iters)
+      report << (t_orthogonal_ ? "CASPT2_LAMBDA_STATE" : "CASPT2_STATE")
+             << " state=" << i << " iters=" << (prof.pt_iters - initial_iters)
              << " residual=" << std::setprecision(17) << error << " converged=" << int(conv)
              << " gpu_steps=" << device_steps << std::endl;
       log_out << report.str();
@@ -4375,6 +4441,7 @@ void CASPT2::CASPT2::clear_lambda_batch_cache() {
 
 
 void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, int>>& targets) {
+  cas_response::Adjoint adjoint;
   clear_lambda_batch_cache();
 
   const auto& opt_cfg = ::bagel::smith_opt::active_config();
@@ -4580,6 +4647,9 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
   std::vector<size_t> state_zero_iters(nstates_, 0);
   std::vector<std::string> state_logs(nstates_);
 
+#ifdef BAGEL_CUDA
+  const bool try_device_lambda = use_aibj_schur && resident_response_enabled(*info_);
+#endif
   auto solve_state_batch = [&](CASPT2& obj, const int l, std::ostream& log_out) {
     // 1. Identify active targets vs exact spectator zero-weight targets
     std::vector<size_t> active_targets;
@@ -4758,11 +4828,8 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
 
     const size_t full_ortho_size = t_orthogonal_->data(l)->size();
     const double full_scale = std::pow(static_cast<double>(full_ortho_size), 0.25);
-    double conv_thresh = (state_use_schur && info_->grad())
-        ? std::min(info_->thresh(), std::max(1.0e-13, 0.1 * info_->thresh()))
-        : info_->thresh();
-    if (check_batch)
-      conv_thresh = std::min(conv_thresh, 1.0e-12);
+    const double conv_thresh = residual_target(*info_, state_use_schur, check_batch,
+                                                "lambda_batch", l, log_out);
 
     // 5. Initialize cycle iterates x[a], base residuals r0[a], current residuals r[a],
     //    and seed from PT2_E StateKrylovCache
@@ -4830,6 +4897,49 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
         mt_copy_parallel(*rhs[a], *r[a]);
       }
     }
+
+#ifdef BAGEL_CUDA
+    // The adjoint has the same seven-sector operator as the energy solve.
+    // Solve the correction from each recycled residual independently, keeping
+    // the original starting vectors intact for the block solver on failure.
+    if (try_device_lambda && state_use_schur) {
+      cas_response::HostCheck host_check;
+      for (size_t a = 0; a < n_act; ++a) {
+        if (converged[a]) continue;
+        bagel::SMITH::CASPT2::ResidentSolver run;
+        // A zero seed cannot be normalized. Let the block solver handle
+        // tiny right hand sides without turning a zero into a device error.
+        const bool shifted = r0[a] != rhs[a];
+        if (shifted && r0[a]->rms() < 1.e-15) continue;
+        if (!run.run(a1_ctx, *dv_all, *r0[a], std::min(32, max_block_sub), info_->maxiter(),
+                     1., full_scale, conv_thresh, batch_sched.outer_teams, log_out,
+                     nullptr, false, static_cast<int>(active_targets[a])))
+          break;
+        if (shifted) mt_axpy_parallel(1., *x[a], *run.amplitude);
+        // The device norm is already for the full RHS unless we added a
+        // recycled solution. Keep the block solver's conditioning safeguard.
+        double err = run.iterations.back().error;
+        if (shifted || opt_cfg.gpu_verify || a1_ctx.max_ovlp_cond() > 1.e8) {
+          a1_ctx.apply(*run.amplitude, *run.sigma, true, 1.);
+          mt_axpy_parallel(1., *rhs[a], *run.sigma);
+          err = mt_norm_parallel(*run.sigma) / full_scale;
+          ++state_op_calls[l];
+        }
+        const bool accepted = std::isfinite(err) && err < conv_thresh;
+        std::ostringstream report;
+        report << "CASPT2_GPU_LAMBDA state=" << l << " target=" << active_targets[a]
+               << " steps=" << run.iterations.size() << std::setprecision(17)
+               << " residual=" << err << " threshold=" << conv_thresh
+               << " accepted=" << int(accepted) << '\n';
+        log_out << report.str();
+        state_op_calls[l] += run.iterations.size();
+        if (accepted) {
+          x[a] = std::move(run.amplitude);
+          converged[a] = 1;
+        }
+      }
+    }
+#endif
 
     // 6. Exact Shared-Subspace Block-LinearRM:
     //    Maintains strictly orthonormal C (C^T C = I) and UNMODIFIED Sigma = M_l C (1-ULP exact,
@@ -5241,6 +5351,7 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
 
 
 void CASPT2::CASPT2::solve_gradient(const int targetJ, const int targetI, shared_ptr<const NacmType> nacmtype, const bool nocider) {
+  cas_response::Adjoint adjoint;
   Timer timer;
   // First solve lambda equation if this is MS-CASPT2
   assert (!((targetJ != targetI) && (nstates_ == 1)));

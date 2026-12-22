@@ -17,6 +17,10 @@ inline double now_sec() {
 struct CasMacroProfile {
   int n_macro = 0;
   int n_micro = 0;
+  int rejected = 0;
+  double macro_sum = 0., macro_first = 0., macro_last = 0.;
+  double fci_solve = 0., rdm = 0., gradient = 0.;
+  double micro_hvp = 0., micro_fused_response = 0.;
   double fci_transform = 0.0;
   double fci_solve_rdm = 0.0;
   double fock_core_act_qvec = 0.0;
@@ -46,7 +50,7 @@ struct CasMacroProfile {
 
   void print(std::ostream& os) const {
     std::ostringstream ss;
-    ss << std::fixed << std::setprecision(3)
+    ss << std::fixed << std::setprecision(6)
        << "    [CASOPT_PROF] macros=" << n_macro << " micros=" << n_micro
        << " setup=" << setup_total << "s"
        << " | fci_xform=" << fci_transform << "s fci_rdm=" << fci_solve_rdm << "s"
@@ -60,6 +64,10 @@ struct CasMacroProfile {
        << " upd=" << orbital_update << "s"
        << " total=" << macro_total << "s"
        << " semi=" << semicanon_total << "s"
+       << " complete=" << macro_total + semicanon_total << "s"
+       << " macro_sum=" << macro_sum << "s macro_first=" << macro_first << "s macro_last=" << macro_last << "s"
+       << " rejected=" << rejected << " fci_solve=" << fci_solve << "s rdm=" << rdm << "s"
+       << " gradient=" << gradient << "s hvp=" << micro_hvp << "s fused_response=" << micro_fused_response << "s"
        << " | sigmas(dav=" << fci_dav_sigmas
        << ",audit=" << fci_audit_sigmas
        << ",schur_bld=" << schur_build_sigmas
@@ -67,6 +75,18 @@ struct CasMacroProfile {
        << ",semi=" << semicanon_sigmas
        << ",semi_hit=" << semicanon_direct_hit << ")";
     os << ss.str() << std::endl;
+  }
+};
+
+// Include early returns, rejected steps and the converged macro iteration.
+struct MacroTimer {
+  CasMacroProfile* profile;
+  double start;
+  ~MacroTimer() {
+    if (!profile) return;
+    profile->macro_last = now_sec() - start;
+    if (profile->n_macro == 1) profile->macro_first = profile->macro_last;
+    profile->macro_sum += profile->macro_last;
   }
 };
 

@@ -41,6 +41,7 @@ class BenchTests(unittest.TestCase):
             def run(command, stdout, **kwargs):
                 mol, hf = json.loads(command[1].read_text())['bagel']
                 gpu = 'gpu' in mol
+                self.assertNotIn('thresh', hf)
                 calls.append(gpu)
                 if gpu:
                     self.assertNotIn('compensated_df', hf)
@@ -731,8 +732,9 @@ METHOD: CASSCF 1.2
         step = ''.join(f'  GPU_CHECK {name} error=0 abs_fallback=0 failed=0\n' for name in 'JKF')
         result = 'RHF_RESULT energy=-1 residual=1e-13 iterations=1'
         self.assertEqual(parse(header+step*2+result, True, True)['checks'], 6)
+        self.assertEqual(parse(header+step+result, True, True)['checks'], 3)
         with self.assertRaises(ValueError):
-            parse(header+step+result, True, True)
+            parse(header+step.replace('GPU_CHECK K','other K')+result, True, True)
 
 
 if __name__ == '__main__':

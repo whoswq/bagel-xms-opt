@@ -125,10 +125,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(run['paths']['gpu_steps'], [2, 0])
         self.assertEqual(len(run['paths']['gpu']), 2)
         self.assertEqual(run['final_residuals'], [1e-11, 2e-11])
-        result = bench.compare(ref, run)['iterations']
-        self.assertEqual(result['common_unconverged_state_steps'], 2)
-        self.assertAlmostEqual(result['max_displayed_residual_difference'], 1e-7)
-        self.assertIsNone(result['states_Eh'])
+        self.assertEqual(set(bench.compare(ref, run)), {'states', 'gaps'})
 
     def test_independent_gap_threshold(self):
         ref = bench.parse(LOG, 2)
@@ -137,6 +134,7 @@ class BenchmarkTests(unittest.TestCase):
         result = bench.compare(ref, run)
         self.assertEqual(result['states']['failed'], 0)
         self.assertEqual(result['gaps']['failed'], 1)
+        self.assertEqual(result['gaps']['accuracy'], 'over_target')
 
     def test_invalid(self):
         for before, after in [('residual=1e-11', 'residual=1e-10'), ('converged=1', 'converged=0'),

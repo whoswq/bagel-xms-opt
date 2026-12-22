@@ -87,6 +87,7 @@ class RHF : public SCF_base {
     std::shared_ptr<const Reference> conv_to_ref() const override;
 
     bool dodf() const { return dodf_; }
+    std::shared_ptr<const Matrix> ao_overlap() const { return overlap_; }
 
 };
 

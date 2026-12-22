@@ -102,12 +102,16 @@ class ResidentSolver {
  public:
   struct Iteration { double error, seconds; };
   std::vector<Iteration> iterations;
-  std::shared_ptr<MultiTensor> amplitude, sigma;
+  std::shared_ptr<MultiTensor> amplitude, sigma, action;
   std::shared_ptr<Tensor> recovered;
   double init=0., exec=0., project=0., small=0., combine=0., finish=0.;
 
   bool run(Context& a, const DenominatorView& dv, const MultiTensor& source, int cap, int maxiter,
-           double rhs_scale, double divisor, double threshold, int teams, std::ostream& log, const Tensor* bd=nullptr) {
+           double rhs_scale, double divisor, double threshold, int teams, std::ostream& log,
+           const Tensor* bd=nullptr, bool save_action=false, int lambda_target=-1,
+           bool adaptive_capacity=false) {
+    // Verification and fallback must never compare two device applications.
+    cas_response::HostCheck host_check;
     const auto& cfg=::bagel::smith_opt::active_config();
     const bool audit=cfg.gpu_verify;
     const size_t budget=::bagel::smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
@@ -124,9 +128,26 @@ class ResidentSolver {
       rows=layout.rows();
       if (!audit && rows<(1u<<20)) throw std::runtime_error("small");
       const auto dims=dimensions(a);
-      gpu::Caspt2Space space(rows,cap,limit);
+      // Fit the basis and residual together before touching the RHS. An
+      // explicit memory limit or concurrent state teams keep the old fallback.
+      std::unique_ptr<gpu::Caspt2Space> basis;
+      std::unique_ptr<gpu::a1::Residual> residual;
+      for (;;) {
+        try {
+          basis.reset(new gpu::Caspt2Space(rows,cap,limit));
+          residual.reset(new gpu::a1::Residual(dims,factors(a),rows,limit,*basis,cfg.caspt2_iter_profile));
+          break;
+        } catch (const std::runtime_error& e) {
+          if (!adaptive_capacity || limit || teams!=1 || cap<=4 || std::string(e.what())!="budget") throw;
+          basis.reset();
+          const int smaller=std::max(4,cap*4/5);
+          log << "CASPT2_RESIZE state=" << state << " cap=" << cap << " retry_cap=" << smaller << '\n';
+          cap=smaller;
+        }
+      }
+      auto& space=*basis;
+      auto& graph=*residual;
       basis_bytes=space.bytes();
-      gpu::a1::Residual graph(dims,factors(a),rows,limit,space,cfg.caspt2_iter_profile);
       std::shared_ptr<MultiTensor> host_rhs;
       if (bd) {
         on_device=graph.prepare_schur(aibj_tiles(a,*bd),bd->storage_window().local_data());
@@ -237,6 +258,13 @@ class ResidentSolver {
         iterations.push_back({err,t5-t1});
         if (err<threshold) {
           auto x=rhs.clone(), y=rhs.clone();
+          // finish() adds the Schur right hand side in place. Lambda recycling
+          // needs the original (x, A*x) pair, before this becomes the residual.
+          if (save_action) {
+            action=rhs.clone();
+            space.read(0,rows,nullptr,buf.get(),nullptr);
+            layout.unpack(buf.get(),*action);
+          }
           std::shared_ptr<Tensor> out;
           if (on_device) {
             out=bd->clone();
@@ -269,6 +297,7 @@ class ResidentSolver {
       }
       if (!amplitude) throw std::runtime_error("not_converged");
     } catch (const std::exception& e) {
+      action.reset();
       reason=e.what();
       for (char& ch:reason) if (std::isspace(static_cast<unsigned char>(ch))) ch='_';
       if (reason=="nonfinite") ++op.failed;
@@ -276,6 +305,7 @@ class ResidentSolver {
     std::ostringstream report;
     report << "CASPT2_GPU_RESIDUAL state=" << state << " steps=" << iterations.size()
            << " bytes=" << bytes << " reason=" << reason << " rows=" << rows << " panel=" << width;
+    if (lambda_target>=0) report << " phase=lambda target=" << lambda_target;
     op.report(report);
     if (on_device) {
       report << "CASPT2_GPU_SCHUR state=" << state;
@@ -284,6 +314,7 @@ class ResidentSolver {
     if (amplitude) {
       report << "CASPT2_GPU_SUBSPACE state=" << state << " steps=" << iterations.size()
              << " bytes=" << basis_bytes << " reason=none";
+      if (lambda_target>=0) report << " phase=lambda target=" << lambda_target;
       sub.report(report);
     } else if (sub.failed) {
       report << "CASPT2_GPU_RESIDENT_AUDIT state=" << state;

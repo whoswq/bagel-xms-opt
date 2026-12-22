@@ -2,18 +2,20 @@
 import json
 from pathlib import Path
 import re
-import struct
 import sys
 from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2]))
-from benchmark import ENERGY_ATOL_EH, STEP_ENERGY_RTOL, STEP_ENERGY_ATOL_EH
+sys.path.insert(0, str(HERE.parents[4]))
+from tools.gpu.benchmark import ENERGY_ATOL_EH, STEP_ENERGY_RTOL, STEP_ENERGY_ATOL_EH
+from tools.gpu.bench.cases import SUITE, DEFAULT, INPUTS
+from tools.gpu.bench.prepare import job as prepare_job
+from tools.gpu.bench.accuracy import OPERATOR
 
 FINAL_EH = ENERGY_ATOL_EH
 STEP_REL = STEP_ENERGY_RTOL
 STEP_ABS_EH = STEP_ENERGY_ATOL_EH
-FIXED_TOL = 1.e-12
+FIXED_TOL = OPERATOR
 
 
 class Profile(NamedTuple):
@@ -21,18 +23,18 @@ class Profile(NamedTuple):
     threads: int
     repeats: int
     reference_threads: int | None = None  # Otherwise all CPU runs participate in acceptance.
+    wide_ci: bool = False  # GPU probe with the per-root CI workspace.
+    gpu_only: bool = False  # Compare GPU repeats against their first valid sample.
 
 
-CASES = {
-    'watertz': Profile('水', 4, 5),
-    'fulvene': Profile('富烯', 4, 5),
-    'ox': Profile('噁唑', 8, 5),
-    'oxirane': Profile('环氧乙烷', 4, 5),
-    'dz': Profile('反式二苯乙烯', 8, 5),
-    'tpe': Profile('四苯乙烯', 4, 3),
-    'naphthalene': Profile('萘', 4, 2, reference_threads=4),
-    'rpsb6': Profile('11-顺式 RPSB6', 4, 3),
-}
+# Legacy probe names, thread settings and special drivers come from the suite.
+HISTORICAL_CASES = DEFAULT
+CASES, OPT_IN_CASES = {}, {}
+for name, case in SUITE['cases'].items():
+    group = OPT_IN_CASES if case['driver'] == 'guga' else CASES
+    group[name] = Profile(case['label'], **case['legacy'], wide_ci=case['driver'] == 'wide',
+                          gpu_only=not case['cpu'])
+DPP16 = HERE.parent / 'guga' / 'dpp16'
 
 
 def require(ok, message):
@@ -80,32 +82,15 @@ def write_report(path, data):
 
 def template(name, gpu=True, extrapolate=False):
     require(name in CASES, 'Unknown case')
-    spec = json.loads((HERE / 'inputs' / f'{name}.json').read_text())
-    mol, hf, guess, cas = spec['bagel']
-    require([x['title'] for x in spec['bagel']] == ['molecule', 'hf', 'active_guess', 'casscf'],
-            'Unexpected job sequence')
-    require(hf['charge'] == cas['charge'] and cas['nspin'] == 0 and 'active' not in cas,
-            'Inconsistent charge or active space')
-    require(hf['thresh'] == 1.e-11 and hf['maxiter'] == 100 and 'thresh_scf' not in hf
-            and 'maxiter_scf' not in hf and guess['threshold'] == .2
-            and cas['thresh'] == cas['thresh_fci'] == cas['thresh_micro'] == 1.e-10
-            and cas['maxiter'] == 200 and cas['maxiter_fci'] == cas['maxiter_micro'] == 100
-            and cas['thresh_microstep'] == 1.e-4, 'Different stopping conditions')
-    if not gpu:
-        del mol['gpu']
-        hf['compensated_df'] = True
+    spec = prepare_job(name, 'casscf', ['energy'], 'gpu' if gpu else 'cpu')
     if extrapolate:
-        cas['casscf_opt']['orbital_extrapolation'] = True
+        spec['bagel'][-1]['casscf_opt']['orbital_extrapolation'] = True
     return spec
 
 
 def job(name, gpu, tables, extrapolate=False):
-    spec = template(name, gpu, extrapolate)
-    _, _, guess, cas = spec['bagel']
-    table = (tables / cas['csf_table']).resolve(strict=True)
-    with table.open('rb') as stream:
-        header = struct.unpack('<8s3Q', stream.read(32))
-    n = guess['nelec'] // 2
-    require(header == (b'BGCSF01\n', guess['nact'], n, n), 'Wrong CSF table')
-    cas['csf_table'] = str(table)
+    require(name in CASES, 'Unknown case')
+    spec = prepare_job(name, 'casscf', ['energy'], 'gpu' if gpu else 'cpu', tables=tables)
+    if extrapolate:
+        spec['bagel'][-1]['casscf_opt']['orbital_extrapolation'] = True
     return spec

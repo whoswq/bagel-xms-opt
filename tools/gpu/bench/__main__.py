@@ -1,0 +1,63 @@
+"""Prepare and measure a single, geometry-started multireference job definition."""
+import argparse
+import os
+from pathlib import Path
+
+from .cases import CASES, METHODS, TASKS, LOCAL, base
+from .prepare import prepare
+from .report import report
+from .run import run, destination
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('list')
+    for name in ('prepare', 'run'):
+        p = commands.add_parser(name)
+        p.add_argument('--cases', nargs='+', choices=CASES, help='default: eight paired systems')
+        p.add_argument('--method', choices=METHODS, default='casscf')
+        p.add_argument('--tasks', nargs='+', choices=TASKS, default=['energy'])
+        p.add_argument('--backend', choices=('cpu', 'gpu', 'both'), default='both')
+        p.add_argument('--precision', choices=('fast', 'fp64'), default='fast')
+        p.add_argument('--no-reuse-df', action='store_true')
+        p.add_argument('--tables', type=Path, help='BGCSF01 directory. Optional for input inspection')
+        p.add_argument('--output', type=Path, help='fresh directory under .local/benchmarks by default')
+        if name == 'run':
+            p.add_argument('--threads', type=int, default=4)
+            p.add_argument('--device', default='0')
+            p.add_argument('--repeat', type=int, default=1)
+            p.add_argument('--lock', type=Path)
+            p.add_argument('--cpu-binary', type=Path, default=os.getenv('BAGEL_CPU_BINARY'))
+            p.add_argument('--gpu-binary', type=Path, default=os.getenv('BAGEL_GPU_BINARY'))
+            p.add_argument('--wide-probe', type=Path)
+            p.add_argument('--cuda-build', type=Path)
+    for name in ('audit', 'report'):
+        p = commands.add_parser(name)
+        p.add_argument('--runs', type=Path, default=LOCAL/'runs')
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'list':
+            for name, info in CASES.items():
+                mol, _, guess, cas = base(name)['bagel']
+                model = f"SA{cas['nstate']}-CAS({guess['nelec']},{guess['nact']})"
+                print(name, info['label'], model, mol['basis'], info['driver'],
+                      'default cpu+gpu' if info['default'] else 'explicit GPU only', sep='\t')
+            return 0
+        if args.command in ('audit', 'report'):
+            return report(args.runs, display=args.command == 'report')
+        path = destination(args)
+        if path.exists():
+            raise ValueError(f'Output already exists: {path}')
+        print(path, flush=True)
+        if args.command == 'prepare':
+            prepare(args, path)
+            return 0
+        run(args, path)
+        return report(path, display=True)
+    except (OSError, ValueError, KeyError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

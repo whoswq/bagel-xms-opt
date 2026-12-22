@@ -1,5 +1,6 @@
 """Offline checks for the archived scan and malformed data."""
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -7,10 +8,11 @@ import unittest
 import report
 
 
-here = Path(__file__).resolve().parent
+here = Path(os.environ.get("BAGEL_OZAKI_ARCHIVE", "."))
 
 
 class TestReport(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("BAGEL_OZAKI_ARCHIVE"), "set BAGEL_OZAKI_ARCHIVE for historical scan")
     def test_archived(self):
         data = report.summarize(here)
         self.assertEqual(json.loads((here/'results.json').read_text()), json.loads(json.dumps(data)))
@@ -22,7 +24,10 @@ class TestReport(unittest.TestCase):
             self.assertTrue(all(r['count'] == 2 for r in data[key].values()))
 
     def test_bad_scan(self):
-        original = (here/'white.txt').read_text().splitlines()
+        original = ["BEGIN spectral " + " ".join(map(str, report.STAGES["white"]["spectral"]))]
+        original.extend(f"RESULT spectral {mod} 1 1 0 1 1 1" for mod in report.MODES)
+        original.extend(["DONE white", "Z"])
+        self.assertEqual(len(report.parse(original, "white")), len(report.MODES))
         line = next(s for s in original if s.startswith('RESULT '))
         for invalid in (original[:-1], original + ['shell error'],
                         [s for s in original if s != line],
@@ -31,6 +36,7 @@ class TestReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report.parse(invalid, 'white')
 
+    @unittest.skipUnless(os.getenv("BAGEL_OZAKI_ARCHIVE"), "set BAGEL_OZAKI_ARCHIVE for historical scan")
     def test_hvp_mismatch(self):
         with TemporaryDirectory() as tmp:
             output = Path(tmp)

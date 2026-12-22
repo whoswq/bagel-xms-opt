@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <src/util/math/cas_response.h>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -50,6 +51,7 @@
 #include <src/multi/casscf/casnoopt.h>
 #include <src/multi/casscf/qvec.h>
 #include <src/smith/smith.h>
+#include <src/smith/caspt2/ci_projection.h>
 #include <src/smith/caspt2grad.h>
 #include <src/prop/multipole.h>
 #include <src/prop/hyperfine.h>
@@ -133,6 +135,8 @@ shared_ptr<DFHalfDist> apply_J_half_fast_grad(const shared_ptr<const DFHalfDist>
                                       static_cast<int>(src->astart()), static_cast<int>(src->b1start()),
                                       static_cast<int>(src->b2start()), src->averaged());
       if (naux > 0 && ncols > 0) {
+        // Keep the same reduction order for both inverse-metric passes.
+        // Rounding here is amplified by the final derivative contraction.
         dgemm_("T", "N", static_cast<int>(naux), static_cast<int>(ncols), static_cast<int>(naux),
                1.0, data2->data(), static_cast<int>(naux),
                src->data(), static_cast<int>(naux),
@@ -207,10 +211,10 @@ shared_ptr<DFHalfDist> apply_J_and_back_transform_fast_grad(const shared_ptr<con
       const size_t m_dim = naux * b1;
       const size_t total_cols = b1 * nbas;
       if (m_dim > 0 && nbas > 0 && b2 > 0) {
-        dgemm_("N", "T", static_cast<int>(m_dim), static_cast<int>(nbas), static_cast<int>(b2),
+        cas_response::gemm("N", "T", static_cast<int>(m_dim), static_cast<int>(nbas), static_cast<int>(b2),
                1.0, src->data(), static_cast<int>(m_dim),
                coeff->data(), static_cast<int>(nbas),
-               0.0, blk->data(), static_cast<int>(m_dim));
+               0.0, blk->data(), static_cast<int>(m_dim), "effective");
         const size_t max_slab_cols = std::max<size_t>(64, (32ULL * 1024ULL * 1024ULL) / std::max<size_t>(1, naux * sizeof(double)));
         const size_t slab_cols = std::min<size_t>(total_cols, std::min<size_t>(max_slab_cols, imax));
         vector<double> slab_buf(naux * slab_cols);
@@ -260,10 +264,10 @@ void add_form_2index_fast_grad(Matrix& out, const shared_ptr<const DFFullDist>& 
         m <= imax && n <= imax && (occ1 == 0 || asize <= imax / occ1)) {
       const size_t k = asize * occ1;
       if (m > 0 && n > 0 && k > 0) {
-        dgemm_("T", "N", static_cast<int>(m), static_cast<int>(n), static_cast<int>(k),
+        cas_response::gemm("T", "N", static_cast<int>(m), static_cast<int>(n), static_cast<int>(k),
                scale, b0->data(), static_cast<int>(k),
                b1->data(), static_cast<int>(k),
-               1.0, out.data(), static_cast<int>(out.ndim()));
+               1.0, out.data(), static_cast<int>(out.ndim()), "effective");
       }
       return;
     }
@@ -459,9 +463,9 @@ vector<shared_ptr<DFFullDist>> contract_D1_batch_direct(
               const double beta = touched[t] ? 1.0 : 0.0;
               double* obuf = out_bufs.data() + t * cur_da * ij_area;
               if (!term.trans[t]) {
-                dgemm_("N", "N", M, N, K_kl, 1.0, a_ptr, lda, term.dptrs[t], K_kl, beta, obuf, M);
+                cas_response::gemm("N", "N", M, N, K_kl, 1.0, a_ptr, lda, term.dptrs[t], K_kl, beta, obuf, M, "effective");
               } else {
-                dgemm_("N", "T", M, N, K_kl, 1.0, a_ptr, lda, term.dptrs[t], N, beta, obuf, M);
+                cas_response::gemm("N", "T", M, N, K_kl, 1.0, a_ptr, lda, term.dptrs[t], N, beta, obuf, M, "effective");
               }
               touched[t] = 1;
             }
@@ -608,20 +612,15 @@ CASPT2Grad::CASPT2Grad(shared_ptr<const PTree> inp, shared_ptr<const Geometry> g
     cas->compute();
     ref_ = cas->conv_to_ref();
     fci_ = cas->fci();
-    thresh_ = cas->thresh();
   } else {
     auto cas = make_shared<CASNoopt>(inp, geom, ref);
     cas->compute();
     ref_ = cas->conv_to_ref();
     if (ref_->nact())
       fci_ = cas->fci();
-    thresh_ = cas->thresh();
   }
 
-  // The response solve can be tightened independently of the CASSCF and PT2 amplitudes.
-  thresh_ = inp->get<double>("zthresh", thresh_);
-  if (!(thresh_ > 0.0) || !std::isfinite(thresh_))
-    throw std::invalid_argument("CASPT2 gradient zthresh must be finite and positive");
+  thresh_ = z_threshold(inp);
 
   // gradient/property calculation
   do_hyperfine_ = inp->get<bool>("hyperfine", false);
@@ -654,7 +653,7 @@ void CASPT2Grad::compute() {
   smithinput->put("_grad", true);
   smithinput->put("_hyperfine", do_hyperfine_);
 
-  smith_ = make_shared<Smith>(smithinput, ref_->geom(), ref_);
+  smith_ = make_shared<Smith>(smithinput, ref_->geom(), ref_, opt_cfg_);
   // CPCASSCF uses the reference's full virtual count for the zcore
   // block. A truncated MO coefficient matrix has fewer columns.
   if (smithinput->get<int>("nfrozenvirt",0)>0)
@@ -1092,10 +1091,10 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
       std::copy_n(targets[k].d1->data(), nmo2, D_y2.data() + k * nmo2);
     }
     vector<double> Y_all(nmo2 * K, 0.0);
-    dgemm_("N", "N", nmobasis, static_cast<int>(K * nmo_u), nmobasis,
-           2.0, hmo->data(), nmobasis, D_y1.data(), nmobasis, 0.0, Y_all.data(), nmobasis);
-    dgemm_("N", "N", nmobasis, static_cast<int>(K * nmo_u), nmobasis,
-           2.0, fock_d0sa_mo->data(), nmobasis, D_y2.data(), nmobasis, 1.0, Y_all.data(), nmobasis);
+    cas_response::gemm("N", "N", nmobasis, static_cast<int>(K * nmo_u), nmobasis,
+           2.0, hmo->data(), nmobasis, D_y1.data(), nmobasis, 0.0, Y_all.data(), nmobasis, "effective");
+    cas_response::gemm("N", "N", nmobasis, static_cast<int>(K * nmo_u), nmobasis,
+           2.0, fock_d0sa_mo->data(), nmobasis, D_y2.data(), nmobasis, 1.0, Y_all.data(), nmobasis, "effective");
     for (size_t k = 0; k < K; ++k) {
       outs[k].yrs = make_shared<Matrix>(nmobasis, nmobasis);
       std::copy_n(Y_all.data() + k * nmo2, nmo2, outs[k].yrs->data());
@@ -1173,10 +1172,10 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
         }
       }
       // Stream halfjj ONCE per slab across all K targets (alpha = -0.5 absorbed here)
-      dgemm_("N", "N", static_cast<int>(m_dim), static_cast<int>(K * bs), static_cast<int>(nbas),
+      cas_response::gemm("N", "N", static_cast<int>(m_dim), static_cast<int>(K * bs), static_cast<int>(nbas),
              -0.5, hjj_ptr, static_cast<int>(m_dim),
              dmrao_slab.data(), static_cast<int>(nbas),
-             0.0, T_tile.data(), static_cast<int>(m_dim));
+             0.0, T_tile.data(), static_cast<int>(m_dim), "effective");
 
       const bool do_par = (nth > 1 && bs > 1);
       ::bagel::thread_budget::ParallelExceptionSlot exc;
@@ -1216,17 +1215,17 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
               dfb_s = dfb_pack.data();
             }
             // Y3 Coulomb: cd_loc(E, k) += df_s(E, mu) * d_s(mu, k)
-            dgemm_("N", "N", static_cast<int>(asize), static_cast<int>(K), static_cast<int>(nbas),
+            cas_response::gemm("N", "N", static_cast<int>(asize), static_cast<int>(K), static_cast<int>(nbas),
                    1.0, df_s, static_cast<int>(asize), d_s, static_cast<int>(nbas),
-                   1.0, cd_loc, static_cast<int>(asize));
+                   1.0, cd_loc, static_cast<int>(asize), "effective");
             // Y3 Exchange: K_loc(mu, i + k*nocc) += df_s^T * T_s
-            dgemm_("T", "N", static_cast<int>(nbas), static_cast<int>(K * nocc_u), static_cast<int>(asize),
+            cas_response::gemm("T", "N", static_cast<int>(nbas), static_cast<int>(K * nocc_u), static_cast<int>(asize),
                    1.0, df_s, static_cast<int>(asize), T_s, static_cast<int>(asize),
-                   1.0, K_loc, static_cast<int>(nbas));
+                   1.0, K_loc, static_cast<int>(nbas), "effective");
             // Y5: Y5_loc(mu, i + k*nocc) += df_s^T * dfb_s
-            dgemm_("T", "N", static_cast<int>(nbas), static_cast<int>(K * nocc_u), static_cast<int>(asize),
+            cas_response::gemm("T", "N", static_cast<int>(nbas), static_cast<int>(K * nocc_u), static_cast<int>(asize),
                    1.0, df_s, static_cast<int>(asize), dfb_s, static_cast<int>(asize),
-                   1.0, Y5_loc, static_cast<int>(nbas));
+                   1.0, Y5_loc, static_cast<int>(nbas), "effective");
           });
         }
       }
@@ -1241,15 +1240,15 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
 
     // Complete Y3 Coulomb: cd1 = data2 * cd, J_all = halfj^T * cd1 (reads halfj ONCE for all K targets)
     vector<double> cd1_all(asize * K, 0.0);
-    dgemm_("N", "N", static_cast<int>(asize), static_cast<int>(K), static_cast<int>(asize),
+    cas_response::gemm("N", "N", static_cast<int>(asize), static_cast<int>(K), static_cast<int>(asize),
            1.0, geom_->df()->data2()->data(), static_cast<int>(asize),
            cd_all.data(), static_cast<int>(asize),
-           0.0, cd1_all.data(), static_cast<int>(asize));
+           0.0, cd1_all.data(), static_cast<int>(asize), "effective");
     vector<double> J_all(nocc_u * nbas * K, 0.0);
-    dgemm_("T", "N", static_cast<int>(nocc_u * nbas), static_cast<int>(K), static_cast<int>(asize),
+    cas_response::gemm("T", "N", static_cast<int>(nocc_u * nbas), static_cast<int>(K), static_cast<int>(asize),
            1.0, hj_ptr, static_cast<int>(asize),
            cd1_all.data(), static_cast<int>(asize),
-           0.0, J_all.data(), static_cast<int>(nocc_u * nbas));
+           0.0, J_all.data(), static_cast<int>(nocc_u * nbas), "effective");
     for (size_t k = 0; k < K; ++k) {
       double* jk_k = K_y3_all.data() + k * nbas * nocc_u;
       const double* j_k = J_all.data() + k * nocc_u * nbas;
@@ -1261,14 +1260,14 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
     // Batched MO transforms for Y3 and Y5
     vector<double> jk_mo_all(nmo_u * K * nocc_u, 0.0);
     vector<double> y5_mo_all(nmo_u * K * nocc_u, 0.0);
-    dgemm_("T", "N", nmobasis, static_cast<int>(K * nocc_u), static_cast<int>(nbas),
+    cas_response::gemm("T", "N", nmobasis, static_cast<int>(K * nocc_u), static_cast<int>(nbas),
            1.0, coeff_->data(), static_cast<int>(nbas),
            K_y3_all.data(), static_cast<int>(nbas),
-           0.0, jk_mo_all.data(), nmobasis);
-    dgemm_("T", "N", nmobasis, static_cast<int>(K * nocc_u), static_cast<int>(nbas),
+           0.0, jk_mo_all.data(), nmobasis, "effective");
+    cas_response::gemm("T", "N", nmobasis, static_cast<int>(K * nocc_u), static_cast<int>(nbas),
            2.0, coeff_->data(), static_cast<int>(nbas),
            Y5_all.data(), static_cast<int>(nbas),
-           0.0, y5_mo_all.data(), nmobasis);
+           0.0, y5_mo_all.data(), nmobasis, "effective");
 
     for (size_t k = 0; k < K; ++k) {
       auto tmp = make_shared<Matrix>(nmobasis, nocc);
@@ -1785,6 +1784,7 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
       if (K >= 2)
         task_->smith()->precompute_lambda_batch(batch_pairs);
 
+      SMITH::CIProjectionBatch ci_batch(K >= 2 && !use_native && cas_response::enabled());
       for (size_t k = 0; k < K; ++k) {
         const size_t idx = chunk_idxs[k];
         PhaseAState& st = states[k];

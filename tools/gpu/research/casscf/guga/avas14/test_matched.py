@@ -14,6 +14,7 @@ class Matched(unittest.TestCase):
         benchmark = template('dz')
         job = read(SOURCE)
         self.assertEqual(job, spec())
+        self.assertEqual(job, template('dz14'))
         self.assertEqual(job['bagel'][:2], benchmark['bagel'][:2])
         self.assertEqual(len(verify_spec(job)), 4)
         self.assertEqual(job['bagel'][2]['targets'], benchmark['bagel'][2]['targets'])

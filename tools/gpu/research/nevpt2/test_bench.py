@@ -18,7 +18,8 @@ class TestBench(unittest.TestCase):
                    active_guess=0., casscf=2.)
         drift = dict(row, roots=[-1.+.75e-9, -.9-.75e-9])
         result = pipeline.compare_runs([row, drift], [row, row])
-        self.assertEqual(result['errors'], ['cas_gaps'])
+        self.assertFalse(result['errors'])
+        self.assertEqual(result['accuracy']['cas_gaps']['accuracy'], 'over_target')
         self.assertEqual(result['accuracy']['sectors']['checked'], 24)
         self.assertEqual(result['accuracy']['gaps']['checked'], 0)
         with self.assertRaises(ValueError):
@@ -49,7 +50,8 @@ class TestBench(unittest.TestCase):
         stats = bench.compare(rows, ['blocked'], [0, 1], 1, errors)
         self.assertEqual(stats['total']['failed'], 0)
         self.assertEqual(stats['gaps']['failed'], 1)
-        self.assertEqual(len(errors), 1)
+        self.assertEqual(stats['gaps']['accuracy'], 'over_target')
+        self.assertFalse(errors)
 
     def test_invalid(self):
         for text in ('', record() + '\n' + record(), record().replace('=0 ', '=1 ', 1),
@@ -68,6 +70,10 @@ class TestBench(unittest.TestCase):
         self.assertEqual(stats['total']['checked'], 1)
         self.assertEqual(stats['sectors']['checked'], 8)
         self.assertEqual(errors, [])
+        stats = bench.compare(rows, ['cuda'], [0], 1, errors)
+        self.assertEqual(stats['total']['accuracy'], 'over_target')
+        self.assertFalse(errors)
+        rows['cuda', 0][0] = bench.parse_result(record(1e-4), 'reference', 0)
         bench.compare(rows, ['cuda'], [0], 1, errors)
         self.assertTrue(errors)
 
@@ -91,13 +97,13 @@ class TestBench(unittest.TestCase):
             bench.parse_result(gram+cuda+checks.replace('1e-15', '1e-8')+text, 'cuda', 0, True)
 
     def test_preparation(self):
-        for name in bench.INPUTS.glob('*.json'):
-            data, cas = bench.preparation(name.stem)
+        for name in bench.DEFAULT:
+            data, cas = bench.preparation(name)
             self.assertTrue(data['bagel'][1]['compensated_df'])
             self.assertNotIn('gpu', data['bagel'][0])
             self.assertEqual(data['bagel'][-1]['title'], 'save_ref')
             self.assertTrue(cas['csf_table'])
-            self.assertIn('gpu', bench.preparation(name.stem, True)[0]['bagel'][0])
+            self.assertIn('gpu', bench.preparation(name, True)[0]['bagel'][0])
 
 
 if __name__ == '__main__':

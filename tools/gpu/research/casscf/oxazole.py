@@ -31,16 +31,13 @@ def efn_input(device):
 
 def force_probe():
     source = (ROOT / 'src/grad/force.cc').read_text()
-    marker = '      auto force = make_shared<GradEval<CASPT2Grad>>(cinput, geom_, ref_);'
-    source = replace_once(source, marker + '\n      energyvec = force->energyvec();\n      ref = force->ref();\n      if (compute_dipole)\n        force->compute_dipole();\n      vector<pair<string, shared_ptr<const GradInfo>>> jobs;', '''
-      const double start_e = casopt::now_sec();
-''' + marker + '''
-      energyvec = force->energyvec();
-      const double end_e = casopt::now_sec();
-      ref = force->ref();
-      if (compute_dipole)
-        force->compute_dipole();
-      vector<pair<string, shared_ptr<const GradInfo>>> jobs;''')
+    # Only instrument the batch branch. Leave optional response diagnostics intact.
+    jobs = '      vector<pair<string, shared_ptr<const GradInfo>>> jobs;'
+    before, after = source.split(jobs)
+    marker = ('      auto force = make_caspt2();\n'
+              '      energyvec = force->energyvec();')
+    source = replace_once(before, marker, '      const double start_e = casopt::now_sec();\n' +
+                          marker + '\n      const double end_e = casopt::now_sec();') + jobs + after
     marker = '        vector<shared_ptr<GradFile>> outs = force->compute_batch(jobs);'
     source = replace_once(source, marker, marker + r'''
         const double end_fn = casopt::now_sec();

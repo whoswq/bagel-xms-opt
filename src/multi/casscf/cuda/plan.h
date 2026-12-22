@@ -162,6 +162,21 @@ inline ResidentLayout resident_layout(int n,int q,int c,int a,size_t budget,bool
   return r;
 }
 
+// Retain the two response slabs. Replace the device triangle with a
+// second panel as large as the first, one for the packed Q stripe, one
+// for its AO expansion. All contractions along Q remain complete.
+inline ResidentLayout streamed_layout(int n,int q,int c,int a,size_t budget,size_t host_bytes) {
+  if (!valid_df_dimensions(n,q,c,a)) return {};
+  const size_t triangle=size_t(n)*(n+1)/2*q;
+  if (triangle>host_bytes/sizeof(double) || budget>std::numeric_limits<size_t>::max()-triangle)
+    return {};
+  auto r=resident_layout(n,q,c,a,budget+triangle,true);
+  if (!r.ozaki || r.panel>=triangle) return {};
+  r.fixed=r.fixed-triangle+r.panel;
+  r.ozaki=false;
+  return r;
+}
+
 // Device rates are measured, in GFLOP/s and GB/s. Each candidate describes
 // the same exact contraction, with packed AO pairs p and auxiliary index Q:
 //      diag(X^T S X) = D_X(p,i)^T L(p,Q) W(Q,s).

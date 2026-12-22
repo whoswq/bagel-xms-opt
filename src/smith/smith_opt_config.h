@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -28,7 +29,6 @@ struct SmithOptConfig {
   bool v2_pair_direct = false;
   int v2_stream = 0;            // 0=off | 1=ordered | 2=paired | 3=all
   std::vector<std::string> v2_stream_allow;
-  bool v2_temp_overwrite = false;
   bool v2_small_work = false;
   bool v2_profile = false;
   bool v2_trace = false;
@@ -49,6 +49,11 @@ struct SmithOptConfig {
   bool gpu_subspace = false;
   bool gpu_rdm = false;
   bool gpu_verify = false;
+  bool gpu_residual = false;
+  bool gpu_df = false;
+  int gpu_device = 0;
+  int ozaki = 0;               // K2ext: 0 native, 1 auto, 2 check
+  int ozaki_moduli = 18;
   size_t gpu_device_mib = 0;    // shared across state teams, 0 = use free-memory limit
   bool lambda_source = false;
   bool projected_residual = false;
@@ -260,7 +265,8 @@ inline SmithOptConfig parse_config(const std::shared_ptr<const PTree>& smith_or_
   cfg.v2_pair_direct = sub->get<bool>("v2_pair_direct", cfg.v2_phase2);
   cfg.v2_stream = detail::parse_stream_mode(sub->get<std::string>("v2_stream", cfg.v2_phase2 ? "all" : "off"));
   cfg.v2_stream_allow = detail::split_csv(sub->get<std::string>("v2_stream_allow", ""));
-  cfg.v2_temp_overwrite = sub->get<bool>("v2_temp_overwrite", cfg.v2_phase2);
+  if (sub->get_child_optional("v2_temp_overwrite"))
+    std::fprintf(stderr, "smith_opt.v2_temp_overwrite is obsolete and ignored.\n");
   cfg.v2_small_work = sub->get<bool>("v2_small_work", cfg.v2_phase2);
   cfg.v2_profile = sub->get<bool>("v2_profile", false);
   cfg.v2_trace = sub->get<bool>("v2_trace", false);
@@ -286,6 +292,27 @@ inline SmithOptConfig parse_config(const std::shared_ptr<const PTree>& smith_or_
   cfg.gpu_subspace = gpu_flag("gpu_subspace");
   cfg.gpu_rdm = gpu_flag("gpu_rdm");
   cfg.gpu_verify = gpu_flag("gpu_verify");
+  cfg.gpu_residual = gpu_flag("gpu_residual");
+  cfg.gpu_df = gpu_flag("gpu_df") || gpu_flag("reuse_df");
+  if (cfg.gpu_residual && !cfg.gpu_subspace)
+    throw std::invalid_argument("smith_opt.gpu_residual requires gpu_subspace");
+  cfg.gpu_device = sub->get_child_optional("device") ? sub->get<int>("device")
+      : smith_or_method_idata->get<int>("_gpu.device",
+          smith_or_method_idata->get<int>("casscf_opt.gpu.device", 0));
+  if (cfg.gpu_device < 0) throw std::invalid_argument("invalid smith_opt.device");
+  const auto precision = to_lower(sub->get<std::string>("precision", "fast"));
+  if (precision != "fast" && precision != "fp64")
+    throw std::invalid_argument("smith_opt.precision must be fast or fp64");
+  const auto mode = to_lower(sub->get<std::string>("ozaki", "off"));
+  if (mode == "auto") cfg.ozaki = 1;
+  else if (mode == "check") cfg.ozaki = 2;
+  else if (mode != "off") throw std::invalid_argument("smith_opt.ozaki must be off, auto or check");
+  if (precision == "fp64") cfg.ozaki = 0;
+  if (cfg.ozaki && !cfg.gpu_df && !cfg.gpu_residual)
+    throw std::invalid_argument("smith_opt.ozaki requires gpu_df, reuse_df or gpu_residual");
+  if (sub->get_child_optional("ozaki_moduli")) cfg.ozaki_moduli = sub->get<int>("ozaki_moduli");
+  if (cfg.ozaki_moduli < 12 || cfg.ozaki_moduli > 20)
+    throw std::invalid_argument("smith_opt.ozaki_moduli must be between 12 and 20");
   const int gpu_mib = sub->get_child_optional("gpu_device_mib") ? sub->get<int>("gpu_device_mib") : 0;
   if (gpu_mib < 0 || static_cast<size_t>(gpu_mib) > (std::numeric_limits<size_t>::max() >> 20))
     throw std::invalid_argument("smith_opt.gpu_device_mib is out of range");

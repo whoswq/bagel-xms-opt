@@ -89,8 +89,14 @@ void test(int q,int p,bool require) {
   if (!run(2,0) && require) throw std::runtime_error("missing forced Ozaki result");
   if (run(1,0) && p<4096) throw std::runtime_error("small automatic probe");
   if (run(2,base)) throw std::runtime_error("did not fall back on workspace limit");
+  // Force the native, sub-tile route with both borrowed and streamed B.
+  const size_t cap=(2*size_t(q)+37)*37*sizeof(double);
+  if (run(2,base-1) || run(0,cap)) throw std::runtime_error("panel route must use FP64");
+  k2ext_gram(q,p,b.data(),tiles,out.data(),cap,host);
+  if (host>cap) throw std::runtime_error("streamed panel exceeded budget");
+  compare(ref,out);
   bool rejected=false;
-  try { run(2,base-1); } catch (const std::runtime_error& e) { rejected=std::string(e.what())=="budget"; }
+  try { run(2,sizeof(double)-1); } catch (const std::runtime_error& e) { rejected=std::string(e.what())=="budget"; }
   if (!rejected) throw std::runtime_error("insufficient native budget accepted");
   // An under-range finite coefficient cannot be sent to the quantizer.
   if (p<256) {

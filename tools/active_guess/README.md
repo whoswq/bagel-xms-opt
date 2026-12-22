@@ -1,6 +1,6 @@
 # active_guess 功能验证
 
-本目录检验[初猜模块](../../src/wfn/active_guess/)的输入、输出和选轨结果。使用方法见[输入示例](../../examples/active_guess/README.md)。CPU 与 GPU 的独立收敛、能量对照及计时统一见[单卡基准](../gpu/research/casscf/stable/README.md)。
+本目录检验[初猜模块](../../src/wfn/active_guess/)的输入、输出和选轨结果。使用方法见[输入示例](../../examples/active_guess/README.md)。CPU 与 GPU 的独立收敛、能量对照及计时统一见[单卡基准](../../docs/gpu/BENCHMARK.md)。
 
 ## 检查输入与导出
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/smith/caspt2/cuda/residual.h>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <climits>
 #include <cmath>
 
@@ -187,7 +188,7 @@ struct Residual::Storage {
     size_t available,total;
     check(cudaMemGetInfo(&available,&total));
     if (limit && limit<=space.bytes()) throw runtime_error("budget");
-    const size_t budget=std::min(available-available/5,limit ? limit-space.bytes() : available)/sizeof(double);
+    const size_t budget=MemoryBudget{available,total}.available(0.8,limit ? limit-space.bytes() : 0)/sizeof(double);
     // All factors share one allocation and one upload. Bounds are checked
     // against the host matrices before their addresses enter a GEMM.
     vector<double> values;
@@ -271,7 +272,7 @@ bool Residual::prepare_schur(const vector<AibjTile>& tiles, const double* source
   const size_t extra=cv*cv*sizeof(double)+tiles.size()*sizeof(AibjTile)+sizeof(int);
   size_t avail,total;
   check(cudaMemGetInfo(&avail,&total));
-  if (extra>std::min(a.remaining,avail-avail/5)) return false;
+  if (extra>std::min(a.remaining,MemoryBudget{avail,total}.available(0.8))) return false;
   a.tiles.upload(tiles);
   a.bad.resize(1);
   a.bd.upload(source,cv*cv);

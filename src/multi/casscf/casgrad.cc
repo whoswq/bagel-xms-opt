@@ -273,7 +273,7 @@ shared_ptr<GradFile> GradEval<CASSCF>::compute(const string jobtitle, shared_ptr
 
     // solve CP-CASSCF (propagate JSON casscf_opt config via RAII guard, zero ABI change)
     casopt::ScopedConfigGuard casopt_guard(task_->idata());
-    const double zthresh = task_->idata() ? task_->idata()->get<double>("zthresh", task_->thresh()) : task_->thresh();
+    const double zthresh = z_threshold(task_->idata());
     auto cp = make_shared<CPCASSCF>(grad, civ, half, ref_, task_->fci());
     shared_ptr<const Matrix> zmat, xmat, dummy;
     shared_ptr<const Dvec> zvec;

@@ -1,45 +1,87 @@
-# 开发和交接
+# 编译、运行与数值比较
 
-## 准备环境
+## 构建
 
-以下命令从仓库根目录运行。需要支持 OpenMP 的 C++ 编译器、MPI、与其匹配的 Boost、MKL、Python 3.10 以上版本、NumPy 和 SciPy。CUDA 基础版需要 nvcc、cudart、cuBLAS。八例基准还需要 cuSOLVER、cuBLASLt 和按[说明](REFERENCE.md#optional-ozaki-ii-backend)构建的 GEMMul8。
-
-设置 `BOOST_DIR`、`ONEAPI_SETVARS` 和 `MPI_IMPL` 以匹配本机。个人账户、登录和同步约定只写入仓库根目录的 `AGENTS.local.md`。其他开发者可以独立设置环境。
+从源码根目录运行。需要支持 OpenMP 的 C++ 编译器、MPI、匹配的 Boost（含 Serialization、Regex、Unit Test Framework）、MKL 和 Python 3.10 以上版本。CSF 表生成还需要 NumPy、SciPy 等[生成器依赖](../../tools/csf_table/)。根据环境设置 `BOOST_DIR`、`MPI_IMPL` 和 `ONEAPI_SETVARS`。不要将个人配置写入共享文件。
 
 ```bash
 export BAGEL_WORK="${BAGEL_WORK:-$HOME/bagel-work}"
-mkdir -p "$BAGEL_WORK"/{builds,benchmarks,experiments,archive,scratch}
 export BUILD_DIR="$BAGEL_WORK/builds/cpu" PREFIX="$BAGEL_WORK/install-cpu"
-ENABLE_CUDA=0 bash scripts/build_local.sh
+ENABLE_SMITH=1 ENABLE_CUDA=0 bash scripts/build_local.sh
+export BAGEL_CPU_BINARY="$BUILD_DIR/src/BAGEL"
 export BUILD_DIR="$BAGEL_WORK/builds/cuda" PREFIX="$BAGEL_WORK/install-cuda"
-ENABLE_CUDA=1 NVCCFLAGS="-arch=native" bash scripts/build_local.sh
+ENABLE_SMITH=1 ENABLE_CUDA=1 NVCCFLAGS="-arch=native" bash scripts/build_local.sh
+export BAGEL_GPU_BINARY="$BUILD_DIR/src/BAGEL"
 ```
 
-若启用 Ozaki II，在第二次构建前导出 `GEMMUL8_ROOT`。交叉编译时替换 `-arch=native`。检查 `builds/cuda/src/Makefile` 的 `NVCCFLAGS` 是否包含所需宏。只在修改 Autotools 构建规则时重新生成构建文件。运行时使用对应安装目录的库，避免混用 CPU、GPU 版本。
-
-## 从一个小任务开始
+仅测 RHF 与 CASSCF 可设置 `ENABLE_SMITH=0`。每种配置使用独立的构建和安装目录。CUDA 基础版需要支持 C++17 的 nvcc、cudart 和 cuBLAS，在配置前设置 CUDA 的 PATH、库路径和链接选项。配置会独立探测 cuSOLVER，检查 `src/Makefile` 的 `NVCCFLAGS`。若要使用 Ozaki II，构建 [GEMMul8](https://github.com/RIKEN-RCCS/GEMMul8) 的 INT8、双精度输入输出版本并导出 `GEMMUL8_ROOT`，另需 cuBLASLt 和支持 C++20 的 CUDA 编译器。异构设备交叉编译时显式选择目标架构。
 
 ```bash
-python3 -B tools/gpu/test_gpu.py
-python3 -B tools/gpu/research/casscf/stable/test_stable.py
-python3 -B tools/gpu/research/casscf/data/audit.py
-python3 -B tools/gpu/research/precision/audit.py
-python3 -B tools/gpu/research/precision/audit_rhf.py
+NVCC_CCBIN=g++-12 make -C "$GEMMUL8_ROOT" -j8 BACKEND=cuda GPU_ARCH=auto \
+  OPS="gemm syrk trmm" OZ2_BACKENDS=INT8 CORE_TYPES=double \
+  CORE_UNDO_TRIPLES=double_double_double GEMM_TYPE_TRIPLES_REAL=d_d_d \
+  GEMM_TYPE_TRIPLES_COMPLEX= SYRK_TYPE_PAIRS_REAL=d_d SYRK_TYPE_PAIRS_COMPLEX= \
+  TRMM_TYPE_TRIPLES_REAL=d_d_d TRMM_TYPE_TRIPLES_COMPLEX= lib/libgemmul8.a
 ```
 
-以上检查无需 GPU。第一项还需主机 C++ 编译器。随后跑 [RHF 小算例](rhf/TESTING.md)和 [CASSCF 完整流程](casscf/TESTING.md)。更改公共调度或数值路径时按[验收规范](VALIDATION.md)扩大覆盖。
+保持上游生成代码、`configure.ac`、`Makefile.am` 与分发文件一致。修改规则后再运行 `autoconf`、`autoheader` 和对应的 `automake`。使用 `make dist` 生成源码包。解包后再次配置，核对头文件、生成队列、辅助基和输入集。分别测试 CPU、原生 CUDA、cuSOLVER 和 GEMMul8，覆盖 SMITH 开关、增量和空目录构建，查看设备是否实际参与运算。
 
-## 实验与存储
+## 最小任务和标准集
 
-| 内容 | 存放位置 | 保留要求 |
-|---|---|---|
-| 正式基准 | 仓库 `stable/`，工作区 `benchmarks/` | 统一输入、完整运行条件、逐项结果和原始日志 |
-| 探索性实现 | 仓库 `exploratory/`，工作区 `experiments/` | 问题、对照、改动、结论和复现程序 |
-| 已结束研究 | `archive/` 和原研究目录 | 保留结论、适用范围及引用的数据 |
-| 一次性产物 | `scratch/` | 结束后清理无引用的临时产物 |
+最小 CPU 任务只需 [水的分子和 RHF 输入](../../examples/gpu/watertz/input.json)前两块。以下命令在新进程中运行，不需要 CI 表。计算前设置上文的可执行文件变量。
 
-共享机器约定 `source/` 为开发树，`dependencies/` 为依赖入口。历史实验路径相对于 `BAGEL_WORK`。旧报告沿用原始目录名。复现 SA3 或谱白化时，`BAGEL_CSF_TABLES` 可指定 CSF 表目录，默认使用 `$BAGEL_WORK/cas-all-1219/tables`。在新目录生成结果，避免覆盖归档。单卡作业共用同一把文件锁。
+```bash
+python3 -m tools.gpu.bench list
+python3 -m tools.gpu.bench run --cases watertz --method rhf --tasks energy --backend cpu
+python3 -m tools.gpu.bench prepare --cases oxirane dz --method xms-caspt2 --tasks energy gradient nac --backend gpu
+```
 
-每轮实验记录日期、代码版本及未提交改动、编译选项、硬件与驱动、CPU 亲和性、输入、实际后端、重复次数和失败样本。共享数据用相对路径。文件名、大小和时间只能帮助定位变动，无法证明内容相同。需要完全相同时直接比较原件。缺少原件时写明不可复核。旧报告中的摘要只描述当时的检查。
+`prepare` 只展开 JSON。运行多参考任务时，按[参数表](../../examples/gpu/PARAMETERS.md)选用与活性空间匹配的 BGCSF01 表。例如下列命令为环氧乙烷生成表并测量两个后端。输出目录及设备锁默认位于本地工作区。指定 `--output` 时须使用尚不存在的目录。共享机器应设置同一 `BAGEL_WORK` 或传入同一个 `--lock`。
 
-结束前检查调用与引用，按[清理规则](IMPLEMENTATIONS.md)处置旧实现。更新 [STATUS](STATUS.md)、[DECISION](DECISION.md) 和 [ROADMAP](ROADMAP.md) 中受影响的条目。同步时排除个人配置、工作目录和编译缓存，先确认目标没有其他人的更新。
+```bash
+tables=.local/benchmarks/tables
+mkdir -p "$tables"
+OPENBLAS_NUM_THREADS=1 python3 tools/csf_table/generate_bgcsf.py --nelec 6 --norb 7 --out "$tables/cas6-7.bgcsf"
+python3 -m tools.gpu.bench run --cases oxirane --method xms-caspt2 --tasks energy gradient nac --backend both --threads 4 --repeat 1 --tables "$tables"
+python3 -m tools.gpu.bench audit --runs .local/benchmarks/runs
+python3 -m tools.gpu.bench report --runs .local/benchmarks/runs
+```
+
+常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。`dz14` 使用逐根工作区的 `--wide-probe`（先用[诊断构建脚本](../../tools/gpu/research/build.sh)生成 `probe`，再用[工作区构建脚本](../../tools/gpu/research/casscf/guga/build.sh) 的 `trial-wide+recycle+csf` 模式生成专用程序），`dpp16` 使用 GUGA 的 `--cuda-build`，都只测 GPU。方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。两种有解析响应的方法可分别请求 `gradient`、`nac` 或联合求解。用 `--precision fp64` 和 `--no-reuse-df` 隔离算术及交接，不改变模型。
+
+## 数值比较
+
+**所有基准沿用负责人指定的计算参数。** 未给出的值沿用程序缺省。不得为达标、提速或减少迭代擅自修改收敛阈值、积分筛选、态平均、活性空间、初猜、冻结核、位移或其他计算条件。输入阈值和实际有效阈值分开记录。参数变更及科学合理性由负责人决定。
+
+CPU FP64、GPU FP64、补偿计算和 Ozaki II 都是有限精度实现。线程、BLAS 归约顺序、FMA、相消、度量条件数与截断会影响白化及后续非线性迭代。近简并时还须核实态和轨道子空间的对应关系。没有独立误差估计时，与某个 FP64 结果更接近只能说明一致性。
+
+令差异为 $D$，严格目标为 $T$。下表适用于所有体系及方法。能量以 Eh 计，梯度及耦合分别以 Eh/bohr 和 bohr⁻¹ 计。
+
+| 对象 | $D$ 的定义 | $T$ | 主动排查 |
+| --- | --- | --- | --- |
+| RHF、CASSCF 及每个最终态 | 两个实现逐项绝对差 | $10^{-9}$ | $10^{-6}$ |
+| 所有两两能隙 | 两端分别由未舍入态能量构造，再取差的绝对值 | $10^{-9}$ | $10^{-6}$ |
+| 梯度、导数耦合 | 每个原子的三维差向量欧氏范数 | $10^{-8}s$ | $10^{-5}s$ |
+| 算子、矩阵、张量 | 完整数学对象的差的 Frobenius 范数 | $10^{-11}s$ | $10^{-8}s$ |
+
+向量和张量取 $s=\max(1,\lVert a\rVert,\lVert b\rVert)$，范数与该行相同。梯度直接比较。耦合对整个态对只允许一次共同相位翻转，两个方向也共用符号。对称压缩的非对角项按其数学重数累计平方和，全部分块处理完再开方。总能量不用相对缩放，平均能量只能补充逐态结果。每个 $i<j$ 都要计算
+
+$$ D_{ij}=\left|(E_i^A-E_j^A)-(E_i^B-E_j^B)\right|. $$
+
+[统一比较器](../../tools/gpu/bench/accuracy.py)报告 $R=D/T$。$R\le1$ 达到严格目标，$1<R<1000$ 照实标记超限并继续测试，$R\ge1000$ 主动调查实现、条件数和物理解。普通超限不终止后续任务，不丢弃计时，不调参重试，也不自动否定结果。
+
+## 固定输入与收敛证据
+
+固定输入算子只在有物理意义的边界取一次对照。首次构建后检查重叠、核哈密顿量、两中心和三中心积分，白化前后分别检查逆平方根和 DF。首个相同密度用于 J/K/Fock，相同轨道用于活性积分，相同 CI 向量用于 Hamiltonian 作用和 RDM，相同试探方向用于轨道 Hessian。微扰在初次构建后检查源项和分母，在导出前检查有效哈密顿量及响应算子。显式诊断与整程计时分开。常规测量无需逐步双算、同步下载或对齐中间轨迹。
+
+保留自洽、Davidson 真残差、信赖域、轨道梯度、T、λ 和 Z 各自的停止条件，以及分母、度量秩、非有限值和溢出保护。崩溃、漏根、非法输出、NaN、Inf、未收敛和缺少证据单列。检查结果时分读 `execution`、`convergence`、`coverage`、`accuracy`、`timing` 和 `accepted`。没有对照时不得推断精度。新报告不会自动收录。
+
+以独立进程墙钟计时，排除排队和等锁时间。仅对相同输入、起点、任务范围与可比条件计算 CPU/GPU 墙钟比。各批报告重复次数、中位数、实际后端、迭代和拒步数。独占与共用阶段分列，并行累计时间不能加作墙钟。单次测量、计时分辨率下限和缺测须标出。重启、固定轨道或同卡版本对照单列。
+
+## 回归与归档
+
+在仓库根目录运行 `python3 -m unittest discover -s tools/gpu/bench/tests` 和 `python3 -B tools/gpu/test_gpu.py`。主机配置测试见 [check_options.cc](../../tools/gpu/check_options.cc) 和 [check_backend_options.cc](../../tools/gpu/check_backend_options.cc)，用同一构建的头文件和库链接并启用断言。设备核验见 [DF 交接与分块](../../tools/gpu/research/casscf/checks/check_lease.cu)、[K2ext](../../tools/gpu/research/caspt2/check_ozaki.cc) 和 [Z 作用](../../tools/gpu/check_response.cc)。
+
+双态 MRCI 的[回归程序](../../tools/gpu/check_mrci.py)使用已有 LiH 参考输入。运行 `python3 -B -m tools.gpu.check_mrci "$BAGEL_CPU_BINARY"` 对照默认路径与完整四阶跃迁密度。单卡测试改用 CUDA 程序并加 `--cuda`，只加速参考态。
+
+保留输入、版本和未提交变更、构建、线程及绑核、设备、内存限制、日志、残差、计时、物理量和回退原因。运行、候选、确认及历史资料分存于 `.local/benchmarks/`，实验、剖析、文献、论文和任务分别归档。先检查构建、生成器、回退和历史复现依赖，再逐字节核对迁移副本。实验和论文复现不计算文件哈希。同步排除 `.local/`、个人配置、编辑器文件及构建缓存，不覆盖其他作业。发布副本使用干净源码，不携带本地归档和旧 Git 历史。

@@ -26,6 +26,8 @@
 #ifdef COMPILE_SMITH
 
 #include <tuple>
+#include <sstream>
+#include <src/smith/smith_opt_config.h>
 
 #include <src/util/math/davidson.h>
 #include <src/smith/extrap.h>
@@ -56,6 +58,11 @@ MRCI::MRCI::MRCI(shared_ptr<const SMITH_Info<double>> ref) : SpinFreeMethod(ref)
 
 void MRCI::MRCI::solve() {
   Timer timer;
+  const bool profile = smith_opt::active_config().profile;
+  double action_seconds = 0.0;
+  int actions = 0;
+  int iterations = 0;
+  vector<double> residuals(nstates_);
   print_iteration();
 
   const double core_nuc = core_energy_ + info_->geom()->nuclear_repulsion();
@@ -108,6 +115,7 @@ void MRCI::MRCI::solve() {
   Timer mtimer;
   vector<bool> conv(nstates_, false);
   for (int iter = 0; iter != info_->maxiter(); ++iter) {
+    iterations = iter + 1;
 
     // loop over state of interest
     vector<shared_ptr<const Amplitude<double>>> a0;
@@ -139,6 +147,7 @@ void MRCI::MRCI::solve() {
       a0.push_back(make_shared<Amplitude<double>>(t2all_[istate]->copy(), nall_[istate]->copy(), this));
 
       // compute residuals (named r)
+      Timer action;
       rtmp->zero();
       for (int ist = 0; ist != nstates_; ++ist) { // ket sector
         for (int jst = 0; jst != nstates_; ++jst) { // bra sector
@@ -176,6 +185,10 @@ void MRCI::MRCI::solve() {
           m->fac(ist) = dot_product_transpose(sall_[ist], t2all_[istate]);
         r0.push_back(make_shared<Residual<double>>(m, this));
       }
+      if (profile) {
+        action_seconds += action.tick();
+        ++actions;
+      }
     }
 
     energy_ = davidson.compute(a0, r0);
@@ -184,6 +197,7 @@ void MRCI::MRCI::solve() {
     vector<shared_ptr<Residual<double>>> res = davidson.residual();
     for (int i = 0; i != nstates_; ++i) {
       const double err = res[i]->tensor()->norm() / pow(res[i]->tensor()->size(), 0.25);
+      residuals[i] = err;
       print_iteration(iter, energy_[i]+core_nuc, err, mtimer.tick(), i);
 
       t2all_[i]->zero();
@@ -199,6 +213,16 @@ void MRCI::MRCI::solve() {
   }
   print_iteration(!all_of(conv.begin(), conv.end(), [](bool i){ return i;}));
   timer.tick_print("MRCI energy evaluation");
+  if (profile) {
+    ostringstream report;
+    report << setprecision(17) << "MRCI_PROFILE iterations=" << iterations
+           << " actions=" << actions << " action_s=" << action_seconds << '\n';
+    for (int i = 0; i != nstates_; ++i)
+      report << "MRCI_STATE state=" << i << " E=" << energy_[i]+core_nuc
+             << " residual=" << residuals[i] << " threshold=" << info_->thresh()
+             << " converged=" << conv[i] << '\n';
+    cout << report.str();
+  }
 
   // Davidson corrections...
   {
@@ -215,6 +239,11 @@ void MRCI::MRCI::solve() {
       eref /= c;
       const double eq = energy_[i]+core_nuc + (energy_[i]+core_nuc-eref)*(1.0-c)/c;
       print_iteration(0, eq, 0.0, 0.0, i);
+      if (profile) {
+        ostringstream report;
+        report << setprecision(17) << "MRCI_Q state=" << i << " E=" << eq << '\n';
+        cout << report.str();
+      }
     }
     cout << endl;
   }
@@ -224,6 +253,13 @@ void MRCI::MRCI::solve() {
     cout << endl << "    * Qrot-D2 (Molpro ENERGD2 analogue)" << endl << endl;
     print_iteration();
     const auto qrot = qrot_energies(davidson.civec(), core_nuc);
+    if (profile) {
+      ostringstream report;
+      report << setprecision(17);
+      for (int i = 0; i != nstates_; ++i)
+        report << "MRCI_QROT state=" << i << " d2=" << get<0>(qrot)[i] << " d4=" << get<1>(qrot)[i] << '\n';
+      cout << report.str();
+    }
     for (int i = 0; i != nstates_; ++i)
       print_iteration(0, get<0>(qrot)[i], 0.0, 0.0, i);
 

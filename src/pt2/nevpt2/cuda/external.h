@@ -18,6 +18,7 @@ struct Nevpt2ExternalInput {
   std::size_t max_bytes = 0; // upper bound on explicit device buffers, zero for automatic
   int tile = 0;              // optional upper bound on the virtual tile width
   int ozaki = 0;             // 0 native, 1 timed selection, 2 prefer validated INT8
+  int device = 0, ozaki_moduli = 18;
   // Optional borrowed device equivalents. The caller owns them through the
   // end of this call, with their storage excluded from max_bytes.
   const double *device_vi = nullptr, *device_va = nullptr, *device_ia = nullptr;

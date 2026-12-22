@@ -68,7 +68,7 @@ OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 python3 -B tools/sequant_pass/nevpt2/te
 
 ## 独立内核计时
 
-[基准程序](benchmark.py)按原图重新生成分开计算的 `e` 和 `f` 标量循环。输入为满足所需置换对称性的合成张量。计时只包括双投影的两组循环及其暂存分配，省略参考态、Gram 构造、Fock、能量求和与文件读写。分子能量和完整耗时另见[NEVPT2 实验记录](../../gpu/research/nevpt2/README.md)。
+[基准程序](benchmark.py)按原图重新生成分开计算的 `e` 和 `f` 标量循环。输入为满足所需置换对称性的合成张量。计时只包括双投影的两组循环及其暂存分配，省略参考态、Gram 构造、Fock、能量求和与文件读写。分子能量和完整耗时另见[NEVPT2 标准结果](../../../docs/gpu/BENCHMARK.md#sc-nevpt2-基态)。
 
 ```bash
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1

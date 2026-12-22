@@ -216,11 +216,13 @@ __global__ void cas_compare_panel(const double* x, const double* y, size_t count
 class ResidentCasDF final : public CasDF {
   friend const double* caspt2_whitened(CasDF&,bool&);
   friend Nevpt2Factors finish_nevpt2_df(CasDF&,int,int,int,const double*,double*,double*,double*);
+  const Traffic initial_traffic=traffic;
   Blas blas;
   const int q, n, c, a, o;
   const size_t m;
   int batch, bw;
   Buffer<> tri, panel, trial, lx, lo, rhs, tmp, swapped, result;
+  const double* host_triangle = nullptr;
   plan::ResponseStorage storage{};
   // lo and lx exchange addresses at orbital updates. Never cache these
   // non-owning views across such an exchange.
@@ -713,6 +715,25 @@ class ResidentCasDF final : public CasDF {
 #endif
   void dense(bool trans,int rows,int cols,int depth,double alpha,
              const double* x,const double* y,double beta,double* dst) {
+    if (host_triangle && x==tri.p) {
+      // L^T W writes disjoint pair rows. L D reduces over pairs, so only
+      // its first panel may apply the caller's beta to the destination.
+      if (width || (trans ? (rows!=int(m) || depth!=q) : (rows!=q || depth!=int(m))))
+        throw runtime_error("Invalid streamed DF projection");
+      const double one=1.;
+      for (size_t first=0;first<m;) {
+        const int count=int(std::min(m-first,tri.count/q));
+        tri.upload(host_triangle+first*q,size_t(count)*q);
+        if (trans)
+          check(cublasDgemm(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,count,cols,q,
+                            &alpha,tri.p,q,y,q,&beta,dst+first,rows));
+        else
+          check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,q,cols,count,
+                            &alpha,tri.p,q,y+first,depth,first ? &one : &beta,dst,q));
+        first+=count;
+      }
+      return;
+    }
     auto native = [&](int h,int k) {
       check(cublasDgemm(blas.h,trans?CUBLAS_OP_T:CUBLAS_OP_N,CUBLAS_OP_N,h,cols,k,
                         &alpha,x,trans?depth:rows,y,depth,&beta,dst,rows));
@@ -774,6 +795,27 @@ class ResidentCasDF final : public CasDF {
   double stage_ms[5]={};
   double first_ms=0, warm_ms=0;
   void transform(int k) {
+    if (host_triangle) {
+      // A single copy per auxiliary stripe. Its complete AO square fits
+      // the expansion panel. Strided GEMM writes directly to L(Q,k,AO).
+      const double one=1.,zero=0.;
+      const size_t stripe=panel.count/(size_t(n)*n);
+      for (int first=0;first<q;) {
+        const int rows=int(std::min(size_t(q-first),stripe));
+        const size_t row_bytes=size_t(rows)*sizeof(double);
+        check(cudaMemcpy2D(tri.p,row_bytes,host_triangle+first,size_t(q)*sizeof(double),
+                           row_bytes,m,cudaMemcpyHostToDevice));
+        traffic.h2d+=m*row_bytes;
+        cas_expand<<<dim3(n,n),256>>>(tri.p,panel.p,rows,n,0);
+        check(cudaGetLastError());
+        check(cublasDgemmStridedBatched(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,rows,k,n,
+            &one,panel.p,rows,static_cast<long long>(rows)*n,trial.p,n,0,
+            &zero,lx.p+first,q,static_cast<long long>(q)*k,n));
+        first+=rows;
+      }
+      ++halves;
+      return;
+    }
 #ifdef BAGEL_GEMMUL8
 #ifdef BAGEL_GEMMUL8_PACKED
     if (width) {
@@ -838,7 +880,7 @@ class ResidentCasDF final : public CasDF {
         check(cudaStreamWaitEvent(nullptr,copied.t,0));
       }
       int cols=int(triangle(last)-base);
-      double* dst=width ? lx.p : tri.p+base*q;
+      double* dst=width ? lx.p : (host_triangle ? tri.p : tri.p+base*q);
 #ifdef BAGEL_GEMMUL8
       if (ozaki && q<=65536)
         ops.whiten(blas.h,false,q,cols,lo.p,input,dst);
@@ -931,8 +973,10 @@ class ResidentCasDF final : public CasDF {
 #include <src/multi/casscf/cuda/df/active.cuh>
 #include <src/multi/casscf/cuda/df/raw_methods.cuh>
   const plan::Hardware& hardware() const override { return hw; }
+  bool streamed() const override { return host_triangle!=nullptr; }
   ResidentCasDF(int device, double fraction, int q_, int n_, int c_, int a_, bool use_ozaki,
-                const double* host, const double* metric, double* host_copy,CasDFLease input_lease,bool trial_fp32)
+                const double* host, const double* metric, double* host_copy,CasDFLease input_lease,bool trial_fp32,
+                CasDFHostStore spill)
       : q(q_), n(n_), c(c_), a(a_),
         o(plan::valid_df_dimensions(n,q,c,a) ? c+a : 0), m(o ? size_t(n)*(n+1)/2 : 0) {
     if (!(fraction > 0 && fraction <= 1) || !o)
@@ -957,16 +1001,31 @@ class ResidentCasDF final : public CasDF {
     // for both the geometry-lifetime and the transient RHF buffers.
     const size_t held=lease.raw ? (m+(lease.metric ? size_t(q) : 0)+lease.stride)*q*sizeof(double)
         + (lease.map ? size_t(n)*n*sizeof(int) : 0) : 0;
-    const size_t cap=size_t(fraction*std::min(total,free+held));
-    if (cap<=held) throw runtime_error("RHF DF lease exceeds CUDA CASSCF memory budget");
-    const size_t budget=(cap-held)/sizeof(double);
+    const size_t budget=MemoryBudget{free,total}.remaining(fraction,held)/sizeof(double);
+    const size_t cap=held+budget*sizeof(double);
+    if (!budget && held) throw CasDFCapacity("RHF DF lease exceeds CUDA CASSCF memory budget");
     allocation_limit=traffic.live+budget*sizeof(double);
     if (lease.raw)
       planning_log << "  CUDA_CAS_BUDGET limit_bytes=" << cap << " lease_bytes=" << held
                    << " available_bytes=" << budget*sizeof(double) << '\n';
-    const auto layout=plan::resident_layout(n,q,c,a,budget,use_ozaki);
+    auto layout=plan::resident_layout(n,q,c,a,budget,use_ozaki);
+    if (!layout.batch && !lease.raw && spill.triangle) {
+      const bool present=spill.triangle->size()==m*q;
+      layout=plan::streamed_layout(n,q,c,a,budget,present ? m*q*sizeof(double) : spill.bytes);
+      if (layout.batch) {
+        if (metric) {
+          if (!present) spill.triangle->resize(m*q);
+          host_triangle=spill.triangle->data();
+        } else {
+          host_triangle=host; // already whitened and owned by PackedWhitenedDF
+        }
+        try_trial=false;
+        planning_log << "  CUDA_CAS_STREAM reason=memory host_bytes=" << m*q*sizeof(double)
+                     << " panel_bytes=" << layout.panel*sizeof(double) << '\n';
+      }
+    }
     if (!layout.batch)
-      throw runtime_error("CUDA CASSCF needs more device memory for the packed DF and response cache");
+      throw CasDFCapacity("Insufficient memory for CASSCF DF panels and response cache");
 #ifdef BAGEL_GEMMUL8
     ozaki=layout.ozaki;
     if (ozaki) ops.limit=allocation_limit;
@@ -978,7 +1037,7 @@ class ResidentCasDF final : public CasDF {
     batch=layout.batch;
     bw=layout.source_batch;
     densities.resize(aa+aa*aa);
-    tri.resize(m*q);
+    tri.resize(host_triangle ? layout.panel : m*q);
     panel.resize(layout.panel);
     trial.resize(size_t(n)*o);
     result.resize(size_t(n)*o);
@@ -994,7 +1053,10 @@ class ResidentCasDF final : public CasDF {
 #ifdef BAGEL_GEMMUL8_PACKED
     if (ozaki) plan_packed();
 #endif
-    if (lease.raw) {
+    if (host_triangle) {
+      if (metric) whiten(host,metric,spill.triangle->data());
+      if (host_copy && host_copy!=host_triangle) std::copy_n(host_triangle,m*q,host_copy);
+    } else if (lease.raw) {
       adopt(host_copy);
     } else if (metric) {
       whiten(host,metric,host_copy);
@@ -1015,11 +1077,18 @@ class ResidentCasDF final : public CasDF {
 #else
               << "FP64"
 #endif
-              << " df_bytes=" << m*q*sizeof(double)
+              << " df_bytes=" << tri.count*sizeof(double)
+              << " streamed=" << streamed()
               << " cache_bytes=" << (layout.fixed+layout.panel)*sizeof(double)
               << " ao_panel=" << batch << " source_panel=" << bw << " packed_aux=" << width << std::endl;
   }
   ~ResidentCasDF() override {
+    // Shared counters include CI and any downstream work before handoff
+    // release. These are lifetime deltas, not disjoint per-kernel totals.
+    if (traffic.h2d>=initial_traffic.h2d && traffic.d2h>=initial_traffic.d2h)
+      std::cout << "  CUDA_CAS_TRAFFIC scope=lease_lifetime h2d_bytes=" << traffic.h2d-initial_traffic.h2d
+                << " d2h_bytes=" << traffic.d2h-initial_traffic.d2h
+                << " job_peak_bytes=" << traffic.peak << std::endl;
     if (adaptive) std::cout << "  CUDA_CAS_ADAPTIVE fp32_hvp=" << trial_count
         << " protected_hvp=" << protected_steps << " fp32_sources=" << trial_diagonals
         << " fp32_vc=" << single_vc << " fp32_va=" << single_va << std::endl;
@@ -1076,6 +1145,7 @@ class ResidentCasDF final : public CasDF {
     if (ld < n || k < 1 || k > o) throw runtime_error("Invalid CUDA CAS half-transform");
     staged_operand=false;
     check(cudaMemcpy2D(trial.p,n*sizeof(double),x,ld*sizeof(double),n*sizeof(double),k,cudaMemcpyHostToDevice));
+    traffic.h2d+=size_t(n)*k*sizeof(double);
     transform(k);
     lx.download(out,size_t(q)*n*k);
   }
@@ -1186,6 +1256,7 @@ class ResidentCasDF final : public CasDF {
     int offset=occ ? o : 0;
     if (occ) panel.upload(occ,size_t(n)*o);
     check(cudaMemcpy(panel.p+size_t(n)*offset,v,size_t(n)*nv*sizeof(double),cudaMemcpyHostToDevice));
+    traffic.h2d+=size_t(n)*nv*sizeof(double);
     result.upload(vc,size_t(c)*nv);
     const bool mixed=single_virtual(qc,nv);
     if (offset || !mixed)
@@ -1281,6 +1352,7 @@ class ResidentCasDF final : public CasDF {
         }
         check(cudaMemcpy2D(out+j,size_t(len)*sizeof(double),swapped.p,size_t(b)*sizeof(double),
                            size_t(b)*sizeof(double),cols,cudaMemcpyDeviceToHost));
+        traffic.d2h+=size_t(b)*cols*sizeof(double);
       }
     };
     if (path.left&1) project(virt,nv,0,o,vd,true,0);
@@ -1349,6 +1421,7 @@ class ResidentCasDF final : public CasDF {
       size_t aa=size_t(a)*a;
       densities.upload(gamma,aa);
       check(cudaMemcpy(densities.p+aa,rdm2,aa*aa*sizeof(double),cudaMemcpyHostToDevice));
+      traffic.h2d+=aa*aa*sizeof(double);
       put(pairs+qo*c+qc,aa_g,qa,a);
     }
     cas_pair_rhs<<<dim3(o,o),256>>>(pairs,rhs.p,q,c,a,with_q ? densities.p : nullptr);
@@ -1370,9 +1443,11 @@ class ResidentCasDF final : public CasDF {
     size_t nc = size_t(n)*c, na = size_t(n)*a;
     trial.upload(tc,nc);
     check(cudaMemcpy(trial.p+nc,ta,na*sizeof(double),cudaMemcpyHostToDevice));
+    traffic.h2d+=na*sizeof(double);
     response_device();
     result.download(yc,nc);
     check(cudaMemcpy(ya,result.p+nc,na*sizeof(double),cudaMemcpyDeviceToHost));
+    traffic.d2h+=na*sizeof(double);
     finish_response(begin);
   }
 private:
@@ -1445,15 +1520,17 @@ private:
   }
 };
 std::unique_ptr<CasDF> make_cas_df(int device, double fraction, int q, int n, int c, int a, bool ozaki,
-                                   const double* input, const double* metric, double* host_copy,CasDFLease lease,bool trial_fp32) {
+                                   const double* input, const double* metric, double* host_copy,CasDFLease lease,bool trial_fp32,
+                                   CasDFHostStore spill) {
   return std::unique_ptr<CasDF>(new ResidentCasDF(device,fraction,q,n,c,a,ozaki,input,metric,host_copy,
-                                                 std::move(lease),trial_fp32));
+                                                 std::move(lease),trial_fp32,spill));
 }
 
 // The final energy consumer borrows the immutable AO triangle only.
 // Keep its lifetime tied to the CASSCF owner, including exceptional exits.
 const double* caspt2_whitened(CasDF& df,bool& transposed) {
   auto& d=dynamic_cast<ResidentCasDF&>(df);
+  if (d.streamed()) throw runtime_error("CASPT2 cannot borrow an incomplete DF panel");
   transposed=d.width!=0;
   return d.tri.p;
 }

@@ -11,6 +11,7 @@
 #include <src/multi/casscf/cuda/ci/trust_region.h>
 #include <src/casopt/projected_rfo.h>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <src/multi/casscf/cuda/ci/precondition.h>
 #include <algorithm>
 #include <array>
@@ -323,6 +324,7 @@ struct DeviceCI final : CasCI {
     check(cublasCreate(&blas.h));
     denom_impl.reset(new CasCIDenomImpl(blas.h));
     dav.hardware=config.device;
+    dav.strict_fp64=config.strict_fp64;
     gram.hardware=config.device;
     sigma.setup(m,n*(n+1)/2,states,off,col,val,budget,config);
     if (config.adaptive_davidson && sigma.matrix.allow_trial) dav.trial_op=&sigma.matrix;
@@ -770,10 +772,10 @@ std::unique_ptr<CasCI> make_cas_ci(int n,int rows,int ndet,int states,double fra
   const size_t est=(size_t(128)<<20)+size_t(rows)*sizeof(unsigned char)+size_t(rows)*states*(n*n*64+2048)
       +size_t(ndet)*states*16+size_t(24)*offsets[size_t(rows)*n*(n+1)/2]
       +16*(ex.nnz+compress.nnz+expand.nnz);
-  const size_t cap=size_t(total*fraction);
-  if (est>free || est>cap || device_traffic().live>cap-est) return {};
+  const size_t available=MemoryBudget{free,total}.remaining(fraction,device_traffic().live);
+  if (est>available) return {};
   return std::unique_ptr<CasCI>(new DeviceCI(n,rows,ndet,states,offsets,columns,values,ex,compress,expand,
-      config.matrix_budget(std::min(free-est,cap-est-device_traffic().live)),config));
+      config.matrix_budget(available-est),config));
 #else
   return {};
 #endif

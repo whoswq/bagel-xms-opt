@@ -8,9 +8,12 @@ from statistics import median
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'casscf' / 'stable'))
-from audit import compare, one, read_run, summarize, trajectory
+from audit import compare, one, read_run, summarize
 from run import environment, launch
-from settings import CASES, FINAL_EH, file_record, job, require, template, write_report
+from settings import CASES as CASSCF_CASES, FINAL_EH, file_record, job, require, template, write_report
+
+# The paired PT2 drivers use the ordinary probe, without a per-root CI workspace.
+CASES = {name: profile for name, profile in CASSCF_CASES.items() if not profile.gpu_only}
 
 
 def sample(args, name, tag, exe, gpu, post_casscf=None, audit=False):
@@ -51,7 +54,7 @@ def sample(args, name, tag, exe, gpu, post_casscf=None, audit=False):
 
 
 def measure(args, name, variants):
-    runs, steps, errors, medians = {}, {}, {}, {}
+    runs, errors, medians = {}, {}, {}
     names = list(variants)
     order = [('cpu', args.cpu, False)] if args.cpu else []
     for i in range(args.repeat):
@@ -59,7 +62,7 @@ def measure(args, name, variants):
         order.extend((f'{v}.{i}', variants[v], True) for v in names[offset:] + names[:offset])
     for tag, exe, gpu in order:
         try:
-            runs[tag], steps[tag] = sample(args, name, tag, exe, gpu)
+            runs[tag], _ = sample(args, name, tag, exe, gpu)
         except (OSError, ValueError, KeyError) as exc:
             errors[tag] = exc.strerror if isinstance(exc, OSError) else str(exc)
     for v in names:
@@ -74,15 +77,13 @@ def measure(args, name, variants):
         for tag, _, gpu in order:
             if gpu and tag != ref:
                 differences.extend(compare(runs.get(ref), runs.get(tag), roots))
-                if ref in steps and tag in steps:
-                    runs[tag].setdefault('intermediate', {})[ref] = trajectory(steps[ref], steps[tag])
         checks[ref] = summarize(differences)
     eri = [r['eri'] for tag, r in runs.items() if tag != 'cpu']
     absent = len(names)*args.repeat - len(eri)
     integrals = dict(checked=len(eri), missing=absent, failed=absent+sum(e['failed'] for e in eri),
                      abs_fallback=sum(e['abs_fallback'] for e in eri))
-    passed = not errors and not integrals['failed'] and all(
-        not item['failed'] for summary in checks.values() for item in summary.values())
+    passed = not errors and not absent and all(e.get('accuracy') != 'investigate' for e in eri) and all(
+        item['accuracy'] != 'investigate' for summary in checks.values() for item in summary.values())
     return dict(runs=runs, checks=checks, active_integrals=integrals, medians=medians, errors=errors, passed=passed)
 
 

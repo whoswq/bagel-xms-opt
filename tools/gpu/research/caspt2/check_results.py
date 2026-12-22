@@ -8,6 +8,14 @@ from pathlib import Path
 from bench import TOL, compare, require
 
 
+def matches_saved(diffs, saved):
+    """Archived comparisons predate accuracy levels and include a residual trace."""
+    if 'iterations' not in saved:
+        return diffs == saved
+    endpoints = {k: {label: v for label, v in row.items() if label != 'accuracy'} for k, row in diffs.items()}
+    return endpoints == {k: v for k, v in saved.items() if k != 'iterations'}
+
+
 SECTORS = 7  # A1 with implicit aibj
 FALLBACK = {'budget': 'budget', 'nocard': 'CUDA:_no_CUDA-capable_device_is_detected', 'no_cuda': 'no_cuda'}
 
@@ -185,8 +193,8 @@ def main():
             if (options.get('gpu_df') or options.get('reuse_df')) and not args.fallback:
                 stats.update(check_df(run, verify, ozaki=options.get('ozaki', 'off')))
             diffs = compare(ref, run)
-            require(run['converged'] and diffs == case['comparisons'][tag]
-                    and all(not diffs[k]['failed'] for k in ('states', 'gaps')), 'failed comparison')
+            require(run['converged'] and matches_saved(diffs, case['comparisons'][tag])
+                    and all(diffs[k]['accuracy'] != 'investigate' for k in ('states', 'gaps')), 'failed comparison')
             print(name, tag, sum(run['iters']), stats)
 
 

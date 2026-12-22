@@ -1,0 +1,162 @@
+"""Read actual BAGEL dispatch, counters and timers. Never infer nested wall times by addition."""
+from collections import defaultdict
+import math
+import re
+
+from .accuracy import measure
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def number(value):
+    try:
+        return int(value)
+    except ValueError:
+        try:
+            x = float(value)
+        except ValueError:
+            return value
+        require(math.isfinite(x), 'Nonfinite value')
+        return x
+
+
+def records(text, tag):
+    rows = []
+    for line in re.findall(r'^[ \t]*' + re.escape(tag) + r'[ \t]+([^\n]+)', text, re.M):
+        row = {}
+        for key, value in re.findall(r'(\w+)=([^\s]+)', line):
+            require(key not in row, f'Duplicate {key} in {tag}')
+            row[key] = number(value)
+        rows.append(row)
+    return rows
+
+
+def ordered(text, tag, n):
+    rows = sorted(records(text, tag), key=lambda r: r['state'])
+    require([r['state'] for r in rows] == list(range(n)), f'Incomplete or duplicate {tag}')
+    return rows
+
+
+def timings(text, tasks):
+    stages = defaultdict(list)
+    limits = {}
+    for key, value in re.findall(r'^[ \t]*[-*o][ \t]+([A-Za-z][^=\n]+?)[ \t]{2,}(\d+\.\d+)[ \t]*$', text, re.M):
+        stages[key].append(float(value))
+        if float(value) == 0:
+            limits[key] = .5 * 10**-len(value.partition('.')[2])
+    work = {}
+    for line in re.findall(r'\[CASOPT_PROF\] (.*)', text):
+        first, _, sigmas = line.partition('sigmas(')
+        for key, val, unit in re.findall(r'(\w+)=([\d.]+)(s?)', first):
+            if unit or '.' in val:
+                # Before hvp was introduced, K included the complete resident Hessian action.
+                if key == 'K' and 'hvp=' not in first:
+                    key = 'legacy_micro_K'
+                stages['CASSCF.' + key].append(float(val))
+                if float(val) == 0 and '.' in val:
+                    limits['CASSCF.' + key] = .5 * 10**-len(val.partition('.')[2])
+            else:
+                work[key] = int(val)
+        work['sigmas'] = {key: int(value) for key, value in re.findall(r'(\w+)=(\d+)', sigmas)}
+    for key in ('micro', 'macro'):
+        total = stages.get('CASSCF.' + ('micro' if key == 'micro' else 'macro_sum'))
+        count = work.get(key + 's')
+        if count and total:
+            stages[f'CASSCF.{key}_mean'] = [sum(total)/count]
+    # State-parallel profiling records are cumulative, with a separate group for each solve.
+    for tag, line in re.findall(r'^[ \t]*((?:CASPT2|RHF|AVAS)_\w+_PROFILE|CASPT2_ITER_DETAIL|'
+                                r'ZCASSCF_PROFILE) (.+)$', text, re.M):
+        phase = re.search(r'\btag=(\w+)', line)
+        label = tag + ('.' + phase[1] if phase else '')
+        for key, val in re.findall(r'(\w+)=([\d.eE+\-]+)s?(?=[)\s]|$)', line):
+            if key in ('iters', 'calls', 'states', 'steps', 'recycle_zero', 'recycle_seeded', 'skip_sall_copy'):
+                work.setdefault(label + '.' + key, []).append(int(val))
+            else:
+                stages[label + '.' + key].append(float(val))
+                if float(val) == 0 and '.' in val:
+                    limits[label + '.' + key] = .5 * 10**-len(val.partition('.')[2])
+    for tag in ('AVAS_TIMING', 'CUDA_METRIC', 'CUDA_JK', 'CUDA_AO_ORTHOG', 'CUDA_DF_EXPORT',
+                'CASPT2_GPU_K2EXT', 'CASPT2_GPU_FOCK'):
+        for row in records(text, tag):
+            for k, v in row.items():
+                if k.endswith('_s') or k in ('seconds', 'projection', 'select', 'rotation_checks'):
+                    stages[tag + '.' + k].append(v)
+    for row in records(text, 'CUDA_CAS_PROFILE'):
+        work['cas_device_samples'] = row['samples']
+        for key, value in row.items():
+            if key.endswith('_ms'):
+                stages['CUDA_CAS_PROFILE.' + key[:-3]].append(value / 1000)
+    for key in ('CASPT2_ITER_PROFILE.total', 'CASPT2_ITER_PROFILE.exec_q', 'CASPT2_ITER_PROFILE.solver'):
+        if key in stages:
+            stages[key + '_state_sum'] = stages.pop(key)
+            if key in limits:
+                limits[key + '_state_sum'] = limits.pop(key)
+    batch = re.findall(r'lambda_batch solved .*?op_calls=(\d+).*?\) in ([\d.]+) s', text)
+    if batch:
+        work['lambda_batch_calls'] = sum(int(k) for k, _ in batch)
+        stages['lambda_batch'] = [float(v) for _, v in batch]
+    for key, values in stages.items():
+        require(all(0 <= v < math.inf for v in values), f'Invalid timer {key}')
+    # Targets are submitted in this order by prepare. Never split a common timer.
+    targets = [t for t in ('gradient', 'nac') if t in tasks]
+    derivative = defaultdict(dict)
+    for key, values in stages.items():
+        if key.startswith(('dshift unified', 'Z-CASSCF object', 'Z-CASSCF solve (nested)')):
+            continue
+        if targets and key.startswith(('CASPT2 lambda', 'CI derivative', 'Correlated density', 'dshift',
+                'Fused direct4', 'T1 norm', 'Postprocessing SMITH', 'Yrs ', 'Z-CASSCF',
+                'Effective densities', 'Gradient integral', 'Gradient computed with', 'lambda_batch')):
+            if len(values) == len(targets):
+                for target, value in zip(targets, values):
+                    derivative[target][key] = value
+            elif len(values) == 1:
+                derivative['shared'][key] = values[0]
+            else:
+                derivative['unassigned'][key] = values
+    return dict(stages_s=dict(stages), upper_bounds_s=limits, derivative_s=dict(derivative), work=work)
+
+
+def observe(text, tasks):
+    summary = timings(text, tasks)
+    cuda = re.findall(r'^[ \t]*(?:CUDA DF-RHF|CUDA Ozaki|CUDA_\w+|CAS_RESPONSE\w*|CASPT2_GPU_\w+|'
+                      r'NEVPT2_(?:HANDOFF|CUDA\w*|GRAM\w*|GEMM)|GPU_\w+) .+$', text, re.M)
+    fallback = re.findall(r'^.*(?:\bfallback\b|(?<!abs)_FALLBACK|fell back|using host|Qrot skipped|'
+                          r'\breason=(?!none|ok)\w+).*$', text, re.I | re.M)
+    coverage = dict(rhf='cuda' if 'CUDA DF-RHF device=' in text else 'cpu',
+                    diagnostics=list(dict.fromkeys(s.strip() for s in cuda)),
+                    fallback=list(dict.fromkeys(s.strip() for s in fallback)))
+    for tag in ('GPU_REQUEST', 'CUDA_METRIC', 'CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_CAS_HANDOFF',
+                'CUDA_CAS_LEASE', 'CUDA_CAS_OPTIONS', 'CUDA_CAS_ADAPTIVE', 'CUDA_CAS_TRIAL',
+                'CUDA_CI_PRECISION', 'CASPT2_GPU_REQUEST',
+                'CUDA_SCF_WHITEN', 'CASPT2_GPU_K2EXT_PLAN', 'CASPT2_GPU_FOCK', 'NEVPT2_HANDOFF',
+                'NEVPT2_GEMM', 'CAS_RESPONSE', 'CAS_RESPONSE_STAGE', 'AVAS_TIMING'):
+        if rows := records(text, tag):
+            coverage[tag] = rows
+    match = re.search(r'CUDA_CASSCF (FP64|OzakiII-\d+)(?: trial_moduli=(\d+))?', text)
+    if match:
+        coverage['cas_precision'] = match[1]
+        coverage['cas_trial_moduli'] = int(match[2]) if match[2] else None
+    coverage['rhf_ozaki_moduli'] = re.findall(r'CUDA Ozaki II GEMMul8 \S+ moduli=(\S+)', text)
+    summary['resources'] = {}
+    for tag in ('BAGEL_RMA_SCRATCH', 'BAGEL_RMA_SCRATCH_BACKEND', 'CUDA_JK', 'CUDA_SCF_TRANSFERS',
+                'CUDA_CAS_TRAFFIC', 'CUDA_CI', 'CASPT2_GPU_RDM', 'CASPT2_GPU_K2EXT_PLAN',
+                'CASPT2_GPU_RESIDUAL', 'CASPT2_GPU_SUBSPACE', 'NEVPT2_CUDA_GRAM', 'CAS_RESPONSE'):
+        rows = records(text, tag)
+        if rows:
+            summary['resources'][tag] = rows
+    summary['operator_checks'] = []
+    for line in re.findall(r'^[ \t]*(?:GPU_CHECK |CUDA_CAS_ERI ).+$', text, re.M):
+        tag, label, *_ = line.split()
+        row, = records(line, tag)
+        error = row.get('norm_error', row.get('error'))
+        if error is not None and 'target' in row:
+            summary['operator_checks'].append(dict(item=label if tag == 'GPU_CHECK' else 'active_eri',
+                                                   **measure(error, row['target'])))
+    thresholds = {k: records(text, k) for k in ('RHF_THRESH', 'CAS_THRESH', 'CASPT2_RESIDUAL_TARGET', 'CAS_RESPONSE_Z')}
+    threads = sorted(set(map(int, re.findall(r'using (\d+) threads per process', text))))
+    summary.update(coverage=coverage, effective_thresholds=thresholds, threads=threads,
+                   energies={}, vectors={}, solver_errors=[])
+    return summary

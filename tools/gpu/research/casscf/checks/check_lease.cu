@@ -35,6 +35,36 @@ static void compare(const char* name,const Array& got,const Array& ref) {
   }
 }
 
+static void check_streamed() {
+  constexpr int n=37,q=43,c=5,a=3,o=c+a,m=n*(n+1)/2,count=11;
+  Array raw(q*n*n),metric(q*q),x(n*o),w(q*count),white(m*q),spill;
+  std::mt19937 rng(71);
+  for (auto* v:{&raw,&metric,&x,&w})
+    for (auto& z:*v) z=std::uniform_real_distribution<double>(-.25,.25)(rng);
+  auto resident=make_cas_df(0,.8,q,n,c,a,false,raw.data(),metric.data(),white.data());
+  size_t free,total;
+  check(cudaMemGetInfo(&free,&total));
+  // The response workspace fits with two small panels but not L(Q,p).
+  const double fraction=48000.*sizeof(double)/free;
+  bool rejected=false;
+  try {
+    make_cas_df(0,fraction,q,n,c,a,false,raw.data(),metric.data(),nullptr,{},{},
+                {&spill,white.size()*sizeof(double)-1});
+  } catch (const CasDFCapacity&) { rejected=true; }
+  require(rejected && spill.empty(),"streaming exceeded host budget");
+  auto streamed=make_cas_df(0,fraction,q,n,c,a,false,raw.data(),metric.data(),nullptr,{},{},
+                            {&spill,white.size()*sizeof(double)});
+  require(streamed->streamed(),"missing streamed DF");
+  compare("streamed whitening",spill,white);
+  Array h(n*q*o),ref(h.size()),src(n*n*count),sref(src.size());
+  resident->half(x.data(),n,o,ref.data());
+  streamed->half(x.data(),n,o,h.data());
+  compare("streamed half",h,ref);
+  resident->sources(w.data(),count,sref.data());
+  streamed->sources(w.data(),count,src.data());
+  compare("streamed sources",src,sref);
+}
+
 static void exercise(int n,int q,int c,int a,bool packed,bool ozaki,bool bad_reference,bool spectral=false) {
   std::mt19937 rng(18);
   auto fill=[&](Array& x) {
@@ -217,6 +247,7 @@ int main(int argc,char** argv) {
   exercise(37,43,5,3,false,false,false,true);
   exercise(37,43,5,3,true,false,true);
   exercise(43,19,3,17,true,false,false);
+  check_streamed();
   if (argc==2 && std::string(argv[1])=="--ozaki") {
     exercise(131,31,6,4,true,true,false);
     exercise(131,31,6,4,false,true,false);

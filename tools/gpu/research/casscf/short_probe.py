@@ -69,34 +69,33 @@ def crt_switch():
 
 def dispatch():
     source = (ROOT / 'src/run_bagel.cc').read_text()
-    marker = '    gpu_job.reset(new gpu::RHFJob(*keys, *gpu_options));'
-    source = replace_once(source, marker, """    for (const auto& block : *keys) {
-      if (block->get<string>("probe_cas", "default") == "cpu" ||
-          block->get<bool>("probe_white_check", false) || block->get_child_optional("probe_host_df")) {
-        auto options = make_shared<PTree>(*gpu_options);
-        options->put("reuse_cas_df", false);
-        gpu_options = options;
-      }
+    marker = '  auto keys = gpu::resolve_blocks(*idata->get_child("bagel"));'
+    return replace_once(source, marker, r"""
+  const auto original = idata->get_child("bagel");
+  auto input = make_shared<PTree>();
+  bool gpu_hf = false;
+  for (const auto& source : *original) {
+    auto block = make_shared<PTree>(*source);
+    const auto title = to_lower(block->get<string>("title", ""));
+    if (title == "molecule") gpu_hf = block->get<bool>("gpu.enabled", false);
+    if (auto replay = block->get_child_optional("probe_replay_gpu")) {
+      if (title != "casscf" || gpu_hf)
+        throw runtime_error("probe_replay_gpu requires a loaded CASSCF reference");
+      replay->put("enabled", true);
+      block->add_child("casscf_opt.gpu", replay);
     }
-""" + marker)
-    marker = '      if (gpu_options) {\n        auto copy = make_shared<PTree>(*itree);'
-    source = replace_once(source, marker, '''      if (auto replay = itree->get_child_optional("probe_replay_gpu")) {
-        if (title != "casscf" || !cur_ref || gpu_options)
-          throw runtime_error("probe_replay_gpu requires a loaded CASSCF reference");
-        auto copy = make_shared<PTree>(*itree);
-        copy->add_child("_gpu", make_shared<PTree>(*replay));
-        method = copy;
-      }
-      const string probe = title == "casscf" ?
-          itree->get<string>("probe_cas", "default") : "default";
-      if (probe != "default" && (!gpu_options || (probe != "cpu" && probe != "native")))
+    const auto mode = block->get<string>("probe_cas", "default");
+    if (mode != "default") {
+      if (title != "casscf" || !gpu_hf || (mode != "cpu" && mode != "native"))
         throw runtime_error("probe_cas requires the CUDA HF fixture and cpu or native");
-      if (gpu_options && probe != "cpu") {
-        auto copy = make_shared<PTree>(*itree);''')
-    marker = '        copy->add_child("_gpu", make_shared<PTree>(*gpu_options));'
-    return replace_once(source, marker, '''        auto options = make_shared<PTree>(*gpu_options);
-        if (probe == "native") options->erase("ozaki2");
-        copy->add_child("_gpu", options);''')
+      if (mode == "cpu") block->put("casscf_opt.gpu.enabled", false);
+      if (mode == "native") block->put("casscf_opt.gpu.ozaki2", false);
+    }
+    if (block->get<bool>("probe_white_check", false) || block->get_child_optional("probe_host_df"))
+      block->put("casscf_opt.gpu.reuse_cas_df", false);
+    input->push_back(block);
+  }
+  auto keys = gpu::resolve_blocks(*input);""")
 
 
 def checkpoints(source):

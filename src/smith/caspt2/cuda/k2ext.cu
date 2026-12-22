@@ -3,7 +3,9 @@
 #include <src/smith/caspt2/cuda/k2ext.h>
 #include <src/pt2/nevpt2/cuda/ozaki.cuh>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/resources.h>
 #include <climits>
+#include <cmath>
 #include <cstdio>
 
 namespace bagel { namespace gpu {
@@ -59,7 +61,7 @@ bool valid(Trial& t, size_t count, const double* ref, const double* candidate, d
 // DGEMM. Only identical shapes can reuse that decision. Check mode
 // compares the entire resulting Gram with the original FP64 SYRK.
 const char* try_ozaki(cublasHandle_t h,int q,int p,const double* b,double* gram,
-                      int mode,size_t budget,Trial& t) {
+                      int mode,int moduli,size_t budget,Trial& t) {
   const bool audit=mode==2;
   const int groups=std::max(4,(p+4095)/4096);
   const int width=(p/groups)/128*128;
@@ -77,9 +79,9 @@ const char* try_ozaki(cublasHandle_t h,int q,int p,const double* b,double* gram,
   auto product=[&](int i,int j,double* dst,int ld,void* work) {
     if (!tiled)
       return gemmul8::syrk<double>(h,CUBLAS_FILL_MODE_LOWER,CUBLAS_OP_T,p,q,&one,b,q,
-                                   &zero,dst,ld,18,true,work);
+                                   &zero,dst,ld,moduli,true,work);
     return gemmul8::gemm<double>(h,CUBLAS_OP_T,CUBLAS_OP_N,w,w,q,&one,b+size_t(i)*q,q,
-                                 b+size_t(j)*q,q,&zero,dst,ld,18,true,work,
+                                 b+size_t(j)*q,q,&zero,dst,ld,moduli,true,work,
                                  nullptr,nullptr,true,false,j!=0,false);
   };
   const double query=product(0,0,gram,p,nullptr).at(0);
@@ -182,9 +184,84 @@ __global__ void unpack(const double* gram, size_t p, const K2Tile* tiles, double
       out[t.reverse+j+x+size_t(t.n)*(i+k)]=tile[x][k];
 }
 
+// The destination is a host SMITH tensor. In the memory-limited route
+// compute only its lower blocks, copy them once, then form the reciprocal
+// views in their final host locations. The CPU recovery path replaces the
+// entire tensor if a product or a transfer fails.
+void panel_gram(cublasHandle_t h, int q, int p, const double* factors,
+                const vector<K2Tile>& tiles, double* output, size_t budget,
+                size_t& bytes, bool resident, int side) {
+  const size_t capacity=budget/sizeof(double), input=size_t(q)*p;
+  // Reuse all host factors if there is room for a useful output panel.
+  side=std::min(side,4096);
+  const size_t minimum=std::min(side,128);
+  const bool stream=!resident && capacity<input+minimum*minimum;
+  auto words=[&](size_t width) {
+    return width*width+(resident ? 0 : stream ? 2*width*q : input);
+  };
+  while (side && words(side)>capacity) side/=2;
+  if (!side) throw runtime_error("budget");
+  bytes=words(side)*sizeof(double);
+  Buffer<> work(words(side));
+  double* const panel=work.p;
+  double* const saved=panel+size_t(side)*side;
+  if (!resident && !stream) {
+    check(cudaMemcpy(saved,factors,input*sizeof(double),cudaMemcpyHostToDevice));
+    device_traffic().h2d+=input*sizeof(double);
+  }
+  auto columns=[&](int start,int n,double* tmp) {
+    const size_t offset=size_t(start)*q;
+    if (!stream) return (resident ? factors : saved)+offset;
+    check(cudaMemcpyAsync(tmp,factors+offset,size_t(n)*q*sizeof(double),
+                          cudaMemcpyHostToDevice,cudaStreamPerThread));
+    device_traffic().h2d+=size_t(n)*q*sizeof(double);
+    return static_cast<const double*>(tmp);
+  };
+  const double one=1.,zero=0.;
+  size_t downloaded=0;
+  for (const auto& t:tiles) {
+    for (int j=0;j<t.n;) {
+      const int n=std::min(side,t.n-j);
+      const double* right=columns(t.col+j,n,saved);
+      for (int i=t.row==t.col ? j : 0;i<t.m;) {
+        const int m=std::min(side,t.m-i);
+        const bool diagonal=t.row+i==t.col+j;
+        if (diagonal) {
+          syrk(h,q,m,right,panel,m);
+        } else {
+          const double* left=columns(t.row+i,m,stream ? saved+size_t(side)*q : saved);
+          check(cublasDgemm(h,CUBLAS_OP_T,CUBLAS_OP_N,m,n,q,&one,left,q,right,q,&zero,panel,m));
+        }
+        double* direct=output+t.direct+i+size_t(t.m)*j;
+        double* reverse=output+t.reverse+j+size_t(t.n)*i;
+        check(cudaMemcpy2DAsync(direct,size_t(t.m)*sizeof(double),panel,size_t(m)*sizeof(double),
+                                size_t(m)*sizeof(double),n,cudaMemcpyDeviceToHost,cudaStreamPerThread));
+        check(cudaStreamSynchronize(cudaStreamPerThread));
+        downloaded+=size_t(m)*n;
+        device_traffic().d2h+=size_t(m)*n*sizeof(double);
+        // Diagonal panels alias their transpose. Never read the upper
+        // triangle left undefined by SYRK.
+        for (int y=0;y<n;y+=32)
+          for (int x=diagonal ? y : 0;x<m;x+=32)
+            for (int col=y;col<std::min(y+32,n);++col)
+              for (int row=diagonal ? std::max(x,col) : x;row<std::min(x+32,m);++row) {
+                const double value=direct[row+size_t(t.m)*col];
+                if (!std::isfinite(value)) throw runtime_error("nonfinite");
+                reverse[col+size_t(t.n)*row]=value;
+              }
+        i+=m;
+      }
+      j+=n;
+    }
+  }
+  std::printf("CASPT2_GPU_K2EXT_PLAN layout=panels backend=fp64 side=%d stream=%d bytes=%zu "
+              "budget=%zu d2h_bytes=%zu reason=budget_or_dimensions\n",
+              side,int(stream),bytes,budget,downloaded*sizeof(double));
+}
+
 bool build_gram(int q, int p, const double* factors, const vector<K2Tile>& tiles,
                 double* output, size_t limit, size_t& bytes, bool resident) {
-  if (!factors || !output || q<=0 || p<=0 || size_t(p)*p>INT_MAX || tiles.empty() || tiles.size()>INT_MAX)
+  if (!factors || !output || q<=0 || p<=0 || tiles.empty() || tiles.size()>INT_MAX)
     throw runtime_error("unsupported_dimensions");
   const size_t count=size_t(p)*p, input=size_t(q)*p, io=resident ? count : std::max(count,input);
   int m=0,n=0;
@@ -196,16 +273,21 @@ bool build_gram(int q, int p, const double* factors, const vector<K2Tile>& tiles
     m=std::max(m,t.m);
     n=std::max(n,t.n);
   }
-  bytes=(count+io)*sizeof(double)+tiles.size()*sizeof(K2Tile)+sizeof(int);
-  if (limit && bytes>limit) throw runtime_error("budget");
+  if (count>std::numeric_limits<size_t>::max()/sizeof(double) ||
+      input>std::numeric_limits<size_t>::max()/sizeof(double)) throw runtime_error("unsupported_dimensions");
   check(cudaSetDevice(Caspt2Device::current()));
   Blas blas;
   check(cublasCreate(&blas.h));
   check(cublasSetStream(blas.h,cudaStreamPerThread));
   size_t free,total;
   check(cudaMemGetInfo(&free,&total));
-  const size_t budget=std::min(free-free/5,limit ? limit : free);
-  if (bytes>budget) throw runtime_error("budget");
+  const size_t budget=MemoryBudget{free,total}.available(0.8,limit);
+  const size_t overhead=tiles.size()*sizeof(K2Tile)+sizeof(int);
+  if (count>INT_MAX || overhead>budget || count+io>(budget-overhead)/sizeof(double)) {
+    panel_gram(blas.h,q,p,factors,tiles,output,budget,bytes,resident,std::max(m,n));
+    return false;
+  }
+  bytes=(count+io)*sizeof(double)+overhead;
 
   // Reuse the input allocation for the final contiguous SMITH tensor.
   Buffer<> packed(io),gram(count);
@@ -216,11 +298,13 @@ bool build_gram(int q, int p, const double* factors, const vector<K2Tile>& tiles
   const double* b=resident ? factors : packed.p;
   check(cudaMemsetAsync(bad.p,0,sizeof(int),cudaStreamPerThread));
   const int mode=Caspt2Device::ozaki();
+  const int moduli=Caspt2Device::moduli();
+  if (mode && (moduli<12 || moduli>20)) throw runtime_error("invalid_moduli");
   Trial trial;
   if (mode) {
 #ifdef BAGEL_GEMMUL8
     try {
-      trial.reason=try_ozaki(blas.h,q,p,b,gram.p,mode,budget-bytes,trial);
+      trial.reason=try_ozaki(blas.h,q,p,b,gram.p,mode,moduli,budget-bytes,trial);
     } catch (const std::exception&) {
       cudaGetLastError();
       trial.reason="execution";
@@ -243,6 +327,9 @@ bool build_gram(int q, int p, const double* factors, const vector<K2Tile>& tiles
   bad.download(&invalid,1);
   if (invalid) throw runtime_error("nonfinite");
   packed.download(output,count);
+  std::printf("CASPT2_GPU_K2EXT_PLAN layout=full backend=%s moduli=%d bytes=%zu budget=%zu "
+              "d2h_bytes=%zu\n",trial.reason ? "fp64" : "ozaki",trial.reason ? 0 : moduli,
+              bytes,budget,count*sizeof(double));
   return !trial.reason;
 }
 } // namespace

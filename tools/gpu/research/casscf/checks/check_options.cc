@@ -43,6 +43,13 @@ int main() {
   opt = CasGpuOptions::parse(tree);
   assert(!opt.adaptive && opt.trial_fp32 && !opt.schur_block);
   assert(opt.adaptive_davidson && !opt.adaptive_schur);
+  tree.put("precision", "fp64");
+  tree.put("ozaki2", true);
+  tree.put("adaptive_schur", true);
+  opt = CasGpuOptions::parse(tree);
+  assert(opt.strict_fp64 && !opt.ozaki2 && !opt.adaptive && !opt.trial_fp32);
+  assert(!opt.adaptive_davidson && !opt.adaptive_schur);
+  check_invalid("precision", "fp32");
   check_invalid("memory_fraction", "0");
   check_invalid("memory_fraction", "1.1");
   check_invalid("memory_fraction", "NaN");

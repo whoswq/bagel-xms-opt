@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <src/util/cuda/resources.h>
 #include <src/integral/cuda/rys.cuh>
 #include <cstdio>
 
@@ -90,7 +91,7 @@ struct Planner {
       // actual occupancy, or skip tuning when free memory is too small.
       size_t free, capacity;
       check(cudaMemGetInfo(&free, &capacity));
-      const size_t bytes = std::min<size_t>(2 * size_t(l2), free / 2);
+      const size_t bytes = l2 ? MemoryBudget{free, capacity}.available(.5, 2 * size_t(l2)) : 0;
       const size_t n = std::min(jobs, bytes / (2 * planes * width * sizeof(double)));
       if (n && (n == jobs || n >= size_t(sms * full_threads))) {
         size_t tiles = n * planes;

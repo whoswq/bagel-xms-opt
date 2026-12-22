@@ -14,12 +14,14 @@ from time import perf_counter
 
 
 HERE = Path(__file__).resolve().parent
-INPUTS = HERE.parent / 'casscf' / 'stable' / 'inputs'
+sys.path.insert(0, str(HERE.parents[3]))
+from tools.gpu.bench.cases import DEFAULT
+from tools.gpu.bench.prepare import job as standard_job
 BACKENDS = ('reference', 'blocked', 'projected', 'cuda')
 STAGES = ('seconds', 'rdm', 'fock', 'df', 'active', 'external', 'primed')
 DIMS = ('nclosed', 'nact', 'nvirt', 'naux')
 ENERGIES = ('ref', 'corr', 'total')
-TOL = 1.e-9
+from tools.gpu.bench.accuracy import ENERGY as TOL, measure
 
 
 def require(ok, message):
@@ -40,11 +42,9 @@ def save(path, data):
 
 
 def preparation(name, gpu_reference=False):
-    job = json.loads((INPUTS / (name + '.json')).read_text())
-    mol, hf, _, cas = job['bagel']
-    if not gpu_reference:
-        mol.pop('gpu', None)
-        hf['compensated_df'] = True
+    require(name in DEFAULT, 'Expected a paired reference')
+    job = standard_job(name, 'casscf', ['energy'], 'gpu' if gpu_reference else 'cpu')
+    cas = job['bagel'][-1]
     job['bagel'].append(dict(title='save_ref', file='ref'))
     return job, cas
 
@@ -180,8 +180,10 @@ def compare(rows, backends, states, count, failures, baseline='reference'):
         summary['checked'] += 1
         if math.isfinite(diff):
             summary['max_abs_Eh'] = max(summary['max_abs_Eh'], diff)
+            summary['accuracy'] = measure(summary['max_abs_Eh'], TOL)['accuracy']
         if not diff <= TOL:
             summary['failed'] += 1
+        if not math.isfinite(diff) or measure(diff, TOL)['accuracy'] == 'investigate':
             failures.append(f'{label} {key}: |difference|={diff:.12g} Eh')
 
     reference = rows.get((baseline, 0), {})
@@ -285,7 +287,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--tables', type=Path)
-    parser.add_argument('--cases', nargs='+', required=True, choices=sorted(p.stem for p in INPUTS.glob('*.json')))
+    parser.add_argument('--cases', nargs='+', required=True, choices=DEFAULT)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--prepare', type=Path, help='BAGEL binary to prepare the reference archive')
     action.add_argument('--run', type=Path, help='BAGEL binary for the selected NEVPT2 backends')
@@ -333,4 +335,6 @@ def main():
 
 
 if __name__ == '__main__':
+    from tools.gpu.bench.compat import forward
+    forward('sc-nevpt2')
     sys.exit(main())

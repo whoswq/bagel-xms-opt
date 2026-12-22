@@ -68,6 +68,16 @@ NEVPT2<DataType>::NEVPT2(shared_ptr<const PTree> input, shared_ptr<const Geometr
   if (ozaki=="auto") ozaki_=1;
   else if (ozaki=="prefer") ozaki_=2;
   else if (ozaki!="off") throw invalid_argument("nevpt2_opt.ozaki must be off, auto or prefer");
+  const auto precision=to_lower(idata_->get<string>("nevpt2_opt.precision","fast"));
+  if (precision!="fast" && precision!="fp64")
+    throw invalid_argument("nevpt2_opt.precision must be fast or fp64");
+  if (precision=="fp64") ozaki_=0;
+  if (idata_->get_child_optional("nevpt2_opt.device") && idata_->get<int>("nevpt2_opt.device")<0)
+    throw invalid_argument("invalid nevpt2_opt.device");
+  if (idata_->get_child_optional("nevpt2_opt.ozaki_moduli")) {
+    const int count=idata_->get<int>("nevpt2_opt.ozaki_moduli");
+    if (count<12 || count>20) throw invalid_argument("nevpt2_opt.ozaki_moduli must be between 12 and 20");
+  }
   profile_ = idata_->get<bool>("nevpt2_opt.profile", false);
   verify_ = idata_->get<bool>("nevpt2_opt.verify", false);
   if (backend_!="reference" && backend_!="blocked" && backend_!="projected" && backend_!="cuda")
@@ -80,7 +90,8 @@ NEVPT2<DataType>::NEVPT2(shared_ptr<const PTree> input, shared_ptr<const Geometr
   projected_=backend_=="projected" || backend_=="cuda";
   if (optimized_ && (!std::isfinite(norm_thresh_) || norm_thresh_<0.))
     throw invalid_argument("invalid NEVPT2 norm threshold");
-  if (idata_->get<int>("nevpt2_opt.tile",0)<0 || idata_->get<int>("nevpt2_opt.device_mib",0)<0)
+  if ((idata_->get_child_optional("nevpt2_opt.tile") && idata_->get<int>("nevpt2_opt.tile")<0) ||
+      (idata_->get_child_optional("nevpt2_opt.device_mib") && idata_->get<int>("nevpt2_opt.device_mib")<0))
     throw invalid_argument("negative NEVPT2 tile or device memory limit");
 
   // starting up
@@ -800,6 +811,8 @@ void NEVPT2<DataType>::compute() {
     in.norm_thresh=norm_thresh_;
     in.vi=vi.empty() ? real_vi(fullvi) : vi.data();
     in.ozaki=ozaki_;
+    in.ozaki_moduli=idata_->get<int>("nevpt2_opt.ozaki_moduli",18);
+    in.device=idata_->get<int>("nevpt2_opt.device",idata_->get<int>("_gpu.device",0));
     if (device.owner) {
       in.device_vi=device.vi;
       in.device_ia=nclosed_ ? device.ax : nullptr;
@@ -838,6 +851,7 @@ void NEVPT2<DataType>::compute() {
               << " fp64=" << result.fp64_calls << " probes=" << result.ozaki_probes
               << " rejected=" << result.ozaki_rejected << " cached=" << result.ozaki_reuse
               << " fused=" << result.fused_pairs << " abs_fallback=" << result.ozaki_abs_fallback
+              << " device=" << in.device << " moduli=" << (result.ozaki_calls ? in.ozaki_moduli : 0)
               << " error=" << result.ozaki_error << " ratio=" << result.ozaki_ratio;
         cout << route.str() << endl;
       }

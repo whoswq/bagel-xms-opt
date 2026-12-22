@@ -43,37 +43,26 @@ using namespace bagel::SMITH;
 using namespace std;
 using namespace bagel;
 
-namespace {
-struct DeviceOptions {
-  bool residual=false, df=false;
-  int ozaki=0;
-  explicit DeviceOptions(const shared_ptr<const PTree>& input) {
-    auto opt=input->get_child_optional("smith_opt");
-    if (!opt)
-      if (auto smith=input->get_child_optional("smith")) opt=smith->get_child_optional("smith_opt");
-    if (!opt || !opt->get<bool>("enabled",true)) return;
-    const auto flag=[&](const char* key) { return opt->get_child_optional(key) && opt->get<bool>(key); };
-    residual=flag("gpu_residual");
-    const bool reuse=flag("reuse_df");
-    df=flag("gpu_df") || reuse;
-    const string mode=to_lower(opt->get<string>("ozaki","off"));
-    if (mode=="auto") ozaki=1;
-    else if (mode=="check") ozaki=2;
-    else if (mode!="off") throw invalid_argument("smith_opt.ozaki must be off, auto or check");
-    if (ozaki && !df && !residual)
-      throw invalid_argument("smith_opt.ozaki requires gpu_df, reuse_df or gpu_residual");
-  }
-};
-}
-
 Smith::Smith(const shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared_ptr<const Reference> r)
-  : Method(idata, g, r), opt_cfg_(smith_opt::parse_config(idata)) {
+  : Smith(idata, g, r, smith_opt::parse_config(idata)) {}
+
+Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared_ptr<const Reference> r,
+             const smith_opt::SmithOptConfig& options)
+  : Method(idata, g, r), opt_cfg_(options) {
   smith_opt::ScopedSmithOptGuard opt_guard(opt_cfg_);
-  const DeviceOptions selected(idata_);
-  if (selected.residual && !opt_cfg_.gpu_subspace)
-    throw invalid_argument("smith_opt.gpu_residual requires gpu_subspace");
+  if (opt_cfg_.gpu_residual || opt_cfg_.gpu_df || opt_cfg_.gpu_subspace || opt_cfg_.gpu_rdm) {
+    cout << "CASPT2_GPU_REQUEST device=" << opt_cfg_.gpu_device << " df=" << opt_cfg_.gpu_df
+         << " residual=" << opt_cfg_.gpu_residual << " subspace=" << opt_cfg_.gpu_subspace
+         << " rdm=" << opt_cfg_.gpu_rdm << " ozaki=" << opt_cfg_.ozaki
+         << " moduli=" << (opt_cfg_.ozaki ? opt_cfg_.ozaki_moduli : 0)
+         << " limit_mib=" << opt_cfg_.gpu_device_mib << endl;
+#ifndef BAGEL_CUDA
+    cout << "CASPT2_GPU_FALLBACK backend=cpu reason=cpu_build" << endl;
+#endif
+  }
 #ifdef BAGEL_CUDA
-  gpu::Caspt2Device device(idata_->get<int>("_gpu.device", 0), selected.residual, selected.df, selected.ozaki);
+  gpu::Caspt2Device device(opt_cfg_.gpu_device, opt_cfg_.gpu_residual, opt_cfg_.gpu_df,
+                           opt_cfg_.ozaki, opt_cfg_.ozaki_moduli);
 #endif
   const string method = to_lower(idata_->get<string>("method", "caspt2"));
 
@@ -155,8 +144,8 @@ void Smith::compute() {
 #ifdef COMPILE_SMITH
   smith_opt::ScopedSmithOptGuard opt_guard(opt_cfg_);
 #ifdef BAGEL_CUDA
-  const DeviceOptions selected(idata_);
-  gpu::Caspt2Device device(idata_->get<int>("_gpu.device", 0), selected.residual, selected.df, selected.ozaki);
+  gpu::Caspt2Device device(opt_cfg_.gpu_device, opt_cfg_.gpu_residual, opt_cfg_.gpu_df,
+                           opt_cfg_.ozaki, opt_cfg_.ozaki_moduli);
 #endif
   native_csf::Context context;
   const bool native=native_csf::requested(idata_);
@@ -177,6 +166,11 @@ void Smith::compute() {
 void Smith::compute_gradient(const int istate, const int jstate, shared_ptr<const NacmType> nacmtype, const bool nocider) {
 #ifdef COMPILE_SMITH
   smith_opt::ScopedSmithOptGuard opt_guard(opt_cfg_);
+#ifdef BAGEL_CUDA
+  // The energy and batch scopes have already ended when a target needs
+  // a sequential adjoint solve.
+  gpu::Caspt2Device device(opt_cfg_.gpu_device, opt_cfg_.gpu_residual);
+#endif
   if (!(algo_->info()->grad())) {
     auto algop = dynamic_pointer_cast<CASPT2::CASPT2>(algo_);
     algop->solve_dm(istate, jstate);
@@ -219,6 +213,9 @@ void Smith::compute_gradient(const int istate, const int jstate, shared_ptr<cons
 void Smith::precompute_lambda_batch(const std::vector<std::pair<int, int>>& targets) {
 #ifdef COMPILE_SMITH
   smith_opt::ScopedSmithOptGuard opt_guard(opt_cfg_);
+#ifdef BAGEL_CUDA
+  gpu::Caspt2Device device(opt_cfg_.gpu_device, opt_cfg_.gpu_residual);
+#endif
   if (auto algop = dynamic_pointer_cast<CASPT2::CASPT2>(algo_))
     algop->precompute_lambda_batch(targets);
 #else

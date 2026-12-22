@@ -1,6 +1,7 @@
 """CPU-only regression checks for the trial generator and acceptance gates."""
 import json
 from pathlib import Path
+from runpy import run_path
 import sys
 import unittest
 
@@ -13,6 +14,19 @@ import test_stable
 
 
 class Trials(unittest.TestCase):
+    def test_shared_memory_budget(self):
+        here=Path(__file__).resolve().parent
+        choice=run_path(str(here.parent/'choice/overlay.py'))['combined']()
+        self.assertIn('const size_t cap=live+available;',choice)
+        self.assertIn('MemoryBudget{free,total}.remaining(fraction,device_traffic().live)',choice)
+        for tag in ('wide+df','split+df'):
+            src=emit(tag)
+            self.assertIn('df_trial::cap(live+MemoryBudget{free,total}.remaining(fraction,live))',src)
+            self.assertIn('config.matrix_budget(available-est)',src)
+        df=run_path(str(here/'df/overlay.py'))['backend']()
+        self.assertIn('df_trial::cap(held+MemoryBudget{free,total}.remaining(fraction,held))',df)
+        self.assertIn('plan::streamed_layout',df)
+
     def test_panel_reservation(self):
         mib=1<<20
         old=dict(live=140*mib,ci=40*mib,df=30*mib,cache=10*mib,cap=200*mib,claim=0)

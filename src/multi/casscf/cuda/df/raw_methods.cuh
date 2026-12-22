@@ -254,7 +254,7 @@ public:
       return true;
     }
     vector<double> tmp(aa*aa);
-    double err=0.,rel=0.;
+    double err=0.,rel=0.,scale=0.;
     // A transposed product may use different host BLAS blocking than B*A.
     // Some BLAS paths use fixed panels including a short final block.
     struct Product { int block; bool balance; int groups=1; };
@@ -271,7 +271,10 @@ public:
         gpu+=tmp[i]*tmp[i];
       }
       err=std::sqrt(diff);
-      rel=1.e-12*std::sqrt(std::max(cpu,gpu));
+      scale=std::sqrt(std::max(cpu,gpu));
+      // Keep the kernel-selection safety check independent of the
+      // fixed-input comparison reported to the benchmark.
+      rel=1.e-12*scale;
       if (std::isfinite(err) && std::isfinite(rel) && err<=std::max(1.e-12,rel)) {
         r.eri_ready=true;
         r.metric_block=route.block;
@@ -280,9 +283,11 @@ public:
         break;
       }
     }
+    planning_log.precision(17);
     planning_log << "  CUDA_CAS_ERI checked=" << aa*aa << " block=" << r.metric_block
                  << " balanced=" << r.metric_balance << " groups=" << r.metric_groups << " norm_error=" << err
-                 << " abs_fallback=" << (r.eri_ready && err>rel) << " failed=" << !r.eri_ready << '\n';
+                 << " abs_fallback=" << (r.eri_ready && err>rel) << " failed=" << !r.eri_ready
+                 << " target=" << 1.e-11*std::max(1.,scale) << '\n';
     return false;
   }
 

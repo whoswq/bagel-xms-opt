@@ -56,7 +56,7 @@ __global__ void replace_columns(double* c,double* hc,const int* dest,int n,int o
 
 // Compute the determinant-metric norm and diagonal Davidson correction.
 // The independent audit reuses just the residual calculation after a fresh Hc.
-template<bool trial=false,bool audit=false>
+template<bool trial=false,bool audit=false,bool strict_fp64=false>
 __global__ void residuals(const double* c,const double* hc,const double* energies,
                           const double* diagonal,int n,double ndet,double* rms,
                           double* correction,double* inv_norm,double* partial=nullptr) {
@@ -72,7 +72,8 @@ __global__ void residuals(const double* c,const double* hc,const double* energie
     if (correction) {
       const double den=fmin(energy-diagonal[i],-.1);
       constexpr double min_den=-1./FLT_MIN;
-      const double d=trial && den>=min_den ? r*double(__frcp_rn(float(den))) : corrected_step(r,den);
+      const double d=strict_fp64 ? r/den :
+          (trial && den>=min_den ? r*double(__frcp_rn(float(den))) : corrected_step(r,den));
       correction[at]=d;
       dsq+=d*d;
     }
@@ -589,6 +590,7 @@ struct State {
   plan::DavidsonPlan schedule;
   size_t trials=0,restarts=0;
   ci_matrix::Matrix* trial_op=nullptr;
+  bool strict_fp64=false;
   size_t trial_images=0,checks=0;
 
   void split_gram(int n,int rows,int count,const double* left,const double* right,double* output) {
@@ -663,7 +665,10 @@ struct State {
                                int(temp.count/(2*states)),65535});
     double* partial=splits>1 && states<=32 ? temp.p : nullptr;
     const dim3 grid(states,partial ? splits : 1);
-    residuals<trial><<<grid,256>>>(c,hc,values.p,diagonal.p,n,double(ndet),rms.p,dst,inv_norm.p,partial);
+    if (strict_fp64)
+      residuals<false,false,true><<<grid,256>>>(c,hc,values.p,diagonal.p,n,double(ndet),rms.p,dst,inv_norm.p,partial);
+    else
+      residuals<trial><<<grid,256>>>(c,hc,values.p,diagonal.p,n,double(ndet),rms.p,dst,inv_norm.p,partial);
     select_trials<<<1,partial ? 32*states : 1>>>(states,tol,rms.p,inv_norm.p,active.p,status.p,
                                                 partial,splits,double(ndet));
   }

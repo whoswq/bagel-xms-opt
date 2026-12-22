@@ -64,7 +64,7 @@ float* virtual_projection(int rows,int nv,const double* left,const double* virt)
 }
 
 bool trial_product() {
-  if (!try_trial) return false;
+  if (!try_trial || streamed()) return false;
   const size_t nq=size_t(n)*q, qo=size_t(q)*o, no=size_t(n)*o;
   const size_t lsize=nq*n, hsize=nq*o, psize=qo*o;
   if (!trial_cache.p) {
