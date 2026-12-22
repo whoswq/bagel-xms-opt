@@ -20,10 +20,11 @@ Jianxin Cheng, Independent Researcher
 
 ## 使用交付文件
 
-两个压缩包可分别解压到空目录。
+从分子输入重新计算、从已有记录复核图表和编译论文分别使用以下材料。各包可以单独解压到空目录。
 
+* **计算源码和数据包** `df-rhf-precision-source-data-019875a.tar.xz` 包含修改后的 BAGEL 1.2.0（源码版本 `019875a`）、GEMMul8 3.5.7 原版和实测的 `gram512` 版、基组、分子输入、日志和 TPE 轨道。按包内英文 README 配置依赖，用 `workflow/build.sh` 构建 CPU 和 CUDA 版本，再用 [run_series.sh](../../tools/gpu/research/precision/run_series.sh) 从分子输入重跑五组主测。包内 `data/series/jobs.csv` 列出 77 次 SCF 和 7 次乘法检验的输入与日志。早期 TPE 对照的大型中间矩阵未随包分发。精确复算当时固定矩阵上的诊断还需要原始矩阵。
+* **独立复核包** [reproduction.zip](reproduction.zip) 保存分子坐标、逐列范数、早期 30 次和五组主测 77 次 RHF 计算的标量记录、分析脚本和结果。按[复核说明](reproduce/README.md)重建表格和图件，无需安装 BAGEL 或使用 GPU。
 * **论文源码**包含 `main.tex`、`references.bib`、生成的 `main.bbl`、四份表格宏和两幅矢量图。解压后在根目录连续运行三次 `pdflatex -halt-on-error main.tex` 即可编译。改动引文后需重新运行 BibTeX。
-* **独立复核包**包含脱敏的分子坐标、列范数、早期 30 次和五组主测 77 次 RHF 计算的标量记录、对照数据、脚本和结果。参见[复核说明](reproduce/README.md)。不需要 BAGEL、GPU 或网络。原始积分张量和轨道矩阵未打包，无法仅凭此包重算电子结构。
 
 ## 从工作区重建
 

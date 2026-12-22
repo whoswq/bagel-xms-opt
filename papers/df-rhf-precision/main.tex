@@ -74,13 +74,14 @@ In all five cases the GPU energy lies closer to the compensated spectral CPU res
 To determine which arithmetic is more accurate in a specific contraction, we apply the same stored inverse square root of the Coulomb metric to identical three-center integrals.
 For both native CPU and GPU products, the relative Frobenius error in each system is within a factor of two of the binary64 unit roundoff times a measure of cancellation.
 With 16, 18 or 20 moduli, Ozaki II gives smaller errors than both native implementations on every nonzero column tested against binary128 sums. With 12 moduli the ordering reverses.
-These results identify a limitation of native FP64 as an accuracy reference under strong cancellation. Agreement of converged energies alone cannot establish their absolute accuracy.
+These results identify a limitation of native FP64 as an accuracy reference under strong cancellation.
 \end{list}
 
 \section{Introduction}
 What can a disagreement with a double-precision CPU calculation tell us about the accuracy of a GPU result?
 A native FP64 energy serves as a \emph{regression benchmark} for detecting changes in a program. Its use as an \emph{accuracy reference} for another implementation requires an estimate of its own numerical error.
-This distinction matters when the target is reproducibility at a precision well beyond that required for most chemical energy differences.
+Assessing numerical reproducibility across computing platforms may require examining energy differences far below the threshold of chemical accuracy.
+At this level of precision, numerical errors in the reference calculation itself can affect the assessment of accuracy.
 
 Rounding errors can enter at several stages of an electronic structure calculation. Knizia et al.\ used random perturbations to study the stability of three-center integral evaluation and density-fitted MP2 implementations~\cite{knizia}. Janes and Rendell studied error bounds for Hartree--Fock energies~\cite{janes}. Errors already present in subsystem energies can also limit the accuracy of a many-body expansion even with high-precision summation~\cite{richard}.
 The auxiliary Coulomb matrix can be ill-conditioned~\cite{pedroza}. In pair atomic density fitting, large contributions can cancel when fitting products of diffuse orbitals on distant centers~\cite{foerster}.
@@ -209,8 +210,8 @@ measures self-consistency with the integrals used in that calculation. It does n
 
 \section{Computational tests}
 \subsection{Systems and numerical settings}
-We analyzed calculations performed with a development version of BAGEL~\cite{bagel} derived from version 1.2.0.
-We use the orbital bases cc-pVDZ (D), aug-cc-pVDZ (aD) and aug-cc-pVTZ (aT)~\cite{dunning,kendall}, each with the corresponding JKFIT basis distributed with BAGEL~\cite{weigend}.
+We used the CPU and CUDA implementations of DF-RHF in a modified version of \href{https://www.nubakery.org/}{BAGEL}~1.2.0~\cite{bagel} (source revision \texttt{019875a}).
+The orbital bases were cc-pVDZ (D), aug-cc-pVDZ (aD) and aug-cc-pVTZ (aT)~\cite{dunning,kendall}, each with the corresponding JKFIT basis distributed with BAGEL~\cite{weigend}.
 Table~\ref{tab:mol} lists the five combinations. We hold the geometry of each molecule fixed. The TPE monomer is a constructed geometry with no assignment to a particular equilibrium structure.
 
 \begin{table}[htbp]
@@ -231,9 +232,9 @@ TPE/aD & Tetraphenylethene & 778 & 2876 & $10^{-8}$ & 2874 & 96\\
 \end{table}
 
 We used one MPI process on an Intel Xeon Silver 4310 and one GeForce RTX 3090 (24 GiB) for GPU work.
-The software included Intel MKL, CUDA 12.9, cuBLAS, cuSOLVER and \href{https://github.com/RIKEN-RCCS/GEMMul8/tree/v3.5.7}{GEMMul8 3.5.7}~\cite{gemmul} with fast scaling~\cite{kawakami}.
-Native FP64 denotes hardware double precision, with MKL and cuBLAS for the matrix products.
-The fixed-input whitening tests and the primary GPU runs used four host threads. Both CPU comparators used four threads for oxazole and naphthalene and eight for TPE. We also tested Nap/aT with eight CPU threads. The separate TPE controls in Section~\ref{sec:representation} used eight host threads throughout.
+Native FP64 denotes hardware double precision. We used Intel MKL for native CPU products and cuBLAS for native GPU products. The GPU calculations used CUDA 12.9 and cuSOLVER.
+For Ozaki II we used fast scaling~\cite{kawakami} in a modified version of \href{https://github.com/RIKEN-RCCS/GEMMul8/tree/v3.5.7}{GEMMul8 3.5.7}~\cite{gemmul}. This variant (\texttt{gram512}) changes the padding of the INT8 arrays and uses blocks of 512 columns for symmetric rank-$k$ updates.
+The five primary whitening tests and the GPU SCF calculations in this series used four host threads. Both CPU comparators used four threads for oxazole and naphthalene and eight for TPE. We also tested Nap/aT with eight CPU threads. The separate TPE controls in Section~\ref{sec:representation} used eight host threads throughout.
 
 \subsection{One GPU energy and two CPU comparisons}
 We compare the same converged GPU energy $E_{\rm G}$ with the native CPU energy $E_{\rm N}$ and the compensated spectral CPU energy $E_{\rm S}$,
@@ -259,11 +260,11 @@ The CPU uses Eq.~\eqref{eq:spectral} with split-product compensation and an exte
 We require $r_{\rm SCF}<10^{-10}$ for each calculation and an absolute difference no greater than \en{1}{-10} for each energy comparison. This tolerance tests numerical reproducibility at fixed physical inputs. It gives no estimate of the error in the density-fitting approximation.
 
 \subsection{Fixed operands and an independent product reference}
-To isolate multiplication error we return to the symmetric product $MB$ of Eq.~\eqref{eq:M}. This test uses the same stored $M$ and $B$ for every method. It probes cancellation in a single operation. The spectral SCF calculation instead applies Eq.~\eqref{eq:spectral}.
+To isolate multiplication error we return to the symmetric product $MB$ of Eq.~\eqref{eq:M}. In each run we generate $M$ and $B$ once on the CPU and hold them fixed across methods. The spectral SCF calculation instead applies Eq.~\eqref{eq:spectral}.
 
 For oxazole we count each unordered AO pair $0\leq\mu\leq\nu<n$ once. For the two larger molecules we select 32 diagonal and 64 off-diagonal pairs. With zero-based indices, for $a=1,\ldots,32$ we set $\nu=\lfloor(n-1)a/32\rfloor$ and take $\mu=\nu,\nu-1,\lfloor\nu/2\rfloor$. This selection deliberately emphasizes diagonal pairs.
 
-We supply identical CPU-generated binary64 operands to native CPU and GPU DGEMM and to GPU Ozaki II with 12, 14, 16, 18 or 20 moduli. We denote the 18-modulus result by $O$.
+We supply these binary64 operands to native CPU and GPU DGEMM and to GPU Ozaki II with 12, 14, 16, 18 or 20 moduli. We denote the 18-modulus result by $O$.
 For the independent reference $H$, we convert both operands to binary128 before multiplication and accumulate in order of increasing auxiliary index. We form differences in binary128 before accumulating squared norms in \texttt{long double}. Appendix~\ref{app:ref} estimates the uncertainty in $H$.
 
 We estimate Eq.~\eqref{eq:chi} using FP64 sums of absolute products in the numerators and $H$ in place of the exact product in the denominators. We express all matrix entries in atomic units. For a computed result $Y$ and a comparison value $Z$ we test
@@ -405,7 +406,9 @@ In the fixed-input test the native block errors track $u\chi_F$ to within a fact
 Native FP64 remains useful for regression testing. Under strong cancellation it can reject a more accurate product. Higher-precision accumulation resolves the error of that product. The absolute error of a converged energy remains undetermined.
 
 \section*{Data and software}
-The archive includes coordinates, column norms, SCF records and scripts to reproduce the analysis. It excludes integral tensors, orbitals, binaries and the modified code. The \href{https://www.nubakery.org/}{upstream BAGEL release}~\cite{bagel} is available under the GNU General Public License.
+The software supplement contains the modified BAGEL (GPLv3 or later) and GEMMul8 (MIT) sources, basis sets, input files, run logs and TPE orbital coefficients. Its scripts build the CPU and CUDA programs and rerun the five cases in Table~\ref{tab:mol}. The large intermediate tensors from the separate TPE controls are omitted.
+
+The Python scripts in \texttt{reproduction.zip} regenerate the tables and figures from the recorded column norms and SCF results without BAGEL or a GPU.
 
 
 \clearpage
@@ -491,7 +494,9 @@ For the GPU, inserting the initial measured $s=\sci{9.31}{-7}$ and $r=2874$ in E
 
 \clearpage
 \section{SCF controls}\label{app:scf}
-The calculations used a five-vector direct inversion in the iterative subspace (DIIS) history, an AO overlap cutoff of $10^{-8}$ and a limit of 100 SCF steps. All 77 calculations in the five-system series converged. The largest final residual was \sci{9.15}{-11}. The two CPU comparisons of each $E_{\rm G}$ use the first GPU launch. All differences use the recorded binary64 energies.
+The script \texttt{run\_series.sh} uses 30 input files for 77 SCF calculations and seven fixed-input product tests. The five primary tests account for the 14\,096 columns in Table~\ref{tab:mol}. In two additional Ox/aD tests we regenerated the operands for the same 96 AO pairs using one and four host threads, respectively. We exclude these repeats from the total.
+
+All 77 SCF calculations converged with a five-vector direct inversion in the iterative subspace (DIIS) history, an AO overlap cutoff of $10^{-8}$ and a limit of 100 SCF steps. The largest final residual was \sci{9.15}{-11}. The two CPU comparisons of each $E_{\rm G}$ use the first GPU launch. All differences use the recorded binary64 energies.
 
 The GPU orbital transformations used 18 moduli for Nap/aT and TPE/aD and native FP64 for the three smaller systems. Early FP32 diagonalizations of the projected Fock matrix $F'$ produced trial eigenvalues $\varepsilon_i$ and occupied vectors $U$ corrected by two FP64 polar iterations. For dimension $m$ and $k$ occupied orbitals, let $a=\max_i|\varepsilon_i|$, $g=\varepsilon_{k+1}-\varepsilon_k$ and $v=\epsilon_{32}\sqrt m\,a$, with $\epsilon_{32}=2^{-23}$ and $\epsilon_{64}=2^{-52}$. The spectrum had to be finite and sorted. In FP64 we required
 \[

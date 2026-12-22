@@ -42,7 +42,7 @@ python3 -B "$bench/audit.py" "$BAGEL_WORK/bench8-CQjGmW/runs" "$out/report"
 
 ## 其他覆盖范围
 
-- [DF-RHF](rhf/README.md) 的白化、融合和精度已有独立实验。[精度论文](../../papers/df-rhf-precision/README.md)沿用研究时的 1e−10 Eh 终值比较门限。第五轮复算 77 份收敛记录和 14,093 个非零列，核对原生 FP64 相消尺度、快速缩放的适用条件及固定密度能量响应。已验证两个交付包，未重跑电子结构或计时。[修订记录](../../papers/df-rhf-precision/revision-notes.md)列出超限对照及未决问题。
+- [DF-RHF](rhf/README.md) 的白化、融合和精度已有独立实验。[精度论文](../../papers/df-rhf-precision/README.md)沿用研究时的 1e−10 Eh 终值比较门限。第五轮复算 77 份收敛记录和 14,093 个非零列，核对原生 FP64 相消尺度、快速缩放的适用条件及固定密度能量响应。第六轮补充修改版 BAGEL 和 GEMMul8 的源码与复算说明，区分从分子输入重跑五组主测和从现有记录重建图表。30 个结果文件和 16 个图件与前版逐字节一致，未重跑电子结构或计时。[修订记录](../../papers/df-rhf-precision/revision-notes.md)列出验证范围和超限对照。
 - [CASSCF](casscf/README.md) 的初态、积分和轨道稳定性研究保留 24 次运行，其中 23 次收敛。另有 [23 组对照和 9 组曲率检查](../../tools/gpu/research/casscf/data/README.md)。这些研究改变了物理或数值条件，不能合并到八例统计中。
 - [SC-NEVPT2](nevpt2/README.md) 已接入 CPU 分块、四阶图投影、单卡外部收缩和可选 GPU Gram。固定参考态下，七例 15 个根相对原始 CPU 的 45 项总能量、360 个分项和 48 个能隙均通过。包含 RPSB6 的 CAS(12,12) 基态。四苯乙烯另做了基态 CPU 投影与单卡能量对照和完整张量检查。[分项、计时与未覆盖范围](../../tools/gpu/research/nevpt2/README.md)单独记录，默认仍用原始 CPU。
 - [CASSCF 与 SC-NEVPT2 的单卡交接](../../tools/gpu/research/nevpt2/FUSION.md)已在八例基态对照旧版单卡。七例各测三次，四苯乙烯一次。微扰耗时的中位数之和从 111.77 降至 10.50 秒，整程从 521.53 降至 419.25 秒。36 项总能量、288 项分量通过。另对照七例独立原始 CPU 微扰，最大总能量差 9.69×10⁻¹¹ Eh。尚缺融合路径的微扰能隙、四苯乙烯原始 CPU 微扰和完整逐步能量诊断。萘的历史 8 线程 CPU 诊断仍从 RHF 超限，4 线程验收通过。

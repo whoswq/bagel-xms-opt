@@ -4,7 +4,9 @@
 
 Jianxin Cheng, Independent Researcher
 
-This archive reproduces the analysis of the reported measurements without a GPU, BAGEL installation or network connection. It contains column norms and scalar outputs. It cannot regenerate integral tensors, eigensystems or molecular orbitals. The two XYZ files give the original structures in angstrom. The five-system series includes all three geometries and their units in series.json.
+Use `reproduction.zip` to regenerate the tables and figures from the recorded column norms and SCF results. The analysis runs offline without BAGEL or a GPU. The two XYZ files give the original structures in angstrom. The five-system series includes all three geometries and their units in `inputs/series.json`.
+
+To rerun the calculations from molecular inputs, use the separate software supplement, `df-rhf-precision-source-data-019875a.tar.xz`. It includes the modified BAGEL and GEMMul8 sources, basis sets, inputs, logs and TPE orbital coefficients. Its top-level README explains how to build the CPU and CUDA programs and run the five cases. The product tests generate their operands at run time. Neither archive contains the large intermediate matrices from the earlier TPE controls.
 
 ## Reproduce the analysis
 
