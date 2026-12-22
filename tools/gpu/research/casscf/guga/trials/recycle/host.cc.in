@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+
+using cublasHandle_t=int;
+constexpr int CUBLAS_OP_T=1,CUBLAS_OP_N=0,qr_limit=16;
+static void check(int value) { assert(!value); }
+static int cudaGetLastError() { return 0; }
+
+static int cublasDgemm(int,int trA,int trB,int m,int n,int k,
+                       const double* alpha,const double* A,int lda,const double* B,int ldb,
+                       const double* beta,double* C,int ldc) {
+  assert(trB==CUBLAS_OP_N);
+  for (int j=0;j<n;++j) for (int i=0;i<m;++i) {
+    double dot=0.;
+    for (int a=0;a<k;++a)
+      dot+=A[trA ? i*lda+a : i+a*lda]*B[j*ldb+a];
+    C[i+ldc*j]=*beta*C[i+ldc*j]+*alpha*dot;
+  }
+  return 0;
+}
+template<class T>
+struct Buffer {
+  T p[512]={};
+  void upload(const T* x,int n) { std::copy_n(x,n,p); }
+  void download(T* x,int n) { std::copy_n(p,n,x); }
+};
+
+struct State {
+  Buffer<double> products,basis,vectors,temp,inv_norm;
+  Buffer<int> active;
+  void append_host(double* out,const double* src,const double* inverse,const int* cols,int rows) {
+    for (int j=0;j<saved;++j) for (int i=0;i<rows;++i)
+      out[j*rows+i]=src[cols[j]*rows+i]*inverse[cols[j]];
+  }
+
+  // insert history
+};
+
+int main() {
+  for (int roots=1;roots<=8;++roots)
+    for (int test=0;test<7;++test) {
+      constexpr int n=24;
+      State s;
+      const int cap=test==5 ? 3*roots : 12*roots;
+      for (int j=0;j<roots;++j) {
+        s.vectors.p[j*n+j]=1.;
+        // Rotate each incoming root through its own direction.
+        const double theta=test==2 ? 1.e-9 : test==3 ? .5 : .02;
+        s.basis.p[j*n+j]=std::cos(theta);
+        s.basis.p[j*n+j+roots]=std::sin(theta);
+      }
+      s.remember(0,n,roots,10,128,1.e-9);
+      if (test==2 || test==3) {
+        assert(!s.saved);
+        continue;
+      }
+      assert(s.saved==roots);
+      // Transport both blocks with the same signed permutation.
+      for (int j=0;j<roots;++j) for (int i=0;i<n;++i) {
+        assert(std::abs(s.products.p[j*n+i]-double(i==j+roots))<1.e-12);
+        const double phase=i%2 ? -1. : 1.;
+        s.basis.p[n*j+n-1-i]=phase*s.vectors.p[n*j+i];
+        s.basis.p[n*(roots+j)+n-1-i]=phase*s.products.p[n*j+i];
+      }
+      s.gauged=test!=1;
+      if (test==4) s.basis.p[n*roots+n-1]=.2;
+      const int expected=(test==1 || test==4 || test==5) ? 0 : roots;
+      assert(s.restore(0,n,roots,cap,test!=6)==expected);
+      assert(!s.saved && !s.gauged);
+      assert(s.reused==size_t(expected));
+      assert(s.restore(0,n,roots,cap,true)==0);
+    }
+}

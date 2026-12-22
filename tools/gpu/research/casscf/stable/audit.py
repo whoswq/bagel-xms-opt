@@ -82,7 +82,7 @@ def table_path(folder):
     return Path(json.loads((folder / 'input.json').read_text())['bagel'][-1]['csf_table'])
 
 
-def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None):
+def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive_fci=False):
     meta = json.loads((folder / 'metadata.json').read_text())
     end = json.loads((folder / 'exit.json').read_text())
     times = (folder / 'time.txt').read_text().split()
@@ -104,7 +104,10 @@ def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None):
     mol, hf, guess, cas = spec['bagel']
     table = Path(cas['csf_table'])
     cas['csf_table'] = table.name
-    require(spec == template(name, gpu, extrapolate), 'Job differs from current benchmark input')
+    expected = template(name, gpu, extrapolate)
+    if adaptive_fci:
+        expected['bagel'][-1]['casscf_opt']['adaptive_fci_thresh'] = True
+    require(spec == expected, 'Job differs from current benchmark input')
     require(job(name, gpu, table.parent)['bagel'][-1]['csf_table'] == str(table.resolve()), 'Unexpected table')
     if not legacy:
         require(file_record(table) == meta['table'], 'Changed CSF table')
@@ -133,9 +136,15 @@ def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None):
             'Orbital residual or macro limit')
     ci = re.findall(r'NATIVE_CSF_FCI_DONE roots=(\d+) iterations=(\d+) true_max_rms=(\S+) threshold=(\S+)', log)
     limits = (cas['thresh_fci'], min(cas['thresh_fci'], max(1.e-12, .05 * cas['thresh'])))
+    def threshold_ok(t):
+        return t in limits or (adaptive_fci and limits[0] < t <= 1.e-6)
+
     require(len(ci) >= macros and float(ci[0][-1]) == float(ci[-1][-1]) == limits[0]
             and all(int(num) == n and int(its) <= cas['maxiter_fci'] and 0 <= float(rms) <= float(t)
-                    and float(t) in limits for num, its, rms, t in ci), 'CI residual or iteration limit')
+                    and threshold_ok(float(t)) for num, its, rms, t in ci), 'CI residual or iteration limit')
+    if adaptive_fci:
+        require('adaptive_fci_thresh=on' in log and len(ci) > macros and float(ci[-2][-1]) <= limits[0],
+                'Adaptive CI requires a strict final macro and semicanonical solve')
     frames = re.findall(r'^STEP_RESULT (\d+) (.*)$', log, re.M)
     steps = {int(i): vector(row, n) for i, row in frames}
     extrapolations = [int(i) for i in re.findall(r'CASOPT_ORBITAL_EXTRAPOLATION macro=(\d+)', log)]
@@ -225,7 +234,7 @@ def summarize(samples):
     return totals
 
 
-def case_report(root, name, minimum, extrapolation=None):
+def case_report(root, name, minimum, extrapolation=None, *, adaptive_gpu=False):
     profile = CASES[name]
     n = template(name)['bagel'][-1]['nstate']
     runs, invalid, differences = {}, {}, []
@@ -237,7 +246,7 @@ def case_report(root, name, minimum, extrapolation=None):
             return None, {}
         try:
             enabled = extrapolation == 'both' or (gpu and extrapolation == 'gpu')
-            run, frames = read_run(folder, name, gpu, enabled)
+            run, frames = read_run(folder, name, gpu, enabled, adaptive_fci=gpu and adaptive_gpu)
             runs[tag] = run
             return run, frames
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError, struct.error) as error:
