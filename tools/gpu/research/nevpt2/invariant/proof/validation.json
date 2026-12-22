@@ -1,0 +1,459 @@
+{
+  "kernel": {
+    "1.0": {
+      "kernel": {
+        "error": 1.8399521000200487e-18,
+        "scale": 0.020125975011379776,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "tangent": {
+        "error": 1.5445981142125335e-17,
+        "scale": 0.04432217057167688,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "bch": {
+        "error": 4.3920225747363524e-18,
+        "scale": 0.02012597501137978,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "first_order": {
+        "error": 4.046035655711836e-17,
+        "scale": 0.4817325251897519,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "skew": {
+        "error": 0.0,
+        "scale": 0.0003294051868144277,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "covariance": {
+        "error": 2.2382933058928155e-17,
+        "scale": 0.020125975011379776,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "derivative_covariance": {
+        "error": 3.857067324008042e-17,
+        "scale": 0.04432217057167688,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    },
+    "100.0": {
+      "kernel": {
+        "error": 3.834955350173849e-16,
+        "scale": 0.37064508593895856,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "tangent": {
+        "error": 3.1133913037234748e-15,
+        "scale": 1.6710784008371062,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "bch": {
+        "error": 6.235359713145451e-17,
+        "scale": 0.37064508593895856,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "first_order": {
+        "error": 4.618320649034611e-17,
+        "scale": 0.37222897128149773,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "skew": {
+        "error": 3.925231146709438e-17,
+        "scale": 0.6483893244591025,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "covariance": {
+        "error": 4.649619187831257e-16,
+        "scale": 0.3706450859389585,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "derivative_covariance": {
+        "error": 3.0098497123510597e-15,
+        "scale": 1.6710784008371067,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    },
+    "300.0": {
+      "kernel": {
+        "error": 9.330941965358372e-16,
+        "scale": 0.4632937171524522,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "tangent": {
+        "error": 2.0961101851212506e-14,
+        "scale": 5.027174086194425,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "bch": {
+        "error": 8.297710257163942e-17,
+        "scale": 0.46329371715245227,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "first_order": {
+        "error": 3.5473940276824165e-17,
+        "scale": 0.35512568735777394,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "skew": {
+        "error": 1.7554167342883506e-16,
+        "scale": 1.9241192388961863,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "covariance": {
+        "error": 6.921720574078152e-16,
+        "scale": 0.4632937171524521,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "derivative_covariance": {
+        "error": 8.671461197544438e-15,
+        "scale": 5.027174086194426,
+        "abs_fallback": 0,
+        "failed": 0
+      }
+    },
+    "expansion": {
+      "max_lambda": 0.01,
+      "errors": [
+        3.3851455682622727e-07,
+        4.238029965962549e-08,
+        5.302210809539311e-09,
+        6.630855540624885e-10
+      ],
+      "observed_orders": [
+        2.997752180240621,
+        2.998727852370449,
+        2.9993271011805915
+      ]
+    },
+    "complex_direction": {
+      "error": 7.64743552923128e-16,
+      "scale": 0.5464225396511898,
+      "abs_fallback": 0,
+      "failed": 0
+    }
+  },
+  "projector": {
+    "base": {
+      "error": 4.4322099942071567e-16,
+      "scale": 0.5100573764199248,
+      "abs_fallback": 0,
+      "failed": 0
+    },
+    "eta": 0.04,
+    "first_step": 0.002,
+    "errors": [
+      0.0005473313835117328,
+      0.00013683857629376073,
+      3.421000228918548e-05,
+      8.552523320082278e-06,
+      2.1381342711642886e-06,
+      5.345334149386397e-07
+    ],
+    "rates": [
+      1.9999395827124935,
+      1.9999848933425763,
+      1.9999961627509992,
+      1.999997678104205,
+      2.000000412545612
+    ],
+    "compression_error": 0.1095971406020808,
+    "compression_bound": 1.9084337713419066
+  },
+  "spin": {
+    "shared": {
+      "triplet_Eh": [
+        -3.8227421024774566,
+        -3.8227421024774544,
+        -3.8227421024774566
+      ],
+      "same_triplet": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.220446049250313e-15
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.220446049250313e-15
+        }
+      },
+      "[1, 3]": {
+        "coupling_Eh": 7.536849171144059e-16,
+        "rotation": {
+          "error": 2.4234925125535903e-15,
+          "scale": 6.203899638665507,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 8.881784197001252e-16
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 8.881784197001252e-16
+        }
+      },
+      "[0, 4]": {
+        "coupling_Eh": 8.575641541925501e-17,
+        "rotation": {
+          "error": 2.6656914905538386e-15,
+          "scale": 7.51142346127148,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-15
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-15
+        }
+      }
+    },
+    "full": {
+      "triplet_Eh": [
+        -3.8228216086107993,
+        -3.8228216086107967,
+        -3.8228216086107993
+      ],
+      "same_triplet": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.6645352591003757e-15
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.6645352591003757e-15
+        }
+      },
+      "[1, 3]": {
+        "coupling_Eh": 7.541313835343438e-16,
+        "rotation": {
+          "error": 2.4582102826059027e-15,
+          "scale": 6.2039817211997565,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 8.881784197001252e-16
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 8.881784197001252e-16
+        }
+      },
+      "[0, 4]": {
+        "coupling_Eh": 8.582475477953647e-17,
+        "rotation": {
+          "error": 3.4300321928915983e-15,
+          "scale": 7.511701105855768,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-15
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-15
+        }
+      }
+    }
+  },
+  "size": {
+    "full": {
+      "ranks": [
+        2,
+        2
+      ],
+      "product_Eh": [
+        -15.978726226142795,
+        -15.870919880055308,
+        -15.85798680678344,
+        -15.750180460695955
+      ],
+      "truncated_Eh": [
+        -15.977765383773386,
+        -15.870163152501242,
+        -15.857220244446042
+      ],
+      "cut_change_Eh": 0.0014391226160301136,
+      "truncated_vs_lowest_Eh": [
+        0.0009608423694089652,
+        0.0007567275540658613,
+        0.0007665623373984687
+      ],
+      "matrix": {
+        "error": 6.21777749737239e-15,
+        "scale": 31.72931956027051,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "checked": 4,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 7.105427357601002e-15
+      },
+      "gaps": {
+        "checked": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 8.881784197001252e-15
+      }
+    },
+    "shared": {
+      "ranks": [
+        2,
+        2
+      ],
+      "product_Eh": [
+        -15.978726225993487,
+        -15.870919879915174,
+        -15.85798680663627,
+        -15.750180460557957
+      ],
+      "truncated_Eh": [
+        -15.977765383624545,
+        -15.870163148419538,
+        -15.85722024086529
+      ],
+      "cut_change_Eh": 0.0014391264535385773,
+      "truncated_vs_lowest_Eh": [
+        0.0009608423689417833,
+        0.0007567314956364868,
+        0.0007665657709789997
+      ],
+      "matrix": {
+        "error": 3.2995555766438543e-15,
+        "scale": 31.729319559983168,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "checked": 4,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 1.0658141036401503e-14
+      },
+      "gaps": {
+        "checked": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 1.2434497875801753e-14
+      }
+    }
+  },
+  "residual": {
+    "full": {
+      "gram": {
+        "error": 7.076971917368122e-18,
+        "scale": 0.005368636809718523,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "orbitals": {
+        "error": 6.6171870585718074e-18,
+        "scale": 0.004485477174831587,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "df_promotion": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.552713678800501e-15
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-15
+        }
+      }
+    },
+    "shared": {
+      "gram": {
+        "error": 1.6708026077925184e-17,
+        "scale": 0.005368106967324088,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "orbitals": {
+        "error": 1.2375587217123713e-17,
+        "scale": 0.004481368641721736,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "df_promotion": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.552713678800501e-15
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 8.881784197001252e-16
+        }
+      }
+    }
+  },
+  "rejected": [
+    "Fock cluster",
+    "singlet cluster",
+    "ambiguous fragment",
+    "orthonormal"
+  ]
+}

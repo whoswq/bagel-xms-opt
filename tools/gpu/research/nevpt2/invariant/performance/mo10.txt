@@ -1,0 +1,1 @@
+MO_RESULT archive=ci10/ref first_s=0.018201594000000001 warm_median_s=0.011662798 samples=5

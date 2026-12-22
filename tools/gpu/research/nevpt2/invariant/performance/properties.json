@@ -1,0 +1,663 @@
+{
+  "device": "cuda",
+  "order": "balanced",
+  "s": 100.0,
+  "eta": 1e-06,
+  "cases": {
+    "H2": {
+      "vs_scalar": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "sectors": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.5222136825040935e-17,
+            "0h2p": 4.2712612100873096e-18
+          }
+        },
+        "diagnostics": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.0007438598656331e-16,
+            "0h2p": 2.77589635635809e-17
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 1.5222136824647952e-17,
+            "heff": 1.96261558118665e-17
+          }
+        }
+      },
+      "vs_cpu": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "sectors": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 2.303004675634308e-17,
+            "0h2p": 1.4422741775457052e-17
+          }
+        },
+        "diagnostics": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.6897658689857477e-16,
+            "0h2p": 6.254634441385502e-17
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 2.4409723043310257e-17,
+            "heff": 1.9626155797398476e-17
+          }
+        }
+      },
+      "rotation_Eh": 1.1851269147391852e-15,
+      "energies_Eh": [
+        -1.1419799305855667,
+        -0.5548075378943628,
+        0.07528345091745518
+      ],
+      "residual_Eh": 3.6156398259002493e-16,
+      "paired": true,
+      "ladder": 0.0,
+      "fallback": []
+    },
+    "complex": {
+      "vs_scalar": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.552713678800501e-15
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.552713678800501e-15
+        },
+        "sectors": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 6.13071990641655e-17,
+            "0h2p": 3.2436226197867385e-18,
+            "1h0p": 3.444966032619453e-17,
+            "1h1p": 5.910493115207237e-17,
+            "1h2p": 9.471267742341878e-19,
+            "2h0p": 3.66540117121298e-18,
+            "2h1p": 4.4236856314221065e-17,
+            "2h2p": 0.0
+          }
+        },
+        "diagnostics": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 6.206335383118183e-17,
+            "0h2p": 9.113104623869662e-18,
+            "1h0p": 3.1031676915590914e-17,
+            "1h1p": 8.441528768080324e-17,
+            "1h2p": 7.023086426956682e-18,
+            "2h0p": 8.778858033695854e-18,
+            "2h1p": 8.146305817780356e-17,
+            "2h2p": 0.0
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 2.160590788035587e-17,
+            "heff": 9.794042973306566e-18
+          }
+        }
+      },
+      "vs_cpu": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.552713678800501e-15
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.552713678800501e-15
+        },
+        "sectors": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 3.8005887153050735e-17,
+            "0h2p": 1.5429137015016386e-18,
+            "1h0p": 4.9105621791224757e-17,
+            "1h1p": 3.697192997198952e-17,
+            "1h2p": 1.2669982134327129e-18,
+            "2h0p": 2.5983061144827733e-18,
+            "2h1p": 3.991495235480817e-17,
+            "2h2p": 1.2266347333466993e-18
+          }
+        },
+        "diagnostics": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 5.721958498152797e-17,
+            "0h2p": 1.8174540230252396e-18,
+            "1h0p": 3.1031676915590914e-17,
+            "1h1p": 2.964296775167217e-17,
+            "1h2p": 6.946513017424995e-18,
+            "2h0p": 7.007167689862071e-18,
+            "2h1p": 8.099505462106327e-17,
+            "2h2p": 0.0
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 3.485539519932002e-17,
+            "heff": 1.384732073525642e-17
+          }
+        }
+      },
+      "rotation_Eh": 4.01917422904344e-15,
+      "energies_Eh": [
+        -8.418148110194103,
+        -8.327653441127241
+      ],
+      "residual_Eh": 6.455883830763562e-15,
+      "paired": false,
+      "ladder": null,
+      "fallback": []
+    },
+    "ethylene": {
+      "vs_scalar": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.684341886080802e-14
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 7.105427357601002e-14
+        },
+        "sectors": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [
+            "2h1p"
+          ],
+          "errors": {
+            "0h1p": 3.733026323105453e-18,
+            "0h2p": 1.4720615004215502e-17,
+            "1h0p": 1.6944279793387194e-17,
+            "1h1p": 3.979080611088157e-15,
+            "1h2p": 2.0966614566288608e-14,
+            "2h0p": 1.099057311811101e-17,
+            "2h1p": 4.7872420324895376e-14,
+            "2h2p": 0.0
+          }
+        },
+        "diagnostics": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 6.2546344670041985e-18,
+            "0h2p": 0.0,
+            "1h0p": 2.023017827855918e-17,
+            "1h1p": 2.9703653413724723e-15,
+            "1h2p": 1.235963760385856e-13,
+            "2h0p": 0.0,
+            "2h1p": 7.904795731837275e-14,
+            "2h2p": 0.0
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 4.993182974288112e-14,
+            "heff": 4.8509747738722043e-14
+          }
+        }
+      },
+      "vs_cpu": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.842170943040401e-14
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.263256414560601e-14
+        },
+        "sectors": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.1508130649040835e-17,
+            "0h2p": 1.4723010417825016e-17,
+            "1h0p": 2.349744021337704e-17,
+            "1h1p": 1.7291054764858172e-14,
+            "1h2p": 1.7900385589678766e-14,
+            "2h0p": 1.1911245108737983e-17,
+            "2h1p": 1.2868813532317601e-14,
+            "2h2p": 4.8074067159589095e-17
+          }
+        },
+        "diagnostics": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.7347234794955766e-17,
+            "0h2p": 0.0,
+            "1h0p": 5.2845041577819695e-17,
+            "1h1p": 1.8582361191236898e-13,
+            "1h2p": 2.7880475705899244e-14,
+            "2h0p": 0.0,
+            "2h1p": 4.3923514113827935e-14,
+            "2h2p": 0.0
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 5.541880493546429e-16,
+            "delta": 3.1074456693818255e-14,
+            "heff": 2.257433994399821e-14
+          }
+        }
+      },
+      "rotation_Eh": 3.414581329592972e-14,
+      "energies_Eh": [
+        -78.11089721898158,
+        -78.11089708678489,
+        -77.93204046305114
+      ],
+      "residual_Eh": 4.3351039890873044e-16,
+      "paired": true,
+      "ladder": 0.0,
+      "fallback": [
+        "0h2p",
+        "2h0p"
+      ]
+    },
+    "benzene": {
+      "vs_scalar": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "sectors": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 9.024276046330428e-18,
+            "0h2p": 4.339492618267129e-18,
+            "1h0p": 2.319952655376777e-18,
+            "1h1p": 4.909605600886639e-16,
+            "1h2p": 9.074935079732032e-16,
+            "2h0p": 1.1476291372658038e-16,
+            "2h1p": 5.466943675236204e-15,
+            "2h2p": 0.0
+          }
+        },
+        "diagnostics": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 8.774282517593926e-24,
+            "0h2p": 1.4539632184201917e-17,
+            "1h0p": 3.469446951953614e-18,
+            "1h1p": 3.919830238201824e-15,
+            "1h2p": 4.4325793296516714e-15,
+            "2h0p": 6.12473474719035e-17,
+            "2h1p": 1.2030435377087634e-14,
+            "2h2p": 0.0
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 5.130263295705587e-15,
+            "heff": 2.476358709354783e-17
+          }
+        }
+      },
+      "vs_cpu": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.842170943040401e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.842170943040401e-14
+        },
+        "sectors": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 7.37202968187707e-18,
+            "0h2p": 3.321740717165402e-17,
+            "1h0p": 2.6312474248938742e-18,
+            "1h1p": 3.821337420887178e-16,
+            "1h2p": 6.463244966689078e-16,
+            "2h0p": 5.388817141772e-16,
+            "2h1p": 1.8894234751006187e-14,
+            "2h2p": 7.850462293418876e-17
+          }
+        },
+        "diagnostics": {
+          "checked": 8,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 4.5798013931416764e-17,
+            "0h2p": 6.992893892674703e-17,
+            "1h0p": 4.9065389333867974e-18,
+            "1h1p": 3.738898567938792e-15,
+            "1h2p": 2.4980018054066022e-15,
+            "2h0p": 1.6050528961475408e-15,
+            "2h1p": 3.987437555378179e-14,
+            "2h2p": 6.713178136967714e-16
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 1.964532190125573e-19,
+            "delta": 1.926587224192051e-14,
+            "heff": 2.842175221402465e-14
+          }
+        }
+      },
+      "rotation_Eh": 1.3059690863326345e-13,
+      "energies_Eh": [
+        -230.94865617487073,
+        -230.94862001059147
+      ],
+      "residual_Eh": 3.609576255032897e-14,
+      "paired": false,
+      "ladder": null,
+      "fallback": []
+    },
+    "two_radicals_singlet": {
+      "vs_scalar": {
+        "states": {
+          "checked": 4,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.6645352591003757e-15
+        },
+        "gaps": {
+          "checked": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.1086244689504383e-15
+        },
+        "sectors": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 2.7743719725317272e-17,
+            "0h2p": 3.156998398755511e-17
+          }
+        },
+        "diagnostics": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 8.326672684688674e-17,
+            "0h2p": 6.546139416680338e-17
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 5.2747620739917236e-17,
+            "heff": 1.5180721900129106e-17
+          }
+        }
+      },
+      "vs_cpu": {
+        "states": {
+          "checked": 4,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 9.325873406851315e-15
+        },
+        "gaps": {
+          "checked": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.2878587085651816e-14
+        },
+        "sectors": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 6.254439970439249e-17,
+            "0h2p": 2.4350426032882504e-17
+          }
+        },
+        "diagnostics": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.3877787807814457e-16,
+            "0h2p": 1.1188630228279524e-16
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 1.22747348858639e-14,
+            "delta": 8.574704962951817e-17,
+            "heff": 1.2443003357527734e-14
+          }
+        }
+      },
+      "nonadditivity_Eh": 8.34968994358836e-15,
+      "rotation_Eh": 1.2369330722829367e-14,
+      "energies_Eh": [
+        -3.046098931413049,
+        -3.0111198904865533,
+        -2.9909961712702446,
+        -2.9560171303437563
+      ],
+      "residual_Eh": 9.292861357478144e-15,
+      "paired": false,
+      "ladder": null,
+      "fallback": []
+    },
+    "two_radicals_triplet": {
+      "vs_scalar": {
+        "states": {
+          "checked": 4,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.3322676295501878e-15
+        },
+        "gaps": {
+          "checked": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-15
+        },
+        "sectors": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 4.0096589226122286e-17,
+            "0h2p": 3.26228838198021e-17
+          }
+        },
+        "diagnostics": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.6667795129466247e-16,
+            "0h2p": 7.979727989493313e-17
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 0.0,
+            "delta": 6.646331157812502e-17,
+            "heff": 4.445630365387797e-16
+          }
+        }
+      },
+      "vs_cpu": {
+        "states": {
+          "checked": 4,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 8.43769498715119e-15
+        },
+        "gaps": {
+          "checked": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 9.325873406851315e-15
+        },
+        "sectors": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 5.4244541791478566e-17,
+            "0h2p": 2.1983925751978438e-17
+          }
+        },
+        "diagnostics": {
+          "checked": 2,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "0h1p": 1.0591761858187545e-16,
+            "0h2p": 3.9898639947466563e-17
+          }
+        },
+        "model": {
+          "checked": 3,
+          "failed": [],
+          "abs_fallback": [],
+          "errors": {
+            "h0": 1.2457217665008278e-14,
+            "delta": 6.598065368826116e-17,
+            "heff": 1.2475302044601491e-14
+          }
+        }
+      },
+      "nonadditivity_Eh": 4.389707743818995e-15,
+      "rotation_Eh": 9.645394033627565e-15,
+      "energies_Eh": [
+        -3.0460989314130495,
+        -3.0111198904865595,
+        -2.990996171270248,
+        -2.956017130343757
+      ],
+      "residual_Eh": 9.238147889798636e-15,
+      "paired": false,
+      "ladder": null,
+      "fallback": []
+    }
+  }
+}

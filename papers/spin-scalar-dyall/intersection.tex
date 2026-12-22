@@ -1,0 +1,95 @@
+\subsection{An ethylene intersection located by FCI}
+We first located an $S_0/S_1$ conical intersection using only FCI
+for the same fitted STO-3G Hamiltonian. We took the pyramidalized
+structure in Table S2 of Mori and Mart\'inez~\citep{mori13} and
+imposed reflection symmetry. In \AA, the carbons are at $(0,0,\pm a)$
+with $a=0.71295560$. The fixed hydrogens are at
+$(0.87880840,0,-1.37327318)$ and $(-0.94461331,0,-1.26258766)$.
+The other two are at
+$R_z(\tau)(L\sin\alpha,\pm v,a+L\cos\alpha)^\trans$
+with $L=0.84661670$ and $v=0.76910905$. Thus $\alpha$ measures
+the tilt of the H--C--H bisector from the outward C--C axis at fixed
+H--C--H angle ($84.51^\circ$). At $\tau=0$ the H--H vectors are
+perpendicular. The search constrains all other coordinates.
+
+At $\tau=0$ we diagonalized reflection in the lowest singlet pair
+and found the zero of $E_{A'}-E_{A''}$ between $104.93^\circ$
+and $105.25^\circ$. At $\alpha_* \simeq 104.943246^\circ$ the energy
+was $-76.971759234\,\Eh$. The splitting at the unrounded root was
+$1.7\times10^{-12}\,\Eh$ and the larger residual was
+$2.8\times10^{-10}\,\Eh$. A three-root calculation placed the next
+singlet $0.19311\,\Eh$ higher. A separate solver with random
+initial vectors in the BAGEL orbital basis reproduced all three
+energies within $1.7\times10^{-11}\,\Eh$.
+
+In a smooth orthonormal orbital basis we differentiated the integrals
+and projected the derivatives onto the odd and even states $o,e$.
+For $q=(\alpha,\tau)$ in radians the full gap opens as
+$\lVert\mathbf J_{\rm gap}\,\delta q\rVert_2+O(\lVert\delta q\rVert^2)$, with
+\begin{equation}
+ (\mathbf J_{\rm gap})_{\cdot k}=
+ \begin{pmatrix}
+ \langle e|\partial_k\hat H|e\rangle-\langle o|\partial_k\hat H|o\rangle\\
+ 2\langle o|\partial_k\hat H|e\rangle
+ \end{pmatrix},\qquad
+ \mathbf J_{\rm gap}\simeq
+ \begin{pmatrix}-0.18132&0\\0&-0.20652\end{pmatrix}
+ \,\Eh/\mathrm{rad}.
+ \label{eq:intersection}
+\end{equation}
+Central differences at 0.001 and 0.0005 rad gave both slopes
+within $4\times10^{-8}\,\Eh/\mathrm{rad}$ of their extrapolations.
+Direct FCI calculations at displacements of
+$+0.1^\circ$ along the two axes gave gaps of 0.317 and 0.360~\mEh.
+
+\begin{figure}[!htb]
+ \centering
+ \includegraphics[width=.95\linewidth]{figures/intersection.pdf}
+ \caption{(a) FCI structure. (b) Gaps along $\tau=0$ and (c) an
+ enlargement comparing third order and FCI near the crossing. Symbols mark calculations
+ at the same geometries. Lines connect the points.}
+ \label{fig:intersection}
+\end{figure}
+
+\begin{table}[!htb]
+ \centering\small
+ \caption{Two-way comparison with FCI at the STO-3G crossings.}
+ \label{tab:intersection}
+ \begin{tabular}{@{}llrrrrr@{}}
+ \toprule
+ Reference & Method & $G_*$ & $\Delta\alpha$ (deg) & $G_{\rm back}$
+ & $\alpha$ slope & $\tau$ slope\\
+ \midrule
+ \CrossingRows
+ \bottomrule
+ \end{tabular}\par
+ \smallskip
+ \begin{minipage}{\linewidth}\small
+ $G_*$ is the predicted gap at the FCI crossing and $G_{\rm back}$
+ the FCI gap at each predicted crossing, both in \mEh.
+ $\Delta\alpha=\alpha-\alpha_*$.
+ The last two columns give full gap slopes in $\Eh/\mathrm{rad}$
+ at each method's crossing.
+ \end{minipage}
+\end{table}
+
+At the FCI crossing, $w_2$ was 0.776 for CAS(2,2) and 0.852 for
+CAS(4,3). Using the same reference for all three predictions at each point,
+we located their zeros along $\tau=0$ to within $4.0\times10^{-10}\,\Eh$
+in the gap. Half the Hessian of the squared gap estimates
+$\mathbf J_{\rm gap}^\trans\mathbf J_{\rm gap}$ at each zero. Central differences with
+axial and mixed displacements of $0.02^\circ$ and $0.01^\circ$
+gave positive definite matrices in all six cases
+(Table~\ref{tab:intersection}).
+
+For both active spaces the second-order crossing lies farther
+from FCI than the XMS crossing. Third order gives the smallest
+angular error and the smallest FCI gap at the predicted geometry.
+For CAS(4,3) it also gives the closest slopes. At the FCI geometry
+the cubic term reduces the gap from 5.075 to 0.210~\mEh.
+Removing the contraction changes the latter by only $0.122\,\mu\Eh$.
+The mean energy of the pair still lies 18.55~\mEh{} above FCI,
+compared with 26.63~\mEh{} for XMS. On seven equally spaced points
+within $\pm1.5^\circ$ of $\alpha_*$ at $\tau=0$
+(Fig.~\ref{fig:intersection}), the gap MAEs are 4.200, 0.212
+and 3.701~\mEh{} for second order, third order and XMS.

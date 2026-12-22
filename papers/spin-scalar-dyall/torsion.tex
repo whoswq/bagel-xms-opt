@@ -1,0 +1,85 @@
+\subsection{All-electron FCI for rigid ethylene torsion}
+We rotated the two methylene groups by $\pm\theta/2$ about C--C at
+$\theta=0^\circ,15^\circ,\ldots,90^\circ$, fixing the C--C distance
+at 1.338~\AA, C--H at 1.086~\AA{} and C--C--H at $121.7^\circ$.
+The results apply to STO-3G with cc-pVDZ-JKFIT. Ethylene excited
+states are sensitive to basis and orbital choice~\citep{saade24}.
+
+Frozen-core eigenvectors initialized an all-electron block Davidson
+solver. We reapplied the Hamiltonian in the full $M_S=0$ space of
+$\binom{14}{8}^2=9\,018\,009$ determinants to four roots at each angle.
+The largest residual was $3.83\times10^{-10}\,\Eh$ and
+$\langle S^2\rangle<1.9\times10^{-19}$ throughout. An independent
+Davidson solver with random starts at $0^\circ$ and $75^\circ$
+reproduced the three lowest energies within $9\times10^{-12}\,\Eh$
+and gave squared overlaps above $1-5\times10^{-13}$.
+
+\begin{figure}[tb]
+ \centering
+ \includegraphics[width=.955\linewidth]{figures/torsion.pdf}
+ \caption{Rigid twist of ethylene. (a) The three lowest FCI singlets
+ share a planar ground-state zero. (b) The minimum weight of the
+ lowest pair in the three CAS roots. (c,d) Signed errors in the
+ energy-ordered $S_1-S_0$ gap, calculated minus FCI. Shading marks
+ the two geometries with $w_2<0.5$. The vertical scales differ.
+ Lines connect sampled points.}
+ \label{fig:twist}
+\end{figure}
+
+We optimized three equally weighted singlets (SA3), initially in the
+$\pi/\pi^*$ CAS(2,2). At planarity, with $z$ along C--C and $xz$
+the molecular plane, the first three FCI states transform as
+$A_g,B_{1g},B_{1u}$. The CAS states transform as $A_g,B_{1u},A_g$.
+The first excited state of Eq.~\eqref{eq:wave} has squared overlap
+0.987 with FCI $S_2$ and below $10^{-20}$ with $S_1$.
+At $15^\circ$ the pair weight is still only 0.479. On the five
+remaining geometries third order improves on the XMS gap at
+every point (Fig.~\ref{fig:twist}).
+
+\begin{table}[!hb]
+ \centering\small
+ \caption{Mean absolute errors for rigid torsion in \mEh.}
+ \label{tab:ethene}
+ \begin{tabular}{@{}llrrrrr@{}}
+ \toprule
+ Reference & Method & $N$ & $S_0$ & $S_1$ & Gap & Twist error\\
+ \midrule
+ \TwistRows
+ \bottomrule
+ \end{tabular}\par
+ \smallskip
+ \begin{minipage}{\linewidth}\small
+ The last column gives the signed error in
+ $E_0(90^\circ)-E_0(0^\circ)$, whose FCI value is 125.348~\mEh.
+ The matched CAS(2,2) subset omits the first two angles.
+ \end{minipage}
+\end{table}
+
+Adding the next occupied orbital and reoptimizing the three-state
+average gave $w_2\ge0.806$. We evaluated overlaps from determinants
+of the occupied-orbital overlap blocks for both spins. The squared
+overlap of the first excited state in Eq.~\eqref{eq:wave} with
+FCI $S_1$ was at least 0.891. The three CAS roots still missed
+$S_2$ at $30^\circ$. A CAS(4,4) trial changed active subspaces
+abruptly even after symmetry alignment.
+
+With CAS(4,3), third order gives smaller errors than XMS for both
+state energies at every geometry but overestimates all seven gaps.
+The XMS errors cancel more closely in five gaps
+(Table~\ref{tab:ethene}). Removing the third-order contraction
+changes the lowest gap by at most $0.261\,\mu\Eh$ in either scan.
+
+The CAS(2,2) XMS restart check failed at $90^\circ$.
+Different rotations within a nearly degenerate averaged Fock block
+accompanied gap changes up to $1.17\,\mu\Eh$. A fresh reference
+optimization gave changes up to $1.20\,\mu\Eh$. We report the
+values from the common archived references.
+
+\paragraph{Singlet and triplet gaps at a right angle.}
+At $90^\circ$ the lowest triplet is only 10.336~\mEh{} above
+$S_0$, whereas the FCI singlet gap is 178.743~\mEh. After aligning
+the active orbitals with the carbon $p$ axes, configurations with
+one electron on each site carry 89.8\% of $S_0$. Those with double
+occupation of one site carry 86.9\% of $S_1$. Reaching the
+twisted--pyramidalized crossing requires further
+distortion~\citep{barbatti04}.

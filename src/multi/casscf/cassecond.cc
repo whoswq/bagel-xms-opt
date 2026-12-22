@@ -55,7 +55,8 @@ using namespace std;
 using namespace bagel;
 
 void CASSecond::compute() {
-  assert(nvirt_ && nact_);
+  // Closed-active rotations remain when the virtual space is empty.
+  assert(nact_ && (nvirt_ || nclosed_));
   Timer timer;
 
   // Kreplin-inspired reduced-space quasi-Newton option.  The CI problem is fully solved at
@@ -1446,14 +1447,14 @@ shared_ptr<RotFile> CASSecond::apply_denom(shared_ptr<const RotFile> grad, share
 shared_ptr<RotFile> CASSecond::compute_gradient(shared_ptr<const Matrix> cfock, shared_ptr<const Matrix> afock, shared_ptr<const Matrix> qxr) const {
   auto sigma = make_shared<RotFile>(nclosed_, nact_, nvirt_);
   shared_ptr<const RDM<1>> rdm1 = fci_->rdm1_av();
-  if (nclosed_) {
+  if (nclosed_ && nvirt_) {
     double* target = sigma->ptr_vc();
     for (int i = 0; i != nclosed_; ++i, target += nvirt_) {
       blas::ax_plus_y_n(4.0, cfock->element_ptr(nocc_,i), nvirt_, target);
       blas::ax_plus_y_n(4.0, afock->element_ptr(nocc_,i), nvirt_, target);
     }
   }
-  {
+  if (nvirt_) {
     double* target = sigma->ptr_va();
     for (int i = 0; i != nact_; ++i, target += nvirt_) {
       blas::ax_plus_y_n(2.0, qxr->element_ptr(nocc_, i), nvirt_, target);
@@ -1498,7 +1499,7 @@ shared_ptr<RotFile> CASSecond::compute_denom(shared_ptr<const DFHalfDist> half, 
         denom->ele_va(j, i) += 2.0 * (*cfock)(j+nocc_, j+nocc_) * rdm1(i, i) - 2.0 * fcd(i, i);
 
     const int nao = coeff_->ndim();
-    if (nclosed_) {
+    if (nclosed_ && nvirt_) {
       auto vvc = half_1j->compute_second_transform(vcoeff)->form_4index_diagonal()->transpose();
       denom->ax_plus_y_vc(12.0, *vvc);
 
@@ -1522,8 +1523,10 @@ shared_ptr<RotFile> CASSecond::compute_denom(shared_ptr<const DFHalfDist> half, 
         dgemv_("T", nri, nao*nao, 1.0, geom_->df()->block(0)->data(), nri, vgaa->block(0)->data()+nri*(i+nact_*i), 1, 0.0, tmp.data(), 1);
         if (!vgaa->serial())
           tmp.allreduce();
-        Matrix tmp0 = vcoeff % tmp * vcoeff;
-        blas::ax_plus_y_n(2.0, tmp0.diag().data(), nvirt_, denom->ptr_va()+nvirt_*i);
+        if (nvirt_) {
+          Matrix tmp0 = vcoeff % tmp * vcoeff;
+          blas::ax_plus_y_n(2.0, tmp0.diag().data(), nvirt_, denom->ptr_va()+nvirt_*i);
+        }
         if (nclosed_) {
           Matrix tmp1 = ccoeff % tmp * ccoeff;
           blas::ax_plus_y_n(2.0, tmp1.diag().data(), nclosed_, denom->ptr_ca()+nclosed_*i);
@@ -1544,8 +1547,10 @@ shared_ptr<RotFile> CASSecond::compute_denom(shared_ptr<const DFHalfDist> half, 
         for (int j = 0; j != nact_; ++j)
           for (int k = 0; k != nact_; ++k)
             rdmk(k+nact_*j, i) = fci_->rdm2_av()->element(k, i, j, i) + fci_->rdm2_av()->element(k, i, i, j);
-      shared_ptr<const DFFullDist> vav = fci_->jop()->mo2e_1ext()->compute_second_transform(vcoeff)->apply_J();
-      denom->ax_plus_y_va(2.0, *(rdmk % *vav->form_4index_diagonal_part()).transpose());
+      if (nvirt_) {
+        shared_ptr<const DFFullDist> vav = fci_->jop()->mo2e_1ext()->compute_second_transform(vcoeff)->apply_J();
+        denom->ax_plus_y_va(2.0, *(rdmk % *vav->form_4index_diagonal_part()).transpose());
+      }
       if (nclosed_) {
         shared_ptr<const DFFullDist> vac = fci_->jop()->mo2e_1ext()->compute_second_transform(ccoeff)->apply_J();
         shared_ptr<const Matrix> mcaa = vac->form_4index_diagonal_part()->transpose();
@@ -1577,23 +1582,24 @@ shared_ptr<RotFile> CASSecond::compute_denom(shared_ptr<const DFHalfDist> half, 
 shared_ptr<RotFile> CASSecond::compute_hess_trial(shared_ptr<const RotFile> trot, shared_ptr<const DFHalfDist> half, shared_ptr<const DFHalfDist> halfa,
                                                   shared_ptr<const Matrix> cfock, shared_ptr<const Matrix> afock, shared_ptr<const Matrix> qxr) const {
   shared_ptr<RotFile> sigma = trot->clone();
+  if (!nclosed_ && !nvirt_) return sigma;
 
-  shared_ptr<const Matrix> va = trot->va_mat();
+  shared_ptr<const Matrix> va = nvirt_ ? trot->va_mat() : nullptr;
   shared_ptr<const Matrix> ca = nclosed_ ? trot->ca_mat() : nullptr;
-  shared_ptr<const Matrix> vc = nclosed_ ? trot->vc_mat() : nullptr;
+  shared_ptr<const Matrix> vc = nvirt_ && nclosed_ ? trot->vc_mat() : nullptr;
 
   shared_ptr<const Matrix> fcaa = cfock->get_submatrix(nclosed_, nclosed_, nact_, nact_);
   shared_ptr<const Matrix> faaa = afock->get_submatrix(nclosed_, nclosed_, nact_, nact_);
-  shared_ptr<const Matrix> fcva = cfock->get_submatrix(nocc_, nclosed_, nvirt_, nact_);
-  shared_ptr<const Matrix> fava = afock->get_submatrix(nocc_, nclosed_, nvirt_, nact_);
-  shared_ptr<const Matrix> fcvv = cfock->get_submatrix(nocc_, nocc_, nvirt_, nvirt_);
-  shared_ptr<const Matrix> favv = afock->get_submatrix(nocc_, nocc_, nvirt_, nvirt_);
+  shared_ptr<const Matrix> fcva = nvirt_ ? cfock->get_submatrix(nocc_, nclosed_, nvirt_, nact_) : nullptr;
+  shared_ptr<const Matrix> fava = nvirt_ ? afock->get_submatrix(nocc_, nclosed_, nvirt_, nact_) : nullptr;
+  shared_ptr<const Matrix> fcvv = nvirt_ ? cfock->get_submatrix(nocc_, nocc_, nvirt_, nvirt_) : nullptr;
+  shared_ptr<const Matrix> favv = nvirt_ ? afock->get_submatrix(nocc_, nocc_, nvirt_, nvirt_) : nullptr;
   shared_ptr<const Matrix> fccc = nclosed_ ? cfock->get_submatrix(0, 0, nclosed_, nclosed_) : nullptr;
   shared_ptr<const Matrix> facc = nclosed_ ? afock->get_submatrix(0, 0, nclosed_, nclosed_) : nullptr;
   shared_ptr<const Matrix> fcca = nclosed_ ? cfock->get_submatrix(0, nclosed_, nclosed_, nact_) : nullptr;
   shared_ptr<const Matrix> faca = nclosed_ ? afock->get_submatrix(0, nclosed_, nclosed_, nact_) : nullptr;
-  shared_ptr<const Matrix> fcvc = nclosed_ ? cfock->get_submatrix(nocc_, 0, nvirt_, nclosed_) : nullptr;
-  shared_ptr<const Matrix> favc = nclosed_ ? afock->get_submatrix(nocc_, 0, nvirt_, nclosed_) : nullptr;
+  shared_ptr<const Matrix> fcvc = nvirt_ && nclosed_ ? cfock->get_submatrix(nocc_, 0, nvirt_, nclosed_) : nullptr;
+  shared_ptr<const Matrix> favc = nvirt_ && nclosed_ ? afock->get_submatrix(nocc_, 0, nvirt_, nclosed_) : nullptr;
 
   const MatView ccoeff = coeff_->slice(0, nclosed_);
   const MatView acoeff = coeff_->slice(nclosed_, nocc_);
@@ -1614,36 +1620,48 @@ shared_ptr<RotFile> CASSecond::compute_hess_trial(shared_ptr<const RotFile> trot
 
   // g(t_vc) operator and g(t_ac) operator
   if (nclosed_) {
-    const Matrix tcoeff = vcoeff * *vc + acoeff * *ca->transpose();
+    const Matrix tcoeff = nvirt_ ? vcoeff * *vc + acoeff * *ca->transpose() : acoeff * *ca->transpose();
     auto halft = geom_->df()->compute_half_transform(tcoeff);
     const Matrix gt = *compute_gd(halft, half, ccoeff);
     sigma->ax_plus_y_ca(32.0, ccoeff % gt * acoeff);
-    sigma->ax_plus_y_vc(32.0, vcoeff % gt * ccoeff);
-    sigma->ax_plus_y_va(16.0, vcoeff % gt * acoeff * rdm1);
+    if (nvirt_) {
+      sigma->ax_plus_y_vc(32.0, vcoeff % gt * ccoeff);
+      sigma->ax_plus_y_va(16.0, vcoeff % gt * acoeff * rdm1);
+    }
     sigma->ax_plus_y_ca(-16.0, ccoeff % gt * acoeff * rdm1);
   }
   // g(t_va - t_ca)
-  const Matrix tcoeff = nclosed_ ? (vcoeff * *va - ccoeff * *ca) : vcoeff * *va;
+  const Matrix tcoeff = [&]() {
+    if (!nvirt_) return (ccoeff * *ca) * (-1.0);
+    if (!nclosed_) return vcoeff * *va;
+    return vcoeff * *va - ccoeff * *ca;
+  }();
   shared_ptr<const DFHalfDist> halfta = geom_->df()->compute_half_transform(tcoeff);
   if (nclosed_) {
     shared_ptr<DFHalfDist> halftad = halfta->copy();
     halftad = halftad->transform_occ(make_shared<Matrix>(rdm1));
     const Matrix gt = *compute_gd(halftad, halfa, acoeff);
     sigma->ax_plus_y_ca(16.0, ccoeff % gt * acoeff);
-    sigma->ax_plus_y_vc(16.0, vcoeff % gt * ccoeff);
+    if (nvirt_) {
+      sigma->ax_plus_y_vc(16.0, vcoeff % gt * ccoeff);
+    }
   }
   // terms with Qvec
   {
     shared_ptr<const Matrix> qaa = qxr->cut(nclosed_, nocc_);
-    sigma->ax_plus_y_va(-2.0, *va ^ *qaa);
-    sigma->ax_plus_y_va(-2.0, *va * *qaa);
+    if (nvirt_) {
+      sigma->ax_plus_y_va(-2.0, *va ^ *qaa);
+      sigma->ax_plus_y_va(-2.0, *va * *qaa);
+    }
     if (nclosed_) {
-      shared_ptr<const Matrix> qva = qxr->cut(nocc_, nocc_+nvirt_);
-      shared_ptr<const Matrix> qca = qxr->cut(0, nclosed_);
-      sigma->ax_plus_y_vc(-2.0, *va ^ *qca);
-      sigma->ax_plus_y_va(-2.0, *vc * *qca);
-      sigma->ax_plus_y_ca(-2.0, *vc % *qva);
-      sigma->ax_plus_y_vc(-2.0, *qva ^ *ca);
+      if (nvirt_) {
+        shared_ptr<const Matrix> qva = qxr->cut(nocc_, nocc_+nvirt_);
+        shared_ptr<const Matrix> qca = qxr->cut(0, nclosed_);
+        sigma->ax_plus_y_vc(-2.0, *va ^ *qca);
+        sigma->ax_plus_y_va(-2.0, *vc * *qca);
+        sigma->ax_plus_y_ca(-2.0, *vc % *qva);
+        sigma->ax_plus_y_vc(-2.0, *qva ^ *ca);
+      }
       sigma->ax_plus_y_ca(-2.0, *ca ^ *qaa);
       sigma->ax_plus_y_ca(-2.0, *ca * *qaa);
     }
@@ -1659,34 +1677,46 @@ shared_ptr<RotFile> CASSecond::compute_hess_trial(shared_ptr<const RotFile> trot
     shared_ptr<const Matrix> qp  = halfa->form_2index(fulltaD, 1.0);
     shared_ptr<const Matrix> qpp = halfta->form_2index(fullaaD, 1.0);
 
-    sigma->ax_plus_y_va( 4.0, vcoeff % (*qp + *qpp));
+    if (nvirt_) {
+      sigma->ax_plus_y_va( 4.0, vcoeff % (*qp + *qpp));
+    }
     if (nclosed_)
       sigma->ax_plus_y_ca(-4.0, ccoeff % (*qp + *qpp));
   }
 
   // next 1-electron contribution...
   {
-    sigma->ax_plus_y_va( 4.0, *fcvv * *va * rdm1);
-    sigma->ax_plus_y_va(-2.0, *va * (rdm1 * *fcaa + *fcaa * rdm1));
+    if (nvirt_) {
+      sigma->ax_plus_y_va( 4.0, *fcvv * *va * rdm1);
+      sigma->ax_plus_y_va(-2.0, *va * (rdm1 * *fcaa + *fcaa * rdm1));
+    }
     if (nclosed_) {
       sigma->ax_plus_y_ca( 8.0, *ca * (*fcaa + *faaa));
-      sigma->ax_plus_y_ca( 8.0, *vc % (*fcva + *fava));
-      sigma->ax_plus_y_vc(-8.0, *vc * (*fccc + *facc));
-      sigma->ax_plus_y_va(-4.0, *vc * (*fcca + *faca));
-      sigma->ax_plus_y_vc(-4.0, *va ^ (*fcca + *faca));
+      if (nvirt_) {
+        sigma->ax_plus_y_ca( 8.0, *vc % (*fcva + *fava));
+        sigma->ax_plus_y_vc(-8.0, *vc * (*fccc + *facc));
+        sigma->ax_plus_y_va(-4.0, *vc * (*fcca + *faca));
+        sigma->ax_plus_y_vc(-4.0, *va ^ (*fcca + *faca));
+      }
       sigma->ax_plus_y_ca(-2.0, *ca * (rdm1 * *fcaa + *fcaa * rdm1));
-      sigma->ax_plus_y_vc( 8.0, (*fcvv + *favv) * *vc);
+      if (nvirt_) {
+        sigma->ax_plus_y_vc( 8.0, (*fcvv + *favv) * *vc);
+      }
       sigma->ax_plus_y_ca(-8.0, (*fccc + *facc) * *ca);
-      sigma->ax_plus_y_va( 4.0, (*fcvc + *favc) * *ca);
-      sigma->ax_plus_y_ca( 4.0, (*fcvc + *favc) % *va);
-      sigma->ax_plus_y_vc( 8.0, (*fcva + *fava) ^ *ca);
+      if (nvirt_) {
+        sigma->ax_plus_y_va( 4.0, (*fcvc + *favc) * *ca);
+        sigma->ax_plus_y_ca( 4.0, (*fcvc + *favc) % *va);
+        sigma->ax_plus_y_vc( 8.0, (*fcva + *fava) ^ *ca);
+      }
       sigma->ax_plus_y_ca( 4.0, *fccc * *ca * rdm1);
-      sigma->ax_plus_y_ca(-4.0, *fcvc % *va * rdm1);
-      sigma->ax_plus_y_va(-4.0, *fcvc * *ca * rdm1);
-      sigma->ax_plus_y_vc(-2.0, *fcva * rdm1 ^ *ca);
-      sigma->ax_plus_y_vc(-2.0, *va * rdm1 ^ *fcca);
-      sigma->ax_plus_y_ca(-2.0, *vc % *fcva * rdm1);
-      sigma->ax_plus_y_va(-2.0, *vc * *fcca * rdm1);
+      if (nvirt_) {
+        sigma->ax_plus_y_ca(-4.0, *fcvc % *va * rdm1);
+        sigma->ax_plus_y_va(-4.0, *fcvc * *ca * rdm1);
+        sigma->ax_plus_y_vc(-2.0, *fcva * rdm1 ^ *ca);
+        sigma->ax_plus_y_vc(-2.0, *va * rdm1 ^ *fcca);
+        sigma->ax_plus_y_ca(-2.0, *vc % *fcva * rdm1);
+        sigma->ax_plus_y_va(-2.0, *vc * *fcca * rdm1);
+      }
     }
   }
   sigma->scale(0.5);

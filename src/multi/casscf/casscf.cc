@@ -309,7 +309,7 @@ tuple<shared_ptr<const Coeff>,VectorB,VectorB> CASSCF::semi_canonical_orb(shared
     copy_n(tmp.data(), nact_, eig.data()+nclosed_); 
     if (active_trans) *active_trans = make_shared<Matrix>(afock);
   }
-  {
+  if (nvirt_) {
     Matrix vfock = vcoeff % fock * vcoeff;
     VectorB tmp(nvirt_);
     vfock.diagonalize(tmp);

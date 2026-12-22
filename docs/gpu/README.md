@@ -4,6 +4,7 @@
 
 | 开发任务 | 从哪里读 | 从哪里验证 |
 |---|---|---|
+| 研究准简并 Dyall 二阶与三阶微扰 | [论文和复算](../../papers/spin-scalar-dyall/README.md) · [理论与程序](../../tools/gpu/research/nevpt2/invariant/README.md) | [乙烯交点与扭转的 16 电子 FCI](../../tools/gpu/research/nevpt2/invariant/torsion/README.md) · [cc-pVDZ 交点对照](../../tools/gpu/research/nevpt2/invariant/torsion/ccpvdz/README.md) · [MR-CISD 核验](../../tools/gpu/research/nevpt2/invariant/torsion/ccpvdz/mrci/README.md) · [十个体系与导数](../../tools/gpu/research/nevpt2/invariant/cubic/README.md) |
 | 构建第一个可运行版本 | [环境与开发流程](DEVELOPMENT.md) | [水分子 RHF](rhf/TESTING.md) |
 | 修改三中心积分、白化或 J/K | [RHF](rhf/README.md) | [固定输入和能量对照](rhf/TESTING.md) |
 | 修改 DF 交接、轨道优化或 CI | [CASSCF](casscf/README.md) | [算子、调度与八例基准](casscf/TESTING.md) |

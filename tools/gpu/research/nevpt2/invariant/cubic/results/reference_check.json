@@ -1,0 +1,2206 @@
+{
+  "regression": {
+    "LiH-1": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 1.47e-11,
+      "ci": [
+        1.8e-16,
+        4.44e-16
+      ],
+      "rhf": 5.934758551628701e-13,
+      "iterations": [
+        6,
+        6
+      ],
+      "residuals": [
+        3.523508905864415e-12,
+        8.067689219522782e-11
+      ]
+    },
+    "LiH-2": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 2.61e-11,
+      "ci": [
+        2.72e-16,
+        9.37e-17
+      ],
+      "rhf": 3.9943311475484404e-13,
+      "iterations": [
+        5,
+        6
+      ],
+      "residuals": [
+        8.135752571527607e-11,
+        2.764985540797066e-11
+      ]
+    },
+    "LiH-3": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 1.56e-11,
+      "ci": [
+        1.22e-16,
+        8.69e-17
+      ],
+      "rhf": 4.60172626547944e-12,
+      "iterations": [
+        5,
+        6
+      ],
+      "residuals": [
+        7.930469201041104e-11,
+        1.7479083830426723e-11
+      ]
+    },
+    "LiH-4": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 3.55e-11,
+      "ci": [
+        2.25e-16,
+        2.38e-16
+      ],
+      "rhf": 4.640691798026361e-12,
+      "iterations": [
+        5,
+        6
+      ],
+      "residuals": [
+        8.22107928595959e-11,
+        1.2756552131144667e-11
+      ]
+    },
+    "LiH-5": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.4e-11,
+      "ci": [
+        1.73e-18,
+        1.3e-16
+      ],
+      "rhf": 3.5836157106362227e-12,
+      "iterations": [
+        5,
+        6
+      ],
+      "residuals": [
+        5.4020595429624995e-11,
+        5.883823964371837e-12
+      ]
+    },
+    "H4-1": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 5.31e-11,
+      "ci": [
+        1.88e-15,
+        2.36e-16
+      ],
+      "rhf": 7.578004392802297e-12,
+      "iterations": [
+        7,
+        8
+      ],
+      "residuals": [
+        6.9948724443203015e-12,
+        1.0696501689542099e-11
+      ]
+    },
+    "H4-2": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.58e-11,
+      "ci": [
+        1.01e-17,
+        3.17e-16
+      ],
+      "rhf": 1.7833486808981668e-12,
+      "iterations": [
+        7,
+        8
+      ],
+      "residuals": [
+        4.7873785472653725e-12,
+        9.094795026177227e-12
+      ]
+    },
+    "H4-3": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 6.92e-11,
+      "ci": [
+        2.26e-16,
+        4.13e-16
+      ],
+      "rhf": 6.770435385124838e-12,
+      "iterations": [
+        6,
+        8
+      ],
+      "residuals": [
+        9.927601223448658e-11,
+        6.5602374294812e-12
+      ]
+    },
+    "H4-4": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 4.57e-11,
+      "ci": [
+        4.44e-16,
+        1.89e-16
+      ],
+      "rhf": 5.244353209985312e-12,
+      "iterations": [
+        6,
+        8
+      ],
+      "residuals": [
+        7.101515717542888e-11,
+        4.433273417586442e-12
+      ]
+    },
+    "H4-5": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 8.84e-11,
+      "ci": [
+        1.14e-16,
+        1.73e-16
+      ],
+      "rhf": 7.164382793830107e-12,
+      "iterations": [
+        6,
+        7
+      ],
+      "residuals": [
+        5.21789644607644e-11,
+        8.316632689747495e-11
+      ]
+    },
+    "BeH2-1": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.12e-11,
+      "ci": [
+        2.1e-15,
+        1.28e-15
+      ],
+      "rhf": 3.9599624152246245e-12,
+      "iterations": [
+        11,
+        12
+      ],
+      "residuals": [
+        1.8035583288306596e-11,
+        3.513394060246918e-11
+      ]
+    },
+    "BeH2-2": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 8.62e-11,
+      "ci": [
+        1.84e-15,
+        1.47e-15
+      ],
+      "rhf": 1.6777667992477101e-12,
+      "iterations": [
+        10,
+        11
+      ],
+      "residuals": [
+        5.995964974686047e-11,
+        6.540913274497792e-11
+      ]
+    },
+    "BeH2-3": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.86e-11,
+      "ci": [
+        1.19e-15,
+        1.49e-15
+      ],
+      "rhf": 9.69710702803804e-12,
+      "iterations": [
+        10,
+        11
+      ],
+      "residuals": [
+        2.5119119520547314e-11,
+        2.5707991328394543e-11
+      ]
+    },
+    "BeH2-4": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.22e-11,
+      "ci": [
+        2.15e-15,
+        1.26e-15
+      ],
+      "rhf": 8.900406210357857e-12,
+      "iterations": [
+        9,
+        10
+      ],
+      "residuals": [
+        7.322487714378707e-11,
+        8.323671546832499e-11
+      ]
+    },
+    "BeH2-5": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 8.76e-11,
+      "ci": [
+        1.36e-15,
+        1.84e-15
+      ],
+      "rhf": 1.3395093734005217e-12,
+      "iterations": [
+        9,
+        10
+      ],
+      "residuals": [
+        2.3918501845250674e-11,
+        2.644749300372187e-11
+      ]
+    },
+    "H6-1": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 9.52e-11,
+      "ci": [
+        1.87e-15,
+        1.79e-15
+      ],
+      "rhf": 9.08605210005937e-12,
+      "iterations": [
+        11,
+        12
+      ],
+      "residuals": [
+        6.25640373971872e-11,
+        8.751159352938917e-11
+      ]
+    },
+    "H6-2": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 6e-11,
+      "ci": [
+        2.93e-15,
+        2.59e-15
+      ],
+      "rhf": 1.9562323780327355e-12,
+      "iterations": [
+        12,
+        14
+      ],
+      "residuals": [
+        2.540179969345877e-11,
+        1.9580147295112157e-11
+      ]
+    },
+    "H6-3": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.81e-11,
+      "ci": [
+        4.39e-15,
+        6.55e-15
+      ],
+      "rhf": 4.678557819419579e-13,
+      "iterations": [
+        12,
+        14
+      ],
+      "residuals": [
+        4.6592225234573916e-11,
+        5.608249634643522e-11
+      ]
+    },
+    "H6-4": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 6.42e-11,
+      "ci": [
+        1.09e-15,
+        2.02e-15
+      ],
+      "rhf": 5.48748172118261e-12,
+      "iterations": [
+        12,
+        14
+      ],
+      "residuals": [
+        4.8936521765365873e-11,
+        8.790802565978902e-11
+      ]
+    },
+    "H6-5": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 8.76e-11,
+      "ci": [
+        2.64e-15,
+        1.6e-15
+      ],
+      "rhf": 1.2598212833238649e-12,
+      "iterations": [
+        12,
+        15
+      ],
+      "residuals": [
+        4.530663815446741e-11,
+        2.0092841729600623e-11
+      ]
+    },
+    "H2O-1": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 3.43e-11,
+      "ci": [
+        4.34e-16,
+        4.72e-16
+      ],
+      "rhf": 2.453729692908481e-12,
+      "iterations": [
+        5,
+        6
+      ],
+      "residuals": [
+        5.644145282126983e-11,
+        6.216071658791498e-12
+      ]
+    },
+    "H2O-2": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 8.05e-11,
+      "ci": [
+        6.58e-20,
+        3.93e-16
+      ],
+      "rhf": 4.125846179244106e-12,
+      "iterations": [
+        6,
+        6
+      ],
+      "residuals": [
+        1.5148918816469345e-12,
+        1.3255001422010079e-11
+      ]
+    },
+    "H2O-3": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 3e-12,
+      "ci": [
+        1.06e-17,
+        2.37e-16
+      ],
+      "rhf": 4.5491093145321055e-12,
+      "iterations": [
+        6,
+        6
+      ],
+      "residuals": [
+        4.182143402038865e-12,
+        2.913805669090265e-11
+      ]
+    },
+    "H2O-4": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 8.14e-12,
+      "ci": [
+        1.05e-17,
+        5.5e-16
+      ],
+      "rhf": 7.1456598116330105e-12,
+      "iterations": [
+        6,
+        6
+      ],
+      "residuals": [
+        1.6914612651577926e-11,
+        7.661139459730205e-11
+      ]
+    },
+    "H2O-5": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7e-11,
+      "ci": [
+        1.25e-16,
+        8.88e-17
+      ],
+      "rhf": 4.764526937358545e-12,
+      "iterations": [
+        6,
+        7
+      ],
+      "residuals": [
+        4.689414657286808e-11,
+        1.3763447213688486e-11
+      ]
+    },
+    "CH2-1": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 6.5e-11,
+      "ci": [
+        3.81e-13,
+        3.84e-15
+      ],
+      "rhf": 7.979486160896471e-12,
+      "iterations": [
+        8,
+        8
+      ],
+      "residuals": [
+        3.704782966120049e-11,
+        5.804289806858882e-11
+      ]
+    },
+    "CH2-2": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.37e-11,
+      "ci": [
+        1.19e-12,
+        5.08e-15
+      ],
+      "rhf": 6.906687295694206e-12,
+      "iterations": [
+        8,
+        8
+      ],
+      "residuals": [
+        2.941633677240631e-11,
+        8.921650855628946e-11
+      ]
+    },
+    "CH2-3": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 3.76e-11,
+      "ci": [
+        3.78e-12,
+        6.77e-15
+      ],
+      "rhf": 7.285387817022264e-12,
+      "iterations": [
+        8,
+        9
+      ],
+      "residuals": [
+        2.5441279939128474e-11,
+        1.3313446852876713e-11
+      ]
+    },
+    "CH2-4": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 4.96e-11,
+      "ci": [
+        1.23e-15,
+        1.96e-15
+      ],
+      "rhf": 2.0652267403178653e-12,
+      "iterations": [
+        9,
+        10
+      ],
+      "residuals": [
+        1.2721474031781998e-11,
+        6.6991223397033115e-12
+      ]
+    },
+    "CH2-5": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.22e-11,
+      "ci": [
+        1.44e-15,
+        2.24e-15
+      ],
+      "rhf": 4.595506535923715e-12,
+      "iterations": [
+        9,
+        10
+      ],
+      "residuals": [
+        9.147568749092611e-11,
+        6.410991659680748e-11
+      ]
+    },
+    "NH3-1": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 7.39e-11,
+      "ci": [
+        2.78e-12,
+        2.74e-13
+      ],
+      "rhf": 3.1643250930285675e-12,
+      "iterations": [
+        7,
+        8
+      ],
+      "residuals": [
+        5.45294759873731e-12,
+        5.3404513763004425e-12
+      ]
+    },
+    "NH3-2": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 4.99e-11,
+      "ci": [
+        2.73e-15,
+        3.78e-15
+      ],
+      "rhf": 2.0944464237780024e-12,
+      "iterations": [
+        7,
+        7
+      ],
+      "residuals": [
+        4.746343360998752e-12,
+        6.376954504600607e-11
+      ]
+    },
+    "NH3-3": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 9.29e-11,
+      "ci": [
+        1.54e-15,
+        6.31e-15
+      ],
+      "rhf": 5.266811290380044e-12,
+      "iterations": [
+        7,
+        8
+      ],
+      "residuals": [
+        1.1093217099462003e-11,
+        1.0154525051378099e-11
+      ]
+    },
+    "NH3-4": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 8.93e-11,
+      "ci": [
+        1.67e-14,
+        2.58e-14
+      ],
+      "rhf": 1.984405109520436e-12,
+      "iterations": [
+        7,
+        8
+      ],
+      "residuals": [
+        2.603557626757706e-11,
+        1.722051310974627e-11
+      ]
+    },
+    "NH3-5": {
+      "RHF": {
+        "states": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 0,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "CAS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "XMS": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "orbital": 9.92e-11,
+      "ci": [
+        1.48e-15,
+        3.07e-15
+      ],
+      "rhf": 2.372940146459909e-12,
+      "iterations": [
+        7,
+        8
+      ],
+      "residuals": [
+        3.988466279619376e-11,
+        1.70863645155673e-11
+      ]
+    }
+  },
+  "expanded": {
+    "H6-1": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.0658141036401503e-13
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 7.549516567451064e-14
+        }
+      },
+      "orbital_gradient_norm_Eh": 6.310389992197822e-10
+    },
+    "H6-2": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 6.483702463810914e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.6645352591003757e-15
+        }
+      },
+      "orbital_gradient_norm_Eh": 5.238546351072449e-10
+    },
+    "H6-3": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.0302869668521453e-13
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.263256414560601e-14
+        }
+      },
+      "orbital_gradient_norm_Eh": 5.044686365037245e-10
+    },
+    "H6-4": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.529709940470639e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.240252676230739e-14
+        }
+      },
+      "orbital_gradient_norm_Eh": 5.103787386070263e-10
+    },
+    "H6-5": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.684341886080802e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.796163466380676e-14
+        }
+      },
+      "orbital_gradient_norm_Eh": 5.738064160779087e-10
+    },
+    "NH3-1": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.5792701308091637e-12
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.9184653865522705e-13
+        }
+      },
+      "orbital_gradient_norm_Eh": 2.6055068299386026e-10
+    },
+    "NH3-2": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-12
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.2789769243681803e-13
+        }
+      },
+      "orbital_gradient_norm_Eh": 3.250092969183256e-10
+    },
+    "NH3-3": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.4868995751603507e-13
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.4921397450962104e-13
+        }
+      },
+      "orbital_gradient_norm_Eh": 3.431685522539918e-10
+    },
+    "NH3-4": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 7.815970093361102e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.973799150320701e-14
+        }
+      },
+      "orbital_gradient_norm_Eh": 3.48958268495313e-10
+    },
+    "NH3-5": {
+      "energy": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.8474111129762605e-13
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.2026824808563106e-13
+        }
+      },
+      "orbital_gradient_norm_Eh": 2.3202574604459288e-10
+    }
+  }
+}

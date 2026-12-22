@@ -1,0 +1,297 @@
+[
+  {
+    "model": "43",
+    "point": {
+      "theta_deg": 83.82195070504,
+      "twist_deg": 0.0,
+      "overlap": [
+        0.9866737580383553,
+        0.9139640301881583
+      ],
+      "diagnostics": {
+        "macro": 4,
+        "orbital_residual": 1.19e-11,
+        "fci_residuals": [
+          3.64e-15,
+          2.42e-15,
+          1.49e-15
+        ],
+        "xms": {
+          "iterations": [
+            7,
+            7,
+            8
+          ],
+          "residuals": [
+            1.2970265448533255e-11,
+            6.279580879458415e-11,
+            8.378229933288199e-12
+          ]
+        },
+        "xms_s": 0.045392237,
+        "dyall": {
+          "timings": {
+            "lift_s": 0.11085803667083383,
+            "indexing_s": 26.35777181107551,
+            "action_s": 3.5765938158147037,
+            "second_s": 0.5822122190147638,
+            "total_s": 30.63349808892235
+          },
+          "external": 973629,
+          "residual": 2.7909655790192227e-15,
+          "peak_RSS_MiB": 8395.5859375
+        }
+      },
+      "energies_Eh": {
+        "casscf": [
+          -77.85319165644502,
+          -77.84411564747093,
+          -77.65978280944624
+        ],
+        "xms": [
+          -78.16507681996606,
+          -78.15334413607906,
+          -77.96208121814952
+        ],
+        "second": [
+          -78.14865827255356,
+          -78.14608224358493,
+          -77.94195882096915
+        ],
+        "cubic": [
+          -78.16393292464547,
+          -78.16393292461892,
+          -77.96651889453123
+        ]
+      },
+      "tests": {
+        "mos": 48,
+        "max_integral_symmetry_error_Eh": 6.344023595912999e-13,
+        "max_cas_spectrum_error_Eh": 3.197442310920451e-12,
+        "next_singlet_gap_Eh": 0.16160426233101077,
+        "cas_singlets_Eh": [
+          -77.85319165644196,
+          -77.84411564746775,
+          -77.65978280944304,
+          -77.49817854711203,
+          -77.46104579079449,
+          -77.35069772344474
+        ]
+      },
+      "reference_export_overlap_xms_s": 1.6481423270888627,
+      "integrated_Eh": [
+        -78.16507681996606,
+        -78.15334413607906,
+        -77.96208121814952
+      ],
+      "gaps_Eh": {
+        "casscf": 0.00907600897409111,
+        "xms": 0.011732683887004214,
+        "second": 0.0025760289686331816,
+        "cubic": 2.6545876607997343e-11
+      }
+    },
+    "checks": {
+      "casscf": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "xms": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "second": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "cubic": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.263256414560601e-14
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.263256414560601e-14
+        }
+      }
+    }
+  },
+  {
+    "model": "22",
+    "point": {
+      "theta_deg": 76.82639816357,
+      "twist_deg": 0.0,
+      "overlap": [
+        0.9689701458788622,
+        0.8426831331678726
+      ],
+      "diagnostics": {
+        "macro": 5,
+        "orbital_residual": 2.57e-12,
+        "fci_residuals": [
+          3.55e-16,
+          5.62e-17,
+          5.72e-17
+        ],
+        "xms": {
+          "iterations": [
+            7,
+            7,
+            7
+          ],
+          "residuals": [
+            1.204048385057983e-11,
+            4.12214962494729e-11,
+            3.026207605614777e-11
+          ]
+        },
+        "xms_s": 0.038156387,
+        "dyall": {
+          "timings": {
+            "lift_s": 0.08602093998342752,
+            "indexing_s": 12.34465752216056,
+            "action_s": 1.732364155817777,
+            "second_s": 0.2024542549625039,
+            "total_s": 14.368449307978153
+          },
+          "external": 501344,
+          "residual": 2.2416568249792267e-16,
+          "peak_RSS_MiB": 4551.45703125
+        }
+      },
+      "energies_Eh": {
+        "casscf": [
+          -77.85200281614259,
+          -77.83040637149409,
+          -77.62744328354455
+        ],
+        "xms": [
+          -78.17049857264799,
+          -78.1704985726201,
+          -77.97688451164073
+        ],
+        "second": [
+          -78.15786045684595,
+          -78.15116843230173,
+          -77.96157705191713
+        ],
+        "cubic": [
+          -78.17775188401454,
+          -78.16253353334247,
+          -77.97357556635396
+        ]
+      },
+      "tests": {
+        "mos": 48,
+        "max_integral_symmetry_error_Eh": 6.387984508752156e-13,
+        "max_cas_spectrum_error_Eh": 8.100187187665142e-13,
+        "transform_s": 0.057703137,
+        "next_singlet_gap_Eh": null
+      },
+      "reference_export_overlap_xms_s": 1.6826658500358462,
+      "integrated_Eh": [
+        -78.17049857264799,
+        -78.1704985726201,
+        -77.97688451164073
+      ],
+      "gaps_Eh": {
+        "casscf": 0.02159644464849464,
+        "xms": 2.788169695122633e-11,
+        "second": 0.006692024544221908,
+        "cubic": 0.015218350672071779
+      }
+    },
+    "checks": {
+      "casscf": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "xms": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "second": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      },
+      "cubic": {
+        "states": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        },
+        "gaps": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 0.0
+        }
+      }
+    }
+  }
+]

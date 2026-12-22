@@ -1,0 +1,10 @@
+threads=1
+MO_RESULT archive=lih/ref first_s=0.0024684749999999999 warm_median_s=0.00082112899999999998 samples=5
+MO_RESULT archive=water/ref first_s=0.0047392470000000003 warm_median_s=0.0027521960000000002 samples=5
+MO_RESULT archive=h2co/ref first_s=0.028974346000000002 warm_median_s=0.022021266000000001 samples=5
+MO_RESULT archive=h2co8/ref first_s=0.027363703 warm_median_s=0.022006852 samples=5
+threads=4
+MO_RESULT archive=lih/ref first_s=0.0020456670000000001 warm_median_s=0.00056015299999999997 samples=5
+MO_RESULT archive=water/ref first_s=0.0039133980000000002 warm_median_s=0.001580314 samples=5
+MO_RESULT archive=h2co/ref first_s=0.01355553 warm_median_s=0.0079293030000000004 samples=5
+MO_RESULT archive=h2co8/ref first_s=0.013472858000000001 warm_median_s=0.007950894 samples=5

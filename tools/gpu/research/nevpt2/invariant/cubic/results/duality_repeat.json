@@ -1,0 +1,247 @@
+{
+  "environment": {
+    "python": "3.11.7",
+    "numpy": "1.26.4",
+    "scipy": "1.11.4",
+    "pyscf": "2.15.1",
+    "threads": {
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1"
+    }
+  },
+  "total": {
+    "gradients": {
+      "checked": 38,
+      "failed": 0,
+      "abs_fallback": 5,
+      "max_error": 3.492647878719655e-14,
+      "max_fraction": 0.034926478787196555
+    },
+    "numerator": {
+      "checked": 28,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_error": 9.249562395858157e-15,
+      "max_fraction": 0.009249562395858156
+    },
+    "nac": {
+      "checked": 28,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_error": 4.186269093265506e-13,
+      "max_fraction": 0.4186269093265506
+    },
+    "degenerate_block": {
+      "checked": 9,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_error": 6.7711126140652385e-16,
+      "max_fraction": 0.0006771112614065239
+    }
+  },
+  "cases": [
+    {
+      "name": "lih",
+      "order": 0,
+      "s": 1.7,
+      "generator": {
+        "error": 0.0,
+        "scale": 0.09272954306654252,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "checks": {
+        "gradients": {
+          "checked": 4,
+          "failed": 0,
+          "abs_fallback": 1,
+          "max_error": 3.8359072862537147e-16,
+          "max_fraction": 0.00038359072862537147
+        },
+        "numerator": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 8.673617379884035e-17,
+          "max_fraction": 8.673617379884035e-05
+        },
+        "nac": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 7.216449660063518e-16,
+          "max_fraction": 0.0007216449660063518
+        }
+      },
+      "max_forward_residual": 9.158790648653617e-16,
+      "max_z_residual": 2.0772413566504513e-17
+    },
+    {
+      "name": "df_lih",
+      "order": "balanced",
+      "s": 100.0,
+      "generator": {
+        "error": 0.0,
+        "scale": 0.18168322064682002,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "checks": {
+        "gradients": {
+          "checked": 4,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 4.915772650049277e-16,
+          "max_fraction": 0.0004915772650049277
+        },
+        "numerator": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 1.491862189340054e-16,
+          "max_fraction": 0.0001491862189340054
+        },
+        "nac": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 1.1657341758564144e-15,
+          "max_fraction": 0.0011657341758564144
+        }
+      },
+      "max_forward_residual": 1.8021708636164923e-15,
+      "max_z_residual": 8.115214332525914e-18
+    },
+    {
+      "name": "water",
+      "order": "balanced",
+      "s": 100.0,
+      "generator": {
+        "error": 0.0,
+        "scale": 0.25839490305755475,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "checks": {
+        "gradients": {
+          "checked": 6,
+          "failed": 0,
+          "abs_fallback": 1,
+          "max_error": 1.544116662009308e-14,
+          "max_fraction": 0.01544116662009308
+        },
+        "numerator": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 1.2422095494578108e-15,
+          "max_fraction": 0.0012422095494578108
+        },
+        "nac": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 3.955641012450463e-15,
+          "max_fraction": 0.003955641012450463
+        }
+      },
+      "max_forward_residual": 6.595910971970457e-14,
+      "max_z_residual": 3.490084622927256e-16
+    },
+    {
+      "name": "water",
+      "order": 1,
+      "s": 1.7,
+      "generator": {
+        "error": 0.0,
+        "scale": 0.243563613018576,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "checks": {
+        "gradients": {
+          "checked": 6,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 4.4473180973126296e-15,
+          "max_fraction": 0.00444731809731263
+        },
+        "numerator": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 9.249562395858157e-15,
+          "max_fraction": 0.009249562395858156
+        },
+        "nac": {
+          "checked": 3,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 2.947647490724672e-14,
+          "max_fraction": 0.02947647490724672
+        }
+      },
+      "max_forward_residual": 6.595910971970457e-14,
+      "max_z_residual": 3.141082634467017e-16
+    },
+    {
+      "name": "h3",
+      "order": "balanced",
+      "s": 100.0,
+      "generator": {
+        "error": 0.0,
+        "scale": 0.11259701733026285,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "checks": {
+        "degenerate_block": {
+          "checked": 9,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 6.7711126140652385e-16,
+          "max_fraction": 0.0006771112614065239
+        }
+      },
+      "max_forward_residual": 2.556584586663266e-16,
+      "max_z_residual": 3.5760855897007395e-18
+    },
+    {
+      "name": "ethylene",
+      "order": "balanced",
+      "s": 100.0,
+      "generator": {
+        "error": 5.933709694728978e-17,
+        "scale": 0.6096802401736884,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "checks": {
+        "gradients": {
+          "checked": 18,
+          "failed": 0,
+          "abs_fallback": 3,
+          "max_error": 3.492647878719655e-14,
+          "max_fraction": 0.034926478787196555
+        },
+        "numerator": {
+          "checked": 18,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 7.77984530122641e-15,
+          "max_fraction": 0.00777984530122641
+        },
+        "nac": {
+          "checked": 18,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_error": 4.186269093265506e-13,
+          "max_fraction": 0.4186269093265506
+        }
+      },
+      "max_forward_residual": 5.524200611878028e-14,
+      "max_z_residual": 1.0468477445805182e-16
+    }
+  ]
+}

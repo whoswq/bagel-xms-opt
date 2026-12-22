@@ -1,0 +1,1011 @@
+{
+  "casscf": {
+    "title": "casscf",
+    "nclosed": 7,
+    "nact": 2,
+    "nstate": 3,
+    "nspin": 0,
+    "charge": 0,
+    "thresh": 1e-10,
+    "thresh_fci": 1e-11,
+    "maxiter": 200,
+    "maxiter_fci": 100,
+    "active": [
+      8,
+      9
+    ]
+  },
+  "smith": {
+    "title": "smith",
+    "method": "caspt2",
+    "ms": true,
+    "xms": true,
+    "sssr": true,
+    "shift": 0.2,
+    "shift_imag": true,
+    "frozen": false,
+    "thresh": 1e-10,
+    "maxtile": 24,
+    "maxiter": 200,
+    "smith_opt": {
+      "enabled": true,
+      "auto_codegen": 2,
+      "caspt2_iter_profile": true
+    }
+  },
+  "numpy": "1.26.4",
+  "pyscf": "2.15.1",
+  "points": [
+    {
+      "angle_deg": 0,
+      "energies_Eh": {
+        "casscf": [
+          -77.11636163855262,
+          -76.59650970852891,
+          -76.40741711687012
+        ],
+        "xms": [
+          -77.20726794252012,
+          -76.75276881245915,
+          -76.55820145930615
+        ],
+        "balanced": [
+          -77.20740476058135,
+          -76.75105724462452,
+          -76.55401352028943
+        ],
+        "cubic": [
+          -77.22623427432099,
+          -76.76943249853218,
+          -76.58037373725243
+        ],
+        "full": [
+          -77.2074047605818,
+          -76.75105724462885,
+          -76.55401352029102
+        ],
+        "full_cubic": [
+          -77.22623427432183,
+          -76.76943249853744,
+          -76.58037373725558
+        ]
+      },
+      "diagnostics": {
+        "rhf_Eh": -77.07221715238836,
+        "rhf_residual": 4.658723178739653e-12,
+        "rhf_iterations": 10,
+        "macro": 2,
+        "orbital_residual": 7.84e-12,
+        "fci_residuals": [
+          1.15e-16,
+          2.47e-16,
+          9.25e-17
+        ],
+        "xms": {
+          "iterations": [
+            1,
+            1,
+            1
+          ],
+          "residuals": [
+            1.137976977564494e-13,
+            1.129250815505765e-13,
+            1.137977939024105e-13
+          ]
+        },
+        "integrated_xms": {
+          "iterations": [
+            1,
+            1,
+            1
+          ],
+          "residuals": [
+            1.2191893407356652e-13,
+            1.210927766730844e-13,
+            1.2191937896977826e-13
+          ]
+        },
+        "balanced": {
+          "cas_residual_Eh": 3.96840281235484e-16,
+          "damped_fraction": 7.692716753465918e-14,
+          "pt2_check_fallback": {
+            "2h0p": "ill-conditioned moment projection"
+          }
+        },
+        "full": {
+          "cas_residual_Eh": 3.96840281235484e-16,
+          "damped_fraction": 2.159270302692272e-17,
+          "pt2_check_fallback": {}
+        }
+      },
+      "tests": {
+        "mos": 14,
+        "max_integral_symmetry_error_Eh": 3.290073917473359e-14,
+        "max_cas_spectrum_error_Eh": 7.716494110354688e-12,
+        "next_singlet_gap_Eh": null,
+        "molden_orthogonality": 1.4366219543722785e-14,
+        "molden_hcore_Eh": 5.922757651050216e-13,
+        "pi_principal_weights": [
+          0.9999999999999998,
+          0.9999999999999991
+        ],
+        "sa_fock_gaps_Eh": [
+          0.3099678630384569,
+          0.3099678630384568
+        ],
+        "integrated_xms_Eh": [
+          -77.20726794252401,
+          -76.75276881246307,
+          -76.55820145931015
+        ],
+        "integrated_vs_archive_xms_error_Eh": 4.007461029686965e-12,
+        "integrated_vs_archive_pass": true,
+        "balanced_pt2_error_Eh": 4.263256414560601e-14,
+        "full_pt2_error_Eh": 2.842170943040401e-14
+      }
+    },
+    {
+      "angle_deg": 15,
+      "energies_Eh": {
+        "casscf": [
+          -77.09974656154579,
+          -76.62727386563868,
+          -76.43822413766043
+        ],
+        "xms": [
+          -77.20567579116664,
+          -76.78148807778977,
+          -76.6031740482372
+        ],
+        "balanced": [
+          -77.20149809124739,
+          -76.77956472431966,
+          -76.59380557303973
+        ],
+        "cubic": [
+          -77.22043643666852,
+          -76.79884727731721,
+          -76.63118966950401
+        ],
+        "full": [
+          -77.20149809126504,
+          -76.77956472533252,
+          -76.59380557309063
+        ],
+        "full_cubic": [
+          -77.22043644061209,
+          -76.79884712219682,
+          -76.63118965270431
+        ]
+      },
+      "diagnostics": {
+        "rhf_Eh": -77.06600910910211,
+        "rhf_residual": 5.106832913206026e-12,
+        "rhf_iterations": 11,
+        "macro": 4,
+        "orbital_residual": 2.83e-12,
+        "fci_residuals": [
+          1.21e-16,
+          4.64e-16,
+          2.72e-16
+        ],
+        "xms": {
+          "iterations": [
+            5,
+            6,
+            6
+          ],
+          "residuals": [
+            9.056820737160742e-11,
+            1.0794653404768099e-11,
+            3.835667074889794e-11
+          ]
+        },
+        "integrated_xms": {
+          "iterations": [
+            5,
+            6,
+            6
+          ],
+          "residuals": [
+            9.056820796986714e-11,
+            1.0794652721704253e-11,
+            3.835667146751755e-11
+          ]
+        },
+        "balanced": {
+          "cas_residual_Eh": 4.471854852613408e-16,
+          "damped_fraction": 2.467592003694941e-06,
+          "pt2_check_fallback": {
+            "1h1p": "ill-conditioned moment projection",
+            "1h2p": "ill-conditioned moment projection",
+            "2h0p": "ill-conditioned moment projection",
+            "2h1p": "ill-conditioned moment projection"
+          }
+        },
+        "full": {
+          "cas_residual_Eh": 4.471854852613408e-16,
+          "damped_fraction": 2.467591341284613e-06,
+          "pt2_check_fallback": {}
+        }
+      },
+      "tests": {
+        "mos": 14,
+        "max_integral_symmetry_error_Eh": 3.540299832074282e-14,
+        "max_cas_spectrum_error_Eh": 1.1368683772161603e-11,
+        "next_singlet_gap_Eh": null,
+        "molden_orthogonality": 2.145516712829957e-14,
+        "molden_hcore_Eh": 5.887836790775512e-13,
+        "pi_principal_weights": [
+          0.9729903911625092,
+          0.8937688835981841
+        ],
+        "previous": {
+          "active_singular_values": [
+            0.9816529144134581,
+            0.9130632525232499
+          ],
+          "absolute_cas_overlap": [
+            [
+              0.9589840878740887,
+              6.200887158360721e-14,
+              0.025397408060046395
+            ],
+            [
+              3.3531095454140065e-13,
+              0.8713501160952585,
+              1.9992286004786187e-12
+            ],
+            [
+              0.062008877105122456,
+              2.7552786594617797e-12,
+              0.7933665419423506
+            ]
+          ],
+          "cas_singular_values": [
+            0.9700001575736965,
+            0.8713501160952581,
+            0.7827328881248519
+          ]
+        },
+        "sa_fock_gaps_Eh": [
+          0.2956832736733545,
+          0.2956832736733543
+        ],
+        "integrated_xms_Eh": [
+          -77.20567579116663,
+          -76.7814880777898,
+          -76.60317404823714
+        ],
+        "integrated_vs_archive_xms_error_Eh": 8.526512829121202e-14,
+        "integrated_vs_archive_pass": true,
+        "balanced_pt2_error_Eh": 7.105427357601002e-14,
+        "full_pt2_error_Eh": 5.684341886080802e-14
+      }
+    },
+    {
+      "angle_deg": 30,
+      "energies_Eh": {
+        "casscf": [
+          -77.07655619642729,
+          -76.66729086765642,
+          -76.5052884185287
+        ],
+        "xms": [
+          -77.19217721632666,
+          -76.81813832806705,
+          -76.67556479776533
+        ],
+        "balanced": [
+          -77.18549918541778,
+          -76.81505409530914,
+          -76.66149911524163
+        ],
+        "cubic": [
+          -77.20468382260735,
+          -76.83324467187502,
+          -76.6975121640288
+        ],
+        "full": [
+          -77.18549918546105,
+          -76.81505409619041,
+          -76.66149911532833
+        ],
+        "full_cubic": [
+          -77.20468383689133,
+          -76.83324452571051,
+          -76.69751215037964
+        ]
+      },
+      "diagnostics": {
+        "rhf_Eh": -77.0474366262041,
+        "rhf_residual": 8.415921934204353e-12,
+        "rhf_iterations": 11,
+        "macro": 4,
+        "orbital_residual": 4.37e-12,
+        "fci_residuals": [
+          5.61e-17,
+          2.78e-16,
+          5.56e-17
+        ],
+        "xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            4.012661420688261e-12,
+            3.141812717661122e-11,
+            5.985891474751728e-11
+          ]
+        },
+        "integrated_xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            4.012662049111231e-12,
+            3.141812799485777e-11,
+            5.985891511155996e-11
+          ]
+        },
+        "balanced": {
+          "cas_residual_Eh": 4.2099394625261896e-16,
+          "damped_fraction": 9.006777860775626e-08,
+          "pt2_check_fallback": {
+            "1h2p": "ill-conditioned moment projection",
+            "2h0p": "ill-conditioned moment projection",
+            "2h1p": "ill-conditioned moment projection"
+          }
+        },
+        "full": {
+          "cas_residual_Eh": 4.2099394625261896e-16,
+          "damped_fraction": 9.006760484772352e-08,
+          "pt2_check_fallback": {}
+        }
+      },
+      "tests": {
+        "mos": 14,
+        "max_integral_symmetry_error_Eh": 2.4582332837254058e-14,
+        "max_cas_spectrum_error_Eh": 3.282707439211663e-12,
+        "next_singlet_gap_Eh": null,
+        "molden_orthogonality": 2.1847558478063568e-14,
+        "molden_hcore_Eh": 5.880165617394394e-13,
+        "pi_principal_weights": [
+          0.9276991017803344,
+          0.8249477103892974
+        ],
+        "previous": {
+          "active_singular_values": [
+            0.9881904708260859,
+            0.9813000480548033
+          ],
+          "absolute_cas_overlap": [
+            [
+              0.9644863720303889,
+              5.170725803513473e-13,
+              0.012285396638049062
+            ],
+            [
+              4.010077064295516e-13,
+              0.9442179815215522,
+              1.354078270437321e-12
+            ],
+            [
+              0.007889989292628852,
+              1.939834528879676e-13,
+              0.9244760259282042
+            ]
+          ],
+          "cas_singular_values": [
+            0.9668884093765439,
+            0.9442179815215521,
+            0.9220791023893967
+          ]
+        },
+        "sa_fock_gaps_Eh": [
+          0.25474329510020327,
+          0.25474329510020327
+        ],
+        "integrated_xms_Eh": [
+          -77.19217721632663,
+          -76.81813832806709,
+          -76.67556479776526
+        ],
+        "integrated_vs_archive_xms_error_Eh": 1.1368683772161603e-13,
+        "integrated_vs_archive_pass": true,
+        "balanced_pt2_error_Eh": 2.842170943040401e-14,
+        "full_pt2_error_Eh": 2.842170943040401e-14
+      }
+    },
+    {
+      "angle_deg": 45,
+      "energies_Eh": {
+        "casscf": [
+          -77.04725024581806,
+          -76.70163717735424,
+          -76.58370490470541
+        ],
+        "xms": [
+          -77.16782447210258,
+          -76.8493340254498,
+          -76.75076932420586
+        ],
+        "balanced": [
+          -77.15990930561803,
+          -76.8455318908816,
+          -76.73665804093918
+        ],
+        "cubic": [
+          -77.17962637100406,
+          -76.86251118251639,
+          -76.76769279104323
+        ],
+        "full": [
+          -77.15990930569153,
+          -76.84553189135929,
+          -76.73665804106301
+        ],
+        "full_cubic": [
+          -77.17962640498068,
+          -76.86251113115608,
+          -76.76769281155134
+        ]
+      },
+      "diagnostics": {
+        "rhf_Eh": -77.01667129094386,
+        "rhf_residual": 2.530991343796677e-12,
+        "rhf_iterations": 12,
+        "macro": 4,
+        "orbital_residual": 1.37e-12,
+        "fci_residuals": [
+          4.2e-17,
+          3.73e-16,
+          1.6e-16
+        ],
+        "xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            4.053519970979453e-12,
+            2.115452759444307e-11,
+            3.163065169415177e-11
+          ]
+        },
+        "integrated_xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            4.053520622492742e-12,
+            2.1154528796306215e-11,
+            3.163065232213016e-11
+          ]
+        },
+        "balanced": {
+          "cas_residual_Eh": 4.718739628400384e-16,
+          "damped_fraction": 3.395476509314886e-10,
+          "pt2_check_fallback": {
+            "1h2p": "ill-conditioned moment projection",
+            "2h0p": "ill-conditioned moment projection",
+            "2h1p": "Matrix is not positive definite"
+          }
+        },
+        "full": {
+          "cas_residual_Eh": 4.718739628400384e-16,
+          "damped_fraction": 3.3953494132258983e-10,
+          "pt2_check_fallback": {}
+        }
+      },
+      "tests": {
+        "mos": 14,
+        "max_integral_symmetry_error_Eh": 3.1758404061116026e-14,
+        "max_cas_spectrum_error_Eh": 4.789058039023075e-12,
+        "next_singlet_gap_Eh": null,
+        "molden_orthogonality": 2.274723126442379e-14,
+        "molden_hcore_Eh": 5.886624422506182e-13,
+        "pi_principal_weights": [
+          0.8868472053400538,
+          0.7967048408651177
+        ],
+        "previous": {
+          "active_singular_values": [
+            0.9921231380673935,
+            0.9904189728350484
+          ],
+          "absolute_cas_overlap": [
+            [
+              0.9645518094897849,
+              2.2855498186675156e-12,
+              0.03590169797339407
+            ],
+            [
+              2.2609608138021484e-12,
+              0.9575884032981651,
+              5.058510266961882e-12
+            ],
+            [
+              0.02770730305189595,
+              4.809941855258399e-12,
+              0.9496439713174415
+            ]
+          ],
+          "cas_singular_values": [
+            0.9661319377025899,
+            0.957588403298165,
+            0.9491204196309345
+          ]
+        },
+        "sa_fock_gaps_Eh": [
+          0.19929122309456995,
+          0.19929122309456995
+        ],
+        "integrated_xms_Eh": [
+          -77.16782447210257,
+          -76.84933402544978,
+          -76.75076932420586
+        ],
+        "integrated_vs_archive_xms_error_Eh": 2.842170943040401e-14,
+        "integrated_vs_archive_pass": true,
+        "balanced_pt2_error_Eh": 5.684341886080802e-14,
+        "full_pt2_error_Eh": 5.684341886080802e-14
+      }
+    },
+    {
+      "angle_deg": 60,
+      "energies_Eh": {
+        "casscf": [
+          -77.01226761513824,
+          -76.72750994144467,
+          -76.65951922159013
+        ],
+        "xms": [
+          -77.13568830503434,
+          -76.87289200688043,
+          -76.82177532289599
+        ],
+        "balanced": [
+          -77.12679620966988,
+          -76.86873642854589,
+          -76.8093987763934
+        ],
+        "cubic": [
+          -77.14744152066909,
+          -76.88486114805251,
+          -76.83632898939395
+        ],
+        "full": [
+          -77.12679620977225,
+          -76.86873642882924,
+          -76.80939877655958
+        ],
+        "full_cubic": [
+          -77.14744157333867,
+          -76.8848611657113,
+          -76.8363290528733
+        ]
+      },
+      "diagnostics": {
+        "rhf_Eh": -76.97405062973931,
+        "rhf_residual": 2.5092264379701457e-12,
+        "rhf_iterations": 12,
+        "macro": 3,
+        "orbital_residual": 2.42e-11,
+        "fci_residuals": [
+          8.79e-17,
+          1.89e-16,
+          1.91e-16
+        ],
+        "xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            3.7011210880275454e-12,
+            1.271251764662415e-11,
+            1.4467125120349405e-11
+          ]
+        },
+        "integrated_xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            3.701121258654168e-12,
+            1.2712516476849439e-11,
+            1.4467124770754394e-11
+          ]
+        },
+        "balanced": {
+          "cas_residual_Eh": 4.0823944558135366e-16,
+          "damped_fraction": 2.986095949769784e-13,
+          "pt2_check_fallback": {
+            "1h2p": "ill-conditioned moment projection",
+            "2h0p": "ill-conditioned moment projection",
+            "2h1p": "Matrix is not positive definite"
+          }
+        },
+        "full": {
+          "cas_residual_Eh": 4.0823944558135366e-16,
+          "damped_fraction": 2.9836885241631343e-13,
+          "pt2_check_fallback": {}
+        }
+      },
+      "tests": {
+        "mos": 14,
+        "max_integral_symmetry_error_Eh": 2.748709296979246e-14,
+        "max_cas_spectrum_error_Eh": 8.526512829121202e-12,
+        "next_singlet_gap_Eh": null,
+        "molden_orthogonality": 1.6997543559357855e-14,
+        "molden_hcore_Eh": 5.858770169927613e-13,
+        "pi_principal_weights": [
+          0.8533525604145566,
+          0.7885804777099179
+        ],
+        "previous": {
+          "active_singular_values": [
+            0.993613786585371,
+            0.9927431885233652
+          ],
+          "absolute_cas_overlap": [
+            [
+              0.9622573393295953,
+              4.3240901922434013e-13,
+              0.07576108074575236
+            ],
+            [
+              1.0375402484760788e-12,
+              0.9618094276108103,
+              7.309531237860618e-12
+            ],
+            [
+              0.07119532601984271,
+              7.422152401566125e-12,
+              0.9557563269285838
+            ]
+          ],
+          "cas_singular_values": [
+            0.9657896968938274,
+            0.9618094276108103,
+            0.9578455620475858
+          ]
+        },
+        "sa_fock_gaps_Eh": [
+          0.1361684362861922,
+          0.13616843628619224
+        ],
+        "integrated_xms_Eh": [
+          -77.13568830503435,
+          -76.87289200688039,
+          -76.821775322896
+        ],
+        "integrated_vs_archive_xms_error_Eh": 5.684341886080802e-14,
+        "integrated_vs_archive_pass": true,
+        "balanced_pt2_error_Eh": 0.0,
+        "full_pt2_error_Eh": 2.842170943040401e-14
+      }
+    },
+    {
+      "angle_deg": 75,
+      "energies_Eh": {
+        "casscf": [
+          -76.97792907008831,
+          -76.74348591770745,
+          -76.72019606879735
+        ],
+        "xms": [
+          -77.10249595925946,
+          -76.88749300818176,
+          -76.87943015705997
+        ],
+        "balanced": [
+          -77.09256339008662,
+          -76.88317804061339,
+          -76.86887067649458
+        ],
+        "cubic": [
+          -77.11450509127901,
+          -76.8988084552727,
+          -76.89274904972355
+        ],
+        "full": [
+          -77.09256339020898,
+          -76.88317804085074,
+          -76.86887067671519
+        ],
+        "full_cubic": [
+          -77.11450516439467,
+          -76.89880851874979,
+          -76.89274913839233
+        ]
+      },
+      "diagnostics": {
+        "rhf_Eh": -76.92014977007798,
+        "rhf_residual": 1.6333945141673428e-12,
+        "rhf_iterations": 12,
+        "macro": 3,
+        "orbital_residual": 8.71e-12,
+        "fci_residuals": [
+          2.11e-16,
+          1.62e-16,
+          7.88e-17
+        ],
+        "xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            3.785790195055372e-12,
+            7.744141596302202e-12,
+            7.41413997476315e-12
+          ]
+        },
+        "integrated_xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            3.785788959612937e-12,
+            7.744140603861728e-12,
+            7.414140101862498e-12
+          ]
+        },
+        "balanced": {
+          "cas_residual_Eh": 3.6002095113654283e-16,
+          "damped_fraction": 2.396075335832256e-16,
+          "pt2_check_fallback": {
+            "1h2p": "ill-conditioned moment projection",
+            "2h0p": "ill-conditioned moment projection",
+            "2h1p": "Matrix is not positive definite"
+          }
+        },
+        "full": {
+          "cas_residual_Eh": 3.6002095113654283e-16,
+          "damped_fraction": 2.3824923842823184e-16,
+          "pt2_check_fallback": {}
+        }
+      },
+      "tests": {
+        "mos": 14,
+        "max_integral_symmetry_error_Eh": 2.869176000907273e-14,
+        "max_cas_spectrum_error_Eh": 8.15703060652595e-12,
+        "next_singlet_gap_Eh": null,
+        "molden_orthogonality": 2.0452556061814258e-14,
+        "molden_hcore_Eh": 5.791542008045248e-13,
+        "pi_principal_weights": [
+          0.8264613478029788,
+          0.7928277646880562
+        ],
+        "previous": {
+          "active_singular_values": [
+            0.9940829356361519,
+            0.9936232772906445
+          ],
+          "absolute_cas_overlap": [
+            [
+              0.9526117217617804,
+              1.0899734288332063e-12,
+              0.15358313290298592
+            ],
+            [
+              1.2774976728122088e-11,
+              0.9634528385296773,
+              7.835550182987317e-11
+            ],
+            [
+              0.15075323482325587,
+              7.722782092349124e-11,
+              0.9501124091750502
+            ]
+          ],
+          "cas_singular_values": [
+            0.9653424701815971,
+            0.9634528385296767,
+            0.9615669057803652
+          ]
+        },
+        "sa_fock_gaps_Eh": [
+          0.06897980627151078,
+          0.06897980627151076
+        ],
+        "integrated_xms_Eh": [
+          -77.10249595925949,
+          -76.88749300818178,
+          -76.87943015705999
+        ],
+        "integrated_vs_archive_xms_error_Eh": 2.842170943040401e-14,
+        "integrated_vs_archive_pass": true,
+        "balanced_pt2_error_Eh": 2.842170943040401e-14,
+        "full_pt2_error_Eh": 0.0
+      }
+    },
+    {
+      "angle_deg": 90,
+      "energies_Eh": {
+        "casscf": [
+          -76.96142617555826,
+          -76.74887960663682,
+          -76.74574843665322
+        ],
+        "xms": [
+          -77.08599892616851,
+          -76.90418094160215,
+          -76.89254455169885
+        ],
+        "balanced": [
+          -77.0752662972612,
+          -76.89480378603007,
+          -76.88807241735607
+        ],
+        "cubic": [
+          -77.09807766437079,
+          -76.91725478233496,
+          -76.90354142060242
+        ],
+        "full": [
+          -77.07526629739823,
+          -76.89480378630574,
+          -76.88807241762822
+        ],
+        "full_cubic": [
+          -77.09807774078999,
+          -76.91725486103273,
+          -76.90354150019303
+        ]
+      },
+      "diagnostics": {
+        "rhf_Eh": -76.79783452830944,
+        "rhf_residual": 5.567665697267111e-12,
+        "rhf_iterations": 22,
+        "macro": 4,
+        "orbital_residual": 2.54e-12,
+        "fci_residuals": [
+          2.78e-16,
+          7.85e-17,
+          2.78e-17
+        ],
+        "xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            2.314282324939831e-12,
+            1.1203790661634499e-11,
+            2.3143089484569275e-12
+          ]
+        },
+        "integrated_xms": {
+          "iterations": [
+            6,
+            6,
+            6
+          ],
+          "residuals": [
+            2.3015480235796445e-12,
+            1.1205076272737698e-11,
+            2.301548185223663e-12
+          ]
+        },
+        "balanced": {
+          "cas_residual_Eh": 3.0058563101166137e-16,
+          "damped_fraction": 1.2804816732530536e-18,
+          "pt2_check_fallback": {
+            "1h2p": "ill-conditioned moment projection",
+            "2h0p": "ill-conditioned moment projection",
+            "2h1p": "Matrix is not positive definite"
+          }
+        },
+        "full": {
+          "cas_residual_Eh": 3.0058563101166137e-16,
+          "damped_fraction": 1.1948229408194256e-18,
+          "pt2_check_fallback": {}
+        }
+      },
+      "tests": {
+        "mos": 14,
+        "max_integral_symmetry_error_Eh": 2.8101332962346897e-14,
+        "max_cas_spectrum_error_Eh": 6.110667527536862e-12,
+        "next_singlet_gap_Eh": null,
+        "molden_orthogonality": 1.7959452156544547e-14,
+        "molden_hcore_Eh": 5.852127456623874e-13,
+        "pi_principal_weights": [
+          0.806028155035941,
+          0.8060281550286458
+        ],
+        "previous": {
+          "active_singular_values": [
+            0.994153824238178,
+            0.9940098960950993
+          ],
+          "absolute_cas_overlap": [
+            [
+              0.9260266457797144,
+              6.079495240562949e-11,
+              0.26921162185791425
+            ],
+            [
+              2.8179718866531978e-11,
+              0.9640603669983223,
+              3.1661995247844743e-10
+            ],
+            [
+              0.2681187981747312,
+              3.102789691844521e-10,
+              0.9257095339712788
+            ]
+          ],
+          "cas_singular_values": [
+            0.9646294864430708,
+            0.9640603669983225,
+            0.9634915833269948
+          ]
+        },
+        "sa_fock_gaps_Eh": [
+          7.803480084334069e-13,
+          7.80341069539503e-13
+        ],
+        "integrated_xms_Eh": [
+          -77.08599956051448,
+          -76.90418084753055,
+          -76.8925440195185
+        ],
+        "integrated_vs_archive_xms_error_Eh": 1.1665263173199492e-06,
+        "integrated_vs_archive_pass": false,
+        "archive_initial_rotation": [
+          [
+            -0.0146748264,
+            0.999784439,
+            -0.0146875805
+          ],
+          [
+            -0.7069550918,
+            -0.020762357,
+            -0.7069536213
+          ],
+          [
+            -0.7071061785,
+            9.0381e-06,
+            0.7071073838
+          ]
+        ],
+        "integrated_initial_rotation": [
+          [
+            -0.0042431211,
+            -0.9999819964,
+            -0.0042429674
+          ],
+          [
+            -0.7070944923,
+            0.0060005707,
+            -0.7070936091
+          ],
+          [
+            -0.7071063391,
+            1.05e-07,
+            0.7071072232
+          ]
+        ],
+        "balanced_pt2_error_Eh": 2.842170943040401e-14,
+        "full_pt2_error_Eh": 5.684341886080802e-14
+      }
+    }
+  ]
+}

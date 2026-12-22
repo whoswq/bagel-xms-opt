@@ -1,0 +1,93 @@
+% Compile with pdflatex, bibtex, pdflatex, pdflatex.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[hmargin=1in,vmargin=0.89in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext}
+\usepackage{amsmath,amsthm,mathtools}
+\usepackage{newtxmath}
+\usepackage{microtype}
+\usepackage{graphicx,booktabs,caption}
+\newcommand{\mEh}{\ensuremath{\mathrm{m}E_{\mathrm h}}}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\definecolor{navy}{HTML}{154260}
+\definecolor{pine}{HTML}{00685D}
+\usepackage[colorlinks=true,citecolor=pine,linkcolor=navy,urlcolor=navy,
+  pdfauthor={},pdftitle={Spin-scalar Krylov contraction for multistate Dyall perturbation theory through third order}]{hyperref}
+\usepackage{bookmark}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\renewcommand{\bibfont}{\fontsize{8.5}{9.7}\selectfont}
+\setlength{\bibsep}{1.8pt plus .4pt}
+\providecommand{\doi}[1]{\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\urlstyle{same}
+\setlength{\emergencystretch}{1.25em}
+\setlength{\parindent}{1.25em}
+\setlength{\abovedisplayskip}{9pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{9pt plus 2pt minus 2pt}
+\allowdisplaybreaks[2]
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\raggedbottom
+\widowpenalty=8000
+\clubpenalty=8000
+\renewcommand{\topfraction}{.9}
+\renewcommand{\bottomfraction}{.55}
+\renewcommand{\textfraction}{.10}
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newcommand{\Eh}{\ensuremath{E_{\mathrm h}}}
+\newcommand{\bohr}{\ensuremath{a_0}}
+\newcommand{\bmA}{\mathbf A}
+\newcommand{\bmB}{\mathbf B}
+\newcommand{\bmC}{\mathbf C}
+\newcommand{\bmD}{\mathbf D}
+\newcommand{\bmH}{\mathbf H}
+\newcommand{\bmI}{\mathbf I}
+\newcommand{\bmK}{\mathbf K}
+\newcommand{\bmQ}{\mathbf Q}
+\newcommand{\bmT}{\mathbf T}
+\newcommand{\bmU}{\mathbf U}
+\newcommand{\bmV}{\mathbf V}
+\newcommand{\bmX}{\mathbf X}
+\newcommand{\bmY}{\mathbf Y}
+\newcommand{\bmZ}{\mathbf Z}
+\newcommand{\bmW}{\mathbf W}
+\newcommand{\eff}{\bmH_{\mathrm{eff}}}
+\newcommand{\act}{\mathrm{act}}
+\newcommand{\Abar}{\overline{\bmA}}
+\newcommand{\Dc}{\bmD_{\mathrm c}}
+\newcommand{\Bc}{\bmB_{\mathrm c}}
+\newcommand{\Tc}{\bmT_{\mathrm c}}
+\newcommand{\Lc}{\mathcal L_{\mathrm c}}
+\newcommand{\Daug}{\bmD_{\mathrm{aug}}}
+\newcommand{\trans}{\mathrm T}
+\DeclareMathOperator{\Tr}{Tr}
+\DeclareMathOperator{\Herm}{Herm}
+\DeclareMathOperator{\diag}{diag}
+\newcommand{\normOp}[1]{\lVert#1\rVert_2}
+
+\input{tables}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries Spin-scalar Krylov contraction for multistate\\[3pt]
+Dyall perturbation theory through third order\par}
+\end{center}
+\input{abstract}
+\input{introduction}
+\input{model}
+\input{contraction}
+\input{cubic}
+\input{separation}
+\input{bounds}
+\input{response}
+\input{evaluation}
+\input{results}
+\input{torsion}
+\input{intersection}
+\input{doublezeta}
+\input{cost}
+\input{conclusion}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\end{document}

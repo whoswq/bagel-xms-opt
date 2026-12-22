@@ -1,0 +1,483 @@
+{
+  "metadata": {
+    "pyscf": "2.15.1",
+    "numpy": "1.26.4",
+    "python": "3.11.7",
+    "cpu_threads": 1,
+    "affinity": [
+      8
+    ],
+    "repeat": 7,
+    "reference": {
+      "lih": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "cc-pvdz",
+            "df_basis": "svp-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "Li",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  1.6
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 1,
+            "nact": 2,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "water": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "cc-pvdz",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "O",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  -0.757,
+                  0.587
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.757,
+                  0.587
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 3,
+            "nact": 4,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100,
+            "active": [
+              3,
+              5,
+              6,
+              7
+            ]
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "h2co": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "cc-pvdz",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "O",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  1.21
+                ]
+              },
+              {
+                "atom": "C",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.936,
+                  -0.584
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  -0.936,
+                  -0.584
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 5,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      }
+    },
+    "smith": {
+      "smith": {
+        "title": "smith",
+        "method": "caspt2",
+        "ms": true,
+        "xms": true,
+        "sssr": true,
+        "shift": 0.2,
+        "shift_imag": true,
+        "frozen": false,
+        "thresh": 1e-10,
+        "maxtile": 24,
+        "maxiter": 200,
+        "smith_opt": {
+          "enabled": true,
+          "auto_codegen": 2,
+          "caspt2_iter_profile": true
+        }
+      }
+    }
+  },
+  "results": [
+    {
+      "case": "lih",
+      "reference": {
+        "rhf_Eh": -7.9836661611459645,
+        "rhf_residual": 3.9943311475484404e-13,
+        "rhf_iterations": 13,
+        "fci_final_residuals": [
+          2.72e-16,
+          9.37e-17
+        ],
+        "nmo": 19,
+        "nclosed": 1,
+        "nact": 2,
+        "nelec": [
+          1,
+          1
+        ],
+        "enuc": 0.99220727000625,
+        "cas_Eh": [
+          -7.97751319479212,
+          -7.8660464430300685
+        ],
+        "cas_check_max_abs_Eh": 1.5987211554602254e-14,
+        "cas_gap_check_abs_Eh": 1.7763568394002505e-15,
+        "integral_symmetry_max_frobenius_Eh": 2.533852675365304e-14
+      },
+      "median_s": {
+        "xms": 0.002933037,
+        "dyall_solver": 0.004438567906618118,
+        "dyall_transform": 0.001111551,
+        "dyall_with_transform": 0.00556772892083621
+      },
+      "dyall_over_xms": 1.898281174371892,
+      "xms": {
+        "energies_Eh": [
+          -8.008163369506958,
+          -7.884252673514296
+        ],
+        "abs_h01_Eh": 0.003771699736168952,
+        "iterations": [
+          5,
+          6
+        ],
+        "residuals": [
+          8.135752571527607e-11,
+          2.764985540797066e-11
+        ],
+        "gap_Eh": 0.12391069599266213,
+        "seconds": [
+          0.002933037,
+          0.002967098,
+          0.002945029,
+          0.002912101,
+          0.002918849,
+          0.003003358,
+          0.002881169
+        ]
+      },
+      "dyall": {
+        "energies_Eh": [
+          -8.004725665704322,
+          -7.879098051218657
+        ],
+        "abs_h01_Eh": 0.004646357192895044,
+        "model_residual": 2.1014254761206485e-16,
+        "s": 100.0,
+        "phase_check_frobenius_Eh": 0.0,
+        "gap_Eh": 0.12562761448566562,
+        "seconds": [
+          0.00447712792083621,
+          0.004379882011562586,
+          0.0045234039425849915,
+          0.004438567906618118,
+          0.004507175646722317,
+          0.004407216794788837,
+          0.004381498787552118
+        ]
+      },
+      "transform_s": [
+        0.001090601,
+        0.001111551,
+        0.001161129,
+        0.001090623,
+        0.001115211,
+        0.001078542,
+        0.002125071
+      ]
+    },
+    {
+      "case": "water",
+      "reference": {
+        "rhf_Eh": -76.02674473733583,
+        "rhf_residual": 6.496150946852694e-12,
+        "rhf_iterations": 15,
+        "fci_final_residuals": [
+          3.99e-12,
+          1.31e-15
+        ],
+        "nmo": 24,
+        "nclosed": 3,
+        "nact": 4,
+        "nelec": [
+          2,
+          2
+        ],
+        "enuc": 9.188258413405288,
+        "cas_Eh": [
+          -76.0403921589861,
+          -75.75457445205394
+        ],
+        "cas_check_max_abs_Eh": 1.5631940186722204e-13,
+        "cas_gap_check_abs_Eh": 8.526512829121202e-14,
+        "integral_symmetry_max_frobenius_Eh": 6.457376993932073e-14
+      },
+      "median_s": {
+        "xms": 0.012889298,
+        "dyall_solver": 0.008672378957271576,
+        "dyall_transform": 0.002683447,
+        "dyall_with_transform": 0.011339279957271575
+      },
+      "dyall_over_xms": 0.8797437965412527,
+      "xms": {
+        "energies_Eh": [
+          -76.23539880157297,
+          -75.93329178240505
+        ],
+        "abs_h01_Eh": 1.7921212501161245e-15,
+        "iterations": [
+          12,
+          14
+        ],
+        "residuals": [
+          9.485967534135598e-11,
+          2.3365636605789027e-11
+        ],
+        "gap_Eh": 0.30210701916792004,
+        "seconds": [
+          0.012980246,
+          0.012950292,
+          0.0125962,
+          0.013888766,
+          0.012675744,
+          0.012546151,
+          0.012889298
+        ]
+      },
+      "dyall": {
+        "energies_Eh": [
+          -76.2327147052664,
+          -75.923117415235
+        ],
+        "abs_h01_Eh": 2.8375648792184533e-17,
+        "model_residual": 2.6078717477695045e-15,
+        "s": 100.0,
+        "phase_check_frobenius_Eh": 0.0,
+        "gap_Eh": 0.30959729003140524,
+        "seconds": [
+          0.008259997703135014,
+          0.008548603858798742,
+          0.00867908401414752,
+          0.008487133774906397,
+          0.008847340941429138,
+          0.008672378957271576,
+          0.008962254971265793
+        ]
+      },
+      "transform_s": [
+        0.002672551,
+        0.002641604,
+        0.002716018,
+        0.002690649,
+        0.002714884,
+        0.002666901,
+        0.002683447
+      ]
+    },
+    {
+      "case": "h2co",
+      "reference": {
+        "rhf_Eh": -113.8756224373698,
+        "rhf_residual": 9.047232511753922e-12,
+        "rhf_iterations": 17,
+        "fci_final_residuals": [
+          9.06e-12,
+          3.41e-12
+        ],
+        "nmo": 38,
+        "nclosed": 5,
+        "nact": 6,
+        "nelec": [
+          3,
+          3
+        ],
+        "enuc": 31.21495367202757,
+        "cas_Eh": [
+          -113.97164576545276,
+          -113.79051606841509
+        ],
+        "cas_check_max_abs_Eh": 2.2737367544323206e-13,
+        "cas_gap_check_abs_Eh": 5.684341886080802e-14,
+        "integral_symmetry_max_frobenius_Eh": 1.5593054195265415e-13
+      },
+      "median_s": {
+        "xms": 0.082625757,
+        "dyall_solver": 0.1301306919194758,
+        "dyall_transform": 0.019503482,
+        "dyall_with_transform": 0.1490497569194758
+      },
+      "dyall_over_xms": 1.8039139649815954,
+      "xms": {
+        "energies_Eh": [
+          -114.19828779201117,
+          -114.04873572148486
+        ],
+        "abs_h01_Eh": 2.4744223047268278e-14,
+        "iterations": [
+          13,
+          13
+        ],
+        "residuals": [
+          3.9715024474270424e-11,
+          4.390861352153336e-11
+        ],
+        "gap_Eh": 0.1495520705263118,
+        "seconds": [
+          0.082587481,
+          0.082625757,
+          0.087857895,
+          0.08383249,
+          0.08261497,
+          0.085031128,
+          0.08130664
+        ]
+      },
+      "dyall": {
+        "energies_Eh": [
+          -114.18745477603413,
+          -114.03176202457492
+        ],
+        "abs_h01_Eh": 6.9158795680232266e-18,
+        "model_residual": 1.0429581253893605e-14,
+        "s": 100.0,
+        "phase_check_frobenius_Eh": 3.0517090195875506e-19,
+        "gap_Eh": 0.15569275145921324,
+        "seconds": [
+          0.1306125051341951,
+          0.12671942124143243,
+          0.130771622993052,
+          0.1301306919194758,
+          0.13119544181972742,
+          0.12684319680556655,
+          0.12796178832650185
+        ]
+      },
+      "transform_s": [
+        0.019744091,
+        0.019732619,
+        0.019503482,
+        0.018919065,
+        0.019966742,
+        0.018990925,
+        0.018792138
+      ]
+    }
+  ]
+}

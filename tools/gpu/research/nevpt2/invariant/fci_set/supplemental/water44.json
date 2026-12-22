@@ -1,0 +1,380 @@
+{
+  "panel": "water44",
+  "points": [
+    {
+      "key": "H2O-1",
+      "species": "H2O",
+      "length_A": 0.85,
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "O",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.85
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.8558425140942473,
+                  -0.22133592358412618
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 3,
+            "nact": 4,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "reference": "reference: EXCEPTION"
+      },
+      "failure_diagnostics": [
+        "ERROR: EXCEPTION RAISED:  dsyev/pdsyevd failed in Matrix",
+        "Intel MKL ERROR: Parameter 11 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 14 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 5 was incorrect on entry to DSYEV.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to mkl_domatcopy."
+      ]
+    },
+    {
+      "key": "H2O-2",
+      "species": "H2O",
+      "length_A": 0.96,
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "O",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.96
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.9665986041535027,
+                  -0.24997939604795427
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 3,
+            "nact": 4,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "reference": "reference: EXCEPTION"
+      },
+      "failure_diagnostics": [
+        "ERROR: EXCEPTION RAISED:  dsyev/pdsyevd failed in Matrix",
+        "Intel MKL ERROR: Parameter 11 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 14 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 5 was incorrect on entry to DSYEV.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to mkl_domatcopy."
+      ]
+    },
+    {
+      "key": "H2O-3",
+      "species": "H2O",
+      "length_A": 1.1,
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "O",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  1.1
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  1.1075609005925553,
+                  -0.28643472463828096
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 3,
+            "nact": 4,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "reference": "reference: EXCEPTION"
+      },
+      "failure_diagnostics": [
+        "ERROR: EXCEPTION RAISED:  dsyev/pdsyevd failed in Matrix",
+        "Intel MKL ERROR: Parameter 11 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 14 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 5 was incorrect on entry to DSYEV.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to mkl_domatcopy."
+      ]
+    },
+    {
+      "key": "H2O-4",
+      "species": "H2O",
+      "length_A": 1.3,
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "O",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  1.3
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  1.3089356097912017,
+                  -0.3385137654816048
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 3,
+            "nact": 4,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "reference": "reference: EXCEPTION"
+      },
+      "failure_diagnostics": [
+        "ERROR: EXCEPTION RAISED:  dsyev/pdsyevd failed in Matrix",
+        "Intel MKL ERROR: Parameter 11 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 14 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 5 was incorrect on entry to DSYEV.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to mkl_domatcopy."
+      ]
+    },
+    {
+      "key": "H2O-5",
+      "species": "H2O",
+      "length_A": 1.55,
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "O",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  1.55
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  1.5606539962895098,
+                  -0.40361256653575955
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 3,
+            "nact": 4,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "reference": "reference: EXCEPTION"
+      },
+      "failure_diagnostics": [
+        "ERROR: EXCEPTION RAISED:  dsyev/pdsyevd failed in Matrix",
+        "Intel MKL ERROR: Parameter 11 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 14 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 5 was incorrect on entry to DSYEV.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to cblas_dgemm.",
+        "Intel MKL ERROR: Parameter 9 was incorrect on entry to mkl_domatcopy."
+      ]
+    }
+  ]
+}

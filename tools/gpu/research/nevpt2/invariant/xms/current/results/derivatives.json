@@ -1,0 +1,416 @@
+{
+  "build": {
+    "head": "f9c3fd4",
+    "last_src": "97f0dc4 perf(caspt2): accelerate SS-SR XMS energies on a single GPU",
+    "clean_src": true,
+    "translation_units": 755,
+    "loaded_libraries": [
+      "libboost_serialization.so.1.82.0",
+      "libiomp5.so",
+      "libmkl_core.so.2",
+      "libmkl_intel_lp64.so.2",
+      "libmkl_intel_thread.so.2",
+      "libmpi.so.12"
+    ],
+    "bagel_version": "1.2.0",
+    "wrapper": "g++",
+    "compiler": "g++ (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+    "flags": "-O2 -g0 -DNDEBUG -fopenmp -fPIC -DHAVE_CONFIG_H",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13700K",
+    "affinity": [
+      8
+    ],
+    "threads": 1,
+    "numpy": "1.26.4",
+    "pyscf": "2.15.1",
+    "python": "3.11.7"
+  },
+  "analytical": {
+    "input": {
+      "bagel": [
+        {
+          "title": "molecule",
+          "basis": "cc-pvdz",
+          "df_basis": "svp-jkfit",
+          "angstrom": true,
+          "geometry": [
+            {
+              "atom": "Li",
+              "xyz": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "atom": "H",
+              "xyz": [
+                0.0,
+                0.0,
+                1.6
+              ]
+            }
+          ]
+        },
+        {
+          "title": "hf",
+          "thresh": 1e-11,
+          "maxiter": 200,
+          "compensated_df": true,
+          "report_scf": true
+        },
+        {
+          "title": "forces",
+          "grads": [
+            {
+              "title": "force",
+              "target": 0,
+              "ciderivative": true,
+              "maxziter": 400
+            },
+            {
+              "title": "force",
+              "target": 1,
+              "ciderivative": true,
+              "maxziter": 400
+            },
+            {
+              "title": "nacme",
+              "target": 0,
+              "target2": 1,
+              "nacmtype": "full",
+              "ciderivative": true,
+              "maxziter": 400
+            },
+            {
+              "title": "nacme",
+              "target": 1,
+              "target2": 0,
+              "nacmtype": "full",
+              "ciderivative": true,
+              "maxziter": 400
+            }
+          ],
+          "export": true,
+          "method": [
+            {
+              "title": "caspt2",
+              "nclosed": 1,
+              "nact": 2,
+              "nstate": 2,
+              "nspin": 0,
+              "charge": 0,
+              "thresh": 1e-10,
+              "thresh_fci": 1e-11,
+              "maxiter": 200,
+              "maxiter_fci": 100,
+              "zthresh": 1e-10,
+              "smith_opt": {
+                "enabled": true,
+                "auto_codegen": 2,
+                "caspt2_iter_profile": true
+              },
+              "smith": {
+                "title": "smith",
+                "method": "caspt2",
+                "ms": true,
+                "xms": true,
+                "sssr": true,
+                "shift": 0.2,
+                "shift_imag": true,
+                "frozen": false,
+                "thresh": 1e-10,
+                "maxtile": 24,
+                "maxiter": 200,
+                "smith_opt": {
+                  "enabled": true,
+                  "auto_codegen": 2,
+                  "caspt2_iter_profile": true
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "energies_Eh": [
+      -8.008163369506958,
+      -7.884252673514296
+    ],
+    "gradient_Eh_per_bohr": [
+      [
+        [
+          0.0,
+          0.0,
+          0.0018298753
+        ],
+        [
+          -0.0,
+          -0.0,
+          -0.0018298753
+        ]
+      ],
+      [
+        [
+          -0.0,
+          -0.0,
+          0.0278114157
+        ],
+        [
+          0.0,
+          0.0,
+          -0.0278114157
+        ]
+      ]
+    ],
+    "d01_per_bohr": [
+      [
+        0.0,
+        -0.0,
+        -0.128213426
+      ],
+      [
+        -0.0,
+        0.0,
+        0.0130618348
+      ]
+    ],
+    "d10_per_bohr": [
+      [
+        0.0,
+        -1e-10,
+        0.128213426
+      ],
+      [
+        -0.0,
+        1e-10,
+        -0.0130618349
+      ]
+    ],
+    "wall_s": [
+      0.36679164599627256,
+      0.3644950049929321,
+      0.35723197599872947
+    ],
+    "median_wall_s": 0.3644950049929321,
+    "z_stops": [
+      [
+        {
+          "iterations": 10,
+          "orbital_rms": 5.669907054209846e-11,
+          "scaled_ci_rms": 1.7404326017254104e-11
+        },
+        {
+          "iterations": 7,
+          "orbital_rms": 9.936759395451156e-12,
+          "scaled_ci_rms": 1.371847499212441e-12
+        },
+        {
+          "iterations": 10,
+          "orbital_rms": 5.935725085543968e-13,
+          "scaled_ci_rms": 5.329936249450279e-13
+        },
+        {
+          "iterations": 9,
+          "orbital_rms": 7.18025848947776e-12,
+          "scaled_ci_rms": 5.234749794120039e-13
+        }
+      ],
+      [
+        {
+          "iterations": 10,
+          "orbital_rms": 5.669907054209846e-11,
+          "scaled_ci_rms": 1.7404326017254104e-11
+        },
+        {
+          "iterations": 7,
+          "orbital_rms": 9.936759395451156e-12,
+          "scaled_ci_rms": 1.371847499212441e-12
+        },
+        {
+          "iterations": 10,
+          "orbital_rms": 5.935725085543968e-13,
+          "scaled_ci_rms": 5.329936249450279e-13
+        },
+        {
+          "iterations": 9,
+          "orbital_rms": 7.18025848947776e-12,
+          "scaled_ci_rms": 5.234749794120039e-13
+        }
+      ],
+      [
+        {
+          "iterations": 10,
+          "orbital_rms": 5.669907054209846e-11,
+          "scaled_ci_rms": 1.7404326017254104e-11
+        },
+        {
+          "iterations": 7,
+          "orbital_rms": 9.936759395451156e-12,
+          "scaled_ci_rms": 1.371847499212441e-12
+        },
+        {
+          "iterations": 10,
+          "orbital_rms": 5.935725085543968e-13,
+          "scaled_ci_rms": 5.329936249450279e-13
+        },
+        {
+          "iterations": 9,
+          "orbital_rms": 7.18025848947776e-12,
+          "scaled_ci_rms": 5.234749794120039e-13
+        }
+      ]
+    ],
+    "max_energy_or_gap_difference_Eh": 0.0,
+    "max_vector_spread": 0.0,
+    "NAC_antisymmetry_per_bohr": 1e-10,
+    "gradient_translation_Eh_per_bohr": 0.0
+  },
+  "finite_Hz": [
+    {
+      "step_bohr": 0.001,
+      "points": [
+        {
+          "label": "plus1000",
+          "displacement_bohr": 0.001,
+          "cas_Eh": [
+            -7.97751625107142,
+            -7.866074055670425
+          ],
+          "overlap": {
+            "transpose_error": 3.51135383218673e-15,
+            "minimum_singular_value": 0.9999991101356837
+          },
+          "xms_Eh": [
+            -8.008165166066581,
+            -7.884280458654193
+          ],
+          "xms_residuals": [
+            8.134093053628893e-11,
+            2.7622047350355408e-11
+          ]
+        },
+        {
+          "label": "minus1000",
+          "displacement_bohr": -0.001,
+          "cas_Eh": [
+            -7.977510068111579,
+            -7.866018773454303
+          ],
+          "overlap": {
+            "transpose_error": 2.6264604833663337e-15,
+            "minimum_singular_value": 0.999999109930475
+          },
+          "xms_Eh": [
+            -8.0081615062704,
+            -7.884224835795413
+          ],
+          "xms_residuals": [
+            8.137417891964734e-11,
+            2.7677733377469166e-11
+          ]
+        }
+      ],
+      "H_z_gradient_Eh_per_bohr": [
+        -0.0018298980908326712,
+        -0.027811429390123266
+      ],
+      "abs_errors_Eh_per_bohr": [
+        2.2790832671180233e-08,
+        1.3690123264187282e-08
+      ]
+    },
+    {
+      "step_bohr": 0.0005,
+      "points": [
+        {
+          "label": "plus500",
+          "displacement_bohr": 0.0005,
+          "cas_Eh": [
+            -7.977514731724156,
+            -7.866060256461177
+          ],
+          "overlap": {
+            "transpose_error": 4.1740570850424284e-15,
+            "minimum_singular_value": 0.9999997775210436
+          },
+          "xms_Eh": [
+            -8.008164276114403,
+            -7.884266572651232
+          ],
+          "xms_residuals": [
+            8.134922055621061e-11,
+            2.7635944505699047e-11
+          ]
+        },
+        {
+          "label": "minus500",
+          "displacement_bohr": -0.0005,
+          "cas_Eh": [
+            -7.97751164025976,
+            -7.866032615365095
+          ],
+          "overlap": {
+            "transpose_error": 3.501512729725429e-15,
+            "minimum_singular_value": 0.9999997774953916
+          },
+          "xms_Eh": [
+            -8.008162446230253,
+            -7.884238761232607
+          ],
+          "xms_residuals": [
+            8.136584537116234e-11,
+            2.7663787630354647e-11
+          ]
+        }
+      ],
+      "H_z_gradient_Eh_per_bohr": [
+        -0.0018298841499841956,
+        -0.027811418625844908
+      ],
+      "abs_errors_Eh_per_bohr": [
+        8.849984195567068e-09,
+        2.925844906631614e-09
+      ]
+    }
+  ],
+  "finite_NAC": [
+    {
+      "step_bohr": 0.001,
+      "wall_s": 0.41545841097831726,
+      "d01_per_bohr": [
+        [
+          -0.0,
+          0.0,
+          -0.1282132732
+        ],
+        [
+          -0.0,
+          -0.0,
+          0.0130616821
+        ]
+      ],
+      "phase": 1,
+      "max_abs_difference_per_bohr": 1.527999999861862e-07
+    },
+    {
+      "step_bohr": 0.0005,
+      "wall_s": 0.4123761593364179,
+      "d01_per_bohr": [
+        [
+          0.0,
+          0.0,
+          -0.1282132732
+        ],
+        [
+          0.0,
+          0.0,
+          0.0130616823
+        ]
+      ],
+      "phase": 1,
+      "max_abs_difference_per_bohr": 1.527999999861862e-07
+    }
+  ],
+  "bohr_to_angstrom": 0.52917721067
+}

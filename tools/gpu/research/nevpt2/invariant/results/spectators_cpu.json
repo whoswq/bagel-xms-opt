@@ -1,0 +1,311 @@
+{
+  "device": "cpu",
+  "full": {
+    "LiH+LiH": {
+      "heff": {
+        "error": 1.3458713796957288e-14,
+        "scale": 31.768144234062248,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "sectors": {
+        "0h1p": {
+          "error": 1.22259663296064e-16,
+          "scale": 0.03759610992472371,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h2p": {
+          "error": 1.1214705692113859e-18,
+          "scale": 0.0006763802924000824,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "0h2p": {
+          "error": 4.5845473158832885e-17,
+          "scale": 0.049062655356506744,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h0p": {
+          "error": 1.914969477631538e-19,
+          "scale": 5.859495754051032e-05,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h1p": {
+          "error": 2.152000569980461e-19,
+          "scale": 0.00017954697104547547,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h1p": {
+          "error": 1.3775801038239528e-18,
+          "scale": 0.0005156992569439271,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h2p": {
+          "error": 6.580421363333768e-19,
+          "scale": 0.000443285653474661,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h0p": {
+          "error": 3.9893953595173284e-20,
+          "scale": 7.148375475817914e-05,
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "correction": {
+        "error": 1.5760285929095884e-16,
+        "scale": 0.08390051057777549,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "checked": 4,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 5.329070518200751e-15
+      },
+      "gaps": {
+        "checked": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 7.105427357601002e-15
+      }
+    },
+    "LiH+water": {
+      "heff": {
+        "error": 5.953386688340881e-14,
+        "scale": 168.03998799910556,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "sectors": {
+        "0h1p": {
+          "error": 2.178456877478403e-16,
+          "scale": 0.05707133584151173,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h2p": {
+          "error": 1.5976893971962173e-16,
+          "scale": 0.09884777456422783,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "0h2p": {
+          "error": 1.0718014709023341e-16,
+          "scale": 0.07510301006203247,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h0p": {
+          "error": 4.5977730893491273e-17,
+          "scale": 0.006590290686526236,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h1p": {
+          "error": 3.668738302820151e-17,
+          "scale": 0.019302604553594296,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h1p": {
+          "error": 1.341290022602275e-16,
+          "scale": 0.07349061788389542,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h2p": {
+          "error": 1.945598969531007e-16,
+          "scale": 0.07431513671257987,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h0p": {
+          "error": 4.332318264465372e-18,
+          "scale": 0.002109689141156516,
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "correction": {
+        "error": 7.332442897086771e-16,
+        "scale": 0.4021786556968815,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "checked": 4,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 2.842170943040401e-14
+      },
+      "gaps": {
+        "checked": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 5.684341886080802e-14
+      }
+    }
+  },
+  "shared": {
+    "LiH+LiH": {
+      "heff": {
+        "error": 1.5301501423912226e-14,
+        "scale": 31.76814423369898,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "sectors": {
+        "0h1p": {
+          "error": 1.0409792710245364e-16,
+          "scale": 0.037596109686353116,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h2p": {
+          "error": 6.008814953269674e-19,
+          "scale": 0.0006763802865957716,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "0h2p": {
+          "error": 5.656200747877026e-17,
+          "scale": 0.049062655206782414,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h0p": {
+          "error": 1.673407041654555e-19,
+          "scale": 5.8594956607092566e-05,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h1p": {
+          "error": 2.232665578829547e-19,
+          "scale": 0.00017954696925948305,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h1p": {
+          "error": 5.788113047737397e-19,
+          "scale": 0.0005156992567226362,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h2p": {
+          "error": 6.081318010349546e-19,
+          "scale": 0.0004432856534746609,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h0p": {
+          "error": 5.3726721756350264e-20,
+          "scale": 7.148375441668798e-05,
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "correction": {
+        "error": 1.4034167363578837e-16,
+        "scale": 0.08390051022488923,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "checked": 4,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 2.1316282072803006e-14
+      },
+      "gaps": {
+        "checked": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 2.1316282072803006e-14
+      }
+    },
+    "LiH+water": {
+      "heff": {
+        "error": 7.424002045157974e-14,
+        "scale": 168.03993241269652,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "sectors": {
+        "0h1p": {
+          "error": 3.4547589357484576e-16,
+          "scale": 0.057071209611007555,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h2p": {
+          "error": 3.904194637967241e-16,
+          "scale": 0.09880601934107618,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "0h2p": {
+          "error": 1.28976774287705e-16,
+          "scale": 0.07510300898992128,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h0p": {
+          "error": 3.280143600888228e-17,
+          "scale": 0.0065842418801469235,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h1p": {
+          "error": 2.986554093218373e-17,
+          "scale": 0.019301517071338172,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "1h1p": {
+          "error": 2.0535984623943816e-16,
+          "scale": 0.07349061289805556,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h2p": {
+          "error": 2.073002451189602e-16,
+          "scale": 0.07431513671257987,
+          "abs_fallback": 0,
+          "failed": 0
+        },
+        "2h0p": {
+          "error": 3.9154682407715856e-18,
+          "scale": 0.002109689122895145,
+          "abs_fallback": 0,
+          "failed": 0
+        }
+      },
+      "correction": {
+        "error": 1.1790161581749564e-15,
+        "scale": 0.40212535581939846,
+        "abs_fallback": 0,
+        "failed": 0
+      },
+      "states": {
+        "checked": 4,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 4.263256414560601e-14
+      },
+      "gaps": {
+        "checked": 6,
+        "failed": 0,
+        "abs_fallback": 0,
+        "max_abs_Eh": 7.105427357601002e-14
+      }
+    }
+  }
+}

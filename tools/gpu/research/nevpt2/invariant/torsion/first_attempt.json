@@ -1,0 +1,1010 @@
+{
+ "angle_deg": 15,
+ "passes": 1,
+ "target_Eh": 4e-10,
+ "status": "failed",
+ "reason": "not converged in 100 iterations",
+ "precision": "residuals rounded as logged",
+ "history": [
+  {
+   "iteration": 1,
+   "space": 4,
+   "norms_Eh": [
+    0.11,
+    0.11,
+    0.11,
+    0.11
+   ]
+  },
+  {
+   "iteration": 2,
+   "space": 8,
+   "norms_Eh": [
+    0.0077,
+    0.0079,
+    0.0081,
+    0.0075
+   ]
+  },
+  {
+   "iteration": 3,
+   "space": 12,
+   "norms_Eh": [
+    0.00069,
+    0.00067,
+    0.008,
+    0.0006
+   ]
+  },
+  {
+   "iteration": 4,
+   "space": 16,
+   "norms_Eh": [
+    0.00028,
+    0.00019,
+    0.00078,
+    0.00027
+   ]
+  },
+  {
+   "iteration": 5,
+   "space": 20,
+   "norms_Eh": [
+    4.1e-05,
+    6.6e-05,
+    0.00018,
+    5.5e-05
+   ]
+  },
+  {
+   "iteration": 6,
+   "space": 24,
+   "norms_Eh": [
+    1.3e-05,
+    4.1e-05,
+    6.5e-05,
+    4.1e-05
+   ]
+  },
+  {
+   "iteration": 7,
+   "space": 28,
+   "norms_Eh": [
+    5e-06,
+    2e-05,
+    3.4e-05,
+    2.2e-05
+   ]
+  },
+  {
+   "iteration": 8,
+   "space": 32,
+   "norms_Eh": [
+    1.7e-06,
+    9.4e-06,
+    1.8e-05,
+    1.3e-05
+   ]
+  },
+  {
+   "iteration": 9,
+   "space": 36,
+   "norms_Eh": [
+    5.6e-07,
+    4e-06,
+    7.8e-06,
+    5.8e-06
+   ]
+  },
+  {
+   "iteration": 10,
+   "space": 40,
+   "norms_Eh": [
+    2.5e-07,
+    1.5e-06,
+    3.1e-06,
+    2.7e-06
+   ]
+  },
+  {
+   "iteration": 11,
+   "space": 44,
+   "norms_Eh": [
+    8.1e-08,
+    5.3e-07,
+    1.2e-06,
+    9.4e-07
+   ]
+  },
+  {
+   "iteration": 12,
+   "space": 48,
+   "norms_Eh": [
+    2.9e-08,
+    2.2e-07,
+    4.5e-07,
+    4.4e-07
+   ]
+  },
+  {
+   "iteration": 13,
+   "space": 52,
+   "norms_Eh": [
+    9.5e-09,
+    8.4e-08,
+    2e-07,
+    1.8e-07
+   ]
+  },
+  {
+   "iteration": 14,
+   "space": 56,
+   "norms_Eh": [
+    3.8e-09,
+    2.7e-08,
+    8.5e-08,
+    6.5e-08
+   ]
+  },
+  {
+   "iteration": 15,
+   "space": 60,
+   "norms_Eh": [
+    1.6e-09,
+    1.1e-08,
+    4e-08,
+    3e-08
+   ]
+  },
+  {
+   "iteration": 16,
+   "space": 8,
+   "norms_Eh": [
+    6.9e-10,
+    4.9e-09,
+    2e-08,
+    1.3e-08
+   ]
+  },
+  {
+   "iteration": 17,
+   "space": 12,
+   "norms_Eh": [
+    3.1e-10,
+    2.9e-09,
+    1.5e-08,
+    8.4e-09
+   ]
+  },
+  {
+   "iteration": 18,
+   "space": 15,
+   "norms_Eh": [
+    3.1e-10,
+    1.3e-09,
+    1e-08,
+    3.7e-09
+   ]
+  },
+  {
+   "iteration": 19,
+   "space": 18,
+   "norms_Eh": [
+    3.1e-10,
+    4.3e-10,
+    4.4e-09,
+    1.3e-09
+   ]
+  },
+  {
+   "iteration": 20,
+   "space": 21,
+   "norms_Eh": [
+    3.1e-10,
+    2.2e-10,
+    1.8e-09,
+    7.4e-10
+   ]
+  },
+  {
+   "iteration": 21,
+   "space": 23,
+   "norms_Eh": [
+    3.1e-10,
+    1.7e-10,
+    8.4e-10,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 22,
+   "space": 24,
+   "norms_Eh": [
+    3.1e-10,
+    5.1e-10,
+    4.2e-10,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 23,
+   "space": 26,
+   "norms_Eh": [
+    3.1e-10,
+    1.6e-09,
+    3.5e-10,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 24,
+   "space": 27,
+   "norms_Eh": [
+    3.1e-10,
+    4.4e-09,
+    8.7e-10,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 25,
+   "space": 29,
+   "norms_Eh": [
+    3.1e-10,
+    1e-08,
+    2e-09,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 26,
+   "space": 31,
+   "norms_Eh": [
+    3.1e-10,
+    2.4e-08,
+    4.5e-09,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 27,
+   "space": 33,
+   "norms_Eh": [
+    3.1e-10,
+    7.6e-08,
+    1.4e-08,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 28,
+   "space": 35,
+   "norms_Eh": [
+    3.1e-10,
+    1.9e-07,
+    3.4e-08,
+    2.8e-10
+   ]
+  },
+  {
+   "iteration": 29,
+   "space": 37,
+   "norms_Eh": [
+    3.1e-10,
+    5.1e-07,
+    9.1e-08,
+    2.8e-10
+   ]
+  },
+  {
+   "iteration": 30,
+   "space": 39,
+   "norms_Eh": [
+    3.1e-10,
+    1.2e-06,
+    2.2e-07,
+    3.2e-10
+   ]
+  },
+  {
+   "iteration": 31,
+   "space": 41,
+   "norms_Eh": [
+    3.1e-10,
+    3.1e-06,
+    5.4e-07,
+    4.8e-10
+   ]
+  },
+  {
+   "iteration": 32,
+   "space": 44,
+   "norms_Eh": [
+    3.1e-10,
+    9.4e-06,
+    1.6e-06,
+    1.2e-09
+   ]
+  },
+  {
+   "iteration": 33,
+   "space": 47,
+   "norms_Eh": [
+    3.6e-10,
+    2.8e-05,
+    4.7e-06,
+    3.4e-09
+   ]
+  },
+  {
+   "iteration": 34,
+   "space": 50,
+   "norms_Eh": [
+    6e-10,
+    7.5e-05,
+    1.3e-05,
+    9.3e-09
+   ]
+  },
+  {
+   "iteration": 35,
+   "space": 54,
+   "norms_Eh": [
+    1.5e-09,
+    0.00022,
+    3.6e-05,
+    2.7e-08
+   ]
+  },
+  {
+   "iteration": 36,
+   "space": 58,
+   "norms_Eh": [
+    5e-09,
+    0.00077,
+    0.00013,
+    9.9e-08
+   ]
+  },
+  {
+   "iteration": 37,
+   "space": 8,
+   "norms_Eh": [
+    1.9e-09,
+    0.00031,
+    5.5e-05,
+    4.1e-08
+   ]
+  },
+  {
+   "iteration": 38,
+   "space": 12,
+   "norms_Eh": [
+    7.2e-10,
+    0.00015,
+    2.7e-05,
+    2e-08
+   ]
+  },
+  {
+   "iteration": 39,
+   "space": 16,
+   "norms_Eh": [
+    2.8e-10,
+    7.2e-05,
+    1.4e-05,
+    1.1e-08
+   ]
+  },
+  {
+   "iteration": 40,
+   "space": 19,
+   "norms_Eh": [
+    1.2e-10,
+    3.7e-05,
+    8e-06,
+    6e-09
+   ]
+  },
+  {
+   "iteration": 41,
+   "space": 22,
+   "norms_Eh": [
+    7e-11,
+    2.1e-05,
+    5.2e-06,
+    4e-09
+   ]
+  },
+  {
+   "iteration": 42,
+   "space": 25,
+   "norms_Eh": [
+    7.3e-11,
+    8.4e-06,
+    2.4e-06,
+    1.9e-09
+   ]
+  },
+  {
+   "iteration": 43,
+   "space": 28,
+   "norms_Eh": [
+    9.3e-11,
+    4.7e-06,
+    1.6e-06,
+    1.3e-09
+   ]
+  },
+  {
+   "iteration": 44,
+   "space": 31,
+   "norms_Eh": [
+    1.6e-10,
+    2.1e-06,
+    8.2e-07,
+    6.7e-10
+   ]
+  },
+  {
+   "iteration": 45,
+   "space": 34,
+   "norms_Eh": [
+    3.3e-10,
+    9.6e-07,
+    4.4e-07,
+    4e-10
+   ]
+  },
+  {
+   "iteration": 46,
+   "space": 37,
+   "norms_Eh": [
+    7.3e-10,
+    4.1e-07,
+    2e-07,
+    4.5e-10
+   ]
+  },
+  {
+   "iteration": 47,
+   "space": 41,
+   "norms_Eh": [
+    2.3e-09,
+    2.2e-07,
+    1.2e-07,
+    1.2e-09
+   ]
+  },
+  {
+   "iteration": 48,
+   "space": 45,
+   "norms_Eh": [
+    7.7e-09,
+    1.1e-07,
+    6.5e-08,
+    3.9e-09
+   ]
+  },
+  {
+   "iteration": 49,
+   "space": 49,
+   "norms_Eh": [
+    2.6e-08,
+    2.3e-07,
+    1.1e-07,
+    1.4e-08
+   ]
+  },
+  {
+   "iteration": 50,
+   "space": 53,
+   "norms_Eh": [
+    1e-07,
+    8.5e-07,
+    4.2e-07,
+    5.1e-08
+   ]
+  },
+  {
+   "iteration": 51,
+   "space": 57,
+   "norms_Eh": [
+    4.2e-07,
+    3.6e-06,
+    1.8e-06,
+    2.1e-07
+   ]
+  },
+  {
+   "iteration": 52,
+   "space": 8,
+   "norms_Eh": [
+    1.5e-07,
+    1.3e-06,
+    6.5e-07,
+    7.9e-08
+   ]
+  },
+  {
+   "iteration": 53,
+   "space": 12,
+   "norms_Eh": [
+    4.6e-08,
+    4.5e-07,
+    2.2e-07,
+    2.7e-08
+   ]
+  },
+  {
+   "iteration": 54,
+   "space": 16,
+   "norms_Eh": [
+    1.6e-08,
+    1.8e-07,
+    9.3e-08,
+    1.1e-08
+   ]
+  },
+  {
+   "iteration": 55,
+   "space": 20,
+   "norms_Eh": [
+    5.3e-09,
+    6.5e-08,
+    3.4e-08,
+    4.2e-09
+   ]
+  },
+  {
+   "iteration": 56,
+   "space": 24,
+   "norms_Eh": [
+    2.1e-09,
+    3.3e-08,
+    1.8e-08,
+    2.2e-09
+   ]
+  },
+  {
+   "iteration": 57,
+   "space": 28,
+   "norms_Eh": [
+    8.3e-10,
+    1.5e-08,
+    8.3e-09,
+    1e-09
+   ]
+  },
+  {
+   "iteration": 58,
+   "space": 32,
+   "norms_Eh": [
+    3e-10,
+    6.8e-09,
+    4.1e-09,
+    5.6e-10
+   ]
+  },
+  {
+   "iteration": 59,
+   "space": 35,
+   "norms_Eh": [
+    1.5e-10,
+    3.7e-09,
+    2.7e-09,
+    5.4e-10
+   ]
+  },
+  {
+   "iteration": 60,
+   "space": 38,
+   "norms_Eh": [
+    1.3e-10,
+    1.9e-09,
+    1.8e-09,
+    8.4e-10
+   ]
+  },
+  {
+   "iteration": 61,
+   "space": 41,
+   "norms_Eh": [
+    1.7e-10,
+    1.7e-09,
+    1.8e-09,
+    1.8e-09
+   ]
+  },
+  {
+   "iteration": 62,
+   "space": 44,
+   "norms_Eh": [
+    2.5e-10,
+    2.6e-09,
+    2.6e-09,
+    3.2e-09
+   ]
+  },
+  {
+   "iteration": 63,
+   "space": 47,
+   "norms_Eh": [
+    5e-10,
+    5.6e-09,
+    4.7e-09,
+    6.5e-09
+   ]
+  },
+  {
+   "iteration": 64,
+   "space": 51,
+   "norms_Eh": [
+    1.4e-09,
+    1.6e-08,
+    1.3e-08,
+    1.8e-08
+   ]
+  },
+  {
+   "iteration": 65,
+   "space": 55,
+   "norms_Eh": [
+    4.8e-09,
+    5.1e-08,
+    4.2e-08,
+    5.8e-08
+   ]
+  },
+  {
+   "iteration": 66,
+   "space": 59,
+   "norms_Eh": [
+    1.8e-08,
+    1.9e-07,
+    1.6e-07,
+    2.2e-07
+   ]
+  },
+  {
+   "iteration": 67,
+   "space": 8,
+   "norms_Eh": [
+    7.5e-09,
+    8e-08,
+    6.6e-08,
+    9.1e-08
+   ]
+  },
+  {
+   "iteration": 68,
+   "space": 12,
+   "norms_Eh": [
+    2.7e-09,
+    3.3e-08,
+    2.7e-08,
+    3.8e-08
+   ]
+  },
+  {
+   "iteration": 69,
+   "space": 16,
+   "norms_Eh": [
+    9.5e-10,
+    1.4e-08,
+    1.2e-08,
+    1.6e-08
+   ]
+  },
+  {
+   "iteration": 70,
+   "space": 20,
+   "norms_Eh": [
+    3e-10,
+    5.3e-09,
+    4.9e-09,
+    6.9e-09
+   ]
+  },
+  {
+   "iteration": 71,
+   "space": 23,
+   "norms_Eh": [
+    1.3e-10,
+    2.5e-09,
+    2.6e-09,
+    3.5e-09
+   ]
+  },
+  {
+   "iteration": 72,
+   "space": 26,
+   "norms_Eh": [
+    9.2e-11,
+    1.1e-09,
+    1.7e-09,
+    1.9e-09
+   ]
+  },
+  {
+   "iteration": 73,
+   "space": 29,
+   "norms_Eh": [
+    8.8e-11,
+    5.4e-10,
+    2.4e-09,
+    1e-09
+   ]
+  },
+  {
+   "iteration": 74,
+   "space": 32,
+   "norms_Eh": [
+    9e-11,
+    2.7e-10,
+    4.2e-09,
+    5.2e-10
+   ]
+  },
+  {
+   "iteration": 75,
+   "space": 34,
+   "norms_Eh": [
+    1.1e-10,
+    1.8e-10,
+    7.7e-09,
+    2.6e-10
+   ]
+  },
+  {
+   "iteration": 76,
+   "space": 35,
+   "norms_Eh": [
+    1.5e-10,
+    2.2e-10,
+    1.4e-08,
+    2.7e-10
+   ]
+  },
+  {
+   "iteration": 77,
+   "space": 36,
+   "norms_Eh": [
+    2.5e-10,
+    2.3e-10,
+    2.6e-08,
+    2.8e-10
+   ]
+  },
+  {
+   "iteration": 78,
+   "space": 37,
+   "norms_Eh": [
+    4.3e-10,
+    2.8e-10,
+    4.8e-08,
+    3.4e-10
+   ]
+  },
+  {
+   "iteration": 79,
+   "space": 39,
+   "norms_Eh": [
+    1.2e-09,
+    4.5e-10,
+    1.2e-07,
+    5.9e-10
+   ]
+  },
+  {
+   "iteration": 80,
+   "space": 43,
+   "norms_Eh": [
+    3.4e-09,
+    1.1e-09,
+    3.2e-07,
+    1.5e-09
+   ]
+  },
+  {
+   "iteration": 81,
+   "space": 47,
+   "norms_Eh": [
+    1.2e-08,
+    3.5e-09,
+    1.1e-06,
+    4.9e-09
+   ]
+  },
+  {
+   "iteration": 82,
+   "space": 51,
+   "norms_Eh": [
+    4.3e-08,
+    1.3e-08,
+    4e-06,
+    1.8e-08
+   ]
+  },
+  {
+   "iteration": 83,
+   "space": 55,
+   "norms_Eh": [
+    1.6e-07,
+    4.8e-08,
+    1.5e-05,
+    6.8e-08
+   ]
+  },
+  {
+   "iteration": 84,
+   "space": 59,
+   "norms_Eh": [
+    7e-07,
+    2.2e-07,
+    7.2e-05,
+    3.3e-07
+   ]
+  },
+  {
+   "iteration": 85,
+   "space": 8,
+   "norms_Eh": [
+    2.5e-07,
+    8.4e-08,
+    2.7e-05,
+    1.2e-07
+   ]
+  },
+  {
+   "iteration": 86,
+   "space": 12,
+   "norms_Eh": [
+    8.6e-08,
+    3.5e-08,
+    1.2e-05,
+    5.5e-08
+   ]
+  },
+  {
+   "iteration": 87,
+   "space": 16,
+   "norms_Eh": [
+    3.1e-08,
+    1.7e-08,
+    6.6e-06,
+    3.1e-08
+   ]
+  },
+  {
+   "iteration": 88,
+   "space": 20,
+   "norms_Eh": [
+    1.1e-08,
+    8.5e-09,
+    3.4e-06,
+    1.6e-08
+   ]
+  },
+  {
+   "iteration": 89,
+   "space": 24,
+   "norms_Eh": [
+    4.1e-09,
+    3.9e-09,
+    1.6e-06,
+    7.6e-09
+   ]
+  },
+  {
+   "iteration": 90,
+   "space": 28,
+   "norms_Eh": [
+    1.5e-09,
+    1.7e-09,
+    7.3e-07,
+    3.4e-09
+   ]
+  },
+  {
+   "iteration": 91,
+   "space": 32,
+   "norms_Eh": [
+    5.9e-10,
+    8.2e-10,
+    3.6e-07,
+    1.7e-09
+   ]
+  },
+  {
+   "iteration": 92,
+   "space": 36,
+   "norms_Eh": [
+    2.1e-10,
+    6.2e-10,
+    1.9e-07,
+    8.9e-10
+   ]
+  },
+  {
+   "iteration": 93,
+   "space": 39,
+   "norms_Eh": [
+    1.9e-10,
+    1e-09,
+    1e-07,
+    5.2e-10
+   ]
+  },
+  {
+   "iteration": 94,
+   "space": 42,
+   "norms_Eh": [
+    2.2e-10,
+    2.3e-09,
+    5.1e-08,
+    4.7e-10
+   ]
+  },
+  {
+   "iteration": 95,
+   "space": 45,
+   "norms_Eh": [
+    4e-10,
+    6e-09,
+    2.5e-08,
+    1e-09
+   ]
+  },
+  {
+   "iteration": 96,
+   "space": 49,
+   "norms_Eh": [
+    1.1e-09,
+    1.7e-08,
+    2.3e-08,
+    2.9e-09
+   ]
+  },
+  {
+   "iteration": 97,
+   "space": 53,
+   "norms_Eh": [
+    3.4e-09,
+    5.3e-08,
+    6.3e-08,
+    8.9e-09
+   ]
+  },
+  {
+   "iteration": 98,
+   "space": 57,
+   "norms_Eh": [
+    1.5e-08,
+    2.3e-07,
+    2.7e-07,
+    3.8e-08
+   ]
+  },
+  {
+   "iteration": 99,
+   "space": 8,
+   "norms_Eh": [
+    5.5e-09,
+    8.7e-08,
+    1e-07,
+    1.5e-08
+   ]
+  },
+  {
+   "iteration": 100,
+   "space": 12,
+   "norms_Eh": [
+    1.8e-09,
+    3.2e-08,
+    3.9e-08,
+    5.5e-09
+   ]
+  }
+ ]
+}

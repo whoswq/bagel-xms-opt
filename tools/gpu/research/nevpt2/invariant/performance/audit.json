@@ -1,0 +1,176 @@
+{
+  "balanced": {
+    "states": {
+      "checked": 8,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 5.684341886080802e-14
+    },
+    "gaps": {
+      "checked": 4,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 8.526512829121202e-14
+    },
+    "model": {
+      "checked": 12,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 6.298034008305869e-14
+    },
+    "sectors": {
+      "checked": 32,
+      "failed": 0,
+      "abs_fallback": 2,
+      "max_abs": 5.699995797268807e-14
+    },
+    "diagnostics": {
+      "checked": 32,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 1.0167821824745087e-13
+    }
+  },
+  "extended": {
+    "states": {
+      "checked": 8,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 4.263256414560601e-14
+    },
+    "gaps": {
+      "checked": 4,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 8.526512829121202e-14
+    },
+    "model": {
+      "checked": 12,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 6.298036434042397e-14
+    },
+    "sectors": {
+      "checked": 32,
+      "failed": 0,
+      "abs_fallback": 2,
+      "max_abs": 5.680658306203949e-14
+    },
+    "diagnostics": {
+      "checked": 32,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 7.852053445409047e-14
+    }
+  },
+  "large": {
+    "states": {
+      "checked": 2,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 2.842170943040401e-14
+    },
+    "gaps": {
+      "checked": 1,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 4.263256414560601e-14
+    },
+    "model": {
+      "checked": 3,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 3.1776439529214705e-14
+    },
+    "sectors": {
+      "checked": 8,
+      "failed": 0,
+      "abs_fallback": 1,
+      "max_abs": 2.0623305358009628e-14
+    },
+    "diagnostics": {
+      "checked": 8,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 1.025943608564371e-13
+    }
+  },
+  "fixtures": {
+    "states": {
+      "checked": 18,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 2.842170943040401e-14
+    },
+    "gaps": {
+      "checked": 20,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 4.263256414560601e-14
+    },
+    "model": {
+      "checked": 18,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 3.1074456693818255e-14
+    },
+    "sectors": {
+      "checked": 30,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 1.8894234751006187e-14
+    },
+    "diagnostics": {
+      "checked": 30,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 1.8582361191236898e-13
+    }
+  },
+  "independent_moments": {
+    "states": {
+      "checked": 16,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 4.263256414560601e-14
+    },
+    "gaps": {
+      "checked": 8,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 1.4210854715202004e-14
+    },
+    "model": {
+      "checked": 24,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 5.123796534901279e-14
+    },
+    "sectors": {
+      "checked": 64,
+      "failed": 0,
+      "abs_fallback": 4,
+      "max_abs": 3.7219076426807337e-14
+    },
+    "diagnostics": {
+      "checked": 64,
+      "failed": 0,
+      "abs_fallback": 0,
+      "max_abs": 1.223969471243311e-13
+    }
+  },
+  "xms_replay": {
+    "max_abs_Eh": 3.12638804e-13,
+    "max_residual": 9.48596768e-11,
+    "checked": 162,
+    "abs_fallback": 0
+  },
+  "chain_vs_fixed": {
+    "checked_spectra": 208,
+    "max_abs_Eh": [
+      7.361222742474638e-12,
+      7.51754214434186e-12,
+      3.538502824085299e-12
+    ]
+  }
+}

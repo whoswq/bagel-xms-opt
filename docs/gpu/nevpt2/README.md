@@ -1,5 +1,7 @@
 # 逐态强收缩 NEVPT2
 
+研究锥形交叉或近简并态混合时，使用 [Python 多态 Dyall 原型](../../../tools/gpu/research/nevpt2/invariant/README.md)。[论文与复算](../../../papers/spin-scalar-dyall/README.md)给出[自旋标量二阶](../../../tools/gpu/research/nevpt2/invariant/scalar/README.md)、[三阶扩展和伴随导数](../../../tools/gpu/research/nevpt2/invariant/cubic/README.md)，以及与[全 CI](../../../tools/gpu/research/nevpt2/invariant/fci_set/README.md)和 [XMS-CASPT2](../../../tools/gpu/research/nevpt2/invariant/performance/scaling/README.md)的对照。下文的 BAGEL 输入仍逐根计算二阶能量。
+
 本版优化 [BAGEL 的实数 DF-SC-NEVPT2 能量](../../../src/pt2/nevpt2/nevpt2.cc)。给定同一参考态，保持原有冻结空间、半正则轨道、Dyall 分母、密度拟合和范数阈值。程序逐根调用，默认仍走原始 CPU 路径。首次使用建议先在小体系比较四个后端，再按[实测阶段耗时](../../../tools/gpu/research/nevpt2/README.md)选择后端。
 
 ## 如何运行

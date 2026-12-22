@@ -1,0 +1,1383 @@
+{
+  "python": "3.10.22",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1",
+  "pyscf": "2.15.1",
+  "cupy": "13.6.0",
+  "cuda": 12090,
+  "gpu": "NVIDIA H20-3e",
+  "devices": 1,
+  "s": 100.0,
+  "eta": 0.0001,
+  "polynomial_window_Eh": 9.0,
+  "kernel_tol": 1e-12,
+  "threads": {
+    "OMP_NUM_THREADS": "4",
+    "MKL_NUM_THREADS": "4",
+    "OPENBLAS_NUM_THREADS": "4"
+  },
+  "cases": {
+    "H2": {
+      "full": {
+        "cpu": {
+          "energies_Eh": [
+            -1.1419799305855707,
+            -0.5548075378944111,
+            0.07528345095115573
+          ],
+          "gap_Eh": 0.5871723926911596,
+          "residual_Eh": 2.6120408287905244e-16,
+          "amplitude_norm": 0.2029642310408346,
+          "largest_external_block": 2,
+          "damped_fraction": 0.009139505407876712,
+          "tiles": 2,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -1.1419799305855707,
+            -0.5548075378944111,
+            0.07528345095115573
+          ],
+          "gap_Eh": 0.5871723926911596,
+          "residual_Eh": 2.6120408287905244e-16,
+          "amplitude_norm": 0.20296423104083464,
+          "largest_external_block": 2,
+          "damped_fraction": 0.009139505407876712,
+          "tiles": 2,
+          "fused": 0
+        },
+        "resonance": {
+          "gram": {
+            "error": 0.0,
+            "scale": 0.001227557053099359,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 1.275966915836473e-65,
+            "scale": 0.0012275570530993589,
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0
+          },
+          "gaps": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0
+          },
+          "operators": {
+            "h0": {
+              "error": 0.0,
+              "scale": 1.2534486873939785,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 6.972611193684198e-32,
+              "scale": 1.271847932715149,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 6.938893903907228e-18,
+              "scale": 0.044926644326584914,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 6.938893903907228e-18,
+              "scale": 0.04272187294440228,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 6.938893903907228e-18,
+              "scale": 0.09581116306429988,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 4.336808689942018e-19,
+              "scale": 0.011148371992191241,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 4.336808689942018e-19,
+              "scale": 0.046236129681226375,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          0.001950831152498722,
+          2.2828402034938335
+        ],
+        "residual_norm_Eh": 0.03503651028711848,
+        "samples": {
+          "cpu": [
+            0.0013518603518605232,
+            0.0013874741271138191,
+            0.0013894746080040932
+          ],
+          "cuda": [
+            0.005138569511473179,
+            0.004903287626802921,
+            0.004877157509326935
+          ]
+        },
+        "median_s": {
+          "cpu": 0.0013874741271138191,
+          "cuda": 0.004903287626802921
+        }
+      },
+      "shared": {
+        "cpu": {
+          "energies_Eh": [
+            -1.1419799305367844,
+            -0.5548075378167967,
+            0.07528345121201901
+          ],
+          "gap_Eh": 0.5871723927199877,
+          "residual_Eh": 6.270695447602925e-16,
+          "amplitude_norm": 0.20296423156389778,
+          "largest_external_block": 12,
+          "damped_fraction": 0.009139505312369367,
+          "tiles": 2,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -1.1419799305367844,
+            -0.5548075378167967,
+            0.07528345121201913
+          ],
+          "gap_Eh": 0.5871723927199877,
+          "residual_Eh": 6.270695447602925e-16,
+          "amplitude_norm": 0.2029642315638977,
+          "largest_external_block": 12,
+          "damped_fraction": 0.009139505312369355,
+          "tiles": 2,
+          "fused": 0
+        },
+        "resonance": {
+          "gram": {
+            "error": 2.39375347389055e-18,
+            "scale": 0.0012275570332004925,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 2.3852447794681098e-18,
+            "scale": 0.0012275570330110377,
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1102230246251565e-16
+          },
+          "gaps": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0
+          },
+          "operators": {
+            "h0": {
+              "error": 0.0,
+              "scale": 1.2534486873939776,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 8.326672685207242e-17,
+              "scale": 1.2718479326529284,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 8.596950716649251e-17,
+              "scale": 0.04492664404428298,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 8.64755737943071e-17,
+              "scale": 0.04272187266412559,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 7.761585191742787e-17,
+              "scale": 0.09581116261825715,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 4.2932215667134474e-18,
+              "scale": 0.011148371972299188,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 2.778605206969998e-17,
+              "scale": 0.04623612952856083,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          0.002530914731323719,
+          1.032271790318191
+        ],
+        "residual_norm_Eh": 0.03503651000314519,
+        "samples": {
+          "cpu": [
+            0.0019670287147164345,
+            0.0018799137324094772,
+            0.004106057807803154
+          ],
+          "cuda": [
+            0.009674900211393833,
+            0.008852802217006683,
+            0.008634316734969616
+          ]
+        },
+        "median_s": {
+          "cpu": 0.0019670287147164345,
+          "cuda": 0.008852802217006683
+        }
+      },
+      "polynomial": {
+        "cpu": {
+          "energies_Eh": [
+            -1.1419799305855698,
+            -0.554807537894411,
+            0.0752834509511565
+          ],
+          "gap_Eh": 0.5871723926911588,
+          "residual_Eh": 6.270695447602925e-16,
+          "amplitude_norm": 0.2029642310408329,
+          "largest_external_block": 2,
+          "damped_fraction": 0.009139505407876712,
+          "tiles": 2,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -1.1419799305855698,
+            -0.5548075378944111,
+            0.07528345095115661
+          ],
+          "gap_Eh": 0.5871723926911587,
+          "residual_Eh": 6.270695447602925e-16,
+          "amplitude_norm": 0.20296423104083283,
+          "largest_external_block": 2,
+          "damped_fraction": 0.009139505407876716,
+          "tiles": 2,
+          "fused": 0
+        },
+        "resonance": {
+          "gram": {
+            "error": 4.353749348887104e-19,
+            "scale": 0.0012275570530993587,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 4.336808689942018e-19,
+            "scale": 0.0012275570530993589,
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1102230246251565e-16
+          },
+          "gaps": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 2.220446049250313e-16
+          },
+          "operators": {
+            "h0": {
+              "error": 0.0,
+              "scale": 1.2534486873939776,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 4.3885418357208765e-17,
+              "scale": 1.2718479327151482,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 4.826149113416735e-17,
+              "scale": 0.04492664432658447,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 4.23855108055656e-17,
+              "scale": 0.04272187294440185,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 2.082119873069895e-17,
+              "scale": 0.09581116306429961,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 1.788112030672749e-18,
+              "scale": 0.011148371992191139,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 6.992893892674703e-18,
+              "scale": 0.04623612968122637,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          0.032121043652296066,
+          1.0945957116782665
+        ],
+        "residual_norm_Eh": 0.03503651028711847,
+        "samples": {
+          "cpu": [
+            0.029478171840310097,
+            0.0297344783321023,
+            0.029452349990606308
+          ],
+          "cuda": [
+            0.4846523553133011,
+            0.48020994383841753,
+            0.4822981581091881
+          ]
+        },
+        "median_s": {
+          "cpu": 0.029478171840310097,
+          "cuda": 0.4822981581091881
+        }
+      }
+    },
+    "complex": {
+      "polynomial": {
+        "cpu": {
+          "energies_Eh": [
+            -8.418148144033937,
+            -8.327653441134876
+          ],
+          "gap_Eh": 0.09049470289906125,
+          "residual_Eh": 6.4626568407351124e-15,
+          "amplitude_norm": 0.37611568449485383,
+          "largest_external_block": 9,
+          "damped_fraction": 3.161580472904397e-33,
+          "tiles": 23,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -8.418148144033937,
+            -8.32765344113488
+          ],
+          "gap_Eh": 0.0904947028990577,
+          "residual_Eh": 6.455883830763562e-15,
+          "amplitude_norm": 0.3761156844948539,
+          "largest_external_block": 9,
+          "damped_fraction": 2.9906732134070826e-33,
+          "tiles": 23,
+          "fused": 0
+        },
+        "resonance": {
+          "gram": {
+            "error": 1.0102656853096608e-34,
+            "scale": 8.324984206316363e-34,
+            "abs_fallback": 1,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 5.908414921489958e-35,
+            "scale": 8.124051267646704e-34,
+            "abs_fallback": 1,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 2,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 3.552713678800501e-15
+          },
+          "gaps": {
+            "checked": 1,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 3.552713678800501e-15
+          },
+          "operators": {
+            "h0": {
+              "error": 0.0,
+              "scale": 11.695052615268654,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 1.5991895904985412e-17,
+              "scale": 11.841242756169963,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 1.9120118377685944e-17,
+              "scale": 0.14813772493335328,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 5.204170427930421e-18,
+              "scale": 0.06268928238404047,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 2.7755575615628914e-17,
+              "scale": 0.10940989614908272,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h2p": {
+              "error": 4.1462760256374583e-19,
+              "scale": 0.0014789036032495661,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h2p": {
+              "error": 1.0842021724855044e-19,
+              "scale": 0.007179407726385979,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 1.1424587472401137e-18,
+              "scale": 0.0015269070120694534,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 5.421010862427522e-19,
+              "scale": 0.0050635524266199085,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h0p": {
+              "error": 1.6593607104442742e-17,
+              "scale": 0.04259537272470352,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h0p": {
+              "error": 2.7755575615628914e-17,
+              "scale": 0.09235212155255122,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h1p": {
+              "error": 8.83646595694976e-19,
+              "scale": 0.0027133400857894847,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h1p": {
+              "error": 2.168404344971009e-19,
+              "scale": 0.014803193721706867,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h1p": {
+              "error": 8.576169397286328e-18,
+              "scale": 0.04112460856714314,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h1p": {
+              "error": 6.938893903907228e-18,
+              "scale": 0.1424247880900251,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h2p": {
+              "error": 0.0,
+              "scale": 0.0037684938692916473,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h2p": {
+              "error": 2.168404344971009e-19,
+              "scale": 0.025912129976751005,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h0p": {
+              "error": 1.054400548410632e-18,
+              "scale": 0.0013333155271863034,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h0p": {
+              "error": 1.1175700191704682e-18,
+              "scale": 0.003947987477191356,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          0.3541974164545536,
+          8.609190207906067
+        ],
+        "residual_norm_Eh": 2.6639866424460795e-17,
+        "samples": {
+          "cpu": [
+            0.35097056347876787,
+            0.351550024934113,
+            0.34993119165301323
+          ],
+          "cuda": [
+            6.774346708320081,
+            6.800666181370616,
+            6.796281884424388
+          ]
+        },
+        "median_s": {
+          "cpu": 0.35097056347876787,
+          "cuda": 6.796281884424388
+        }
+      }
+    },
+    "ethylene": {
+      "full": {
+        "cpu": {
+          "energies_Eh": [
+            -78.11089991169008,
+            -78.11089991160782,
+            -77.9320447737032
+          ],
+          "gap_Eh": 8.22666379463044e-11,
+          "residual_Eh": 6.860718951399296e-16,
+          "amplitude_norm": 0.6095592950904358,
+          "largest_external_block": 4,
+          "damped_fraction": 2.4434623453179284e-10,
+          "tiles": 12,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -78.11089991169008,
+            -78.11089991160793,
+            -77.93204477370323
+          ],
+          "gap_Eh": 8.215295110858278e-11,
+          "residual_Eh": 6.860718951399296e-16,
+          "amplitude_norm": 0.6095592950904359,
+          "largest_external_block": 4,
+          "damped_fraction": 2.443462345317929e-10,
+          "tiles": 12,
+          "fused": 0
+        },
+        "resonance": {
+          "gram": {
+            "error": 1.2407715453986545e-24,
+            "scale": 6.646257184585263e-10,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 1.0341575046132203e-24,
+            "scale": 5.419967185506615e-10,
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13
+          },
+          "gaps": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 1.1368683772161603e-13
+          },
+          "operators": {
+            "h0": {
+              "error": 0.0,
+              "scale": 134.69309058059335,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 1.5332934166833742e-19,
+              "scale": 135.18886408512267,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 1.5332934166833742e-19,
+              "scale": 0.49630251447546153,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 3.605685443864245e-18,
+              "scale": 0.007846120861012879,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 2.4532694666934006e-18,
+              "scale": 0.018608267797730355,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h2p": {
+              "error": 1.699748695391576e-17,
+              "scale": 0.10327373149197923,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h2p": {
+              "error": 1.1102230246251565e-16,
+              "scale": 0.582931712339989,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 7.15285898222103e-18,
+              "scale": 0.016737474778796942,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 1.3985787785349405e-17,
+              "scale": 0.08255025342244672,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h0p": {
+              "error": 4.821957927985773e-18,
+              "scale": 0.012907308350877673,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h0p": {
+              "error": 1.0551910960100405e-17,
+              "scale": 0.03246097413141485,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h1p": {
+              "error": 6.899820375075183e-19,
+              "scale": 0.046451773989159006,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h1p": {
+              "error": 5.721958498152797e-17,
+              "scale": 0.2069347967332607,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h1p": {
+              "error": 7.199135081921623e-18,
+              "scale": 0.0653669412310552,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h1p": {
+              "error": 3.1031676915590914e-17,
+              "scale": 0.1869974379356136,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h2p": {
+              "error": 4.8074067159589095e-17,
+              "scale": 0.24333806689003237,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h2p": {
+              "error": 5.551115123125783e-17,
+              "scale": 1.6395679835964516,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h0p": {
+              "error": 1.0911257361973449e-18,
+              "scale": 0.009906698721586987,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h0p": {
+              "error": 0.0,
+              "scale": 0.026503555255115722,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          0.01777487061917782,
+          0.21684382110834122
+        ],
+        "residual_norm_Eh": 2.5780335887231562e-05,
+        "samples": {
+          "cpu": [
+            0.012518337927758694,
+            0.012005739845335484,
+            0.012407569214701653
+          ],
+          "cuda": [
+            0.022145016118884087,
+            0.03301395196467638,
+            0.0624252799898386
+          ]
+        },
+        "median_s": {
+          "cpu": 0.012407569214701653,
+          "cuda": 0.03301395196467638
+        }
+      },
+      "shared": {
+        "cpu": {
+          "energies_Eh": [
+            -78.11089991098075,
+            -78.11089991098068,
+            -77.93204477304218
+          ],
+          "gap_Eh": 7.105427357601002e-14,
+          "residual_Eh": 6.856709867157906e-16,
+          "amplitude_norm": 0.6095592943729309,
+          "largest_external_block": 87,
+          "damped_fraction": 2.443585526612312e-10,
+          "tiles": 12,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -78.11089991098076,
+            -78.11089991098068,
+            -77.93204477304222
+          ],
+          "gap_Eh": 8.526512829121202e-14,
+          "residual_Eh": 6.856709867157906e-16,
+          "amplitude_norm": 0.6095592943729314,
+          "largest_external_block": 87,
+          "damped_fraction": 2.4435855266121133e-10,
+          "tiles": 12,
+          "fused": 0
+        },
+        "resonance": {
+          "gram": {
+            "error": 5.252604127685792e-23,
+            "scale": 6.646592081662474e-10,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 4.716403166222077e-23,
+            "scale": 5.420277161138297e-10,
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 4.263256414560601e-14
+          },
+          "gaps": {
+            "checked": 3,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 4.263256414560601e-14
+          },
+          "operators": {
+            "h0": {
+              "error": 0.0,
+              "scale": 134.69309058059335,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 7.144114906363847e-17,
+              "scale": 135.18886408396938,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 1.3202192781356937e-16,
+              "scale": 0.49630251332562847,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 1.1695320545486616e-17,
+              "scale": 0.00784612082125483,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 1.9394798072315168e-17,
+              "scale": 0.01860826770555032,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h2p": {
+              "error": 1.8873717898671625e-16,
+              "scale": 0.10327373086343003,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h2p": {
+              "error": 5.137106429690907e-15,
+              "scale": 0.5829317084629417,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 7.269816092100959e-18,
+              "scale": 0.0167374747408355,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 6.941061969544858e-17,
+              "scale": 0.08255025314956838,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h0p": {
+              "error": 4.399376602007262e-18,
+              "scale": 0.012907308270145931,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h0p": {
+              "error": 6.938893903907235e-18,
+              "scale": 0.03246097394253398,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h1p": {
+              "error": 3.805574722613875e-17,
+              "scale": 0.046451773684067936,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h1p": {
+              "error": 2.830524433501838e-16,
+              "scale": 0.20693479535514236,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h1p": {
+              "error": 2.2386740249561306e-17,
+              "scale": 0.06536694117648986,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h1p": {
+              "error": 3.925231146709438e-17,
+              "scale": 0.18699743772955105,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h2p": {
+              "error": 4.8074067159589095e-17,
+              "scale": 0.24333806689003246,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h2p": {
+              "error": 5.551115123125783e-17,
+              "scale": 1.6395679835964516,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h0p": {
+              "error": 1.3438203735807622e-18,
+              "scale": 0.009906698697622587,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h0p": {
+              "error": 1.0551910960100405e-17,
+              "scale": 0.026503555171291705,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          0.024524526670575142,
+          0.08393259067088366
+        ],
+        "residual_norm_Eh": 2.5780985399441136e-05,
+        "samples": {
+          "cpu": [
+            0.01839781552553177,
+            0.040603759698569775,
+            0.018166554160416126
+          ],
+          "cuda": [
+            0.0728834979236126,
+            0.03794100694358349,
+            0.0743461325764656
+          ]
+        },
+        "median_s": {
+          "cpu": 0.01839781552553177,
+          "cuda": 0.0728834979236126
+        }
+      }
+    },
+    "benzene": {
+      "full": {
+        "cpu": {
+          "energies_Eh": [
+            -230.9486571363854,
+            -230.94862070895394
+          ],
+          "gap_Eh": 3.6427431467700444e-05,
+          "residual_Eh": 2.06420821732951e-14,
+          "amplitude_norm": 0.6273111915992553,
+          "largest_external_block": 400,
+          "damped_fraction": 5.730603584414614e-16,
+          "tiles": 140,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -230.9486571363854,
+            -230.94862070895394
+          ],
+          "gap_Eh": 3.6427431467700444e-05,
+          "residual_Eh": 2.06420821732951e-14,
+          "amplitude_norm": 0.6273111915992571,
+          "largest_external_block": 400,
+          "damped_fraction": 5.730603584416591e-16,
+          "tiles": 140,
+          "fused": 135
+        },
+        "resonance": {
+          "gram": {
+            "error": 5.520442022504444e-28,
+            "scale": 1.5701631187109765e-15,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 5.500396302098611e-28,
+            "scale": 1.5653801701651275e-15,
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 2,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0
+          },
+          "gaps": {
+            "checked": 1,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0
+          },
+          "operators": {
+            "h0": {
+              "error": 0.0,
+              "scale": 325.94036286205494,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 9.033216984210978e-18,
+              "scale": 326.6106973760473,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 4.3365004506085095e-16,
+              "scale": 0.6704720411239271,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 3.9215414082697795e-18,
+              "scale": 0.011733022352180022,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 1.0408340855860843e-17,
+              "scale": 0.026580843551022238,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h2p": {
+              "error": 8.442977470389855e-17,
+              "scale": 0.10672233502868143,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h2p": {
+              "error": 6.243342812843994e-15,
+              "scale": 0.4321169247024327,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 8.793128650050115e-18,
+              "scale": 0.010336387186780907,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 4.397455580162413e-16,
+              "scale": 0.041664266141158826,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h0p": {
+              "error": 3.5220226506508186e-18,
+              "scale": 0.0063630071482744365,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h0p": {
+              "error": 1.0551910960100405e-17,
+              "scale": 0.013290287509312673,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h1p": {
+              "error": 1.769077789252157e-17,
+              "scale": 0.02412388124718407,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h1p": {
+              "error": 1.6036061920745956e-15,
+              "scale": 0.10394171049852816,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h1p": {
+              "error": 2.0509676405683163e-16,
+              "scale": 0.13704455415728942,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h1p": {
+              "error": 1.7145668453322772e-15,
+              "scale": 0.36965825803908553,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h2p": {
+              "error": 1.5700924586837752e-16,
+              "scale": 0.3704673301094219,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h2p": {
+              "error": 1.3334236103572998e-15,
+              "scale": 1.7846383098420908,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h0p": {
+              "error": 4.615688551711277e-19,
+              "scale": 0.00412969697051408,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h0p": {
+              "error": 9.375634760324764e-17,
+              "scale": 0.017445750799975207,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          2.910094224847853,
+          0.7686898903921247
+        ],
+        "residual_norm_Eh": 3.962513325537659e-08,
+        "samples": {
+          "cpu": [
+            1.67834038939327,
+            1.6508068460971117,
+            1.6809768537059426
+          ],
+          "cuda": [
+            0.20931883808225393,
+            0.1906561003997922,
+            0.21346088871359825
+          ]
+        },
+        "median_s": {
+          "cpu": 1.67834038939327,
+          "cuda": 0.20931883808225393
+        }
+      },
+      "shared": {
+        "cpu": {
+          "energies_Eh": [
+            -230.94852660306634,
+            -230.94852660291536
+          ],
+          "gap_Eh": 1.509761204943061e-10,
+          "residual_Eh": 1.9199494530464028e-14,
+          "amplitude_norm": 0.6270451364572626,
+          "largest_external_block": 146,
+          "damped_fraction": 1.819710974450007e-14,
+          "tiles": 29,
+          "fused": 0
+        },
+        "cuda": {
+          "energies_Eh": [
+            -230.94852660306634,
+            -230.94852660291536
+          ],
+          "gap_Eh": 1.509761204943061e-10,
+          "residual_Eh": 1.9479216423400342e-14,
+          "amplitude_norm": 0.6270451364572621,
+          "largest_external_block": 146,
+          "damped_fraction": 1.8197109744496568e-14,
+          "tiles": 29,
+          "fused": 24
+        },
+        "resonance": {
+          "gram": {
+            "error": 7.651206461871938e-27,
+            "scale": 4.47735066594971e-14,
+            "abs_fallback": 0,
+            "failed": 0
+          },
+          "orbital_weights": {
+            "error": 9.094169162843788e-27,
+            "scale": 4.745986903021675e-14,
+            "abs_fallback": 0,
+            "failed": 0
+          }
+        },
+        "fixed_input": {
+          "states": {
+            "checked": 2,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0
+          },
+          "gaps": {
+            "checked": 1,
+            "failed": 0,
+            "abs_fallback": 0,
+            "max_abs_Eh": 0.0
+          },
+          "operators": {
+            "h0": {
+              "error": 4.2644723180066157e-19,
+              "scale": 325.94036286205494,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "heff": {
+              "error": 2.1857479480818817e-18,
+              "scale": 326.6105385320332,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "delta": {
+              "error": 2.9894811085408126e-16,
+              "scale": 0.6703127088519134,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h1p": {
+              "error": 1.9258600058852872e-17,
+              "scale": 0.011721817803779459,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h1p": {
+              "error": 4.1233906303300403e-17,
+              "scale": 0.026565652559988873,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h2p": {
+              "error": 6.188383952660127e-17,
+              "scale": 0.10663251176036075,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h2p": {
+              "error": 7.272609648381691e-16,
+              "scale": 0.43209750176633654,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "0h2p": {
+              "error": 4.425769812917029e-18,
+              "scale": 0.010333421703618197,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_0h2p": {
+              "error": 2.0816681711721685e-17,
+              "scale": 0.04166367697668008,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h0p": {
+              "error": 1.39383772507228e-17,
+              "scale": 0.006338479891961625,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h0p": {
+              "error": 2.281672496420498e-17,
+              "scale": 0.01323221023828015,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h1p": {
+              "error": 1.7709294223194827e-17,
+              "scale": 0.02410155948227449,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h1p": {
+              "error": 1.6697558267765782e-16,
+              "scale": 0.10393581518113577,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "1h1p": {
+              "error": 2.928316747637856e-16,
+              "scale": 0.13703708162760722,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_1h1p": {
+              "error": 4.355503409735122e-16,
+              "scale": 0.3696523023134464,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h2p": {
+              "error": 1.5700924586837752e-16,
+              "scale": 0.3704673301094219,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h2p": {
+              "error": 1.3334236103572998e-15,
+              "scale": 1.7846383098420908,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "2h0p": {
+              "error": 2.4057570459184633e-18,
+              "scale": 0.004128364789224303,
+              "abs_fallback": 0,
+              "failed": 0
+            },
+            "diagnostics_2h0p": {
+              "error": 7.269816092100959e-18,
+              "scale": 0.017445445592106614,
+              "abs_fallback": 0,
+              "failed": 0
+            }
+          },
+          "operator_failed": 0,
+          "operator_abs_fallback": 0
+        },
+        "first_inspection_s": [
+          0.3974244398996234,
+          0.21763642970472574
+        ],
+        "residual_norm_Eh": 2.107542869241308e-07,
+        "samples": {
+          "cpu": [
+            0.31605172250419855,
+            0.2982077691704035,
+            0.3181377863511443
+          ],
+          "cuda": [
+            0.16885945107787848,
+            0.13219772186130285,
+            0.1598134571686387
+          ]
+        },
+        "median_s": {
+          "cpu": 0.31605172250419855,
+          "cuda": 0.1598134571686387
+        }
+      }
+    }
+  }
+}

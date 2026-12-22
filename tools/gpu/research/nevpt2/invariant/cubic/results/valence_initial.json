@@ -1,0 +1,1875 @@
+{
+  "order": "balanced",
+  "s": 100.0,
+  "eta": 1e-06,
+  "xms": {
+    "smith": {
+      "title": "smith",
+      "method": "caspt2",
+      "ms": true,
+      "xms": true,
+      "sssr": true,
+      "shift": 0.2,
+      "shift_imag": true,
+      "frozen": false,
+      "thresh": 1e-10,
+      "maxtile": 24,
+      "maxiter": 200,
+      "smith_opt": {
+        "enabled": true,
+        "auto_codegen": 2,
+        "caspt2_iter_profile": true
+      }
+    }
+  },
+  "points": [
+    {
+      "key": "H6-1",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "6-31g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.8
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.1,
+                  0.0,
+                  1.55
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.05,
+                  0.0,
+                  2.35
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.08,
+                  0.0,
+                  3.1
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.12,
+                  0.0,
+                  3.9000000000000004
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 0,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {},
+      "reference": {
+        "rhf_Eh": -3.177040595253504,
+        "rhf_residual": 9.08605210005937e-12,
+        "rhf_iterations": 12,
+        "orbital_final_index": 71,
+        "orbital_residual": 9.91e-11,
+        "ci_residuals": [
+          7.54e-12,
+          2.89e-12
+        ],
+        "nmo": 12,
+        "nclosed": 0,
+        "nact": 6,
+        "nelec": [
+          3,
+          3
+        ],
+        "enuc_Eh": 5.875224749293882,
+        "integral_symmetry_norms": [
+          2.2643222328496744e-14,
+          7.847323252326731e-14,
+          7.847323252326731e-14,
+          0.0
+        ],
+        "cas_reconstruction_errors_Eh": [
+          9.592326932761353e-14,
+          4.085620730620576e-14
+        ],
+        "cas_spin_squared": [
+          4.237045877651919e-33,
+          1.6809516554611795e-30
+        ],
+        "cas_Eh": [
+          -3.2285467084536092,
+          -2.88312923193961
+        ]
+      },
+      "xms": {
+        "energies_Eh": [
+          -3.258653200042894,
+          -2.9178633686056497
+        ],
+        "abs_h01_Eh": 0.0015883572924200655,
+        "iterations": [
+          11,
+          12
+        ],
+        "residuals": [
+          2.433214947703515e-11,
+          2.5720922544678702e-11
+        ]
+      },
+      "fci_runs": {
+        "diagonal": {
+          "energies_Eh": [
+            -3.265912232291936,
+            -2.92651500540168,
+            -2.8616453416325127
+          ],
+          "residual_norms_Eh": [
+            3.0524736088652296e-11,
+            2.0358756175895693e-11,
+            8.169435238983052e-11
+          ],
+          "spin_squared": [
+            8.230122774462966e-23,
+            1.2943329093045001e-22,
+            1.3447620020004611e-21
+          ],
+          "orthogonality_norm": 1.4431892315759292e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        },
+        "random": {
+          "energies_Eh": [
+            -3.265912232291929,
+            -2.9265150054016713,
+            -2.861645341632511
+          ],
+          "residual_norms_Eh": [
+            7.807841976180737e-11,
+            5.946343490351104e-11,
+            6.880361953281566e-11
+          ],
+          "spin_squared": [
+            2.9571351359160756e-22,
+            1.76807596103096e-21,
+            1.250924839789846e-21
+          ],
+          "orthogonality_norm": 9.063670448134998e-16,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "fci_spectrum_check_Eh": 8.881784197001252e-15,
+      "fci_pair_check_singular": [
+        1.000000000000001,
+        1.0000000000000007
+      ],
+      "model_check": {
+        "squared_cas_overlaps": [
+          [
+            0.9826174747392269,
+            3.606928763485985e-05
+          ],
+          [
+            7.886509127330284e-05,
+            0.9697531264227018
+          ],
+          [
+            0.0006210134688723823,
+            0.004631623099575169
+          ]
+        ],
+        "principal_weights": [
+          0.9832743689044712,
+          0.9692111666363654
+        ],
+        "third_gap_Eh": 0.06486966376916037,
+        "status": "matched"
+      },
+      "fci": {
+        "energies_Eh": [
+          -3.265912232291929,
+          -2.9265150054016713
+        ]
+      },
+      "spectrum_check": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.1723955140041653e-13
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 9.947598300641403e-14
+        }
+      },
+      "balanced": {
+        "energies_Eh": [
+          -3.2583148715437704,
+          -2.916895486808122
+        ],
+        "abs_h01_Eh": 0.002025726333929341,
+        "residual_Eh": 1.0290318365991522e-14,
+        "amplitude_norm": 0.15784828225722253,
+        "damped_fraction": 1.771447716267479e-29,
+        "qr_max_spectrum_error_Eh": 4.440892098500626e-16,
+        "qr_matrix_error_Eh": 4.440959860619427e-16,
+        "qr_matrix_limit_Eh": 4.373201925715857e-12
+      },
+      "full": {
+        "energies_Eh": [
+          -3.2583170396111294,
+          -2.9169011915083907
+        ],
+        "abs_h01_Eh": 0.0020256035598365217,
+        "residual_Eh": 1.0684491360118292e-14,
+        "amplitude_norm": 0.15792127317470703,
+        "damped_fraction": 6.928599835244518e-29,
+        "resonance_norm_Eh": 3.575445100239076e-15
+      },
+      "cubic_check": {
+        "panel": "valence",
+        "key": "H6-1",
+        "status": "matched",
+        "weight": 0.9692111666363654,
+        "ext": 15300,
+        "cas_residual_Eh": 1.0684491360118292e-14,
+        "X_norm": 0.15784816433205637,
+        "balanced_check_Eh": 2.220446049250313e-15,
+        "full_check_Eh": 0.0,
+        "action_diff_Eh": 8.782371772894375e-17,
+        "abs_fallback": 0,
+        "failed": 0,
+        "third00_Eh": -0.0047347123808814786,
+        "third01_Eh": -3.883422674693897e-05,
+        "third11_Eh": -0.005563260671956628,
+        "fci_S0_Eh": -3.265912232291929,
+        "fci_S1_Eh": -2.9265150054016713,
+        "xms_S0_Eh": -3.258653200042894,
+        "xms_S1_Eh": -2.9178633686056497,
+        "balanced_S0_Eh": -3.2583148715437704,
+        "balanced_S1_Eh": -2.916895486808122,
+        "cubic_S0_Eh": -3.2630500795388975,
+        "cubic_S1_Eh": -2.9224582518658284,
+        "full_cubic_S0_Eh": -3.263049854449474,
+        "full_cubic_S1_Eh": -2.922459035525713
+      }
+    },
+    {
+      "key": "H6-2",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "6-31g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.8
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.1,
+                  0.0,
+                  1.7000000000000002
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.05,
+                  0.0,
+                  2.5
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.08,
+                  0.0,
+                  3.4000000000000004
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.12,
+                  0.0,
+                  4.2
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 0,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {},
+      "reference": {
+        "rhf_Eh": -3.2525738913280664,
+        "rhf_residual": 1.9562323780327355e-12,
+        "rhf_iterations": 12,
+        "orbital_final_index": 69,
+        "orbital_residual": 8.76e-11,
+        "ci_residuals": [
+          3.76e-12,
+          5.62e-12
+        ],
+        "nmo": 12,
+        "nclosed": 0,
+        "nact": 6,
+        "nelec": [
+          3,
+          3
+        ],
+        "enuc_Eh": 5.430347889774892,
+        "integral_symmetry_norms": [
+          1.3168961603215485e-14,
+          5.715240141317683e-14,
+          5.715240141317683e-14,
+          0.0
+        ],
+        "cas_reconstruction_errors_Eh": [
+          -6.039613253960852e-14,
+          -7.993605777301127e-14
+        ],
+        "cas_spin_squared": [
+          1.232595164407831e-32,
+          2.385071643129153e-30
+        ],
+        "cas_Eh": [
+          -3.302799856598864,
+          -2.9260842792467043
+        ]
+      },
+      "xms": {
+        "energies_Eh": [
+          -3.329646799779537,
+          -2.9619832369615735
+        ],
+        "abs_h01_Eh": 0.0014020808486112904,
+        "iterations": [
+          10,
+          11
+        ],
+        "residuals": [
+          7.32771786511461e-11,
+          8.168628116933346e-11
+        ]
+      },
+      "fci_runs": {
+        "diagonal": {
+          "energies_Eh": [
+            -3.3363663676051045,
+            -2.9713247799932825,
+            -2.898331443648714
+          ],
+          "residual_norms_Eh": [
+            5.3714401465953956e-11,
+            4.772158135464363e-11,
+            6.0104408178684e-11
+          ],
+          "spin_squared": [
+            7.967337735892382e-22,
+            1.2160561638376223e-21,
+            5.780500564335882e-22
+          ],
+          "orthogonality_norm": 3.358686780496724e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        },
+        "random": {
+          "energies_Eh": [
+            -3.3363663676051027,
+            -2.9713247799932843,
+            -2.8983314436487335
+          ],
+          "residual_norms_Eh": [
+            6.807012569055434e-11,
+            7.801863525617018e-11,
+            6.623563185668436e-11
+          ],
+          "spin_squared": [
+            1.7964884350545714e-21,
+            7.435781520399183e-22,
+            3.6968207589348964e-21
+          ],
+          "orthogonality_norm": 1.7661330827974025e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "fci_spectrum_check_Eh": 2.1316282072803006e-14,
+      "fci_pair_check_singular": [
+        1.0000000000000013,
+        0.9999999999999998
+      ],
+      "model_check": {
+        "squared_cas_overlaps": [
+          [
+            0.9841809883132101,
+            2.58140776159965e-05
+          ],
+          [
+            5.94948918391919e-05,
+            0.9674213788526246
+          ],
+          [
+            0.0004539964075413667,
+            0.003176952992047453
+          ]
+        ],
+        "principal_weights": [
+          0.9846180492159649,
+          0.967069626919325
+        ],
+        "third_gap_Eh": 0.07299333634455074,
+        "status": "matched"
+      },
+      "fci": {
+        "energies_Eh": [
+          -3.3363663676051027,
+          -2.9713247799932843
+        ]
+      },
+      "spectrum_check": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.5067062021407764e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.085620730620576e-14
+        }
+      },
+      "balanced": {
+        "energies_Eh": [
+          -3.3289052475231995,
+          -2.961008302290574
+        ],
+        "abs_h01_Eh": 0.0017925075739605187,
+        "residual_Eh": 1.4871891340155678e-14,
+        "amplitude_norm": 0.158116113383455,
+        "damped_fraction": 4.2198448032216877e-32,
+        "qr_max_spectrum_error_Eh": 0.0,
+        "qr_matrix_error_Eh": 1.1653029966793643e-17,
+        "qr_matrix_limit_Eh": 4.4552418916621355e-12
+      },
+      "full": {
+        "energies_Eh": [
+          -3.3289061465591594,
+          -2.961011968749803
+        ],
+        "abs_h01_Eh": 0.0017926613560033816,
+        "residual_Eh": 1.508050019549405e-14,
+        "amplitude_norm": 0.1581603249048683,
+        "damped_fraction": 8.016905783613872e-32,
+        "resonance_norm_Eh": 1.1634217551050821e-16
+      },
+      "cubic_check": {
+        "panel": "valence",
+        "key": "H6-2",
+        "status": "matched",
+        "weight": 0.967069626919325,
+        "ext": 15300,
+        "cas_residual_Eh": 1.508050019549405e-14,
+        "X_norm": 0.15811607287857676,
+        "balanced_check_Eh": 3.552713678800501e-15,
+        "full_check_Eh": 0.0,
+        "action_diff_Eh": 8.183029179776093e-17,
+        "abs_fallback": 0,
+        "failed": 0,
+        "third00_Eh": -0.004631156595842746,
+        "third01_Eh": 8.70308046803338e-05,
+        "third11_Eh": -0.0058573359734055384,
+        "fci_S0_Eh": -3.3363663676051027,
+        "fci_S1_Eh": -2.9713247799932843,
+        "xms_S0_Eh": -3.329646799779537,
+        "xms_S1_Eh": -2.9619832369615735,
+        "balanced_S0_Eh": -3.3289052475231995,
+        "balanced_S1_Eh": -2.961008302290574,
+        "cubic_S0_Eh": -3.33353730489873,
+        "cubic_S1_Eh": -2.9668647374842845,
+        "full_cubic_S0_Eh": -3.333538683547815,
+        "full_cubic_S1_Eh": -2.966872946058571
+      }
+    },
+    {
+      "key": "H6-3",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "6-31g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.8
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.1,
+                  0.0,
+                  1.85
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.05,
+                  0.0,
+                  2.6500000000000004
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.08,
+                  0.0,
+                  3.7
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.12,
+                  0.0,
+                  4.5
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 0,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {},
+      "reference": {
+        "rhf_Eh": -3.296807644087803,
+        "rhf_residual": 4.678557819419579e-13,
+        "rhf_iterations": 12,
+        "orbital_final_index": 72,
+        "orbital_residual": 8.48e-11,
+        "ci_residuals": [
+          2.54e-12,
+          8.15e-12
+        ],
+        "nmo": 12,
+        "nclosed": 0,
+        "nact": 6,
+        "nelec": [
+          3,
+          3
+        ],
+        "enuc_Eh": 5.085146598495337,
+        "integral_symmetry_norms": [
+          7.66532672048934e-15,
+          3.015556379863465e-14,
+          3.015556379863465e-14,
+          0.0
+        ],
+        "cas_reconstruction_errors_Eh": [
+          9.947598300641403e-14,
+          4.085620730620576e-14
+        ],
+        "cas_spin_squared": [
+          1.872966870916587e-32,
+          1.95096703366427e-30
+        ],
+        "cas_Eh": [
+          -3.347053311126233,
+          -2.9424143257010087
+        ]
+      },
+      "xms": {
+        "energies_Eh": [
+          -3.371907219164855,
+          -2.979332322101732
+        ],
+        "abs_h01_Eh": 0.0009149174959245043,
+        "iterations": [
+          10,
+          11
+        ],
+        "residuals": [
+          2.5959749094318475e-11,
+          3.337263539432753e-11
+        ]
+      },
+      "fci_runs": {
+        "diagonal": {
+          "energies_Eh": [
+            -3.3779835745032454,
+            -2.988914394991953,
+            -2.90879918075555
+          ],
+          "residual_norms_Eh": [
+            4.420052811991477e-11,
+            2.6659379428636865e-11,
+            8.156676682021976e-11
+          ],
+          "spin_squared": [
+            8.491434344615153e-23,
+            7.006208164458706e-22,
+            8.83444912816175e-22
+          ],
+          "orthogonality_norm": 1.0070246176088355e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        },
+        "random": {
+          "energies_Eh": [
+            -3.37798357450324,
+            -2.9889143949919372,
+            -2.908799180755537
+          ],
+          "residual_norms_Eh": [
+            8.098762023791681e-11,
+            5.2818466476843216e-11,
+            6.962913887023013e-11
+          ],
+          "spin_squared": [
+            7.99589091479553e-22,
+            1.8190888324904595e-21,
+            2.9306875627488607e-21
+          ],
+          "orthogonality_norm": 1.1861075327700053e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "fci_spectrum_check_Eh": 1.5987211554602254e-14,
+      "fci_pair_check_singular": [
+        0.9999999999999998,
+        0.9999999999999991
+      ],
+      "model_check": {
+        "squared_cas_overlaps": [
+          [
+            0.9856784517886592,
+            9.956891985721202e-06
+          ],
+          [
+            2.4671924143447732e-05,
+            0.9662264322164853
+          ],
+          [
+            0.0003239211520836476,
+            0.0010605198876829796
+          ]
+        ],
+        "principal_weights": [
+          0.9858591405110069,
+          0.9660803723102667
+        ],
+        "third_gap_Eh": 0.08011521423640033,
+        "status": "matched"
+      },
+      "fci": {
+        "energies_Eh": [
+          -3.37798357450324,
+          -2.9889143949919372
+        ]
+      },
+      "spectrum_check": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.9539925233402755e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 3.019806626980426e-14
+        }
+      },
+      "balanced": {
+        "energies_Eh": [
+          -3.3711255900294117,
+          -2.9782357576061727
+        ],
+        "abs_h01_Eh": 0.0011813140701414716,
+        "residual_Eh": 1.4103038817967019e-14,
+        "amplitude_norm": 0.15903648674598042,
+        "damped_fraction": 5.034067006804538e-34,
+        "qr_max_spectrum_error_Eh": 0.0,
+        "qr_matrix_error_Eh": 6.439832350070171e-18,
+        "qr_matrix_limit_Eh": 4.498263661862782e-12
+      },
+      "full": {
+        "energies_Eh": [
+          -3.371125985129353,
+          -2.9782387227890093
+        ],
+        "abs_h01_Eh": 0.0011814602141734035,
+        "residual_Eh": 1.2694216682333602e-14,
+        "amplitude_norm": 0.15907076080612556,
+        "damped_fraction": 8.702716058651548e-34,
+        "resonance_norm_Eh": 1.1851852917931733e-17
+      },
+      "cubic_check": {
+        "panel": "valence",
+        "key": "H6-3",
+        "status": "matched",
+        "weight": 0.9660803723102667,
+        "ext": 15300,
+        "cas_residual_Eh": 1.2694216682333602e-14,
+        "X_norm": 0.15903645774653413,
+        "balanced_check_Eh": 6.661338147750939e-15,
+        "full_check_Eh": 0.0,
+        "action_diff_Eh": 8.301286429147739e-17,
+        "abs_fallback": 0,
+        "failed": 0,
+        "third00_Eh": -0.004274146380916724,
+        "third01_Eh": -6.976561941990716e-05,
+        "third11_Eh": -0.005991073732127873,
+        "fci_S0_Eh": -3.37798357450324,
+        "fci_S1_Eh": -2.9889143949919372,
+        "xms_S0_Eh": -3.371907219164855,
+        "xms_S1_Eh": -2.979332322101732,
+        "balanced_S0_Eh": -3.3711255900294117,
+        "balanced_S1_Eh": -2.9782357576061727,
+        "cubic_S0_Eh": -3.375400185816852,
+        "cubic_S1_Eh": -2.9842263819317774,
+        "full_cubic_S0_Eh": -3.375401553548172,
+        "full_cubic_S1_Eh": -2.9842382160537353
+      }
+    },
+    {
+      "key": "H6-4",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "6-31g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.8
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.1,
+                  0.0,
+                  2.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.05,
+                  0.0,
+                  2.8
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.08,
+                  0.0,
+                  4.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.12,
+                  0.0,
+                  4.8
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 0,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {},
+      "reference": {
+        "rhf_Eh": -3.3237226724762268,
+        "rhf_residual": 5.48748172118261e-12,
+        "rhf_iterations": 11,
+        "orbital_final_index": 76,
+        "orbital_residual": 8.51e-11,
+        "ci_residuals": [
+          5.19e-12,
+          7.55e-12
+        ],
+        "nmo": 12,
+        "nclosed": 0,
+        "nact": 6,
+        "nelec": [
+          3,
+          3
+        ],
+        "enuc_Eh": 4.807540457784662,
+        "integral_symmetry_norms": [
+          1.0128850412391516e-14,
+          2.1325211450288068e-14,
+          2.1325211450288068e-14,
+          0.0
+        ],
+        "cas_reconstruction_errors_Eh": [
+          4.618527782440651e-14,
+          -1.4210854715202004e-14
+        ],
+        "cas_spin_squared": [
+          4.3140830754274083e-32,
+          7.666741922616708e-30
+        ],
+        "cas_Eh": [
+          -3.374280297337765,
+          -2.9468123447762817
+        ]
+      },
+      "xms": {
+        "energies_Eh": [
+          -3.39828143417533,
+          -2.984388507720768
+        ],
+        "abs_h01_Eh": 0.00034423430656786177,
+        "iterations": [
+          10,
+          11
+        ],
+        "residuals": [
+          1.0424594055260977e-11,
+          1.6569180975680906e-11
+        ]
+      },
+      "fci_runs": {
+        "diagonal": {
+          "energies_Eh": [
+            -3.403850246330527,
+            -2.9942502562712194,
+            -2.9100092749153434
+          ],
+          "residual_norms_Eh": [
+            5.929436641997955e-11,
+            5.387050382443317e-11,
+            5.633408513927767e-11
+          ],
+          "spin_squared": [
+            8.742964693557593e-22,
+            1.2416367281856862e-21,
+            3.614101618123445e-21
+          ],
+          "orthogonality_norm": 9.149759752830731e-16,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        },
+        "random": {
+          "energies_Eh": [
+            -2.991676519068335,
+            -2.9100064897295335,
+            -2.853756853812211
+          ],
+          "residual_norms_Eh": [
+            0.15716294438608516,
+            0.010514781136408842,
+            0.02191790404098845
+          ],
+          "spin_squared": [
+            0.00464360394085531,
+            5.271285797852688e-05,
+            0.00041555846038628336
+          ],
+          "orthogonality_norm": 1.1235528392486583e-15,
+          "determinants": 48400,
+          "converged": [
+            false,
+            false,
+            false
+          ]
+        },
+        "filtered": {
+          "energies_Eh": [
+            -3.403850246330527,
+            -2.9942502562712123,
+            -2.9100092749153266
+          ],
+          "residual_norms_Eh": [
+            5.146284000167801e-11,
+            5.09905806323474e-11,
+            7.856910910021044e-11
+          ],
+          "spin_squared": [
+            1.2575155003973477e-21,
+            5.821198105191747e-21,
+            8.799226681225692e-21
+          ],
+          "orthogonality_norm": 1.6255497606988136e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "fci_spectrum_check_Eh": 1.687538997430238e-14,
+      "fci_pair_check_singular": [
+        0.9999999999999999,
+        0.9999999999999989
+      ],
+      "model_check": {
+        "squared_cas_overlaps": [
+          [
+            0.9866652696016456,
+            1.5647734880894162e-06
+          ],
+          [
+            4.660734088295443e-06,
+            0.963173124552545
+          ],
+          [
+            0.0002241819981842009,
+            9.117204832297973e-05
+          ]
+        ],
+        "principal_weights": [
+          0.9867025613932576,
+          0.9631420582685095
+        ],
+        "third_gap_Eh": 0.08424098135588576,
+        "status": "matched"
+      },
+      "fci": {
+        "energies_Eh": [
+          -3.403850246330527,
+          -2.9942502562712123
+        ]
+      },
+      "spectrum_check": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 1.7763568394002505e-15
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 2.6645352591003757e-15
+        }
+      },
+      "balanced": {
+        "energies_Eh": [
+          -3.3974453291413163,
+          -2.9828765793976055
+        ],
+        "abs_h01_Eh": 0.0004772147577313897,
+        "residual_Eh": 5.197934198150226e-15,
+        "amplitude_norm": 0.15969284078726073,
+        "damped_fraction": 3.097712056728376e-35,
+        "qr_max_spectrum_error_Eh": 0.0,
+        "qr_matrix_error_Eh": 1.3416317395979524e-17,
+        "qr_matrix_limit_Eh": 4.5210825531528294e-12
+      },
+      "full": {
+        "energies_Eh": [
+          -3.397445529878284,
+          -2.9828790184535263
+        ],
+        "abs_h01_Eh": 0.00047728076143719884,
+        "residual_Eh": 5.159479086992764e-15,
+        "amplitude_norm": 0.15972041803188364,
+        "damped_fraction": 6.352017965227233e-35,
+        "resonance_norm_Eh": 3.166107401170306e-18
+      },
+      "cubic_check": {
+        "panel": "valence",
+        "key": "H6-4",
+        "status": "matched",
+        "weight": 0.9631420582685095,
+        "ext": 15300,
+        "cas_residual_Eh": 5.159479086992764e-15,
+        "X_norm": 0.15969281220895634,
+        "balanced_check_Eh": 4.440892098500626e-15,
+        "full_check_Eh": 0.0,
+        "action_diff_Eh": 7.910571533705049e-17,
+        "abs_fallback": 0,
+        "failed": 0,
+        "third00_Eh": -0.003969351226621712,
+        "third01_Eh": -4.2340382136407334e-05,
+        "third11_Eh": -0.006101853071628589,
+        "fci_S0_Eh": -3.403850246330527,
+        "fci_S1_Eh": -2.9942502562712123,
+        "xms_S0_Eh": -3.39828143417533,
+        "xms_S1_Eh": -2.984388507720768,
+        "balanced_S0_Eh": -3.3974453291413163,
+        "balanced_S1_Eh": -2.9828765793976055,
+        "cubic_S0_Eh": -3.4014147855358305,
+        "cubic_S1_Eh": -2.988978327301348,
+        "full_cubic_S0_Eh": -3.401415717436499,
+        "full_cubic_S1_Eh": -2.9889892437487746
+      }
+    },
+    {
+      "key": "H6-5",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "6-31g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.8
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.1,
+                  0.0,
+                  2.1500000000000004
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.05,
+                  0.0,
+                  2.95
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.08,
+                  0.0,
+                  4.300000000000001
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.12,
+                  0.0,
+                  5.1000000000000005
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 0,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {},
+      "reference": {
+        "rhf_Eh": -3.3403539552955053,
+        "rhf_residual": 1.2598212833238649e-12,
+        "rhf_iterations": 11,
+        "orbital_final_index": 57,
+        "orbital_residual": 9.62e-11,
+        "ci_residuals": [
+          5.93e-12,
+          2.56e-12
+        ],
+        "nmo": 12,
+        "nclosed": 0,
+        "nact": 6,
+        "nelec": [
+          3,
+          3
+        ],
+        "enuc_Eh": 4.578372724631338,
+        "integral_symmetry_norms": [
+          6.389580420661094e-15,
+          1.5683307699124364e-14,
+          1.5683307699124364e-14,
+          0.0
+        ],
+        "cas_reconstruction_errors_Eh": [
+          -5.595524044110789e-14,
+          -6.217248937900877e-15
+        ],
+        "cas_spin_squared": [
+          1.6948183510607676e-32,
+          1.0304495574449467e-29
+        ],
+        "cas_Eh": [
+          -3.390602024227327,
+          -2.9463971609248096
+        ]
+      },
+      "xms": {
+        "energies_Eh": [
+          -3.414735749860103,
+          -2.9833854775292865
+        ],
+        "abs_h01_Eh": 0.00010769576971588041,
+        "iterations": [
+          9,
+          10
+        ],
+        "residuals": [
+          8.019791742152052e-11,
+          7.424553456233464e-11
+        ]
+      },
+      "fci_runs": {
+        "diagonal": {
+          "energies_Eh": [
+            -3.4202759128265905,
+            -2.993878908697905,
+            -2.910231100632431
+          ],
+          "residual_norms_Eh": [
+            4.7074320417050705e-11,
+            4.827860450179265e-11,
+            6.92569249740861e-11
+          ],
+          "spin_squared": [
+            1.8559469424788016e-22,
+            3.499045242988419e-22,
+            7.119568372684954e-21
+          ],
+          "orthogonality_norm": 1.4108663301626642e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        },
+        "random": {
+          "energies_Eh": [
+            -2.9938864163685635,
+            -2.9456515651231747,
+            -2.910092831727887
+          ],
+          "residual_norms_Eh": [
+            0.013133678009652934,
+            0.03987910200796276,
+            0.04609632037251947
+          ],
+          "spin_squared": [
+            1.2632232753617871e-05,
+            9.762902461658977e-05,
+            2.6138618792324516e-05
+          ],
+          "orthogonality_norm": 1.027605826144174e-15,
+          "determinants": 48400,
+          "converged": [
+            false,
+            false,
+            false
+          ]
+        },
+        "filtered": {
+          "energies_Eh": [
+            -3.42027591282658,
+            -2.9938789086978925,
+            -2.9102311006324264
+          ],
+          "residual_norms_Eh": [
+            6.017464468449924e-11,
+            4.499666298102736e-11,
+            7.121996916429044e-11
+          ],
+          "spin_squared": [
+            1.72738653042941e-21,
+            2.4099293365616545e-22,
+            6.2374545009298536e-21
+          ],
+          "orthogonality_norm": 1.2248385296952702e-15,
+          "determinants": 48400,
+          "converged": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "fci_spectrum_check_Eh": 1.2434497875801753e-14,
+      "fci_pair_check_singular": [
+        1.000000000000001,
+        0.9999999999999998
+      ],
+      "model_check": {
+        "squared_cas_overlaps": [
+          [
+            0.986638712934108,
+            1.8833630072326068e-07
+          ],
+          [
+            7.018399618876144e-07,
+            0.9565700939660166
+          ],
+          [
+            0.0001131184519264029,
+            1.495742812786838e-08
+          ]
+        ],
+        "principal_weights": [
+          0.9866444281957918,
+          0.9565652688805956
+        ],
+        "third_gap_Eh": 0.08364780806546612,
+        "status": "matched"
+      },
+      "fci": {
+        "energies_Eh": [
+          -3.42027591282658,
+          -2.9938789086978925
+        ]
+      },
+      "spectrum_check": {
+        "states": {
+          "checked": 2,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 5.773159728050814e-14
+        },
+        "gaps": {
+          "checked": 1,
+          "failed": 0,
+          "abs_fallback": 0,
+          "max_abs_Eh": 4.796163466380676e-14
+        }
+      },
+      "balanced": {
+        "energies_Eh": [
+          -3.4132860149625683,
+          -2.9809659232253245
+        ],
+        "abs_h01_Eh": 0.00016278170718816867,
+        "residual_Eh": 6.3024655762407055e-15,
+        "amplitude_norm": 0.15774212641357757,
+        "damped_fraction": 6.254923762031351e-36,
+        "qr_max_spectrum_error_Eh": 0.0,
+        "qr_matrix_error_Eh": 3.2199161750350854e-18,
+        "qr_matrix_limit_Eh": 4.531741304991897e-12
+      },
+      "full": {
+        "energies_Eh": [
+          -3.4132861429138472,
+          -2.9809679116957453
+        ],
+        "abs_h01_Eh": 0.00016279059762688882,
+        "residual_Eh": 5.9970347355211825e-15,
+        "amplitude_norm": 0.15776495822666733,
+        "damped_fraction": 1.5373226164033878e-35,
+        "resonance_norm_Eh": 1.5343705126196649e-18
+      },
+      "cubic_check": {
+        "panel": "valence",
+        "key": "H6-5",
+        "status": "matched",
+        "weight": 0.9565652688805956,
+        "ext": 15300,
+        "cas_residual_Eh": 5.9970347355211825e-15,
+        "X_norm": 0.15774210209190892,
+        "balanced_check_Eh": 5.329070518200751e-15,
+        "full_check_Eh": 0.0,
+        "action_diff_Eh": 8.45608503855071e-17,
+        "abs_fallback": 0,
+        "failed": 0,
+        "third00_Eh": -0.004255708736121065,
+        "third01_Eh": 2.755899370753714e-05,
+        "third11_Eh": -0.0063638406246019075,
+        "fci_S0_Eh": -3.42027591282658,
+        "fci_S1_Eh": -2.9938789086978925,
+        "xms_S0_Eh": -3.414735749860103,
+        "xms_S1_Eh": -2.9833854775292865,
+        "balanced_S0_Eh": -3.4132860149625683,
+        "balanced_S1_Eh": -2.9809659232253245,
+        "cubic_S0_Eh": -3.4175417466197415,
+        "cubic_S1_Eh": -2.9873297409288737,
+        "full_cubic_S0_Eh": -3.4175423108610308,
+        "full_cubic_S1_Eh": -2.987339204779885
+      }
+    },
+    {
+      "key": "NH3-1",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "N",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.8396570728577233,
+                  0.0,
+                  0.324
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.43662167788601597,
+                  0.7562509297845526,
+                  0.33696000000000004
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.4072336803359962,
+                  -0.7053494248952074,
+                  0.31428
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 2,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "BAGEL": "reference: EXCEPTION"
+      }
+    },
+    {
+      "key": "NH3-2",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "N",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  0.9329523031752481,
+                  0.0,
+                  0.36
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.48513519765112884,
+                  0.8402788108717251,
+                  0.3744
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.4524818670399957,
+                  -0.783721583216897,
+                  0.34919999999999995
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 2,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "BAGEL": "reference: EXCEPTION"
+      }
+    },
+    {
+      "key": "NH3-3",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "N",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  1.026247533492773,
+                  0.0,
+                  0.396
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.5336487174162418,
+                  0.9243066919588976,
+                  0.41184000000000004
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.4977300537439953,
+                  -0.8620937415385868,
+                  0.38412
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 2,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "BAGEL": "reference: EXCEPTION"
+      }
+    },
+    {
+      "key": "NH3-4",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "N",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  1.1195427638102977,
+                  0.0,
+                  0.432
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.5821622371813546,
+                  1.00833457304607,
+                  0.44928
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.5429782404479948,
+                  -0.9404658998602764,
+                  0.41903999999999997
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 2,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "BAGEL": "reference: EXCEPTION"
+      }
+    },
+    {
+      "key": "NH3-5",
+      "job": {
+        "bagel": [
+          {
+            "title": "molecule",
+            "basis": "sto-3g",
+            "df_basis": "cc-pvdz-jkfit",
+            "angstrom": true,
+            "geometry": [
+              {
+                "atom": "N",
+                "xyz": [
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  1.2594856092865852,
+                  0.0,
+                  0.486
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.6549325168290239,
+                  1.1343763946768288,
+                  0.50544
+                ]
+              },
+              {
+                "atom": "H",
+                "xyz": [
+                  -0.6108505205039944,
+                  -1.0580241373428112,
+                  0.47141999999999995
+                ]
+              }
+            ]
+          },
+          {
+            "title": "hf",
+            "thresh": 1e-11,
+            "maxiter": 200,
+            "compensated_df": true,
+            "report_scf": true
+          },
+          {
+            "title": "casscf",
+            "nclosed": 2,
+            "nact": 6,
+            "nstate": 2,
+            "nspin": 0,
+            "charge": 0,
+            "thresh": 1e-10,
+            "thresh_fci": 1e-11,
+            "maxiter": 200,
+            "maxiter_fci": 100
+          },
+          {
+            "title": "save_ref",
+            "file": "ref"
+          }
+        ]
+      },
+      "failures": {
+        "BAGEL": "reference: EXCEPTION"
+      }
+    }
+  ]
+}
