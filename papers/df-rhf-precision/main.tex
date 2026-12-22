@@ -404,7 +404,13 @@ Relying on this criterion alone risks underestimating what modern GPUs can achie
 We may be able to use the low-precision arithmetic units that power artificial intelligence (AI) to build more accurate and numerically stable software for electronic structure calculations and other scientific applications.
 We have only begun to explore what the low-precision hardware of the AI era can do for high-precision scientific computing.
 
+\section*{Acknowledgments}
+We used GPT-6.3 Astra, a generative AI model from OpenAI, to write the code for this study and run the numerical tests.
+We take full responsibility for the contents of this paper.
+
 \section*{Data and software}
+{\small\url{https://gitlab.com/JianxinCheng/can-native-fp64-serve-as-an-accuracy-benchmark-for-gpu-quantum-chemistry}\par}
+\noindent%
 The software supplement contains the modified BAGEL (GPLv3 or later) and GEMMul8 (MIT) sources, basis sets, input files, run logs and TPE orbital coefficients. Its scripts build the CPU and CUDA programs and rerun the five cases in Table~\ref{tab:mol}. The large intermediate tensors from the separate TPE controls are omitted.
 
 The Python scripts in \texttt{reproduction.zip} regenerate the tables and figures from the recorded column norms and SCF results without BAGEL or a GPU.

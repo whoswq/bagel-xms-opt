@@ -2,6 +2,12 @@
 
 2026-12-22 · [论文](df-rhf-precision.pdf) · [LaTeX 源文](main.tex) · [复核说明](reproduce/README.md)
 
+## 第十一轮数据链接、AI 使用披露和投稿源码
+
+第 10 页的 Acknowledgments 说明作者使用 GPT-6.3 Astra 编写研究代码、运行数值测试，并对论文内容负责。Data and software 列出可点击的 [GitLab 数据仓库地址](https://gitlab.com/JianxinCheng/can-native-fp64-serve-as-an-accuracy-benchmark-for-gpu-quantum-chemistry)。
+
+在临时副本中运行 `python3 -B build.py --paper-only`，更新 [arXiv 源码包](arxiv-source.tar.gz)。包内 9 个文件中仅 `main.tex` 有变化，包含第十轮的署名和通讯邮箱。解压后连续运行三次 `pdflatex -halt-on-error main.tex`，所得 13 页的排版文本、逐页渲染（144 dpi）、标题、作者和外链均与最终 PDF 一致。`reproduction.zip` 逐字节不变，未重跑电子结构计算或计时。
+
 ## 第十轮作者署名
 
 本地稿按 Qi Wang、Ting Wei、Jianxin Cheng 的顺序署名，三人共用 Independent Researcher。首页以星号标明通讯作者 Jianxin Cheng，并列出可点击的邮箱。PDF 作者信息和项目首页已同步更新。

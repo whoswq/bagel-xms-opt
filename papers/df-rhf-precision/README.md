@@ -8,7 +8,7 @@ Qi Wang, Ting Wei, and Jianxin Cheng (corresponding author)
 
 ## 交付文件
 
-以下三个压缩包保留发布时的版本。最新署名和通讯邮箱见[本地论文首页](df-rhf-precision.pdf)。
+arXiv 源码包与[论文](df-rhf-precision.pdf)一致，包含三位作者的署名、通讯邮箱和第 10 页的 AI 使用披露。计算源码、数据和独立复核材料见 [GitLab 仓库](https://gitlab.com/JianxinCheng/can-native-fp64-serve-as-an-accuracy-benchmark-for-gpu-quantum-chemistry)。
 
 | 用途 | 文件 | 使用方法 |
 | --- | --- | --- |
