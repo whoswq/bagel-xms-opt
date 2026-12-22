@@ -28,8 +28,9 @@ static void compare(const Array& x,const Array& y,size_t start,size_t end) {
   worst=std::max(worst,err/limit);
 }
 
-static void test(int n,int q,int c,int a,double fraction) {
-  std::cout<<"SHAPE n="<<n<<" q="<<q<<" c="<<c<<" a="<<a<<" fraction="<<fraction<<std::endl;
+static void test(int n,int q,int c,int a,double fraction,bool fast) {
+  std::cout<<"SHAPE n="<<n<<" q="<<q<<" c="<<c<<" a="<<a<<" fraction="<<fraction
+           <<" fast="<<fast<<std::endl;
   const size_t nc=size_t(n)*c,na=size_t(n)*a;
   std::mt19937 rng(7381);
   auto fill=[&](Array& v) {
@@ -41,10 +42,10 @@ static void test(int n,int q,int c,int a,double fraction) {
   // Include structural zeros as well as dense columns.
   std::fill_n(l.begin(),q*10,0.);
   auto reference=bagel::gpu::make_cas_df(0,.8,q,n,c,a,false,l.data());
-  auto candidate=bagel::gpu::make_cas_df(0,fraction,q,n,c,a,true,l.data());
-  // Exercise both the cold library transform and the warm 18-modulus
-  // IMMA path with new orbitals. Odd n and q give partial IMMA tiles.
-  if (n>=256) {
+  auto candidate=bagel::gpu::make_cas_df(0,fraction,q,n,c,a,true,l.data(),nullptr,nullptr,{},{},fast);
+  // Warm the setup cache before switching, then exercise cold and warm
+  // iteration transforms with new orbitals and partial tiles.
+  auto transforms=[&]() {
     for (int k:{c,a}) {
       Array orbital(n*k),plain(size_t(n)*k*q),packed(plain.size());
       for (int it=0;it<2;++it) {
@@ -52,8 +53,19 @@ static void test(int n,int q,int c,int a,double fraction) {
         reference->half(orbital.data(),n,k,plain.data());
         candidate->half(orbital.data(),n,k,packed.data());
         compare(packed,plain,0,plain.size());
+        {
+          Array fock(n*n),expected(n*n);
+          reference->gram(k,-.5,expected.data());
+          candidate->gram(k,-.5,fock.data());
+          compare(fock,expected,0,fock.size());
+        }
       }
     }
+  };
+  transforms();
+  {
+    candidate->begin_iterations();
+    transforms();
   }
   for (int change=0;change<2;++change) {
     if (size_t(q)*(a+c)*n < size_t(n)*(n+1)/2*(n-a-c)) {
@@ -80,18 +92,30 @@ static void test(int n,int q,int c,int a,double fraction) {
       compare(got,ref,nc,nc+na);
     }
   }
+  {
+    if (candidate->begin_correction()!=fast) throw std::runtime_error("correction phase");
+    if (fast) transforms();
+    candidate->begin_pt2();
+    transforms();
+  }
+}
+
+static void exercise(bool fast) {
+  auto test_shape = [fast](int n,int q,int c,int a) { test(n,q,c,a,.8,fast); };
+  test_shape(46,70,20,5); // One slot, retain independent P and S
+  test_shape(64,128,24,4); // Two slots, S may reuse X
+  test_shape(96,128,28,4); // Three slots, exact boundary
+  test_shape(37,43,5,3);
+  test_shape(128,275,28,4);
+  test_shape(230,496,9,7); // Narrow RHS, full auxiliary panel, fresh trials after cache warmup
+  test_shape(257,377,27,5);
+  test_shape(193,715,32,7);
+  test_shape(279,1153,53,6);
 }
 
 int main() {
-  test(46,70,20,5,.8); // One slot, retain independent P and S
-  test(64,128,24,4,.8); // Two slots, S may reuse X
-  test(96,128,28,4,.8); // Three slots, exact boundary
-  test(37,43,5,3,.8);
-  test(128,275,28,4,.8);
-  test(230,496,9,7,.8); // Narrow RHS, full auxiliary panel, fresh trials after cache warmup
-  test(257,377,27,5,.8);
-  test(193,715,32,7,.8);
-  test(279,1153,53,6,.8);
+  exercise(false);
+  exercise(true);
   std::cout<<"checks="<<checks<<" failed="<<failed<<" abs_fallback="<<fallback
            <<" worst_fraction="<<worst<<std::endl;
   return failed!=0;

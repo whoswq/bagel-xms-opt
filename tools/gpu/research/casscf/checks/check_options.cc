@@ -23,32 +23,32 @@ void check_invalid(const char* key, const char* value) {
   }
 }
 
+void check_profile(const CasGpuOptions& opt, const char* name, int setup, int iteration) {
+  assert(opt.precision == name);
+  const ozaki::Policy policy(opt.precision);
+  assert(policy.setup == setup && policy.iteration == iteration && policy.correction == 18);
+  assert(opt.ozaki2 == (setup != 0) && opt.strict_fp64 == (setup == 0));
+}
+
 int main() {
   ptree tree;
   auto opt = CasGpuOptions::parse(tree);
-  assert(opt.device == 0 && opt.fraction == .8 && opt.csf && opt.ci_spectrum && opt.schur_block);
-  assert(!opt.ozaki2 && !opt.trial_fp32 && !opt.adaptive && !opt.cumulative_recovery);
-  assert(!opt.adaptive_davidson && !opt.adaptive_schur);
+  assert(opt.device == 0 && opt.fraction == .8 && opt.csf && opt.ci_spectrum);
+  check_profile(opt, "fast", 20, 14);
   tree.put("device", 2);
   tree.put("memory_fraction", 1.);
-  tree.put("adaptive_precision", true);
-  tree.put("trial_fp32", true);
-  tree.put("cumulative_recovery", true);
+  check_invalid("schur_block", "false");
+  tree.put("precision", "accurate");
   opt = CasGpuOptions::parse(tree);
-  assert(opt.device == 2 && opt.fraction == 1. && opt.adaptive && !opt.trial_fp32);
-  assert(opt.adaptive_schur && opt.adaptive_davidson && opt.cumulative_recovery);
-  tree.put("adaptive_casscf", false);
-  tree.put("adaptive_davidson", true);
-  tree.put("schur_block", false);
-  opt = CasGpuOptions::parse(tree);
-  assert(!opt.adaptive && opt.trial_fp32 && !opt.schur_block);
-  assert(opt.adaptive_davidson && !opt.adaptive_schur);
+  assert(opt.device == 2 && opt.fraction == 1.);
+  check_profile(opt, "accurate", 20, 18);
   tree.put("precision", "fp64");
-  tree.put("ozaki2", true);
-  tree.put("adaptive_schur", true);
-  opt = CasGpuOptions::parse(tree);
-  assert(opt.strict_fp64 && !opt.ozaki2 && !opt.adaptive && !opt.trial_fp32);
-  assert(!opt.adaptive_davidson && !opt.adaptive_schur);
+  check_profile(CasGpuOptions::parse(tree), "fp64", 0, 0);
+  tree.put("precision", "fast");
+  check_profile(CasGpuOptions::parse(tree), "fast", 20, 14);
+  check_invalid("iteration_moduli", "14");
+  check_invalid("ozaki2_fixed_moduli", "18");
+  check_invalid("ozaki2", "false");
   check_invalid("precision", "fp32");
   check_invalid("memory_fraction", "0");
   check_invalid("memory_fraction", "1.1");

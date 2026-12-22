@@ -11,12 +11,10 @@ from check_results import check_pipeline
 
 def measure(args, name):
     cas = ref.job(name, True, args.tables)['bagel'][-1]
-    opts = dict(gpu_rdm=True, gpu_subspace=True, gpu_residual=True)
-    variants = dict(previous=(args.previous, opts), reuse=(args.probe, dict(opts, reuse_df=True)))
+    opts = dict(gpu_rdm=True, gpu_subspace=True, gpu_residual=True, gpu_df=False, reuse_df=False)
+    variants = dict(previous=(args.previous, opts), reuse=(args.probe, dict(opts, gpu_df=True, reuse_df=True)))
     if args.upload:
         variants['upload'] = args.probe, dict(opts, gpu_df=True)
-    if args.ozaki:
-        variants['auto'] = args.probe, dict(opts, reuse_df=True, ozaki='auto')
     names = list(variants)
     runs, checks, errors, medians = {}, {}, {}, {}
     failed = 0
@@ -30,7 +28,7 @@ def measure(args, name):
             try:
                 row, _ = ref.sample(args, name, tag, exe, True, task, args.audit)
                 xms = row['xms']
-                check_pipeline(xms, options)
+                check_pipeline(xms, options, args.precision)
                 if row['eri'] is not None:
                     failed += row['eri'].get('accuracy') == 'investigate'
                 if tag == 'previous.0':
@@ -59,7 +57,7 @@ def main():
     ap.add_argument('--cases', nargs='+', choices=ref.CASES, required=True)
     ap.add_argument('--repeat', type=int, default=3)
     ap.add_argument('--upload', action='store_true', help='also measure GPU DF with host AO input')
-    ap.add_argument('--ozaki', action='store_true', help='also measure the automatic Ozaki II selection')
+    ap.add_argument('--precision', choices=ref.PRECISIONS, default='fast')
     ap.add_argument('--audit', action='store_true')
     args = ap.parse_args()
     args.previous = args.previous.resolve(strict=True)
@@ -70,7 +68,7 @@ def main():
     cases = {name: measure(args, name) for name in args.cases}
     failed = sum(case['failed'] for case in cases.values())
     path = args.output_dir / ('audit.json' if args.audit else 'results.json')
-    ref.write_report(path, dict(cases=cases, failed=failed, tolerance_Eh=bench.TOL))
+    ref.write_report(path, dict(precision=args.precision, cases=cases, failed=failed, tolerance_Eh=bench.TOL))
     return int(bool(failed))
 
 

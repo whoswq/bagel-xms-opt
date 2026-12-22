@@ -11,9 +11,10 @@ struct ReductionTile {
 };
 vector<ReductionTile> reduction_tiles;
 Buffer<unsigned char> reduction_extra;
-bool reduction_planned=false, reduction_ready[2]{};
+int reduction_mods=0;
+bool reduction_ready[2]{};
 size_t reduction_kept[2]{}, reduction_hits[2]{};
-#ifdef BAGEL_CAS_LOAD_MMA
+#if defined(BAGEL_CAS_LOAD_MMA) && defined(BAGEL_CAS_REDUCE_FUSED)
 oz2::reduction::streamed::Route streamed_reduction;
 #endif
 
@@ -21,6 +22,31 @@ void invalidate_reduction() {
   encoded_lo=false;
   reduction_ready[0]=reduction_ready[1]=false;
   for (auto& t:reduction_tiles) t.packed_rhs=false;
+}
+
+void log_reduction(std::ostream& log) const {
+  if (reduction_tiles.empty()) return;
+  log << "  CUDA_CAS_REUSE lo=" << reduction_hits[0] << " rhs=" << reduction_hits[1]
+      << " mods=" << reduction_mods;
+#if defined(BAGEL_CAS_LOAD_MMA) && defined(BAGEL_CAS_REDUCE_FUSED)
+  log << " streamed=" << streamed_reduction.hits;
+#endif
+  log << '\n';
+}
+
+// A precision switch changes the encoded extents, not just their contents.
+// Reclaim the optional allocation before the next phase budgets its scratch.
+void reset_reduction() {
+  log_reduction(planning_log);
+  invalidate_reduction();
+  reduction_tiles.clear();
+  reduction_extra.clear();
+  reduction_mods=0;
+  reduction_kept[0]=reduction_kept[1]=0;
+  reduction_hits[0]=reduction_hits[1]=0;
+#if defined(BAGEL_CAS_LOAD_MMA) && defined(BAGEL_CAS_REDUCE_FUSED)
+  streamed_reduction={};
+#endif
 }
 
 #ifdef BAGEL_CAS_REDUCE_FUSED
@@ -50,9 +76,10 @@ unsigned probe_reduction(const ReductionTile& t,const oz2::reduction::Layout& la
   const float regular=stop.since(start);
   float best=regular;
   unsigned selected=0;
+  auto product=mods==14 ? oz2::reduction::product<14> : oz2::reduction::product<18>;
   for (unsigned parts=1;parts<=(split ? 2u : 1u);++parts) {
     auto compact=[&](bool reuse_a,bool reuse_b) {
-      return oz2::reduction::product(blas.h,n,o,k,ld,alpha,x,y,reuse_a || reuse_b ? one : zero,
+      return product(blas.h,n,o,k,ld,alpha,x,y,reuse_a || reuse_b ? one : zero,
           ops.tmp.p,ops.work.p,nullptr,nullptr,reuse_a,reuse_b,parts,ops.work.count);
     };
     if (!compact(false,false)) continue;
@@ -72,15 +99,16 @@ unsigned probe_reduction(const ReductionTile& t,const oz2::reduction::Layout& la
     }
     planning_log << "  CUDA_CAS_REDUCE_PROBE depth=" << k << " library_ms=" << regular
                  << " compact_ms=" << elapsed << " mismatch=" << mismatch
-                 << " parts=" << parts << " products=2" << std::endl;
+                 << " parts=" << parts << " products=2 mods=" << mods << std::endl;
   }
   return selected;
 }
 #endif
 
 void plan_reduction(size_t extra) {
-  if (reduction_planned || !width || !ozaki || mods!=13 || encoded_lo) return;
-  reduction_planned=true;
+  if (reduction_mods && reduction_mods!=mods) reset_reduction();
+  if (reduction_mods || !width || !ozaki || (mods!=14 && mods!=18) || encoded_lo) return;
+  reduction_mods=mods;
   const double one=1., zero=0.;
   const int qo=q*o;
   const auto tile=plan::encoding_tile(n,o,std::min(65536,qo));
@@ -103,7 +131,7 @@ void plan_reduction(size_t extra) {
     for (int side=0;side<2;++side) tiles.back().bytes[side]=align(size_t(sizes[1+side]));
 #ifdef BAGEL_CAS_REDUCE_FUSED
     // At most two different shapes, the full tile and the short tail.
-    const oz2::reduction::Layout layout(n,o,k);
+    const oz2::reduction::Layout layout(n,o,k,mods);
     if (o<=65535 && layout.valid(ops.work.count) && size_t(sizes[0])+512<=ops.work.count &&
         std::min(layout.bytes_a,layout.bytes_b)<=budget-head) {
       auto& t=tiles.back();
@@ -142,7 +170,7 @@ void plan_reduction(size_t extra) {
   // the RHS as a group so a small tail can move to the second arena.
   if (o<=96 && qo%2==0 && reduction_kept[1]) {
     auto packed=tiles;
-    const size_t need=oz2::reduction::streamed::Route::cache_bytes(o);
+    const size_t need=oz2::reduction::streamed::Route::cache_bytes(o,mods);
     size_t remaining=budget-used-spill;
     size_t left=rhs_start[0], extra_used=rhs_start[1];
     bool fit=true;
@@ -183,13 +211,13 @@ void plan_reduction(size_t extra) {
                << " parts=" << reduction_tiles.front().parts
                << " lo=" << reduction_kept[0] << " rhs=" << reduction_kept[1]
                << " cached_bytes=" << used-head+spill << " extra_bytes="
-               << spill << std::endl;
+               << spill << " mods=" << mods << std::endl;
 }
 
-bool reduce_cached(int rows,int cols,int depth,double alpha,const double* x,
+template<int Count>
+bool reduce_tiles(int rows,int cols,int depth,double alpha,const double* x,
                    const double* y,double beta,double* dst) {
-  if (reduction_tiles.empty() || mods!=13 || rows!=n || cols!=o || depth!=q*o ||
-      dst!=result.p) return false;
+  static_assert(Count==14 || Count==18);
   const int side=(x==lo.p && y==permutation()) ? 0 : ((x==lx.p && y==rhs.p) ? 1 : -1);
   if (side<0 || !reduction_kept[side]) return false;
   const double one=1.;
@@ -204,12 +232,12 @@ bool reduce_cached(int rows,int cols,int depth,double alpha,const double* x,
       const bool raw_rhs=cb && reduction_ready[1] && !t.packed_rhs;
 #ifdef BAGEL_CAS_LOAD_MMA
       if (cb && t.parts==2 && t.depth==oz2::reduction::streamed::pitch &&
-          streamed_reduction.apply<Timer>(blas.h,hw.sm,n,o,depth,alpha,x+t.start,y+t.start,
+          streamed_reduction.apply<Count,Timer>(blas.h,hw.sm,n,o,depth,alpha,x+t.start,y+t.start,
               t.start ? one : beta,dst,ops.work.p,ops.work.count,buf,reduction_ready[1],
               ops.tmp.p,ops.tmp.count,planning_log,t.bytes[1],&t.packed_rhs)) continue;
 #endif
       if (cb) t.packed_rhs=false;
-      if (oz2::reduction::product(blas.h,n,o,t.depth,depth,alpha,x+t.start,y+t.start,
+      if (oz2::reduction::product<Count>(blas.h,n,o,t.depth,depth,alpha,x+t.start,y+t.start,
           t.start ? one : beta,dst,ops.work.p,ca ? buf : nullptr,cb ? buf : nullptr,
           ca && reduction_ready[0],raw_rhs,t.parts,ops.work.count)) continue;
       // An unsupported compact shape cannot reuse the shorter A encoding
@@ -230,4 +258,13 @@ bool reduce_cached(int rows,int cols,int depth,double alpha,const double* x,
   if (reduction_ready[side]) ++reduction_hits[side];
   reduction_ready[side]=true;
   return true;
+}
+
+bool reduce_cached(int rows,int cols,int depth,double alpha,const double* x,
+                   const double* y,double beta,double* dst) {
+  if (reduction_tiles.empty() || reduction_mods!=mods || rows!=n || cols!=o ||
+      depth!=q*o || dst!=result.p) return false;
+  if (mods==14) return reduce_tiles<14>(rows,cols,depth,alpha,x,y,beta,dst);
+  if (mods==18) return reduce_tiles<18>(rows,cols,depth,alpha,x,y,beta,dst);
+  return false;
 }

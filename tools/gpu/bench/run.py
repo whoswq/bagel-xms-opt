@@ -10,7 +10,7 @@ import time
 
 from .cases import CASES, DPP, LOCAL, select
 from .environment import describe, settings, executable, provenance
-from .prepare import prepare, write
+from .prepare import PRECISION_SCHEMA, prepare, write
 
 
 def destination(args):
@@ -118,7 +118,8 @@ def run(args, root):
         LOCAL.mkdir(parents=True, exist_ok=True)
     jobs = [dict(case=case, backend=mode, sample=i, driver=driver_for(args, case))
             for i in range(1, args.repeat+1) for case, mode in specs]
-    write(root/'plan.json', dict(method=args.method, tasks=args.tasks, precision=args.precision, device=device,
+    write(root/'plan.json', dict(method=args.method, tasks=args.tasks, precision_schema=PRECISION_SCHEMA,
+                                 precision=args.precision, device=device,
                                  reuse_df=not args.no_reuse_df, threads=args.threads, jobs=jobs))
     for row in jobs:
         name, mode = row['case'], row['backend']

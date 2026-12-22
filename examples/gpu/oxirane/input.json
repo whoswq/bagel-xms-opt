@@ -21,10 +21,7 @@
         "integrals": true,
         "pipeline": true,
         "resident_scf": true,
-        "reference_metric": true,
-        "ozaki2": true,
-        "ozaki2_metric_moduli": 20,
-        "ozaki2_exchange_moduli": 20,
+        "precision": "fast",
         "reuse_cas_df": true,
         "memory_fraction": 0.95
       }
@@ -39,7 +36,7 @@
     {
       "title": "active_guess",
       "nelec": 6,
-      "nact": 7,
+      "nact": 8,
       "threshold": 0.2,
       "targets": [
         {"type": "lone_pair", "atom": 2, "direction": [1, 0, 0], "hybrid": "p"},
@@ -54,7 +51,7 @@
       "nspin": 0,
       "nstate": 3,
       "ci_basis": "csf",
-      "csf_table": "cas6-7.bgcsf",
+      "csf_table": "cas6-8.bgcsf",
       "thresh": 1e-10,
       "maxiter": 200,
       "thresh_fci": 1e-10,

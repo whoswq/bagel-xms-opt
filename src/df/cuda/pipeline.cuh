@@ -21,10 +21,6 @@ __global__ void store_spectral(const double* projected, const double* weights, d
       out[col+x + size_t(row+y)*cols] = tile[x][y];
 }
 
-#ifdef BAGEL_RHF_IMMA
-namespace fused = bagel::gpu::oz2::rhf_half;
-#endif
-
 // For a streamed triangle, classify shell pairs before choosing the
 // memory layout. F0(t) <= 1, so the zero-distance bound can reject a
 // whole pair even without the individual auxiliary center positions.
@@ -173,9 +169,9 @@ struct Pipeline {
   int integral_cols = 0;
   int n = 0, q = 0, stride = 0, active = 0, resident = 0, width = 0, cached = 0, rank = 0;
   size_t code_bytes = 0;
-  int pitch = 0, fused_cols = 0;
+  int pitch = 0;
   Buffer<int16_t> exponents;
-  bool scaled = false, planned_fused = false;
+  bool scaled = false;
   Buffer<int> map, ij;
   Buffer<> packed, dense, half, folded, sc, weights;
   Buffer<unsigned char> codes;
@@ -425,7 +421,7 @@ struct Pipeline {
                           in.p, q, &zero, white.p, q));
       } else {
         ops.whiten(h, false, q, size, metric.p, in.p, white.p, &saved_metric,
-                   cfg.adaptive_reference || weights.p);
+                   weights.p != nullptr);
       }
       if (weights.p) {
         store_spectral<<<dim3((q+31)/32, (size+31)/32), dim3(32,8)>>>(
@@ -477,36 +473,24 @@ struct Pipeline {
       return gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, m, occ, n, &one, dense.p, n, c, n, &zero, ops.tmp.p,
                                    m, ops.h, ops.fast, work, cache, nullptr, true, false, reuse, false);
     };
-    // A fractional guess may happen to have the occupied rank. Replan
-    // once the L scales exist even when the matrix dimensions do not change.
-    const bool try_fused = scaled && ops.fast && ops.h == 12 && n >= 256 && occ >= 17 && occ <= 96;
-    const bool warm = rank == occ && (has_error == (s != nullptr)) && planned_fused == try_fused;
+    // exchange_precision invalidates rank and scales when the modulus count changes.
+    const bool warm = rank == occ && (has_error == (s != nullptr));
     has_error = s != nullptr;
     if (!warm) {
       codes.clear();
       dense.clear();
       folded.clear();
 #ifdef BAGEL_GEMMUL8_PACKED
-      if (ops.fast && ops.h >= 12 && ops.h <= 14 && n <= 4096) exponents.resize(size_t(n) * q);
+      // Only the 14-modulus iteration encodes the triangle directly.
+      const bool packed_half = ops.fast && ops.h == 14 && n <= 4096;
+      if (packed_half) exponents.resize(size_t(n) * q);
 #endif
       if (s) sc.resize(size_t(n) * occ);
       ops.work.clear();
       ops.tmp.clear();
       half.clear();
-      size_t elements, scratch = 0, rhs = 0;
-      planned_fused = try_fused;
-      fused_cols = 0;
+      size_t elements, scratch = 0;
       full_gram = false;
-#ifdef BAGEL_RHF_IMMA
-      // The first build supplies all L exponents. Subsequent builds can
-      // consume the original triangle directly, even for streamed slabs.
-      if (try_fused) {
-        if (occ <= 32 && fused::supported<32, 4>()) fused_cols = 32;
-        else if (occ > 32 && occ <= 64 && fused::supported<64, 2>()) fused_cols = 64;
-        else if (occ > 64 && fused::supported<96, 4>()) fused_cols = 96;
-        if (fused_cols) rhs = fused::rhs_bytes(n, fused_cols);
-      }
-#endif
       for (;;) {
         elements = size_t(width) * n * occ;
         if (native_exchange) {
@@ -523,21 +507,21 @@ struct Pipeline {
         // encoding, which changes with each occupied subspace.
         code_bytes = (size_t(sizes.at(1)) + 255) & ~size_t(255);
 #ifdef BAGEL_GEMMUL8_PACKED
-        pitch = ops.fast ? encoding_stride(n, n * width, ops.h, size_t(sizes.at(1))) : 0;
+        pitch = packed_half ? encoding_stride(n, n * width, ops.h, size_t(sizes.at(1))) : 0;
 #endif
         int rows = std::min(65536, width * occ);
         size_t gram = size_t(gemmul8::syrk<double>(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, rows, &scale, half.p,
                                                    width * occ, &zero, k, n, ops.k, ops.fast, nullptr)
                                  .at(0));
-        scratch = std::max(rhs ? rhs : size_t(sizes.at(0)) + (pitch ? 256 : 0), gram);
+        scratch = std::max(size_t(sizes.at(0)) + (pitch ? 256 : 0), gram);
         if (!code_bytes || !scratch) throw runtime_error("Invalid pipeline workspace query");
-        const size_t buffers = (rhs ? 1 : 2) * elements + (pitch || rhs ? 1 : width) * nn + stride;
-        if (traffic.live + scratch + rhs + sizeof(double) * buffers <= ops.limit) {
+        const size_t buffers = 2 * elements + (pitch ? 1 : width) * nn + stride;
+        if (traffic.live + scratch + sizeof(double) * buffers <= ops.limit) {
           // A small, single-panel Gram matrix can reuse the GEMM module
           // already loaded by the half-transform. Avoid loading a separate
           // triangular reconstruction module for a few output tiles. Keep
           // the requested moduli, K order and original workspace bound.
-          if (width == q && n <= 128 && width * occ <= 65536 && ops.fast && ops.k != 12) {
+          if (width == q && n <= 128 && width * occ <= 65536 && ops.fast) {
             const auto full = gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows,
                 &scale, half.p, rows, half.p, rows, &zero, k, n, ops.k, ops.fast, nullptr).at(0);
             full_gram = full > 0 && full <= scratch;
@@ -550,30 +534,23 @@ struct Pipeline {
           --width;
         } while (resident < q && resident % width);
       }
-      dense.resize((pitch || rhs ? 1 : width) * nn);
-      if (!rhs) ops.tmp.resize(elements);
+      dense.resize((pitch ? 1 : width) * nn);
+      ops.tmp.resize(elements);
       half.resize(elements);
       folded.resize(stride);
       ops.work.resize(scratch);
-      cached = !native_exchange && !rhs && scale == 1.
+      cached = !native_exchange && scale == 1.
                  ? int(std::min<size_t>(q / width, (ops.limit - traffic.live) / code_bytes)) : 0;
-      codes.resize(rhs ? rhs : size_t(cached) * code_bytes);
+      codes.resize(size_t(cached) * code_bytes);
       rank = occ;
       if (profile)
         std::cout << "  CUDA_CODEC rank=" << rank << " cached_aux=" << cached * width << " code_bytes=" << codes.count
-                  << " encoded_ld=" << pitch << " fused_cols=" << fused_cols
-                  << " full_gram=" << full_gram << std::endl;
+                  << " encoded_ld=" << pitch << " full_gram=" << full_gram << std::endl;
     }
     fold<<<(active + 255) / 256, 256>>>(d, ij.p, n, active, folded.p);
     start.record();
     start.wait(coulomb.s);
     if (s) check(cublasDgemm(jblas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, occ, n, &one, s, n, c, n, &zero, sc.p, n));
-#ifdef BAGEL_RHF_IMMA
-    if (fused_cols) {
-      fused::prepare(n, occ, fused_cols, c, ops.work.p, codes.p);
-      check(cudaGetLastError());
-    }
-#endif
     // Distribute host slabs throughout the iteration. A tail of consecutive
     // host slabs would expose DMA and CPU copies once the ring is full.
     const int total = (q + width - 1) / width, local = resident == q ? total : resident / width;
@@ -616,57 +593,41 @@ struct Pipeline {
       check(cublasDgemv(jblas.h, CUBLAS_OP_T, active, rows, &one, a, stride, folded.p, 1, &zero, rho + p, 1));
       check(cublasDgemv(jblas.h, CUBLAS_OP_N, active, rows, &one, a, stride, rho + p, 1, step ? &one : &zero, j, 1));
       if (slot) slot->projected.record(coulomb.s);
-#ifdef BAGEL_RHF_IMMA
-      if (fused_cols) {
-        const int16_t* shifts = exponents.p + size_t(p) * n;
-        if (fused_cols == 32)
-          fused::direct<32, 4>(n, rows, occ, a, stride, map.p, shifts, codes.p, half.p);
-        else if (fused_cols == 64)
-          fused::direct<64, 2>(n, rows, occ, a, stride, map.p, shifts, codes.p, half.p);
-        else
-          fused::direct<96, 4>(n, rows, occ, a, stride, map.p, shifts, codes.p, half.p);
-        check(cudaGetLastError());
-        if (slot) slot->consumed.record();
-      } else
-#endif
-      {
-        void* cache = p / width < cached ? codes.p + size_t(p / width) * code_bytes : nullptr;
-        bool reuse = cache && warm;
-        auto scratch = ops.work.p;
+      void* cache = p / width < cached ? codes.p + size_t(p / width) * code_bytes : nullptr;
+      bool reuse = cache && warm;
+      auto scratch = ops.work.p;
 #ifdef BAGEL_GEMMUL8_PACKED
-        if (!reuse && pitch) {
-          if (!cache) {
-            cache = scratch;
-            // Use the A part of the caller workspace for a non-resident slab.
-            scratch += code_bytes;
-          }
-          encode(a, stride, map.p, n, n * rows, pitch, ops.h, cache, exponents.p + size_t(p) * n, scaled);
-          check(cudaGetLastError());
-          reuse = true;
+      if (!reuse && pitch) {
+        if (!cache) {
+          cache = scratch;
+          // Use the A part of the caller workspace for a non-resident slab.
+          scratch += code_bytes;
         }
-#endif
-        if (!reuse) inflate<<<dim3((n + 31) / 32, (n + 31) / 32, rows), dim3(32, 8)>>>(a, stride, map.p, n, dense.p);
-        if (slot) slot->consumed.record();
-        if (native_exchange) {
-          check(cublasDgemm(h, CUBLAS_OP_T, CUBLAS_OP_N, n*rows, occ, n, &one, dense.p, n,
-                            c, n, &zero, ops.tmp.p, n*rows));
-        } else {
-          transform(rows, scratch, cache, reuse);
-        }
-        transpose_blocks<<<dim3((n + 31) / 32, (rows + 31) / 32, occ), dim3(32, 8)>>>(ops.tmp.p, half.p, n, rows, rows);
+        encode(a, stride, map.p, n, n * rows, pitch, ops.h, cache, exponents.p + size_t(p) * n, scaled);
         check(cudaGetLastError());
+        reuse = true;
       }
+#endif
+      if (!reuse) inflate<<<dim3((n + 31) / 32, (n + 31) / 32, rows), dim3(32, 8)>>>(a, stride, map.p, n, dense.p);
+      if (slot) slot->consumed.record();
+      if (native_exchange) {
+        check(cublasDgemm(h, CUBLAS_OP_T, CUBLAS_OP_N, n*rows, occ, n, &one, dense.p, n,
+                          c, n, &zero, ops.tmp.p, n*rows));
+      } else {
+        transform(rows, scratch, cache, reuse);
+      }
+      transpose_blocks<<<dim3((n + 31) / 32, (rows + 31) / 32, occ), dim3(32, 8)>>>(ops.tmp.p, half.p, n, rows, rows);
+      check(cudaGetLastError());
       if (native_exchange)
         check(cublasDsyrk(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, rows*occ, &scale, half.p, rows*occ,
                           step ? &one : &zero, k, n));
       else if (full_gram)
         gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows*occ, &scale, half.p, rows*occ,
                               half.p, rows*occ, &zero, k, n, ops.k, ops.fast, ops.work.p);
-      else if (!(ops.fast && ops.k == 12 &&
-            bagel::gpu::rhf_gram::run(h, n, rows * occ, half.p, k, scale, step != 0, ops.work.p, ops.work.count)))
+      else
         ops.gram(h, n, rows * occ, half.p, k, scale, step != 0);
     }
-    scaled = fused_cols || pitch;
+    scaled = pitch != 0;
     finish.record(coulomb.s);
     finish.wait();
     assemble<<<(nn + 255) / 256, 256>>>(n, map.p, hcore, j, k, f);

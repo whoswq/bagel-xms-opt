@@ -86,7 +86,11 @@ void test(int c, int a, int v, int width) {
     space.append(0,rows,sigma.data(),sigma.data());
     const double norm=op.start(grad.data(),0.);
     if (!(norm>0.) || !std::isfinite(norm)) throw std::runtime_error("invalid initial norm");
+    if (panel!=v) op.begin_iterations(14);
     op.apply(1./norm);
+    const auto stats=op.product_stats();
+    if (stats.ozaki_calls || stats.fp64_calls!=(panel==v ? 0u : 4u) || op.bytes()+space.bytes()>limit)
+      throw std::runtime_error("unexpected triple product selection or allocation");
     op.read_incoming(nullptr,sigma.data());
     return sigma;
   };

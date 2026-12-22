@@ -38,10 +38,9 @@ def inputs(folder):
             mol.pop('gpu')
             if name == 'cpu-high':
                 hf['compensated_df'] = True
-        elif name == 'gpu-fp64':
-            mol['gpu'] = gpu_options(dict(device=0, memory_fraction=.95), 'resident-fp64', False)
         else:
-            mol['gpu'].update(metric_inverse='spectral', reference_metric=False, ozaki2_metric_moduli=18)
+            precision = 'fp64' if name == 'gpu-fp64' else 'accurate'
+            mol['gpu'] = gpu_options(dict(device=0, memory_fraction=.95), 'resident', False, precision)
         (folder/(name+'.json')).write_text(json.dumps({'bagel': [mol, hf]}, indent=2))
 
 

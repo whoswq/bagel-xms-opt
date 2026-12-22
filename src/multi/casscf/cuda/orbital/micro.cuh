@@ -3,11 +3,14 @@
 // All vectors, the projected Hessian and the eigensolve stay on the GPU.
 #ifdef BAGEL_CAS_SOLVER
 namespace micro {
-__global__ void precondition(double* out,const double* r,const double* denom,int n,double shift,double scale) {
+__global__ void precondition(double* out,const double* r,const double* denom,int n,double shift,double scale,bool fast) {
   const int i=blockIdx.x*blockDim.x+threadIdx.x;
   if (i>=n) return;
   const double x=denom[i]*scale+shift;
-  out[i]=fabs(x)>1.e-12 ? r[i]/x : r[i];
+  if (fast && fabs(x)>1.e-12 && fabs(x)<=1./FLT_MIN && fabs(r[i])<=DBL_MAX*1.e-13)
+    out[i]=r[i]*double(__frcp_rn(float(x)));
+  else
+    out[i]=fabs(x)>1.e-12 ? r[i]/x : r[i];
 }
 
 __global__ void assemble(double* projected,int ld,const double* dots,double* matrix,int m,double lambda) {
@@ -119,10 +122,10 @@ struct State {
     return std::sqrt(val);
   }
 
-  bool next(cublasHandle_t h,double shift,double scale) {
+  bool next(cublasHandle_t h,double shift,double scale,bool fast) {
     if (size>=capacity) return false;
     double* x=basis+size_t(size)*n;
-    precondition<<<(n+255)/256,256>>>(x,size ? r : grad,denom,n,shift,scale);
+    precondition<<<(n+255)/256,256>>>(x,size ? r : grad,denom,n,shift,scale,fast);
     check(cudaGetLastError());
     double length=0.;
     for (int pass=0;pass<10;++pass) {

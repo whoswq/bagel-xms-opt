@@ -48,11 +48,11 @@ static void check_streamed() {
   const double fraction=48000.*sizeof(double)/free;
   bool rejected=false;
   try {
-    make_cas_df(0,fraction,q,n,c,a,false,raw.data(),metric.data(),nullptr,{},{},
+    make_cas_df(0,fraction,q,n,c,a,false,raw.data(),metric.data(),nullptr,{},
                 {&spill,white.size()*sizeof(double)-1});
   } catch (const CasDFCapacity&) { rejected=true; }
   require(rejected && spill.empty(),"streaming exceeded host budget");
-  auto streamed=make_cas_df(0,fraction,q,n,c,a,false,raw.data(),metric.data(),nullptr,{},{},
+  auto streamed=make_cas_df(0,fraction,q,n,c,a,false,raw.data(),metric.data(),nullptr,{},
                             {&spill,white.size()*sizeof(double)});
   require(streamed->streamed(),"missing streamed DF");
   compare("streamed whitening",spill,white);

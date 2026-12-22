@@ -29,9 +29,8 @@ class TestOrbitals(unittest.TestCase):
                 self.assertEqual([mol, hf], ref)
                 self.assertEqual(gpu is not None, mode.startswith('gpu'))
                 if gpu:
-                    self.assertFalse(gpu['reference_metric'])
-                    self.assertEqual(gpu['ozaki2'], mode == 'gpu-high')
-                    self.assertEqual(gpu['metric_inverse'], 'spectral' if gpu['ozaki2'] else 'fp64')
+                    self.assertTrue(gpu['resident_scf'] and gpu['pipeline'])
+                    self.assertEqual(gpu['precision'], 'accurate' if mode == 'gpu-high' else 'fp64')
 
     def test_recover_archived_permutation(self):
         mo = np.arange(36., dtype='<f8').reshape(6, 6)

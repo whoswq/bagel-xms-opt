@@ -32,6 +32,7 @@
 #include <src/wfn/get_energy.h>
 #include <src/multi/casscf/cuda/options.h>
 #include <src/util/math/cas_response.h>
+#include <src/util/cuda/ozaki.h>
 #ifdef BAGEL_CUDA
 #include <src/casopt/pt2_handoff.h>
 #endif
@@ -86,6 +87,9 @@ shared_ptr<GradFile> Force::compute() {
     opt.fraction = gpu::cas_option(*node, "response_fraction", opt.fraction);
     opt.min_flops = gpu::cas_option(*node, "response_min_flops", opt.min_flops);
     opt.verify = gpu::cas_option(*node, "response_verify", false);
+    const gpu::ozaki::Policy policy(gpu::cas_option(*node, "precision", string("fast")));
+    opt.ozaki2 = !policy.fp64;
+    opt.moduli = policy.setup;
     if (opt.device < 0 || !(opt.fraction > 0. && opt.fraction <= 1.) ||
         !std::isfinite(opt.min_flops) || opt.min_flops < 0.)
       throw invalid_argument("invalid CAS response device, memory fraction or work threshold");

@@ -91,12 +91,22 @@ void test(int n,int rows,int tile,bool dual) {
   check("third",third,gram3);
   check("fourth",expected,gram);
   std::cout << std::endl;
+  // A smaller cap first shrinks the slab. The transpose still needs p
+  // columns of B even with a single streamed row.
+  const size_t fixed=sizeof(double)*(h*(p+width)+p*width);
+  const size_t row=sizeof(double)*(h+p+width+n*p);
+  const size_t minimum=fixed+row+sizeof(double)*(p-1)*h;
+  if (bytes>minimum) {
+    const size_t used=run(bytes-1);
+    if (used>=bytes || used<minimum) throw std::runtime_error("incorrect shrunken Gram slab");
+    check("third",third,gram3);
+    check("fourth",expected,gram);
+    std::cout << std::endl;
+  }
   bool refused=false;
-  try { run(bytes-1); } catch (const std::runtime_error&) { refused=true; }
+  try { run(minimum-1); } catch (const std::runtime_error&) { refused=true; }
   if (!refused) throw std::runtime_error("memory cap not enforced");
   if (n>=3) {
-    const size_t fixed=sizeof(double)*(h*(p+width)+p*width);
-    const size_t row=sizeof(double)*(h+p+width+n*p);
     const size_t sparse=sizeof(uint64_t)*offsets.size()+sizeof(double)*st.size()+
                         (sizeof(uint32_t)+sizeof(double))*columns.size();
     for (bool resident:{false,true}) {

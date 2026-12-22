@@ -355,7 +355,6 @@ struct DeviceCI final : CasCI {
       first.upload(rows*n*n,ex);
     }
     dav.recycle=per_root;
-    if (config.adaptive_davidson && sigma.matrix.allow_trial) dav.trial_op=&sigma.matrix;
     if (!compact_maps || !maps.upload(rows,ndet,compress_map,expand_map)) {
       to_csf.upload(rows,compress_map);
       to_det.upload(ndet,expand_map);
@@ -370,15 +369,10 @@ struct DeviceCI final : CasCI {
     if (dav.recycle) std::cout<<"  DAV_RECYCLE stored="<<dav.stored<<" carried="<<dav.carried
              <<" blocks="<<dav.accepted<<" reused="<<dav.reused
              <<" discarded="<<dav.discarded<<std::endl;
-    if (ci_plan.adaptive_davidson || ci_plan.adaptive_schur)
+    if (!ci_plan.strict_fp64)
       std::cout << "  CUDA_CI_PRECISION dav_trials=" << dav.trials
-                << " dav_images=" << dav.trial_images << " dav_checks=" << dav.checks
-                << " schur_trials=" << response->trials << " trial_images=" << response->trial_images
-                << " checks=" << response->checks << " retries=" << response->retries
                 << " truncated=" << response->truncated
-                << " block_order=" << response->order << " block_calls=" << response->block_calls
-                << " cg_steps=" << response->cg_steps
-                << " cache_bytes=" << sigma.matrix.trial.count << std::endl;
+                << " cg_steps=" << response->cg_steps << std::endl;
     std::cout << "  CUDA_CI rows=" << rows << " states=" << states << " solves=" << solves
               << " iterations=" << iterations << " davidson_images=" << images
               << " model_audit_images=" << audits << " rdm=" << rdms << " natural=" << natural_count

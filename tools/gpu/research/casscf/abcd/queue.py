@@ -53,8 +53,7 @@ def prepare(side, label):
     cas.update(abcd_spectral=label in 'CD', abcd_mo=str(orbitals), abcd_energy=energy,
                csf_table=str(table))
     if gpu:
-        cas['casscf_opt']['gpu'] = dict(enabled=True, device=0, memory_fraction=.95, ozaki2=False,
-                                         adaptive_precision=False, trial_fp32=False)
+        cas['casscf_opt']['gpu'] = dict(enabled=True, device=0, memory_fraction=.95, precision='fp64')
     return {'bagel': [mol, cas]}, dict(rhf_mode=mode, rhf_energy=energy,
                                     rhf_residual=residual, rhf_iterations=int(result[2]),
                                     spectral=cas['abcd_spectral'], table=file_record(table))

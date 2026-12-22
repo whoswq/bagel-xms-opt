@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <src/util/cuda/ozaki.h>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -24,12 +25,7 @@ struct Nevpt2ExternalInput {
   const double *device_vi = nullptr, *device_va = nullptr, *device_ia = nullptr;
 };
 
-struct Nevpt2GemmStats {
-  // Counts of committed products exclude the trial products.
-  std::size_t ozaki_calls = 0, fp64_calls = 0, ozaki_probes = 0, ozaki_rejected = 0;
-  std::size_t ozaki_reuse = 0, ozaki_abs_fallback = 0;
-  double ozaki_error = 0., ozaki_ratio = 0.; // worst normalized error, first native/INT8 timing
-};
+using Nevpt2GemmStats = ozaki::Stats;
 
 struct Nevpt2ExternalResult : Nevpt2GemmStats {
   std::array<double,5> energy{}; // (+0), (+1), (-1), (+2), (-2)

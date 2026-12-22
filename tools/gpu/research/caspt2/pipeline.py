@@ -14,17 +14,15 @@ def measure(args, name):
     for gpu in (False, True):
         label = 'gpu' if gpu else 'cpu'
         options = dict(gpu_subspace=gpu, gpu_rdm=gpu)
-        if gpu and args.gpu_residual:
-            options['gpu_residual'] = True
-            if args.gpu_df != 'off':
-                options.update(gpu_df=True, reuse_df=args.gpu_df == 'reuse', ozaki=args.ozaki)
-            if args.verify:
-                options['gpu_verify'] = True
+        if gpu:
+            # Global GPU inheritance otherwise enables residual and DF reuse.
+            options.update(gpu_residual=args.gpu_residual, gpu_df=args.gpu_df != 'off',
+                           reuse_df=args.gpu_df == 'reuse', gpu_verify=args.verify)
         task = bench.job(options, cas['csf_table'])['bagel'][-1]
         try:
             runs[label], _ = ref.sample(args, name, label, args.probe, gpu, task, args.audit)
             if gpu and args.gpu_residual:
-                check_pipeline(runs[label]['xms'], options)
+                check_pipeline(runs[label]['xms'], options, args.precision)
         except (OSError, ValueError, KeyError) as exc:
             errors[label] = exc.strerror if isinstance(exc, OSError) else str(exc)
     result = dict(runs=runs, errors=errors, failed=1)
@@ -49,12 +47,11 @@ def main():
     ap.add_argument('--cases', nargs='+', required=True, choices=ref.CASES)
     ap.add_argument('--gpu-residual', action='store_true', help='enable the resident GPU residual in XMS')
     ap.add_argument('--gpu-df', choices=['off', 'upload', 'reuse'], default='off')
-    ap.add_argument('--ozaki', choices=['off', 'check', 'auto'], default='off')
+    ap.add_argument('--precision', choices=ref.PRECISIONS, default='fast')
     ap.add_argument('--verify', action='store_true')
     ap.add_argument('--audit', action='store_true', help='recheck existing jobs')
     args = ap.parse_args()
     bench.require(args.gpu_residual or (args.gpu_df == 'off' and not args.verify), 'use --gpu-residual')
-    bench.require(args.gpu_df != 'off' or args.ozaki == 'off', 'use --gpu-df with --ozaki')
     args.probe = args.probe.resolve(strict=True)
     bench.require(len(set(args.cases)) == len(args.cases), 'duplicate case')
     if not args.audit:
@@ -62,7 +59,7 @@ def main():
     cases = {name: measure(args, name) for name in args.cases}
     failed = sum(case['failed'] for case in cases.values())
     path = args.output_dir / ('audit.json' if args.audit else 'results.json')
-    ref.write_report(path, dict(cases=cases, failed=failed, tolerance_Eh=bench.TOL))
+    ref.write_report(path, dict(precision=args.precision, cases=cases, failed=failed, tolerance_Eh=bench.TOL))
     return int(bool(failed))
 
 

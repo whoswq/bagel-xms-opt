@@ -99,6 +99,10 @@ static __global__ void pack_pairs(const unsigned* raw,uint4* dst,int pitch,int c
 
 constexpr int rhs_bytes(int n) { return imul::mods*32*n; }
 
+// Gathering 32 rows of 32 doubles needs eight warps, even if only
+// seven moduli are multiplied in this pass of the 14-modulus transform.
+__host__ __device__ constexpr int block_threads(int mods) { return (mods<8 ? 8 : mods)*32; }
+
 struct FinalOutput {
   double* out;
   const int16_t* sb;
@@ -118,14 +122,14 @@ template<int Mods> struct ShortEncoder {
 // A screened AO pair maps to the auxiliary plane's shared zero entry.
 // CASSCF uses the full triangle, RHF uses the packed index map.
 template<int M,int N,bool Async,int Prefetch=0,bool Shared=false,int Strip=0,int Mods=13,class Encoder=ShortEncoder<Mods>>
-__global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__ tri,
+__global__ void __launch_bounds__(block_threads(Mods),1) multiply(const double* __restrict__ tri,
                           const int16_t* __restrict__ shifts,const uint2* __restrict__ b,
                           std::conditional_t<Strip==0,unsigned*,FinalOutput> dst,
                           int n,int rows,int cols,int pitch,
                           int stride,int ld,imul::Divisors div) {
   // Double buffering makes one barrier per K chunk sufficient. XOR bit
   // two with bit five to spread fragment loads across shared banks.
-  static_assert((Mods==9 && Shared && !Strip) || Mods==13 || (Mods==12 && Shared && Strip));
+  static_assert(((Mods==7 || Mods==9) && Shared && !Strip) || Mods==13 || (Mods==12 && Shared && Strip));
   static_assert(M==32 && N%8==0, "invalid IMMA tile");
   static_assert(!Shared || (Async && N%16==0 && Prefetch==N/8));
   __shared__ unsigned plane[2][Mods][M*8];
@@ -182,17 +186,19 @@ __global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__
     // Hide the first RHS loads behind the triangular gather and DP4A.
     // Keep this prefix short to leave registers for the accumulators.
     static_assert(Prefetch>=0 && Prefetch<=N/8);
-    const uint2* rhsbase=b+(warp*(pitch/32)+k/32)*(N*4)+lane;
+    const uint2* rhsbase=Shared ? nullptr : b+(warp*(pitch/32)+k/32)*(N*4)+lane;
     uint2 early[!Shared && Prefetch ? Prefetch : 1];
     if constexpr (Shared) {
 #if __CUDA_ARCH__ >= 800
-      const uint4* pairs=reinterpret_cast<const uint4*>(b)+(warp*(pitch/32)+k/32)*(N*2)+lane;
+      if (Mods!=7 || warp<Mods) {
+        const uint4* pairs=reinterpret_cast<const uint4*>(b)+(warp*(pitch/32)+k/32)*(N*2)+lane;
 #pragma unroll
-      for (int j=0;j<N/16;++j) {
-        unsigned addr=unsigned(__cvta_generic_to_shared(bstage+j*Mods*32+t));
-        asm volatile("cp.async.cg.shared.global [%0],[%1],16;" :: "r"(addr),"l"(pairs+j*32) : "memory");
+        for (int j=0;j<N/16;++j) {
+          unsigned addr=unsigned(__cvta_generic_to_shared(bstage+j*Mods*32+t));
+          asm volatile("cp.async.cg.shared.global [%0],[%1],16;" :: "r"(addr),"l"(pairs+j*32) : "memory");
+        }
+        asm volatile("cp.async.commit_group;" ::: "memory");
       }
-      asm volatile("cp.async.commit_group;" ::: "memory");
 #endif
     } else {
 #pragma unroll
@@ -225,6 +231,9 @@ __global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__
 #if __CUDA_ARCH__ >= 800
       // Each thread owns its B slots and any next-tile A loads.
       asm volatile("cp.async.wait_group 0;" ::: "memory");
+      // The gather-only warp must reach every barrier and drain its
+      // A loads, but owns no B fragment, accumulator or modulus plane.
+      if constexpr (Mods==7) if (warp>=Mods) continue;
 #pragma unroll
       for (int i=0;i<M/16;++i) {
         // Four groups of eight lanes select rows 0..15 twice, first
@@ -260,6 +269,7 @@ __global__ void __launch_bounds__(Mods*32,1) multiply(const double* __restrict__
     }
   }
 #if __CUDA_ARCH__ >= 800
+  if constexpr (Mods==7) if (warp>=Mods) return;
   auto d=div.table[warp];
   if constexpr (!Strip) {
     if (pitch<=imul::short_pitch) imul::store<true>(acc,d,dst,ld,cols,warp,first,lane);

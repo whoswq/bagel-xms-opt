@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <src/util/cuda/ozaki.h>
 #include <stdexcept>
 #include <string>
 
@@ -17,15 +18,13 @@ T cas_option(const Tree& options, const char* key, T fallback) {
   }
 }
 
-// Shared by molecule.gpu and casscf_opt.gpu. Resolve inheritance before
-// the shape planner can disable DF trials independently of the CI solver.
+// Shared by molecule.gpu and casscf_opt.gpu.
 struct CasGpuOptions {
   int device = 0;
   double fraction = 0.8;
-  bool ozaki2 = false, csf = true, ci_spectrum = true, schur_block = true;
-  bool adaptive = false, trial_fp32 = false, cumulative_recovery = false;
-  bool adaptive_davidson = false, adaptive_schur = false;
+  bool ozaki2 = false, csf = true, ci_spectrum = true;
   bool strict_fp64 = false;
+  std::string precision = "fast";
 
   template<class Tree>
   static CasGpuOptions parse(const Tree& input) {
@@ -34,24 +33,13 @@ struct CasGpuOptions {
     opt.fraction = cas_option(input, "memory_fraction", opt.fraction);
     if (opt.device < 0 || !(opt.fraction > 0. && opt.fraction <= 1.))
       throw std::invalid_argument("CUDA CASSCF requires device >= 0 and 0 < memory_fraction <= 1");
-    opt.ozaki2 = cas_option(input, "ozaki2", opt.ozaki2);
+    ozaki::reject_overrides(input);
+    opt.precision = cas_option(input, "precision", opt.precision);
+    const ozaki::Policy policy(opt.precision);
+    opt.strict_fp64 = policy.fp64;
+    opt.ozaki2 = !policy.fp64;
     opt.csf = cas_option(input, "csf", opt.csf);
     opt.ci_spectrum = cas_option(input, "ci_spectrum", opt.ci_spectrum);
-    opt.schur_block = cas_option(input, "schur_block", opt.schur_block);
-    const bool inherited = cas_option(input, "adaptive_precision", false);
-    opt.adaptive = cas_option(input, "adaptive_casscf", inherited);
-    opt.adaptive_davidson = cas_option(input, "adaptive_davidson", opt.adaptive);
-    opt.adaptive_schur = cas_option(input, "adaptive_schur", opt.adaptive);
-    opt.trial_fp32 = cas_option(input, "trial_fp32", false) && !opt.adaptive;
-    opt.cumulative_recovery = cas_option(input, "cumulative_recovery", false);
-    const auto precision = cas_option(input, "precision", std::string("fast"));
-    if (precision != "fast" && precision != "fp64")
-      throw std::invalid_argument("CASSCF GPU precision must be fast or fp64");
-    opt.strict_fp64 = precision == "fp64";
-    if (opt.strict_fp64) {
-      opt.ozaki2 = opt.adaptive = opt.trial_fp32 = false;
-      opt.adaptive_davidson = opt.adaptive_schur = false;
-    }
     return opt;
   }
 };

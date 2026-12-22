@@ -43,8 +43,8 @@ struct DavidsonPlan {
 // A restart reorthogonalizes all Ritz vectors and the pending corrections
 // together. Split Gram allocates cap * roots entries per reduction slice.
 constexpr int davidson_qr_limit=16;
-inline bool restart_davidson(int roots,int active,int cap,bool split,bool mixed) {
-  if (mixed || roots<1 || roots>davidson_qr_limit || active<1 || active>roots) return false;
+inline bool restart_davidson(int roots,int active,int cap,bool split) {
+  if (roots<1 || roots>davidson_qr_limit || active<1 || active>roots) return false;
   const int width=roots+active;
   return width<=davidson_qr_limit && width<cap && (!split || width*width<=size_t(cap)*roots);
 }
@@ -125,57 +125,7 @@ struct CiPlan {
   Hardware device;
   int ao, aux, occupied;
   bool spectrum=true;
-  bool adaptive_davidson=false,adaptive_schur=false;
-  bool schur_block=true;
   bool strict_fp64=false;
-
-  // Only stage an off-diagonal FP32 matrix if the cache and the packed
-  // trial block fit alongside the FP64 operator and the DF reserve.
-  static size_t trial_bytes(int rows,int roots,size_t nnz) {
-    return sizeof(float)*(nnz+size_t(rows)*((roots+3)/4)*4)+sizeof(double)*rows;
-  }
-
-  bool trial_cache(int rows,int roots,size_t nnz,size_t spare) const {
-    if (!(adaptive_schur || adaptive_davidson) || rows<=0 || roots<1 || roots>8 || !nnz ||
-        nnz>=INT_MAX || trial_bytes(rows,roots,nnz)>spare ||
-        !valid_rate(device.bandwidth) || !valid_rate(device.fp64))
-      return false;
-    const size_t block=size_t(rows)*((roots+3)/4)*4;
-    const double full=std::max(2.*roots*nnz/device.fp64,10.*nnz/device.bandwidth);
-    const double mixed=(6.*nnz+12.*block)/device.bandwidth+1000.*launch_margin(device);
-    return mixed<full;
-  }
-
-  bool schur_trial(int rows,size_t nnz,double rtol) const {
-    return adaptive_schur && rows>0 && nnz && rtol<1. &&
-        rtol>8.*std::numeric_limits<float>::epsilon()*std::sqrt(double(nnz)/rows);
-  }
-
-  // One principal block per Hamiltonian in place of repeated Ritz builds.
-  // Bound its dense work by 1% of the sparse entries, keep both rotations
-  // in half of L2 and leave room for the eigensolver in the recycle budget.
-  int schur_order(int rows,int roots,size_t nnz,int recycle) const {
-    if (!schur_block || !adaptive_schur || rows<1 || rows>65535 || roots<1 ||
-        roots>8 || !nnz || nnz>=INT_MAX || recycle<1 || recycle>256 ||
-        !valid_rate(device.fp64) || !valid_rate(device.bandwidth)) return 0;
-    const double cells=std::min({.01*nnz,double(device.l2)/(4*sizeof(double)),
-                                 double(rows)*recycle/2.});
-    const int k=int(std::sqrt(cells))/32*32;
-    if (k<2*32 || k>=rows) return 0;
-    // Two FP64 rotations plus two launches versus the FP32 CSR stream.
-    const double dense=std::max(4.*roots*k*k/device.fp64,16.*k*k/device.bandwidth)
-                      +2000.*launch_margin(device);
-    return dense<.2*6.*nnz/device.bandwidth ? k : 0;
-  }
-
-  // A late expansion has small weight in the Ritz vector. Estimate the
-  // rounding noise from the average row degree, then independently check
-  // the Rayleigh defect and true residual with the original operator.
-  static bool dav_image(int rows,size_t nnz,size_t ndet,double rms,double target) {
-    if (rows<=0 || !nnz || !ndet || !(rms>=target && target>0.)) return false;
-    const double noise=std::numeric_limits<float>::epsilon()*std::sqrt(double(nnz)/rows);
-    return rms*std::sqrt(double(ndet))<1.e-3 && rms*noise<.01*target;
-  }
 
   // Leave room for additional half transforms and two dense response blocks.
   // Already-resident DF and CI buffers were accounted for by the caller.

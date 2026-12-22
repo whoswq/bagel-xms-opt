@@ -8,7 +8,7 @@
 
 namespace bagel {
 namespace gpu {
-namespace plan { struct Hardware; enum class TrialGuard; }
+namespace plan { struct Hardware; }
 // One instance per packed DF store. All host arrays use BAGEL column order.
 class CasDF {
  public:
@@ -92,11 +92,12 @@ class CasDF {
   // Materialize before CPU reads or exposing the final MOFile to callers.
   virtual bool deferred_raw() = 0;
   virtual void materialize_raw(const double* raw) = 0;
-  // Called only for adaptive jobs, before diagonal() and pairs().
-  virtual void trial_precision(int macro,plan::TrialGuard guard) = 0;
-  virtual bool mixed_diagonal() const = 0;
   // Schur coupling needs CA on the host before pairs() consumes the cache.
   virtual void copy_ca(double* out) = 0;
+  // Switch only after the initial DF and FCI preparation have finished.
+  virtual void begin_iterations() = 0;
+  virtual void begin_pt2() = 0;
+  virtual bool begin_correction() = 0;
 };
 // The host store belongs to PackedWhitenedDF and outlives the device
 // object. Only allocate it when a complete device triangle does not fit.
@@ -112,7 +113,7 @@ struct CasDFCapacity : std::runtime_error {
 std::unique_ptr<CasDF> make_cas_df(int device, double fraction, int q, int n,
                                    int closed, int active, bool ozaki, const double* input,
                                    const double* metric = nullptr, double* host_copy = nullptr,
-                                   CasDFLease lease = {}, bool trial_fp32 = false,
-                                   CasDFHostStore spill = {});
+                                   CasDFLease lease = {},
+                                   CasDFHostStore spill = {}, bool fast = false);
 }
 }

@@ -18,6 +18,8 @@ struct Options {
   double fraction = 0.25;
   double min_flops = 2.e7;
   bool verify = false;
+  bool ozaki2 = false;
+  int moduli = 18;
 };
 
 // Separate the adjoint and energy uses of the shared residual operator.

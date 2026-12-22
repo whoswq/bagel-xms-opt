@@ -76,7 +76,7 @@ __global__ void encode_scaled(const double* __restrict__ values, int stride, con
 inline int encoding_stride(int n, int m, int mods, size_t bytes, bool allow18=false) {
   // Derive the pitch from the linked library's workspace query. Both
   // standard and reduced contraction padding must match the exact layout.
-  if ((mods != 12 && mods != 13 && mods != 14 && !(allow18 && mods == 18)) || n > 4096) return 0;
+  if ((mods != 12 && mods != 13 && mods != 14 && !(allow18 && (mods == 18 || mods == 20))) || n > 4096) return 0;
   for (int alignment : {64, 256}) {
     int ld = ((n + alignment - 1) / alignment) * alignment;
     if (gm::common::padding(m) * (size_t(ld) * mods + sizeof(int16_t)) + gm::common::PAD_SIZE - 1 == bytes) return ld;
@@ -95,6 +95,8 @@ inline void encode(const double* values, int stride, const int* map, int n, int 
       encode_scaled<13><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
     else if (mods == 14)
       encode_scaled<14><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
+    else if (mods == 20)
+      encode_scaled<20><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
     else if (triangle18 && mods == 18 && n <= 4096)
       encode_scaled<18,true><<<m, 256>>>(values, stride, nullptr, n, ld, plane, a, shift, saved);
     else
@@ -107,6 +109,8 @@ inline void encode(const double* values, int stride, const int* map, int n, int 
     packed_encode<13><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
   else if (mods == 14)
     packed_encode<14><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
+  else if (mods == 20)
+    packed_encode<20><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
   else
     packed_encode<18><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved, trial_shifts);
 }

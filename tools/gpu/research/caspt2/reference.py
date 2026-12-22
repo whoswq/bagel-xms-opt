@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'casscf' / 'stable'
 from audit import compare, one, read_run, summarize
 from run import environment, launch
 from settings import CASES as CASSCF_CASES, FINAL_EH, file_record, job, require, template, write_report
+from tools.gpu.bench.prepare import PRECISIONS
 
 # The paired PT2 drivers use the ordinary probe, without a per-root CI workspace.
 CASES = {name: profile for name, profile in CASSCF_CASES.items() if not profile.gpu_only}
@@ -21,6 +22,8 @@ def sample(args, name, tag, exe, gpu, post_casscf=None, audit=False):
     if not audit:
         folder.mkdir(parents=True)
     spec = job(name, gpu, args.tables)
+    if gpu:
+        spec['bagel'][0]['gpu']['precision'] = args.precision
     device = os.getenv('CUDA_VISIBLE_DEVICES', '0') if gpu else ''
     require(not gpu or device.isdecimal(), 'expected one GPU index')
     env = environment(device)
@@ -34,7 +37,8 @@ def sample(args, name, tag, exe, gpu, post_casscf=None, audit=False):
     require(audit or launch(exe, spec, folder, name, gpu, args.output_dir / '.run.lock', meta, env),
             'probe failed or did not converge')
     logdir = folder / (name + ('-gpu-1' if gpu else '-cpu'))
-    row, frames = read_run(logdir, name, gpu, post_casscf=post_casscf)
+    row, frames = read_run(logdir, name, gpu, post_casscf=post_casscf,
+                           precision=args.precision if gpu else None)
     require(row['metadata']['binary'] == meta['binary'], 'probe changed')
     if post_casscf is not None:
         from bench import parse
@@ -94,6 +98,7 @@ def main():
     ap.add_argument('--cases', nargs='+', required=True, choices=CASES)
     ap.add_argument('--variant', action='append', required=True, metavar='NAME=PROBE')
     ap.add_argument('--repeat', type=int, default=1)
+    ap.add_argument('--precision', choices=PRECISIONS, default='fast')
     ap.add_argument('--cpu', type=Path, help='optional probe for a single independent CPU solve per case')
     args = ap.parse_args()
     require(args.repeat > 0 and len(set(args.cases)) == len(args.cases), 'invalid cases or repeat count')
@@ -107,7 +112,8 @@ def main():
     require(not args.output_dir.exists() or not any(args.output_dir.iterdir()), 'use an empty output directory')
     cases = {name: measure(args, name, variants) for name in args.cases}
     failures = sum(not case['passed'] for case in cases.values())
-    write_report(args.output_dir / 'results.json', dict(cases=cases, tolerance_Eh=FINAL_EH, failed_cases=failures))
+    write_report(args.output_dir / 'results.json',
+                 dict(precision=args.precision, cases=cases, tolerance_Eh=FINAL_EH, failed_cases=failures))
     return int(bool(failures))
 
 

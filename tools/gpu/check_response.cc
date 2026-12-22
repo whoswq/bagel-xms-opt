@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// FP64 fixed-input test of a fused Z action. Link cas_response.cu, CUDA and BLAS.
+// Compare fused and precontracted Z actions against the original FP64 DF action.
 #include <src/util/math/cas_response.h>
 #include <cuda_runtime.h>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <random>
@@ -42,6 +43,43 @@ int main() try {
       if (done!=(panels>0) || !enabled() || (!done && out!=initial))
         throw std::runtime_error("orbital_df verification or fallback failed");
     }
+  }
+  // Cross both the panel and probe boundaries. F has no occupied-pair
+  // symmetry. A different owner at the same address must invalidate G.
+  for (int moduli : {18,14}) {
+    const int q=513, a=137, h=23;
+    auto fdj=values(q*h*h), df=values(q*a*a);
+    for (int v=0;v<a;++v)
+      for (int u=0;u<v;++u)
+        std::copy_n(df.data()+q*(u+a*v),q,df.data()+q*(v+a*u));
+    Options opt;
+    opt.min_flops=0.;
+    opt.verify=true;
+    opt.ozaki2=true;
+    opt.moduli=moduli;
+    Session session(opt);
+    auto apply = [&]() {
+      for (int nrhs : {2,1}) {
+        auto trial=values(a*h*nrhs), out=values(a*h*nrhs);
+        if (!orbital_df(q,a,h,nrhs,fdj.data(),df.data(),trial.data(),out.data()) || !enabled())
+          throw std::runtime_error("precontracted Z action or fallback failed");
+      }
+    };
+    {
+      Immutable right(df.data(),df.size());
+      for (int i=0;i<2;++i) {
+        fdj[0]+=1.;
+        Immutable left(fdj.data(),fdj.size());
+        apply();
+      }
+    }
+    Immutable left(fdj.data(),fdj.size());
+    for (int i=0;i<2;++i) {
+      df[i*q]+=1.; // diagonal, then asymmetric (use the original DF).
+      Immutable right(df.data(),df.size());
+      apply();
+    }
+    apply(); // unregistered DF
   }
   return 0;
 } catch (const std::exception& error) {

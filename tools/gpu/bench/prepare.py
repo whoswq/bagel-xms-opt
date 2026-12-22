@@ -6,6 +6,8 @@ from pathlib import Path
 from .cases import CASES, METHODS, SUITE, base, select
 from .methods import caspt2, casscf, mrci, nevpt2
 
+PRECISIONS = ('fast', 'accurate', 'fp64')
+PRECISION_SCHEMA = 2
 ADAPTERS = {'casscf': casscf, 'xms-caspt2': caspt2, 'sc-nevpt2': nevpt2, 'mrci': mrci}
 
 
@@ -25,8 +27,8 @@ def check_table(path, guess):
 
 def job(name, method, tasks, backend, *, tables=None, precision='fast', reuse_df=True):
     select([name], method, tasks, backend)
-    if backend not in ('cpu', 'gpu') or precision not in ('fast', 'fp64'):
-        raise ValueError('Expected one backend and fast or fp64 precision')
+    if backend not in ('cpu', 'gpu') or precision not in PRECISIONS:
+        raise ValueError('Invalid backend or precision')
     spec = base(name)
     blocks = spec['bagel']
     mol, hf, guess, cas = blocks
@@ -39,13 +41,7 @@ def job(name, method, tasks, backend, *, tables=None, precision='fast', reuse_df
         del mol['gpu']
         hf['compensated_df'] = True
     else:
-        opt = mol['gpu']
-        opt['reuse_cas_df'] = reuse_df
-        if precision == 'fp64':
-            for key in tuple(opt):
-                if key.startswith('ozaki2'):
-                    del opt[key]
-            opt.update(precision='fp64', reference_metric=False)
+        mol['gpu'].update(precision=precision, reuse_cas_df=reuse_df)
     if method == 'rhf':
         return dict(bagel=blocks[:2])
     if tables:

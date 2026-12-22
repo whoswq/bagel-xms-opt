@@ -2,7 +2,7 @@
 
 All optimizations in this BAGEL XMS-CASPT2 / DF-CASSCF / Native CSF / NAMD acceleration fork are **strictly controlled through JSON input**. Zero non-OMP `BAGEL_*` environment variables and zero `LD_PRELOAD` wrappers are read or required.
 
-All defaults below reflect the certified `v1.0.0` (`feat/wave6-universal-opt @ 8f56344`) baseline when each block's `"enabled"` flag is `true`.
+CPU defaults refer to the `v1.0.0` (`feat/wave6-universal-opt @ 8f56344`) baseline with each block enabled. GPU settings follow the [current dispatch rules](../gpu/common/DISPATCH.md).
 
 ---
 
@@ -97,6 +97,18 @@ For regression testing on small/medium molecules, enable runtime cross-checks di
 }
 ```
 
+### 1.5 GPU Precision
+
+Set `"gpu": {"enabled": true, "precision": "fast"}` in the `molecule` block to enable the GPU. All stages inherit the same [precision profile](../gpu/common/PRECISION.md). When GPU execution is enabled only for a method, its precision can be set in `casscf_opt.gpu`, `smith_opt` or `nevpt2_opt`. A conflicting local profile or a manual modulus override raises an input error.
+
+| `precision` | Arithmetic for eligible products |
+| --- | --- |
+| `fast` (default) | Use 20 moduli for setup, 14 during iteration and 18 for final corrections. Only this profile permits FP32 reciprocal seeds with adaptive correction in preconditioning. |
+| `accurate` | Use 20 moduli for setup and 18 throughout iteration. Use this profile as the [GPU benchmark reference](../gpu/DEVELOPMENT.md#单卡精度对照). |
+| `fp64` | Use native double precision throughout. |
+
+Both accelerated profiles use spectral refinement for resident RHF whitening and request 20 moduli for K2ext, read-only Z precontractions and NEVPT2. Unsuitable products retain native FP64. Solver convergence thresholds are unchanged.
+
 ---
 
 ## 2. Method-Level Extensions (`casscf` / `caspt2` / `forces`)
@@ -120,15 +132,16 @@ Parsed in `src/ci/fci/native_csf/native_context.h`, `src/smith/caspt2grad.cc`, a
 
 ## 3. Complete `"casscf_opt"` Reference (`src/casopt/config.h`)
 
-Place `casscf_opt` (`"casscf_opt": { ... }`) inside a `"casscf"` or `"caspt2"` method block. When `casscf_opt` is omitted (or `"enabled": false`), all `casopt` optimizations remain off (stock BAGEL behavior). When `casscf_opt` is present, `"enabled"` defaults to `true`.
+Place `casscf_opt` (`"casscf_opt": { ... }`) inside a `"casscf"` or `"caspt2"` method block. Without a global GPU request, omitting `casscf_opt` keeps the stock BAGEL behavior. A supplied block defaults to `"enabled": true`. GPU inheritance may create this block. Set `"enabled": false` explicitly to retain the host reference solver.
 
 ### 3.1 Master, DF Storage, Denominator & Micro-Hessian
 
 | Key | Type | Default (`enabled: true`) | Allowed Values / Bounds | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `enabled` | `bool` | `true` (when block present) | `true` / `false` | Master switch for DF-CASSCF and Z-CASSCF optimizations. |
-| `gpu.response` | `bool` | `false` | `true` / `false` | Configure [single-rank analytic CAS response](../gpu/caspt2/RESPONSE.md) in a `forces` method. Independent of the reference solver's `gpu.enabled`. For eligible multi-state gradients, set both `smith_opt.gpu_residual` and `smith_opt.gpu_subspace` to request resident Schur iterations. Use `smith_opt.gpu_verify` for those iterations and `gpu.response_verify` for response products. |
-| `gpu.response_fraction` | `double` | `0.25` | (0, 1] | Limit the FP64 response buffers as a fraction of free device memory at entry. |
+| `gpu.precision` | `string` | inherited or `fast` | `fast`, `accurate`, `fp64` | Use the [job profile](#15-gpu-precision) for CASSCF and analytic response. |
+| `gpu.response` | `bool` | `true` for inherited GPU derivatives, otherwise `false` | `true` / `false` | Configure [single-rank analytic CAS response](../gpu/caspt2/RESPONSE.md) in a `forces` method. Independent of the reference solver's `gpu.enabled`. For eligible multi-state gradients, set both `smith_opt.gpu_residual` and `smith_opt.gpu_subspace` to request resident Schur iterations. Use `smith_opt.gpu_verify` for those iterations and `gpu.response_verify` for response products. |
+| `gpu.response_fraction` | `double` | `0.25` | (0, 1] | Limit response buffers, including any precontracted Z operator and Ozaki workspace, as a fraction of free device memory at entry. |
 | `gpu.response_min_flops` | `double` | `2e7` | finite, ≥ 0 | Minimum estimated work of an eligible product or batch. |
 | `gpu.response_verify` | `bool` | `false` | `true` / `false` | Check the complete device result against a host recomputation. For full precision energy and vector output set `export` and `response_diagnostics` on the enclosing `forces` block. |
 | `profile` | `bool` | `false` | `true` / `false` | Prints fine-grained CASSCF micro/macro timing breakdowns. |
@@ -215,7 +228,7 @@ Place `casscf_opt` (`"casscf_opt": { ... }`) inside a `"casscf"` or `"caspt2"` m
 
 ## 4. Complete `"smith_opt"` Reference (`src/smith/smith_opt_config.h`)
 
-Place `smith_opt` (`"smith_opt": { ... }`) either directly in the `"caspt2"` method block or nested inside the `smith` block (`"smith": { "smith_opt": { ... } }`). When omitted or `"enabled": false`, stock SMITH3 execution is used. When present, `"enabled"` defaults to `true`.
+Place `smith_opt` (`"smith_opt": { ... }`) either directly in the `"caspt2"` method block or nested inside the `smith` block (`"smith": { "smith_opt": { ... } }`). Without a global GPU request, omitting `smith_opt` keeps stock SMITH3 execution. A supplied block defaults to `"enabled": true`. GPU inheritance may create this block. Set `"enabled": false` explicitly for stock SMITH3 execution.
 
 ### 4.1 Master & Auto-Generated V2 Fused Kernels
 
@@ -253,13 +266,11 @@ Place `smith_opt` (`"smith_opt": { ... }`) either directly in the `"caspt2"` met
 | `fused_linear_rm` | `bool` | `true` | `true` / `false` | Fused Linear-RM solver inner products and updates. |
 | `subspace_batch` | `bool` | `true` | `true` / `false` | Batches subspace Gram / overlap products in `CASPT2`. |
 | `gpu_subspace` | `bool` | `false` | `true` / `false` | Keep the A1 Schur basis on one device for energy and eligible gradient or coupling solves. Requires local storage, fused updates and a denominator view. The small dense solve stays on the CPU. |
-| `gpu_residual` | `bool` | `false` | `true` / `false` | Requires `gpu_subspace=true`. Enable FP64 K2ext Gram and large SS-SR denominator solves when eligible. Last-iteration energy mode also keeps single-RHS A1 Schur vectors, residuals and restarts on the GPU. Extra space enables device RHS assembly and back substitution. The original solver can restart each state from its host RHS. |
+| `gpu_residual` | `bool` | `false` | `true` / `false` | Requires `gpu_subspace=true`. Enable eligible K2ext Gram products and large SS-SR denominator solves. Last-iteration energy mode also keeps single-RHS A1 Schur vectors, residuals and restarts on the GPU. Extra space enables device RHS assembly and back substitution. The original solver can restart each state from its host RHS. |
 | `gpu_rdm` | `bool` | `false` | `true` / `false` | Use FP64 GPU excitation panels and canonical three-pair Gram products for native singlet CSF batches. Reuse excitation tables and D/F inputs across bras when memory permits. Supply `ci_basis="csf"` and `csf_table` on the SMITH block. |
 | `gpu_df` | `bool` | `false` | `true` / `false` | Construct the three AO Fock matrices and transformed DF factors on the GPU for local real CASPT2 energy or analytic XMS response with host AO integrals. Pass the device factors directly to K2ext. |
 | `reuse_df` | `bool` | `false` | `true` / `false` | Implies `gpu_df`. Reuse the preceding GPU CASSCF whitened triangle for an adjacent compatible SMITH energy or nested analytic XMS forces method with automatic device memory selection. An archive job uploads host data. |
-| `precision` | string | inherited | `fast`, `fp64` | Select arithmetic for this SMITH step. See [GPU inheritance](../gpu/common/DISPATCH.md). |
-| `ozaki_moduli` | integer | 18 | 12–20 | Number of moduli for eligible K2ext products. |
-| `ozaki` | `string` | `"off"` | `"off"`, `"auto"`, `"check"` | Optional GEMMul8 Ozaki II for K2ext with `gpu_df`, `reuse_df` or `gpu_residual`. Compare the complete Gram in check mode. Auto requires a verified, faster off-diagonal product and reuses the decision only for identical shapes. Keep FP64 fallback. |
+| `precision` | `string` | inherited or `fast` | `fast`, `accurate`, `fp64` | Apply the [job profile](#15-gpu-precision) to K2ext and eligible resident T and λ residual products. |
 | `gpu_verify` | `bool` | `false` | `true` / `false` | Check full tensors against CPU references and reconstruct both symmetric matrices in each device denominator solve. Include small problems. Check the backend, comparison counts and failures in the log. |
 | `gpu_device_mib` | `int` | `0` | nonnegative MiB | Cap explicit device buffers in each CASPT2 phase. State teams share the cap for subspace and residual storage. Zero uses the free-memory limit. See [dispatch and fallback](../gpu/caspt2/FLOW.md). |
 | `lambda_source` | `bool` | `true` | `true` / `false` | State-parallel mixed lambda source construction for SS-SR XMS-CASPT2. |

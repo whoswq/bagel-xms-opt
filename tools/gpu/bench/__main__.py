@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from .cases import CASES, METHODS, TASKS, LOCAL, base
-from .prepare import prepare
+from .prepare import PRECISIONS, prepare
 from .report import report
 from .run import run, destination
 
@@ -19,7 +19,8 @@ def main(argv=None):
         p.add_argument('--method', choices=METHODS, default='casscf')
         p.add_argument('--tasks', nargs='+', choices=TASKS, default=['energy'])
         p.add_argument('--backend', choices=('cpu', 'gpu', 'both'), default='both')
-        p.add_argument('--precision', choices=('fast', 'fp64'), default='fast')
+        p.add_argument('--precision', choices=PRECISIONS, default='fast',
+                       help='GPU profile (default fast). Use accurate for comparisons or fp64 for native arithmetic.')
         p.add_argument('--no-reuse-df', action='store_true')
         p.add_argument('--tables', type=Path, help='BGCSF01 directory. Optional for input inspection')
         p.add_argument('--output', type=Path, help='fresh directory under .local/benchmarks by default')
@@ -36,6 +37,7 @@ def main(argv=None):
     for name in ('audit', 'report'):
         p = commands.add_parser(name)
         p.add_argument('--runs', type=Path, default=LOCAL/'runs')
+        p.add_argument('--gpu-reference', type=Path, help='Single matching accurate run directory')
     args = parser.parse_args(argv)
     try:
         if args.command == 'list':
@@ -46,7 +48,7 @@ def main(argv=None):
                       'default cpu+gpu' if info['default'] else 'explicit GPU only', sep='\t')
             return 0
         if args.command in ('audit', 'report'):
-            return report(args.runs, display=args.command == 'report')
+            return report(args.runs, display=args.command == 'report', gpu_reference=args.gpu_reference)
         path = destination(args)
         if path.exists():
             raise ValueError(f'Output already exists: {path}')

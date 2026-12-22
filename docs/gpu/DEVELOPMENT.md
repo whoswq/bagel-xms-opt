@@ -41,7 +41,7 @@ python3 -m tools.gpu.bench prepare --cases oxirane dz --method xms-caspt2 --task
 ```bash
 tables=.local/benchmarks/tables
 mkdir -p "$tables"
-OPENBLAS_NUM_THREADS=1 python3 tools/csf_table/generate_bgcsf.py --nelec 6 --norb 7 --out "$tables/cas6-7.bgcsf"
+OPENBLAS_NUM_THREADS=1 python3 tools/csf_table/generate_bgcsf.py --nelec 6 --norb 8 --out "$tables/cas6-8.bgcsf"
 python3 -m tools.gpu.bench run --cases oxirane --method xms-caspt2 --tasks energy gradient nac --backend both --threads 4 --repeat 1 --tables "$tables"
 python3 -m tools.gpu.bench audit --runs .local/benchmarks/runs
 python3 -m tools.gpu.bench report --runs .local/benchmarks/runs
@@ -49,7 +49,28 @@ python3 -m tools.gpu.bench report --runs .local/benchmarks/runs
 
 常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。两项都只测 GPU CASSCF 能量。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`dpp16` 仍使用 GUGA 的 `--cuda-build`。
 
-方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。两种有解析响应的方法可分别请求 `gradient`、`nac` 或联合求解。用 `--precision fp64` 和 `--no-reuse-df` 隔离算术及交接，不改变模型。
+方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。CASSCF 和 XMS-CASPT2 可分别请求 `gradient`、`nac` 或联合求解。`--no-reuse-df` 可用于单独核对相邻阶段的积分交接。
+
+### 单卡精度对照
+
+[三档精度](common/PRECISION.md)共用同一组模型参数。`fast` 为默认档，`accurate` 为 GPU 数值参照，`fp64` 用于核对原生双精度路径。以下 Bash 命令沿用上文的环氧乙烷 CSF 表，在同一构建、设备和线程数下分别运行并比较能量、梯度和导数耦合。
+
+```bash
+mkdir -p .local/benchmarks/runs
+out=$(mktemp -d .local/benchmarks/runs/precision.XXXXXXXX)
+common=(--cases oxirane --method xms-caspt2 --tasks energy gradient nac --backend gpu --device 0 --threads 4 --repeat 1 --tables "$tables")
+python3 -B -m tools.gpu.bench run "${common[@]}" --precision accurate --output "$out/accurate"
+python3 -B -m tools.gpu.bench run "${common[@]}" --precision fast --output "$out/fast"
+python3 -B -m tools.gpu.bench run "${common[@]}" --precision fp64 --output "$out/fp64"
+python3 -B -m tools.gpu.bench report --runs "$out/fast" --gpu-reference "$out/accurate"
+python3 -B -m tools.gpu.bench report --runs "$out/fp64" --gpu-reference "$out/accurate"
+```
+
+`--runs` 和 `--gpu-reference` 各指向单个运行目录，方法与任务集合必须相同。报告按体系取首个通过运行、收敛和后端核验且无待排查算子偏差的 `accurate` GPU 样本，对照每个可用 GPU 样本。跨档差异写入待测目录的 `gpu-differences.csv`，同批对照仍在 `differences.csv`。需主动排查的偏差会使报告命令返回非零，原始测量予以保留。
+
+- RHF 核对 `CUDA_SPECTRAL` 的秩和初末缺陷、`CUDA_SCF_PHASE` 的顺序及 `CUDA_SCF_PRECISION` 的末期复核次数。CASSCF 核对 `CUDA_CAS_PHASE`、`CUDA_CAS_USAGE` 各阶段的模数和实际调用数。
+- 对照 `CASPT2_GPU_REQUEST` 与 `CASPT2_GPU_ITERATION`，分别查看 T 和 λ 的初期与校正阶段调用次数。K2ext、Z 和 NEVPT2 核对 `CASPT2_GPU_K2EXT_PLAN`、`CAS_RESPONSE_Z_PAIRS` 和 `NEVPT2_GEMM`。某阶段可完全回退至 FP64。
+- 比较耗时前核对 RHF、AVAS、CASSCF 宏步、微步、拒步、CI 工作量、各态残差及各右端迭代数。[CASOPT_PROF](../../src/casopt/profile.h) 的 `complete` 包含半正则化，排除 RHF、AVAS 和进程启动。`macro_sum` 只计宏迭代，`micro` 包含 `hvp`。遇到不同收敛解时先核对活性子空间和态的对应关系。
 
 ## 数值比较
 
@@ -74,7 +95,7 @@ $$ D_{ij}=\left|(E_i^A-E_j^A)-(E_i^B-E_j^B)\right|. $$
 
 ## 固定输入与收敛证据
 
-固定输入算子只在有物理意义的边界取一次对照。首次构建后检查重叠、核哈密顿量、两中心和三中心积分，白化前后分别检查逆平方根和 DF。首个相同密度用于 J/K/Fock，相同轨道用于活性积分，相同 CI 向量用于 Hamiltonian 作用和 RDM，相同试探方向用于轨道 Hessian。微扰在初次构建后检查源项和分母，在导出前检查有效哈密顿量及响应算子。显式诊断与整程计时分开。常规测量无需逐步双算、同步下载或对齐中间轨迹。
+固定输入算子只在有物理意义的边界取一次对照。首次构建后检查重叠、核哈密顿量、两中心和三中心积分。比较不同白化表示时固定原始度量、三中心积分和保留秩，复核白化缺陷及白化积分的 Gram 矩阵。首个相同密度用于 J/K/Fock，相同轨道用于活性积分，相同 CI 向量用于 Hamiltonian 作用和 RDM，相同试探方向用于轨道 Hessian。微扰在初次构建后检查源项和分母，在导出前检查有效哈密顿量及响应算子。显式诊断与整程计时分开。常规测量无需逐步双算、同步下载或对齐中间轨迹。
 
 保留自洽、Davidson 真残差、信赖域、轨道梯度、T、λ 和 Z 各自的停止条件，以及分母、度量秩、非有限值和溢出保护。崩溃、漏根、非法输出、NaN、Inf、未收敛和缺少证据单列。检查结果时分读 `execution`、`convergence`、`coverage`、`accuracy`、`timing` 和 `accepted`。没有对照时不得推断精度。新报告不会自动收录。
 
@@ -83,6 +104,17 @@ $$ D_{ij}=\left|(E_i^A-E_j^A)-(E_i^B-E_j^B)\right|. $$
 ## 回归与归档
 
 在仓库根目录运行 `python3 -m unittest discover -s tools/gpu/bench/tests` 和 `python3 -B tools/gpu/test_gpu.py`。主机配置测试见 [check_options.cc](../../tools/gpu/check_options.cc) 和 [check_backend_options.cc](../../tools/gpu/check_backend_options.cc)，用同一构建的头文件和库链接并启用断言。设备核验见 [DF 交接与分块](../../tools/gpu/research/casscf/checks/check_lease.cu)、[K2ext](../../tools/gpu/research/caspt2/check_ozaki.cc) 和 [Z 作用](../../tools/gpu/check_response.cc)。
+
+[直接半变换回归](../../tools/gpu/research/casscf/checks/check_mma.cu)需具备 GEMMul8 3.5.7 源码头文件。在支持 INT8 MMA 的设备上运行以下命令，核对 14、18 模各自的 `outputs_with_guards` 和 `skipped`。覆盖 32、64、96 列布局、零行、末块、试探向量复用和容量不足时的回退。跳过的布局单独记录。
+
+```bash
+nvcc -O3 -std=c++20 -arch=native -I. -I"$GEMMUL8_ROOT/include" \
+  tools/gpu/research/casscf/checks/check_mma.cu -L"$GEMMUL8_ROOT/lib" \
+  -lgemmul8 -lcublas -lcublasLt -o "$BUILD_DIR/check_mma"
+"$BUILD_DIR/check_mma"
+```
+
+[固定输入的 CASSCF 面板](../../tools/gpu/research/casscf/checks/check_schedule.cc)和 [Rys 积分导数](../../tools/gpu/check_grad_rys.cc)用同一配置编译并链接 `libbagel`。面板检查对照原生 FP64，覆盖 `fast` 和 `accurate` 的准备、迭代、缓存复用及 `fast` 的末期校正。Z 检查用 CUDA 头文件及 `-DBAGEL_CUDA` 编译，链接响应设备对象及其 BLAS、CUDA 和可选 GEMMul8 依赖。核对 `CAS_RESPONSE_Z_PAIRS` 与 `CAS_RESPONSE_STAGE` 中的采用次数、首次核验和回退。Rys 以普通零指数壳的四中心结果为参照。
 
 复核 CI 选路时，使用启用 cuSOLVER 的共享库构建、同一套 MPI 和主机编译器。以下命令用于独立的算子诊断，需预先将 `CUDA_VISIBLE_DEVICES` 设为空闲单卡的物理编号，并将构建依赖加入头文件、链接及动态库搜索路径。使用可同时容纳两种布局的设备和已有的 `cas12-12.bgcsf`。诊断调整传给工厂的预算，不改变基准输入。
 

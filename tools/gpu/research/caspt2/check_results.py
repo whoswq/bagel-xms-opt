@@ -156,15 +156,28 @@ def check_device(run, gram, verify, residual=False, fallback=None, extended=Fals
     return stats
 
 
-def check_pipeline(run, options):
+def check_pipeline(run, options, precision=None):
     """Check the resident solver and the requested DF route after CASSCF."""
     verify = options.get('gpu_verify', False)
     # Small Gram products can stay on the host outside verification.
     gram = verify or any(x['backend'] == 'cuda' for x in records(run, 'RDM'))
     stats = check_device(run, gram, verify, residual=True, extended=verify)
     reuse = options.get('reuse_df', False)
+    if precision is None:
+        # Published reports contain the old diagnostic selector.
+        ozaki = options.get('ozaki', 'off')
+    else:
+        requests = records(run, 'REQUEST')
+        iteration = {'fast': 14, 'accurate': 18, 'fp64': 0}[precision]
+        require(len(requests) == 1 and int(requests[0]['moduli']) == (20 if iteration else 0)
+                and int(requests[0].get('iteration_moduli', 0)) == iteration
+                and int(requests[0]['df']) == int(options.get('gpu_df', False) or reuse),
+                'unexpected CASPT2 precision or DF request')
+        # A panelled Gram product bypasses the full-matrix candidate.
+        panels = any(x.get('layout') == 'panels' for x in records(run, 'K2EXT_PLAN'))
+        ozaki = 'auto' if iteration and not panels else 'off'
     if options.get('gpu_df') or reuse:
-        stats.update(check_df(run, verify, reuse, options.get('ozaki', 'off')))
+        stats.update(check_df(run, verify, reuse, ozaki))
     return stats
 
 

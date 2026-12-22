@@ -53,7 +53,7 @@
       "ao": 230,
       "aux": 496,
       "electrons": 24,
-      "csf": 490,
+      "csf": 1176,
       "frozen": 3,
       "legacy": {
         "threads": 4,
@@ -190,8 +190,7 @@
       "gpu": {
         "backend": "cuda",
         "gpu_gram": true,
-        "reuse_df": true,
-        "ozaki": "auto"
+        "reuse_df": true
       }
     },
     "mrci": {

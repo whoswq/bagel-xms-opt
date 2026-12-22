@@ -130,7 +130,8 @@ inline void gemm(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb,
 }
 
 template<bool Arst>
-inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y, double* tmp) {
+inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y, double* tmp,
+                  ozaki::Route* products) {
   const auto N = CUBLAS_OP_N, T = CUBLAS_OP_T;
   const double s05 = 0.7071067811865475244;
   const int a = d.na, aa = a*a, n = Arst ? d.nv : d.nc, m = Arst ? d.nc : d.nv;
@@ -157,11 +158,15 @@ inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y,
   gemm(h,T,N,2*aa,cols,p,1.,d.Y_xh,buf,0.,airs);
   gather<Arst><<<blocks(cube),threads>>>(cube,a,n,pair,airs,u,trace);
   check(cudaGetLastError());
-  gemm(h,N,N,rank,n,aa*a,1.,Z,u,1.,yt);
+  // These two views of Z have different layouts. Never share the encoding
+  // between the forward action and its transpose, even with the same Z.
+  if (products) products->gemm(h,N,rank,n,aa*a,Z,u,yt,true);
+  else gemm(h,N,N,rank,n,aa*a,1.,Z,u,1.,yt);
   gemm(h,N,N,rank,n,a,1.,W,trace,1.,yt);
 
   // ARST/RIST -> ARBS/RISJ and AIRS.
-  gemm(h,T,N,aa*a,n,rank,1.,Z,xt,0.,u);
+  if (products) products->gemm(h,T,aa*a,n,rank,Z,xt,u);
+  else gemm(h,T,N,aa*a,n,rank,1.,Z,xt,0.,u);
   gemm(h,T,N,a,n,rank,1.,W,xt,0.,trace);
   scatter<Arst><<<blocks(cube),threads>>>(cube,a,n,u,trace,pair,airs);
   check(cudaGetLastError());
@@ -188,9 +193,10 @@ inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y,
   gemm(h,N,N,rank,n,r,1.,V,tmp,1.,yt);
 }
 
-inline void apply(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y, double* scratch) {
-  group<true>(h,d,x,y,scratch);
-  group<false>(h,d,x,y,scratch);
+inline void apply(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y, double* scratch,
+                  ozaki::Route* products) {
+  group<true>(h,d,x,y,scratch,products);
+  group<false>(h,d,x,y,scratch,products);
 }
 
 } } } }

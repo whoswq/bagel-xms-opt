@@ -10,8 +10,6 @@ def attach(blocks, cas, cfg, backend, reuse_df):
     options = dict(cfg[backend], profile=True)
     if backend == 'gpu':
         options['reuse_df'] = reuse_df
-        if blocks[0]['gpu'].get('precision') == 'fp64':
-            options['ozaki'] = 'off'
     blocks.append(dict(title='nevpt2', istate=cfg['istate'], ci_basis=cas['ci_basis'],
                        csf_table=cas['csf_table'], nevpt2_opt=options))
 

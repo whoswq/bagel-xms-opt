@@ -66,7 +66,7 @@ def table_path(folder):
     return Path(json.loads((folder / 'input.json').read_text())['bagel'][-1]['csf_table'])
 
 
-def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive_fci=False):
+def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive_fci=False, precision=None):
     meta = json.loads((folder / 'metadata.json').read_text())
     end = json.loads((folder / 'exit.json').read_text())
     times = (folder / 'time.txt').read_text().split()
@@ -89,6 +89,8 @@ def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive
     table = Path(cas['csf_table'])
     cas['csf_table'] = table.name
     expected = template(name, gpu, extrapolate)
+    if gpu and precision is not None:
+        expected['bagel'][0]['gpu']['precision'] = precision
     if adaptive_fci:
         expected['bagel'][-1]['casscf_opt']['adaptive_fci_thresh'] = True
     require(spec == expected, 'Job differs from current benchmark input')
@@ -96,6 +98,8 @@ def read_run(folder, name, gpu, extrapolate=False, *, post_casscf=None, adaptive
     if not legacy:
         require(file_record(table) == meta['table'], 'Changed CSF table')
     log = (folder / 'run.log').read_text()
+    if gpu and precision is not None:
+        require(one(r'^\s*GPU_REQUEST .*?precision=(\S+)', log) == precision, 'Unexpected GPU precision')
     require('EXCEPTION' not in log and 'Convergence not reached' not in log
             and 'SCF iteration converged.' in log and 'Second-order optimization converged.' in log,
             'RHF or CASSCF did not converge')

@@ -4,6 +4,7 @@
 #include <src/util/cuda/runtime.cuh>
 #include <src/util/cuda/resources.h>
 #include <cmath>
+#include <cfloat>
 #include <math_constants.h>
 
 namespace bagel { namespace gpu {
@@ -42,7 +43,7 @@ __global__ void products(size_t n, Basis basis, const double* grad, double* out)
 }
 
 __global__ void update(size_t n, Basis basis, const double* grad, const double* d,
-                       double shift2, double* c, double* s, double* next, double* out) {
+                       double shift2, double* c, double* s, double* next, double* out, bool fast) {
   double rr = 0., aa = 0.;
   for (size_t i = blockIdx.x * threads + threadIdx.x; i < n; i += gridDim.x * threads) {
     double x = 0., y = 0.;
@@ -51,7 +52,11 @@ __global__ void update(size_t n, Basis basis, const double* grad, const double* 
       x = __dadd_rn(x, __dmul_rn(basis.weights[j], basis.c[j][i]));
       y = __dadd_rn(y, __dmul_rn(basis.weights[j], basis.s[j][i]));
     }
-    const double r = grad[i] + y, a = r * (-1. / (__dmul_rn(d[i], d[i]) + shift2));
+    const double r = grad[i] + y, den = __dmul_rn(d[i], d[i]) + shift2;
+    // Only round the preconditioner. The vector and stopping norm stay FP64.
+    const double inv = fast && den>=FLT_MIN && den<=1./FLT_MIN && fabs(r)<DBL_MAX*FLT_MIN
+                     ? double(__frcp_rn(float(den))) : 1./den;
+    const double a = -r * inv;
     c[i] = x;
     s[i] = y;
     next[i] = a;
@@ -172,11 +177,22 @@ vector<double> Caspt2Space::project(int size) {
   return a.finish(2*size+1);
 }
 
+void Caspt2Space::restart_solution() {
+  auto& a = *data_;
+  if (!a.basis.count) throw runtime_error("empty_basis");
+  check(cudaMemcpyAsync(a.next, a.basis.c[0], a.n*sizeof(double), cudaMemcpyDeviceToDevice));
+  a.basis.count = 0;
+}
+
 vector<double> Caspt2Space::combine(const double* weights, double shift2) {
+  return combine(weights, shift2, false);
+}
+
+vector<double> Caspt2Space::combine(const double* weights, double shift2, bool fast) {
   auto& a = *data_;
   if (!a.basis.count || !weights) throw runtime_error("empty_basis");
   std::copy_n(weights, a.basis.count, a.basis.weights);
-  update<<<a.blocks,threads>>>(a.n,a.basis,a.grad,a.denom,shift2,a.mem.p,a.mem.p+a.n,a.next,a.partial);
+  update<<<a.blocks,threads>>>(a.n,a.basis,a.grad,a.denom,shift2,a.mem.p,a.mem.p+a.n,a.next,a.partial,fast);
   auto result = a.finish(2);
   for (auto& x : result) x = std::sqrt(x);
   return result;

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from tools.gpu.bench.__main__ import main
 from tools.gpu.bench.prepare import job
-from tools.gpu.bench.report import parse, audit, summarize
+from tools.gpu.bench.report import parse, audit, summarize, dispatch_errors, precision_errors, gpu_differences, audit_input
 from tools.gpu.bench.timings import observe
 
 RHF = """RHF_RESULT energy=-1.3 residual=1e-13 iterations=5
@@ -34,6 +34,179 @@ def check(method, log, tasks=('energy',)):
 
 
 class Report(TestCase):
+    def test_orbital_probe_and_hits(self):
+        probe = 'CUDA_CAS_ORBITAL cols=40 mismatch=0 selected=direct mods=14 phase=iteration\n'
+        hits = 'CUDA_CAS_ORBITAL_HITS 3 mods14=3 mods18=0\n'
+        def errors(text, fp64=False):
+            return list(dispatch_errors(observe(text, [])['coverage'], True, fp64))
+        self.assertFalse(errors(probe + hits))
+        self.assertTrue(errors(probe + hits, True))
+        self.assertTrue(errors(probe.replace('mismatch=0', 'mismatch=1') + hits))
+        fallback = probe.replace('mismatch=0 selected=direct', 'mismatch=1 selected=library')
+        self.assertFalse(errors(fallback))
+        self.assertTrue(errors(fallback + hits))
+        for bad in ('mods14=2 mods18=0', 'mods14=-1 mods18=4', 'mods14=3', 'mods14=0 mods18=3'):
+            self.assertTrue(errors(probe + hits.replace('mods14=3 mods18=0', bad)))
+        self.assertFalse(errors('CUDA_CAS_ORBITAL mismatch=0 selected=direct\nCUDA_CAS_ORBITAL_HITS 3'))
+
+    def test_z_pair_arithmetic(self):
+        log = """CAS_RESPONSE_Z_PAIRS backend=fp64 moduli=0 int8_calls=0 probes=1
+CAS_RESPONSE_Z_PAIRS backend=ozaki moduli=18 int8_calls=8 fp64_calls=1 reuse=7
+CAS_RESPONSE_Z threshold=1e-10 maxiter=400
+"""
+        row = observe(log, ['gradient', 'nac'])
+        scope = row['coverage']
+        self.assertEqual(len(row['effective_thresholds']['CAS_RESPONSE_Z']), 1)
+        self.assertEqual(scope['CAS_RESPONSE_Z_PAIRS'][1]['int8_calls'], 8)
+        self.assertFalse(list(dispatch_errors(scope, True, False)))
+        self.assertEqual(list(dispatch_errors(scope, True, True)), ['Unexpected low-precision arithmetic'])
+        scope['CAS_RESPONSE_Z_PAIRS'].pop()
+        self.assertFalse(list(dispatch_errors(scope, True, True)))
+
+    def test_precision_profiles(self):
+        log = """GPU_REQUEST device=0 precision=fast
+CUDA Ozaki II GEMMul8 3.5.7 moduli=0/20/20
+CUDA_METRIC moduli=20
+CUDA_RESIDENT_SCF orbital_moduli=20
+CUDA_SCF_PHASE iteration_moduli=14 orbital_moduli=0
+CUDA_SCF_PHASE iteration_moduli=18 orbital_moduli=0
+CUDA_SCF_PRECISION fast_evaluations=8 final_evaluations=2 final_moduli=18 orbital_moduli=0
+CUDA_CAS_OPTIONS precision=fast preconditioner=adaptive
+CUDA_CASSCF OzakiII-20 trial_moduli=20
+CUDA_CAS_PHASE setup_moduli=20 iteration_moduli=14 trial_moduli=14
+CUDA_CAS_USAGE phase=setup mods=20 ozaki_half=0 ozaki_dense=0
+CUDA_CAS_USAGE phase=iteration mods=14 ozaki_half=1 ozaki_dense=1
+CUDA_CAS_USAGE phase=correction mods=18 ozaki_half=0 ozaki_dense=1
+CUDA_CAS_USAGE phase=pt2 mods=20 ozaki_half=0 ozaki_dense=0
+CUDA_CAS_ORBITAL phase=iteration mods=14 selected=direct mismatch=0
+CUDA_CAS_HALF phase=setup k=22 mods=20
+CUDA_CAS_HALF phase=iteration k=22 mods=14
+CUDA_CAS_GEMM phase=iteration trans=0 selected=ozaki14
+CUDA_CAS_GEMM phase=correction trans=0 selected=ozaki18
+CUDA_CAS_GEMM phase=pt2 trans=0 selected=ozaki20
+CUDA_CAS_PROJECT mods=14 selected=imma mma_mismatch=0
+CUDA_CAS_PROJECT_HITS 35
+CASPT2_GPU_REQUEST moduli=20 iteration_moduli=14
+CASPT2_GPU_FOCK source=casscf
+CASPT2_GPU_K2EXT_PLAN backend=fp64 moduli=0
+CASPT2_GPU_RESIDUAL state=0 steps=10 reason=none
+CASPT2_GPU_ITERATION state=0 requested=14 moduli=14 int8_calls=2 fp64_calls=0 fp32_steps=8 correction_moduli=18 correction_int8=1 correction_fp64=0
+CASPT2_GPU_RESIDUAL state=1 steps=8 phase=lambda reason=memory
+CASPT2_GPU_ITERATION state=1 requested=14 moduli=0 int8_calls=0 fp64_calls=0 fp32_steps=0 correction_moduli=0 correction_int8=0 correction_fp64=0
+CAS_RESPONSE_Z_PAIRS backend=ozaki moduli=20 requested=20 int8_calls=8
+"""
+        def errors(text, mode='fast'):
+            scope = observe(text, [])['coverage']
+            return list(precision_errors(scope, mode, 'xms-caspt2')) + list(dispatch_errors(scope, True, False))
+        self.assertFalse(errors(log))
+        self.assertTrue(errors(log, 'accurate'))
+        self.assertEqual(observe(log, [])['coverage']['CUDA_CAS_PROJECT_HITS'][0]['total'], 35)
+        for old, new in (('precision=fast', 'precision=accurate'), ('20/20', '18/20'),
+                         ('final_evaluations=2', 'final_evaluations=0'), ('final_moduli=18', 'final_moduli=14'),
+                         ('orbital_moduli=20', 'orbital_moduli=18'), ('ozaki_half=1', 'ozaki_half=missing'),
+                         ('ozaki_dense=1', 'ozaki_dense=-1'), ('int8_calls=0', 'int8_calls=2'),
+                         ('requested=14', 'requested=18'), ('requested=20', 'requested=14'),
+                         ('correction_moduli=18', 'correction_moduli=14'), ('reason=memory', 'reason=none'),
+                         ('correction_int8=0', 'correction_int8=2'), ('fp32_steps=8', 'fp32_steps=-1'),
+                         ('selected=imma', 'selected=library'), ('PROJECT_HITS 35', 'PROJECT_HITS -1'),
+                         ('trial_moduli=20', 'trial_moduli=14'), ('trial_moduli=14', 'trial_moduli=20'),
+                         ('ozaki18', 'ozaki14'), ('phase=pt2 mods=20', 'phase=pt2 mods=14'),
+                         ('phase=iteration mods=14', 'phase=iteration mods=18'), ('mma_mismatch=0', 'mma_mismatch=1')):
+            with self.subTest(old=old, new=new):
+                self.assertTrue(errors(log.replace(old, new)))
+        for tag in ('GPU_REQUEST', 'CUDA Ozaki II', 'CUDA_SCF_PHASE', 'CUDA_SCF_PRECISION', 'CUDA_CAS_PHASE',
+                    'preconditioner', 'CUDA_CAS_OPTIONS', 'fp64_calls',
+                    'CUDA_CAS_USAGE', 'phase=correction', 'phase=pt2', 'CASPT2_GPU_REQUEST', 'CASPT2_GPU_ITERATION'):
+            with self.subTest(missing=tag):
+                self.assertTrue(errors(log.replace(tag, 'missing')))
+        accurate = '\n'.join(line for line in log.splitlines() if
+                             'phase=correction' not in line and 'CUDA_SCF_PHASE iteration_moduli=14' not in line)
+        accurate = accurate.replace('precision=fast', 'precision=accurate').replace('14', '18')
+        accurate = accurate.replace('preconditioner=adaptive', 'preconditioner=fp64')
+        accurate = accurate.replace('fast_evaluations=8', 'fast_evaluations=0')
+        accurate = accurate.replace('fp32_steps=8', 'fp32_steps=0').replace('correction_int8=1', 'correction_int8=0')
+        accurate = accurate.replace('correction_moduli=18', 'correction_moduli=0')
+        self.assertFalse(errors(accurate, 'accurate'))
+        self.assertTrue(errors(accurate.replace('requested=18', 'requested=14'), 'accurate'))
+        self.assertTrue(errors(accurate.replace('fp32_steps=0', 'fp32_steps=8'), 'accurate'))
+        self.assertTrue(errors(accurate+'\nCUDA_CI_PRECISION dav_trials=1', 'accurate'))
+
+    def test_native_precision(self):
+        log = """GPU_REQUEST device=0 precision=fp64
+CUDA_RESIDENT_SCF orbital_moduli=0
+CUDA_SCF_PHASE iteration_moduli=0 orbital_moduli=0
+CUDA_SCF_PRECISION fast_evaluations=0 final_evaluations=14 final_moduli=0 orbital_moduli=0
+CUDA_CAS_OPTIONS precision=fp64 preconditioner=fp64
+CUDA_CASSCF FP64
+CASPT2_GPU_REQUEST moduli=0 ozaki=0
+CASPT2_GPU_K2EXT_PLAN backend=fp64 moduli=0
+CAS_RESPONSE_Z_PAIRS backend=fp64 moduli=0 requested=0 int8_calls=0
+"""
+        scope = observe(log, [])['coverage']
+        self.assertFalse(list(precision_errors(scope, 'fp64', 'xms-caspt2')))
+        self.assertFalse(list(dispatch_errors(scope, True, True)))
+        leak = observe(log+'CASPT2_GPU_ITERATION state=1 fp32_steps=1', [])['coverage']
+        self.assertTrue(list(precision_errors(leak, 'fp64', 'xms-caspt2')))
+        for field in ('orbital_moduli', 'iteration_moduli', 'final_moduli', 'fast_evaluations'):
+            bad = observe(log.replace(field+'=0', field+'=14'), [])['coverage']
+            self.assertTrue(list(precision_errors(bad, 'fp64', 'xms-caspt2')))
+        fallback = """GPU_REQUEST device=0 precision=fast
+GPU_FALLBACK stage=rhf reason=pipeline_unavailable backend=native
+CUDA_CAS_OPTIONS precision=fast preconditioner=adaptive
+CUDA_CASSCF FP64
+"""
+        self.assertFalse(list(precision_errors(observe(fallback, [])['coverage'], 'fast', 'casscf')))
+
+    def test_legacy_read_only(self):
+        plan = dict(method='rhf', tasks=['energy'], precision='ozaki18', reuse_df=True)
+        row = dict(case='oxirane', backend='gpu', driver='bagel')
+        spec = job('oxirane', 'rhf', ['energy'], 'gpu')
+        opt = spec['bagel'][0]['gpu']
+        del opt['precision']
+        opt.update(reference_metric=True, ozaki2=True, ozaki2_fixed_moduli=18,
+                   ozaki2_metric_moduli=18, ozaki2_exchange_moduli=18)
+        audit_input(spec, plan, row, {})
+        self.assertNotIn('precision', opt)
+        with self.assertRaises(ValueError):
+            audit_input(spec, dict(plan, precision_schema=2), row, {})
+        opt['ozaki2_exchange_moduli'] = 14
+        with self.assertRaises(ValueError):
+            audit_input(spec, plan, row, {})
+
+    def test_archived_reports_immutable(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = dict(case='oxirane', backend='gpu', driver='bagel', sample=1)
+            (root/'plan.json').write_text(json.dumps(dict(precision='ozaki18', jobs=[row])))
+            (root/'summary.json').write_text('archived')
+            self.assertEqual(audit(root)['samples'][0]['execution'], 'incomplete')
+            self.assertEqual((root/'summary.json').read_text(), 'archived')
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ['plan.json', 'summary.json'])
+            (root/'plan.json').write_text(json.dumps(dict(precision_schema=3, jobs=[row])))
+            with self.assertRaisesRegex(ValueError, 'precision schema'):
+                audit(root)
+            self.assertEqual((root/'summary.json').read_text(), 'archived')
+
+    def test_accurate_reference(self):
+        row = dict(backend='gpu', execution='completed', convergence='converged', solver_errors=[],
+                   operator_accuracy='within_target', case='dz', path='gpu/dz-1',
+                   energies={'xms': [1., 2.]}, vectors={'nac': [1., 0., 0.]})
+        plan = dict(precision='accurate', precision_schema=2, method='xms-caspt2', tasks=['energy', 'nac'])
+        ref = dict(plan=plan, samples=[row])
+        cand = dict(plan=dict(plan, precision='fast'),
+                    samples=[dict(row, vectors={'nac': [-1., 0., 0.]})])
+        results = gpu_differences(ref, cand)
+        self.assertEqual(results[-1]['phase'], -1)
+        self.assertEqual([d['item'] for d in results], ['E0', 'E1', 'E1-E0', 'atom_1'])
+        with self.assertRaises(ValueError):
+            gpu_differences(cand, ref)
+        with self.assertRaises(ValueError):
+            gpu_differences(dict(ref, samples=[dict(row, solver_errors=['invalid'])]), cand)
+        with self.assertRaises(ValueError):
+            gpu_differences(ref, dict(cand, plan=dict(plan, tasks=['gradient'])))
+        with self.assertRaisesRegex(ValueError, 'precision schemas'):
+            gpu_differences(ref, dict(cand, plan=dict(plan, precision_schema=1)))
+
     def test_ci_route(self):
         text = """CUDA_CAS_DEVICE sm=80 copy_GBs=501.25
 CUDA_CI_ROUTE selected=streamed available=1024 batched=2048 streamed=900
@@ -168,6 +341,8 @@ CUDA_CI_ROUTE selected=host reason=incompatible_table
             binary = Path(tmp)/'BAGEL'
             binary.write_text('#!/bin/sh\necho "using 1 threads per process"\n'
                               'if test -n "$CUDA_VISIBLE_DEVICES"; then\n'
+                              'echo "GPU_REQUEST device=0 precision=fast"\n'
+                              'echo "GPU_FALLBACK stage=rhf reason=nonresident backend=native"\n'
                               'echo "CUDA DF-RHF device=0"\n'
                               f'echo "{RHF.replace("-1.3", "-1.300000005")}"\nelse\necho "{RHF}"\nfi\n')
             binary.chmod(0o700)
@@ -176,6 +351,7 @@ CUDA_CI_ROUTE selected=host reason=incompatible_table
             self.assertEqual(main(args), 0)
             summary = json.loads((root/'summary.json').read_text())
             self.assertEqual(len(summary['samples']), 8)
+            self.assertEqual(summary['plan']['precision_schema'], 2)
             self.assertTrue(all(not r['accepted'] for r in summary['samples']))
             self.assertEqual(summary['samples'][1]['accuracy'], 'over_target')
             self.assertEqual(summary['cases']['fulvene']['gpu']['n'], 2)

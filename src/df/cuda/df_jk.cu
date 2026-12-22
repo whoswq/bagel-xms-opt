@@ -2,14 +2,11 @@
 #include <src/df/cuda/df_jk.h>
 #include <src/util/cuda/resources.h>
 #include <src/df/cuda/cas_lease.h>
-#include <src/df/cuda/metric.cuh>
 #include <src/df/cuda/metric_subspace.cuh>
 #include <src/integral/cuda/device_basis.cuh>
 #ifdef BAGEL_GEMMUL8
 #include <gemmul8.hpp>
 #include <src/gpu/packed_encode.cuh>
-#include <src/gpu/rhf_half.cuh>
-#include <src/gpu/rhf_gram.cuh>
 #endif
 #include <atomic>
 #include <cstring>
@@ -64,7 +61,7 @@ class CudaDF final : public DFBackend {
   vector<double> host;
   const double one = 1., zero = 0.;
   int panel = 0;
-  bool left_only = false, verify_metric_exchange = false;
+  bool left_only = false;
 #ifdef BAGEL_GEMMUL8
   oz2::Ops ops;
   oz2::Pipeline pipe;
@@ -153,19 +150,14 @@ class CudaDF final : public DFBackend {
     budget = (traffic.live + remaining) / sizeof(double);
     if (budget < 2 * size_t(q) * q + 5 * n2 + 10 * (n2 + pairs) + 2 * size_t(n) * q)
       throw runtime_error("Insufficient CUDA DF memory budget");
-    if (cfg.ozaki2 || cfg.pipeline) {
+    if (cfg.ozaki2() || cfg.pipeline) {
 #ifdef BAGEL_GEMMUL8
       if (q > 65535) throw runtime_error("Too many auxiliary functions for CUDA DF panels");
-      if (cfg.ozaki2 && (cfg.exchange_moduli < 12 || cfg.exchange_moduli > 20))
-        throw runtime_error("gpu.ozaki2_exchange_moduli must be between 12 and 20");
-      ops.h = ops.k = cfg.exchange_moduli;
+      ops.w = ops.h = ops.k = cfg.setup_moduli;
       ops.limit = budget * sizeof(double);
-      if (!cfg.ozaki2) {
-        pipe.native_whitening = pipe.native_exchange = true;
-        ops.w = ops.h = ops.k = 0;
-      }
+      pipe.native_whitening = pipe.native_exchange = !cfg.ozaki2();
 #else
-      throw runtime_error("gpu.pipeline and gpu.ozaki2 require a CUDA build with GEMMul8");
+      throw runtime_error("gpu.pipeline requires a CUDA build with GEMMul8");
 #endif
     }
     cout_info();
@@ -264,19 +256,17 @@ class CudaDF final : public DFBackend {
     if (left_only) throw runtime_error("Cannot export a left whitener as a symmetric inverse half");
     metric_inv.download(dst, size_t(q) * q);
   }
-  bool refine_exchange() override {
+  void exchange_precision(int moduli) override {
 #ifdef BAGEL_GEMMUL8
-    if ((cfg.adaptive_reference || verify_metric_exchange) && cfg.pipeline && cfg.ozaki2 && ops.h < 14) {
-      // Return to the standard exchange precision for the final check.
-      // Discard the old encoding and exponents, keeping all DF planes.
+    // The occupied rank need not change across a precision transition.
+    // Force replanning even then and discard all old coefficient scales.
+    if (cfg.pipeline && cfg.ozaki2() && ops.h != moduli) {
       pipe.rank = 0;
       pipe.scaled = false;
-      ops.h = ops.k = 14;
-      std::cout << "  CUDA_SCF_EXCHANGE verify_moduli=" << ops.h << std::endl;
-      return true;
+      pipe.exponents.clear();
+      ops.h = ops.k = moduli;
     }
 #endif
-    return false;
   }
   bool has_raw_triangle() const override {
 #ifdef BAGEL_GEMMUL8
@@ -377,9 +367,6 @@ class CudaDF final : public DFBackend {
     auto start = Clock::now();
     left_only = left_whitener_only(method);
     if (left_only && !cfg.pipeline) throw runtime_error("Left whitening requires the DF pipeline");
-    // Resident SCF requests this only at adaptive convergence. Keep the
-    // exchange check identical when switching a CPU metric to a GPU solve.
-    verify_metric_exchange = raw != nullptr || method == MetricInverse::Spectral;
     const size_t qq = size_t(q) * q;
     if (traffic.live > budget_bytes() || qq > (budget_bytes() - traffic.live) / (2 * sizeof(double)))
       throw runtime_error("Insufficient CUDA storage for metric inversion");
@@ -387,7 +374,7 @@ class CudaDF final : public DFBackend {
 #ifdef BAGEL_GEMMUL8
     if (method == MetricInverse::Spectral) {
       pipe.weights.resize(q);
-      ops.w = cfg.metric_moduli;
+      ops.w = cfg.setup_moduli;
     }
     if (async) {
       const size_t limit = budget_bytes() - traffic.live;
@@ -412,17 +399,6 @@ class CudaDF final : public DFBackend {
       vectors.upload(raw, qq);
     else
       raw_metric(vectors.p);
-    if (method == MetricInverse::ProjectedCholesky) {
-      if (!cfg.pipeline) throw runtime_error("Projected Cholesky needs the DF whitening pipeline");
-#ifdef BAGEL_METRIC_CHOLESKY
-      if (coulomb::projected_cholesky(blas.h, q, threshold, vectors.p, metric_inv.p, limit, cfg.profile,
-                                      raw != nullptr, start)) return;
-      std::cout << "  CUDA projected Cholesky rejected, using full ozaki2_gemm metric" << std::endl;
-      method = MetricInverse::Ozaki2Gemm;
-#else
-      throw runtime_error("Projected Cholesky requires cuSOLVER 11.4.3 or newer");
-#endif
-    }
     Buffer<> original;
     if (method == MetricInverse::Spectral) {
       // Dsyevd overwrites J. Keep its authoritative lower triangle on
@@ -434,7 +410,7 @@ class CudaDF final : public DFBackend {
       coulomb::complete_upper<<<dim3((q+31)/32, (q+31)/32), dim3(32,8)>>>(original.p, q);
       check(cudaGetLastError());
     }
-    coulomb::InverseHalf solve(blas.h, q, method, vectors.p, metric_inv.p, limit, cfg.metric_moduli);
+    coulomb::InverseHalf solve(blas.h, q, method, vectors.p, limit);
     vector<double> eig;
     auto ready = Clock::now();
     solve.diagonalize(vectors.p, eig);
@@ -453,12 +429,11 @@ class CudaDF final : public DFBackend {
       product.limit = limit;
       const auto result = coulomb::refine_spectral(blas.h, solve, q, q-removed, threshold, vectors,
                                                    original, metric_inv, pipe.weights, product);
-      if (cfg.profile) {
-        std::ostringstream msg;
-        msg << "  CUDA_SPECTRAL correction_moduli=" << product.w << " steps=" << result.steps
-            << " initial=" << result.initial << " final=" << result.final;
-        std::cout << msg.str() << std::endl;
-      }
+      std::ostringstream msg;
+      msg << "  CUDA_SPECTRAL correction_moduli=" << product.w << " steps=" << result.steps
+          << " initial=" << result.initial << " final=" << result.final << " rank=" << q-removed
+          << " n=" << q << " cutoff=" << threshold << " whitening_moduli=" << ops.w;
+      std::cout << msg.str() << std::endl;
 #else
       throw runtime_error("Spectral whitening requires GEMMul8");
 #endif
@@ -471,10 +446,8 @@ class CudaDF final : public DFBackend {
       auto end = Clock::now();
       std::ostringstream msg;
       msg << "  CUDA_METRIC source=" << (raw ? "cpu" : "cuda")
-          << " method=" << (method == MetricInverse::Spectral ? "spectral" :
-                              method == MetricInverse::FP64 ? "fp64" :
-                              method == MetricInverse::Ozaki2 ? "ozaki2" : "ozaki2_gemm")
-          << " moduli=" << (method == MetricInverse::FP64 ? 0 : cfg.metric_moduli)
+          << " method=" << (method == MetricInverse::Spectral ? "spectral" : "fp64")
+          << " moduli=" << (method == MetricInverse::FP64 ? 0 : cfg.setup_moduli)
           << " n=" << q << " cutoff=" << threshold << " removed=" << removed
           << " last_removed=" << (removed ? eig[removed-1] : 0.) << " first_kept=" << eig[removed]
           << " setup_s=" << std::chrono::duration<double>(ready - start).count()
@@ -496,17 +469,7 @@ class CudaDF final : public DFBackend {
         if (s.l > 4) throw runtime_error("CUDA ERI supports auxiliary s through g");
     }
 #ifdef BAGEL_GEMMUL8
-    if (cfg.ozaki2) {
-      // For a nearly singular metric, even a double-precision GEMM can
-      // lose significant digits to cancellation in every AO pair.
-      if (cfg.adaptive_reference) {
-        const double risk = m ? whitening_roundoff(m, q) : 0.;
-        pipe.native_whitening = !sensitive_whitener(risk);
-        std::ostringstream msg;
-        msg << "  CUDA_SCF_WHITEN reference=1 method=" << (pipe.native_whitening ? "fp64" : "ozaki2")
-            << " roundoff_proxy=" << risk;
-        std::cout << msg.str() << std::endl;
-      }
+    if (cfg.ozaki2()) {
       std::cout << "  CUDA Ozaki II GEMMul8 " << GEMMUL8_VERSION_STRING << " moduli="
                 << (pipe.native_whitening ? 0 : ops.w) << "/" << ops.h << "/" << ops.k << std::endl;
     }
@@ -518,7 +481,7 @@ class CudaDF final : public DFBackend {
       return;
     }
 #endif
-    const auto plan = plan_storage(cfg.storage, n, q, budget, cfg.host_budget, raw_cpu != nullptr, cfg.ozaki2);
+    const auto plan = plan_storage(cfg.storage, n, q, budget, cfg.host_budget, raw_cpu != nullptr, cfg.ozaki2());
     cfg.storage = plan.mode;
     std::cout << "  CUDA df_storage=" << storage_name(plan.mode)
               << " integrals=" << (raw_cpu ? "cpu" : "cuda") << std::endl;
@@ -559,7 +522,7 @@ class CudaDF final : public DFBackend {
         if (direct_mode) continue;
       }
 #ifdef BAGEL_GEMMUL8
-      if (cfg.ozaki2)
+      if (cfg.ozaki2())
         ops.whiten(blas.h, false, q, cols, metric_inv.p, buf.p, white.p);
       else
 #endif
@@ -568,7 +531,7 @@ class CudaDF final : public DFBackend {
         white.download(host.data() + offset * q, cols * q);
       else if (dense) {
 #ifdef BAGEL_GEMMUL8
-        if (cfg.ozaki2)
+        if (cfg.ozaki2())
           oz2::unpack<<<dim3((stop + 31) / 32, stop - first, (q + 31) / 32), dim3(32, 8)>>>(white.p, L.p, n, q,
                                                                                             first);
         else
@@ -579,7 +542,7 @@ class CudaDF final : public DFBackend {
         check(cudaMemcpy(L.p + offset * q, white.p, cols * q * 8, cudaMemcpyDeviceToDevice));
     }
 #ifdef BAGEL_GEMMUL8
-    if (cfg.ozaki2) {
+    if (cfg.ozaki2()) {
       oz2::mirror<<<dim3((n + 31) / 32, (n + 31) / 32, q), dim3(32, 8)>>>(L.p, n);
       check(cudaGetLastError());
     }
@@ -587,7 +550,7 @@ class CudaDF final : public DFBackend {
     check(cudaDeviceSynchronize());
     if (reference) norms.report("3c");
 #ifdef BAGEL_GEMMUL8
-    if (cfg.ozaki2) ops.work.clear();
+    if (cfg.ozaki2()) ops.work.clear();
 #endif
   }
   void jk(const double* d, const double* c, int k, double scale, double* j, double* x) override {
@@ -612,7 +575,7 @@ class CudaDF final : public DFBackend {
     if (k <= 0 || k > n || !d || !c) throw runtime_error("Invalid CUDA RHF contraction");
     auto t = Clock::now();
     const bool on_device = f.location == MatrixLocation::Device;
-    const bool reuse_half = cfg.ozaki2 && scale == 1.;
+    const bool reuse_half = cfg.ozaki2() && scale == 1.;
     if (!on_device) {
       coeff.upload(c, size_t(n) * k);
       if (reuse_half && !cfg.pipeline) density.resize(n2);
@@ -647,7 +610,7 @@ class CudaDF final : public DFBackend {
       if (dense) panel = std::min<size_t>(q, (budget - L.count - metric_inv.count - 5 * n2) / (size_t(k) * n));
       if (!panel) throw runtime_error("Insufficient CUDA memory for an occupied panel");
       if (!dense) slab.resize(size_t(panel) * n2);
-      if (cfg.ozaki2 &&
+      if (cfg.ozaki2() &&
           (panel != q || size_t(q) * k > 2147483647 || size_t(q) * n > 2147483647 || size_t(131072) * k > 2147483647))
         throw runtime_error("gpu.ozaki2 requires a full dense panel with 32-bit BLAS dimensions");
       half.resize(size_t(panel) * k * n);
@@ -669,7 +632,7 @@ class CudaDF final : public DFBackend {
         int ld = dense ? q : rows;
         if (dense) b += p;
 #ifdef BAGEL_GEMMUL8
-        if (cfg.ozaki2) {
+        if (cfg.ozaki2()) {
           ops.transform(blas.h, q, n, k, b, coeff.p, half.p);
           ops.gram(blas.h, n, q * k, half.p, kmat.p, scale);
           // D = 2 C C^T only for the occupied closed-shell steps. The

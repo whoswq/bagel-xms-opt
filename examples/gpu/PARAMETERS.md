@@ -11,7 +11,7 @@
 | [水](watertz/input.json) | 3 | 10 | 0 | cc-pVTZ | 58 / 139 | 1 / 1 | SA5 (8,8) | 1,764 |
 | [富烯](fulvene/input.json) | 12 | 42 | 0 | cc-pVDZ | 114 / 558 | 18 / 6 | SA3 (6,6) | 175 |
 | [噁唑](ox/input.json) | 8 | 36 | 0 | aug-cc-pVDZ | 142 / 526 | 12 / 5 | SA8 (12,10) | 13,860 |
-| [环氧乙烷](oxirane/input.json) | 7 | 24 | 0 | aug-cc-pVTZ | 230 / 496 | 9 / 3 | SA3 (6,7) | 490 |
+| [环氧乙烷](oxirane/input.json) | 7 | 24 | 0 | aug-cc-pVTZ | 230 / 496 | 9 / 3 | SA3 (6,8) | 1,176 |
 | [反式二苯乙烯](dz/input.json) | 26 | 96 | 0 | cc-pVDZ | 256 / 1,256 | 43 / 14 | SA5 (10,10) | 19,404 |
 | [四苯乙烯](tpe/input.json) | 46 | 176 | 0 | aug-cc-pVDZ | 778 / 2,876 | 83 / 26 | SA3 (10,10) | 19,404 |
 | [萘](naphthalene/input.json) | 18 | 68 | 0 | aug-cc-pVTZ | 644 / 1,408 | 29 / 10 | SA3 (10,10) | 19,404 |
@@ -33,7 +33,7 @@
 
 ### oxirane
 
-[环氧乙烷](oxirane/input.json)采用 ASE G2 的 CH2OCH2 构型，单位为 Å。指定氧的面外 p 孤对与两条 C–O 键。
+[环氧乙烷](oxirane/input.json)采用 ASE G2 的 CH2OCH2 构型，单位为 Å。指定氧的面外 p 孤对与两条 C–O 键。每条键提供一对 σ 和 σ* 方向，另从正交余空间补入三条最低能虚轨道。当前 SA3 (6,8) 使用 `cas6-8.bgcsf`。复现历史 SA3 (6,7) 时将 `active_guess.nact` 设为 7，使用 `cas6-7.bgcsf` 和 490 个单重态 CSF。两组结果分开比较。
 
 ### dz
 
@@ -77,6 +77,8 @@
 ## 构建与运行环境
 
 - `prepare` 无须可执行文件。未指定 `--tables` 时保留表名。运行时读取 `--tables` 或 `.local/benchmarks/tables` 下的 BGCSF01 表，检查电子数与轨道数后写入完整路径。
-- 常规 CPU 输入移除分子 GPU 块并启用 `compensated_df`。单卡模板指定设备 0、显存比例 0.95、驻留 SCF、参考度量、RHF 度量与交换 20 模、DF 复用。实际后端、模数、混合精度和回退以记录为准。`--precision fp64` 请求原生双精度，`--no-reuse-df` 显式关闭相邻阶段的 DF 交接。
+- 常规 CPU 输入移除分子 GPU 块并启用 `compensated_df`。单卡模板指定设备 0、显存比例 0.95、驻留 SCF 和 DF 复用。`--no-reuse-df` 关闭相邻阶段的 DF 交接。
+- 常规 GPU 作业使用[三档精度](../../docs/gpu/common/PRECISION.md)。`--precision fast` 为默认，20 模准备、14 模迭代、18 模末期校正。`--precision accurate` 同样用 20 模准备，直接以 18 模迭代。`--precision fp64` 请求原生双精度。算术选项不改变模板和收敛阈值，实际执行与回退以日志为准。
+- [单卡精度对照](../../docs/gpu/DEVELOPMENT.md#单卡精度对照)使用 `report --runs "$out/fast" --gpu-reference "$out/accurate"`。参照目录须为同方法、同任务的单次 `accurate` 运行目录。
 - 默认 CPU 与 GPU 主机均使用四线程、各一次独立进程。用 `--threads`、`--device` 和 `--repeat` 指定资源及样本数。进程继承启动者的 CPU 亲和性，OpenMP 按核紧密绑定，MKL 与 OpenMP 同线程数，OpenBLAS 单线程。计时排除锁等待，重复样本报告中位数，单样本单列。
 - 运行目录中 `environment/system.json` 记录 CPU 型号、核数、亲和性、内存限制、GPU 型号和显存、构建选项、程序版本与工作区改动。每次的 `metadata.json` 和 `run.log` 分别记录启动参数、线程设置及实际执行信息。CUDA、编译器、MPI、MKL、GEMMul8 等版本依据构建和运行环境记录，无法取得的值留空。

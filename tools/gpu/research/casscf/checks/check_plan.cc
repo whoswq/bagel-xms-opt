@@ -107,46 +107,6 @@ int main() {
   check_ci_memory();
   check_davidson_correction();
   check_resident_layout();
-  {
-    const std::vector<double> levels={-20.,-19.};
-    TrialPolicy policy;
-    const double t=1.e-8;
-    assert(policy.select(1.e-3,t,levels,false)==TrialGuard::none);
-    assert(policy.select(1.e-3,t,levels,false)==TrialGuard::none);
-    assert(policy.select(1.e-3,t,levels,false)==TrialGuard::stalled);
-    assert(policy.select(8.e-4,t,levels,false)==TrialGuard::stalled);
-    assert(policy.select(1.e-4,t,levels,false)==TrialGuard::none);
-    assert(policy.select(1.e-3,t,levels,false)==TrialGuard::stalled);
-    assert(policy.select(1.e-4,t,levels,true)==TrialGuard::rejected);
-    assert(policy.select(1.e-5,t,levels,false)==TrialGuard::none);
-    assert(policy.select(6*t,t,levels,false)==TrialGuard::predicted);
-    assert(policy.select(3*t,t,levels,false)==TrialGuard::final_step);
-    assert(policy.select(11*t,t,levels,false)==TrialGuard::final_step);
-    for (bool enable : {false,true}) {
-      TrialPolicy test;
-      test.cumulative_recovery=enable;
-      assert(test.select(1.e-3,t,levels,false)==TrialGuard::none);
-      assert(test.select(1.e-3,t,levels,false)==TrialGuard::none);
-      assert(test.select(1.e-3,t,levels,false)==TrialGuard::stalled);
-      assert(test.select(8.e-4,t,levels,false)==TrialGuard::stalled);
-      assert(test.select(7.e-4,t,levels,true)==TrialGuard::rejected);
-      assert(test.select(6.e-4,t,levels,false)==TrialGuard::stalled);
-      const auto expected=enable ? TrialGuard::none : TrialGuard::stalled;
-      assert(test.select(5.e-4,t,levels,false)==expected);
-      assert(test.select(2.e-4,t,{-5.,-5.+1.e-8},false)==TrialGuard::gap);
-      assert(test.select(8*t,t,levels,false)==TrialGuard::predicted);
-      assert(test.select(7*t,t,levels,false)==TrialGuard::final_step);
-    }
-    assert(TrialPolicy{}.select(2*t,t,levels,false)==TrialGuard::final_step);
-    assert(TrialPolicy{}.select(1.e-3,t,{-5.,-4.,-5.+1.e-8},false)==TrialGuard::gap);
-    assert(TrialPolicy{}.select(NAN,t,levels,false)==TrialGuard::invalid);
-    assert(TrialPolicy{}.select(1.e-3,t,{INFINITY},false)==TrialGuard::invalid);
-    assert(TrialPolicy{}.select(1.e-3,0.,levels,false)==TrialGuard::invalid);
-    double diag[]={1.,-3.,1.e-10};
-    assert(!fragile_diagonal(diag,2) && fragile_diagonal(diag,3));
-    diag[2]=NAN;
-    assert(fragile_diagonal(diag,3));
-  }
   // Include odd dimensions where alignment consumes part of a slot.
   for (int n : {46,64,81,96,201,778}) for (int q : {33,128,2876})
     for (int o : {8,17,27,32,92}) if (o<n) {
@@ -169,62 +129,12 @@ int main() {
   // The same CSF shape can be compute limited or bandwidth limited.
   tensor.sm=64; tensor.l2=4U<<20;
   native.sm=100; native.l2=16U<<20;
-  assert(prefer_single(tensor,15000.,4096,512,512));
-  assert(!prefer_single(native,500.,4096,512,512));
-  assert(!prefer_single(Hardware{},15000.,4096,512,512));
-  assert(!prefer_single(tensor,INFINITY,4096,512,512));
-  assert(df_trial_candidate(tensor,512,1000,36,8,1000,4));
-  assert(!df_trial_candidate(tensor,128,400,20,12,30000,8));
-  assert(!df_trial_candidate(Hardware{},512,1000,36,8,1000,4));
   CiPlan ci_slow{tensor,160,600,24}, ci_fast{native,160,600,24};
   const size_t space=size_t(2)<<30;
-  {
-    auto mixed=ci_slow;
-    constexpr int rows=12000,roots=5;
-    constexpr size_t nnz=13000000;
-    constexpr size_t needed=sizeof(float)*(nnz+8*rows)+sizeof(double)*rows;
-    assert(!mixed.trial_cache(rows,roots,nnz,needed));
-    mixed.adaptive_davidson=true;
-    assert(mixed.trial_cache(rows,roots,nnz,needed));
-    assert(!mixed.trial_cache(rows,roots,nnz,needed-1));
-    assert(!mixed.trial_cache(rows,9,nnz,space));
-    assert(!mixed.trial_cache(rows,roots,0,space));
-    assert(!mixed.schur_trial(rows,nnz,.001));
-    assert(!mixed.schur_order(rows,roots,nnz,48));
-    mixed.adaptive_schur=true;
-    assert(mixed.schur_trial(rows,nnz,.001));
-    assert(!mixed.schur_trial(rows,nnz,1.e-6));
-    assert(!mixed.schur_trial(rows,nnz,NAN));
-    const int k=mixed.schur_order(rows,roots,nnz,48);
-    assert(k>0 && k%32==0 && size_t(k)*k*100<=nnz);
-    assert(4*sizeof(double)*k*k<=mixed.device.l2);
-    assert(!mixed.schur_order(rows,roots,nnz,0));
-    assert(!mixed.schur_order(rows,roots,0,48));
-    assert(!mixed.schur_order(rows,9,nnz,48));
-    assert(mixed.schur_order(rows,roots,nnz,4)<k);
-    auto limited=mixed;
-    limited.device.l2/=4;
-    assert(limited.schur_order(rows,roots,nnz,48)<k);
-    limited.device.l2=0;
-    assert(!limited.schur_order(rows,roots,nnz,48));
-    limited=mixed;
-    limited.schur_block=false;
-    assert(!limited.schur_order(rows,roots,nnz,48));
-    mixed.device.launch_us=100.;
-    assert(!mixed.schur_order(rows,roots,nnz,48));
-    assert(!mixed.trial_cache(80,roots,200,space));
-    mixed.device.fp64=0.;
-    assert(!mixed.trial_cache(rows,roots,nnz,space));
-    assert(dav_trial(0.,1.e-4,1.e-8));
-    assert(!dav_trial(1.e-5,2.e-5,1.e-8));
-    assert(!dav_trial(1.e-6,1.e-7,1.e-8));
-    assert(!dav_trial(0.,NAN,1.e-8));
-    assert(CiPlan::dav_image(rows,nnz,40000,1.e-6,1.e-8));
-    assert(!CiPlan::dav_image(rows,nnz,40000,0.,1.e-8));
-    assert(!CiPlan::dav_image(rows,nnz,40000,1.e-4,1.e-8));
-    assert(!CiPlan::dav_image(rows,nnz,40000,1.e-6,1.e-11));
-    assert(!CiPlan::dav_image(rows,nnz,40000,NAN,1.e-8));
-  }
+  assert(dav_trial(0.,1.e-4,1.e-8));
+  assert(!dav_trial(1.e-5,2.e-5,1.e-8));
+  assert(!dav_trial(1.e-6,1.e-7,1.e-8));
+  assert(!dav_trial(0.,NAN,1.e-8));
   assert(ci_slow.prefer_matrix(12000,55,8,13000000));
   assert(!ci_fast.prefer_matrix(12000,55,8,13000000));
   assert(!ci_slow.prefer_matrix(12000,55,1,13000000));
@@ -235,7 +145,6 @@ int main() {
   absent.device.bandwidth=NAN;
   assert(!absent.prefer_matrix(12000,55,8,13000000));
   assert(absent.device.cost(64,8,32)==2.*64*8*32);
-  assert(!df_trial_candidate(absent.device,512,1000,36,8,1000,4));
   auto wide_basis=ci_slow;
   wide_basis.ao=1200; wide_basis.aux=5000;
   assert(ci_slow.fits(12000,55,8,90000000,13000000,ci_slow.matrix_budget(space)));
@@ -271,13 +180,12 @@ int main() {
   assert(!spectral.prefer_spectrum(128,3,12,4096,space));
   assert(!ci_slow.prefer_spectrum(128,3,12,4096,space)); // no latency sample
   const DavidsonTrial narrow_wins{250.,8.,30.,5.,true,true};
-  assert(restart_davidson(5,5,105,true,false));
-  assert(restart_davidson(8,8,32,true,false));
-  assert(!restart_davidson(9,8,189,true,false));  // QR width
-  assert(!restart_davidson(3,3,9,true,false));    // split-K scratch
-  assert(restart_davidson(3,3,9,false,false));
-  assert(!restart_davidson(3,3,63,true,true));    // trial Hamiltonian
-  assert(!restart_davidson(3,0,63,true,false));
+  assert(restart_davidson(5,5,105,true));
+  assert(restart_davidson(8,8,32,true));
+  assert(!restart_davidson(9,8,189,true));  // QR width
+  assert(!restart_davidson(3,3,9,true));    // split-K scratch
+  assert(restart_davidson(3,3,9,false));
+  assert(!restart_davidson(3,0,63,true));
   auto selected=choose_davidson(device,2048,3,60,narrow_wins);
   assert(selected.incremental && selected.split && selected.fused);
   assert(!choose_davidson(device,60,3,60,narrow_wins).incremental);
@@ -402,7 +310,6 @@ int main() {
   assert(!probe(invalid,96).probe && std::isinf(layout(invalid,1,1000000,true).estimate_ms));
   invalid=tensor;
   invalid.launch_us=-1.;
-  assert(!prefer_single(invalid,15000.,4096,512,512));
   assert(!probe(invalid,96).probe && std::isinf(direct_ms(invalid,128,64,8,1,8,.1)));
   assert(layout(tensor,0,4096,true).width==0);
   tensor.sm=16;

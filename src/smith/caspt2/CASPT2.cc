@@ -122,6 +122,18 @@ bool resident_response_enabled(const SMITH_Info<double>& info) {
          cfg.orth_residual != "check" && cfg.aibj_schur != "check" &&
          cfg.lambda_batch != "check";
 }
+
+// Each concurrent state owns one basis. The lambda targets within a
+// state reuse that budget sequentially, with their own (often larger) cap.
+void limit_resident_teams(thread_budget::StateSchedule& schedule, size_t rows, int capacity,
+                          int states, size_t worker_bytes, size_t host_budget) {
+  const auto& cfg = smith_opt::active_config();
+  if (cfg.state_teams || cfg.state_inner_threads || cfg.gpu_device_mib) return;
+  const int teams = gpu::Caspt2Space::team_limit(rows, capacity, schedule.outer_teams);
+  if (teams < schedule.outer_teams)
+    schedule = thread_budget::choose_state_schedule(
+        states, thread_budget::total_threads(), worker_bytes, host_budget, teams);
+}
 #endif
 
 double steady_now_sec() {
@@ -2848,13 +2860,8 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
 
 #ifdef BAGEL_CUDA
   const bool resident_gradient = resident_response_enabled(*info_);
-  if (resident_gradient && orth_res_global_ok && use_aibj_schur && !opt_cfg.state_teams &&
-      !opt_cfg.state_inner_threads && !opt_cfg.gpu_device_mib) {
-    const int teams = gpu::Caspt2Space::team_limit(eff_ortho_elems, eff_subspace, pt2_sched.outer_teams);
-    if (teams < pt2_sched.outer_teams)
-      pt2_sched = ::bagel::thread_budget::choose_state_schedule(
-          nstates_, ::bagel::thread_budget::total_threads(), worker_bytes, state_budget_bytes, teams);
-  }
+  if (resident_gradient && orth_res_global_ok && use_aibj_schur)
+    limit_resident_teams(pt2_sched, eff_ortho_elems, eff_subspace, nstates_, worker_bytes, state_budget_bytes);
 #endif
 
   int effective_max_recycle = 0;
@@ -4582,12 +4589,18 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
         ? (res_plan.headroom_bytes - cache_out_bytes) : 0;
     batch_budget_bytes = std::min<size_t>(batch_budget_bytes, rem_res);
   }
-  const auto batch_sched = can_state_par
+  auto batch_sched = can_state_par
       ? ::bagel::thread_budget::choose_state_schedule(
             nstates_, ::bagel::thread_budget::total_threads(),
             batch_worker_bytes, batch_budget_bytes,
             opt_cfg.state_teams, opt_cfg.state_inner_threads)
       : ::bagel::thread_budget::StateSchedule{1, ::bagel::thread_budget::total_threads()};
+#ifdef BAGEL_CUDA
+  const bool try_device_lambda = use_aibj_schur && resident_response_enabled(*info_);
+  const int lambda_capacity = std::min(32, max_block_sub);
+  if (try_device_lambda)
+    limit_resident_teams(batch_sched, eff_ortho_elems, lambda_capacity, nstates_, batch_worker_bytes, batch_budget_bytes);
+#endif
 
   const double t_batch0 = steady_now_sec();
   const double shift2 = info_->shift() * info_->shift();
@@ -4647,9 +4660,6 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
   std::vector<size_t> state_zero_iters(nstates_, 0);
   std::vector<std::string> state_logs(nstates_);
 
-#ifdef BAGEL_CUDA
-  const bool try_device_lambda = use_aibj_schur && resident_response_enabled(*info_);
-#endif
   auto solve_state_batch = [&](CASPT2& obj, const int l, std::ostream& log_out) {
     // 1. Identify active targets vs exact spectator zero-weight targets
     std::vector<size_t> active_targets;
@@ -4911,7 +4921,7 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
         // tiny right hand sides without turning a zero into a device error.
         const bool shifted = r0[a] != rhs[a];
         if (shifted && r0[a]->rms() < 1.e-15) continue;
-        if (!run.run(a1_ctx, *dv_all, *r0[a], std::min(32, max_block_sub), info_->maxiter(),
+        if (!run.run(a1_ctx, *dv_all, *r0[a], lambda_capacity, info_->maxiter(),
                      1., full_scale, conv_thresh, batch_sched.outer_teams, log_out,
                      nullptr, false, static_cast<int>(active_targets[a])))
           break;

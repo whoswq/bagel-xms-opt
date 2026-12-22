@@ -111,9 +111,7 @@ struct PackedSigma : GugaSigma {
       a.row.clear();
       return;
     }
-    a.n=rows; a.nnz=size.x; a.capacity=roots;
-    const size_t spare=budget-dict-cfg.matrix_bytes(rows,roots,paths,size.x);
-    a.allow_trial=cfg.trial_cache(rows,roots,size.x,spare);
+    a.n=rows; a.nnz=size.x;
     a.col.resize(size.x); a.values.resize(size.x); a.pos.resize(size.x+1);
     path.resize(paths);
     product.resize(width*width);
@@ -133,7 +131,6 @@ struct PackedSigma : GugaSigma {
   }
   void integrals(const double* one,const double* two) {
     if (!matrix.nnz) return CasCiSigma::integrals(one,two);
-    matrix.ready=false;
     h.upload(one,pairs);
     v.upload(two,pairs*pairs);
     ci_sigma::pack_h<<<(pairs+127)/128,128>>>(pairs,h.p,v.p+pairs*pairs);

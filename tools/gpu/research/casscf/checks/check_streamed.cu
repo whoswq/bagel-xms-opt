@@ -4,6 +4,7 @@
 #include <cublas_v2.h>
 #include <gemmul8.hpp>
 #include <src/gpu/packed_encode.cuh>
+#include <src/multi/casscf/cuda/ozaki/source.cuh>
 #include <src/multi/casscf/cuda/ozaki/epilogue.cuh>
 #include <src/multi/casscf/cuda/ozaki/mma.cuh>
 #include <src/multi/casscf/cuda/ozaki/reduce_fused.cuh>
@@ -38,9 +39,10 @@ template<typename T> struct Array {
 };
 // Compare register accumulation against an independent host merge.
 // Exercise signs, cancellation, the 2^30 bound and padded rows.
+template<int mods>
 static void check_merge(int parts) {
   const int rows=61,ld=64,cols=9;
-  const size_t count=ld*cols*r::mods;
+  const size_t count=ld*cols*mods;
   std::vector<int32_t> partial(parts*count),full(count);
   std::mt19937 gen(13+parts);
   int bound=(1<<30)/parts;
@@ -64,17 +66,18 @@ static void check_merge(int parts) {
     check(cudaMemcpy(y.data(),got.p,y.size()*sizeof(double),cudaMemcpyDeviceToHost));
     if (x!=y) throw std::runtime_error("register merge mismatch");
   };
-  r::restore<1><<<dim3(1,cols),128>>>(merged.p,shifts.p,shifts.p,ref.p,rows,cols,ld,-.25,0.);
+  r::restore<mods,1><<<dim3(1,cols),128>>>(merged.p,shifts.p,shifts.p,ref.p,rows,cols,ld,-.25,0.);
   check(cudaGetLastError());
-  run(r::restore<0>);
-  if (parts==2) run(r::restore<2>);
-  std::printf("merge parts=%d exact=1\n",parts);
+  run(r::restore<mods,0>);
+  if (parts==2) run(r::restore<mods,2>);
+  std::printf("merge mods=%d parts=%d exact=1\n",mods,parts);
 }
+template<int mods>
 void compare(cublasHandle_t h,int m,int n,int extra) {
   const int k=r::streamed::pitch,ld=k+extra;
-  r::Layout l(m,n,k);
-  const size_t cap=l.bytes_a+l.bytes_b+8*l.c*r::mods;
-  if (!l.valid(cap,2) || l.valid(cap-1,2)) throw std::runtime_error("workspace limit");
+  r::Layout l(m,n,k,mods);
+  const size_t cap=l.bytes_a+l.bytes_b+8*l.c*mods;
+  if (!l.valid(cap,2) || l.valid(cap-1,2) || l.valid(cap,3) || r::Layout(m,n,k,20).valid(2*cap)) throw std::runtime_error("workspace limit");
   Array<unsigned char> work(cap),rhs(l.bytes_b);
   Array<double> x(m*ld),y(n*ld),ref(m*n),out(m*n);
   std::mt19937 gen(m+10*n);
@@ -87,21 +90,47 @@ void compare(cublasHandle_t h,int m,int n,int extra) {
   };
   fill(x,m); fill(y,n);
   const double a=-.25;
-  if (!r::product(h,m,n,k,ld,a,x.p,y.p,0.,ref.p,work.p,nullptr,rhs.p,false,false,2,cap))
+  // Compare both compact routes and a non-multiple tail against the public
+  // GEMMul8 call. Retain one operand at a time across an accumulation.
+  for (int depth : {k-117,k}) {
+    const r::Layout current(m,n,depth,mods);
+    Array<unsigned char> lhs(current.bytes_a);
+    auto library=[&](double beta,void* w) {
+      return gemmul8::gemm<double>(h,CUBLAS_OP_T,CUBLAS_OP_N,m,n,depth,&a,x.p,ld,y.p,ld,
+                                  &beta,ref.p,m,mods,true,w);
+    };
+    auto sizes=library(0.,nullptr);
+    Array<unsigned char> space(size_t(sizes.at(0)));
+    for (unsigned parts=1;parts<=(depth==k ? 2u : 1u);++parts) {
+      for (int reuse : {0,1,2}) {
+        const double beta=reuse ? 1. : 0.;
+        library(beta,space.p);
+        if (!r::product<mods>(h,m,n,depth,ld,a,x.p,y.p,beta,out.p,work.p,lhs.p,rhs.p,
+                              reuse==1,reuse==2,parts,cap))
+          throw std::runtime_error("compact unsupported");
+        std::vector<double> p(m*n),q(m*n);
+        check(cudaMemcpy(p.data(),out.p,m*n*sizeof(double),cudaMemcpyDeviceToHost));
+        check(cudaMemcpy(q.data(),ref.p,m*n*sizeof(double),cudaMemcpyDeviceToHost));
+        for (size_t i=0;i<p.size();++i)
+          if (!std::isfinite(p[i]) || p[i]!=q[i]) throw std::runtime_error("GEMMul8 mismatch");
+      }
+    }
+  }
+  if (!r::product<mods>(h,m,n,k,ld,a,x.p,y.p,0.,ref.p,work.p,nullptr,rhs.p,false,false,2,cap))
     throw std::runtime_error("baseline");
   for(int parts : {4,16}) {
     size_t need=bagel::gpu::oz2::gm::common::padding(2*l.ld)+
-                size_t(r::mods)*(k*((n+31)/32*32)+4*parts*l.c);
+                size_t(mods)*(k*((n+31)/32*32)+4*parts*l.c);
     if (!r::streamed::Route::fits(l,n,parts,need) || r::streamed::Route::fits(l,n,parts,need-1) ||
         r::streamed::Route::fits(l,n,3,cap) || need>cap) throw std::runtime_error("streamed limit");
     for(int beta : {0,1}) {
       if (beta) {
         check(cudaMemcpy(out.p,ref.p,m*n*sizeof(double),cudaMemcpyDeviceToDevice));
-        if (!r::product(h,m,n,k,ld,a,x.p,y.p,1.,ref.p,work.p,nullptr,rhs.p,false,true,2,cap))
+        if (!r::product<mods>(h,m,n,k,ld,a,x.p,y.p,1.,ref.p,work.p,nullptr,rhs.p,false,true,2,cap))
           throw std::runtime_error("baseline accumulation");
-      } else if(!r::product(h,m,n,k,ld,a,x.p,y.p,0.,ref.p,work.p,nullptr,rhs.p,false,true,2,cap))
+      } else if(!r::product<mods>(h,m,n,k,ld,a,x.p,y.p,0.,ref.p,work.p,nullptr,rhs.p,false,true,2,cap))
         throw std::runtime_error("baseline overwrite");
-      r::streamed::Route::run(l,m,n,ld,a,x.p,beta,out.p,work.p,reinterpret_cast<int8_t*>(rhs.p),parts);
+      r::streamed::Route::run<mods>(l,m,n,ld,a,x.p,beta,out.p,work.p,reinterpret_cast<int8_t*>(rhs.p),parts);
       check(cudaGetLastError());
       std::vector<double> p(m*n),q(m*n);
       check(cudaMemcpy(p.data(),out.p,m*n*sizeof(double),cudaMemcpyDeviceToHost));
@@ -111,7 +140,7 @@ void compare(cublasHandle_t h,int m,int n,int extra) {
     }
   }
   using Route=r::streamed::Route;
-  const size_t packed=Route::cache_bytes(n);
+  const size_t packed=Route::cache_bytes(n,mods);
   Array<unsigned char> cache(packed);
   Array<double> scratch(m*n);
   std::ostringstream log;
@@ -120,9 +149,10 @@ void compare(cublasHandle_t h,int m,int n,int extra) {
   route.parts=4;
   bool is_packed=false;
   auto run=[&](unsigned char* b,size_t bytes,bool ready) {
-    return route.apply<Timer>(h,1,m,n,ld,a,x.p,y.p,0.,out.p,work.p,cap,b,ready,
+    return route.apply<mods,Timer>(h,1,m,n,ld,a,x.p,y.p,0.,out.p,work.p,cap,b,ready,
                              scratch.p,m*n,log,bytes,&is_packed);
   };
+  if (run(cache.p,l.bytes_b-1,false)) throw std::runtime_error("short RHS cache");
   if (run(work.p,packed,false)) throw std::runtime_error("aliased RHS");
   // Alternate capacities, retain a cache across X changes, and replace
   // pair data while retaining the same addresses.
@@ -130,7 +160,7 @@ void compare(cublasHandle_t h,int m,int n,int extra) {
     fill(y,n);
     for (int reuse : {0,1}) {
       fill(x,m);
-      if (!r::product(h,m,n,k,ld,a,x.p,y.p,0.,ref.p,work.p,nullptr,rhs.p,false,false,2,cap))
+      if (!r::product<mods>(h,m,n,k,ld,a,x.p,y.p,0.,ref.p,work.p,nullptr,rhs.p,false,false,2,cap))
         throw std::runtime_error("changed RHS baseline");
       check(cudaMemset(work.p,0xff,cap));
       if (!run(cache.p,bytes,reuse) || is_packed!=(bytes>=packed))
@@ -142,17 +172,23 @@ void compare(cublasHandle_t h,int m,int n,int extra) {
         throw std::runtime_error("packed RHS mismatch");
     }
   }
-  std::printf("rows=%d cols=%d depth=%d exact=1\n",m,n,ld);
+  std::printf("mods=%d rows=%d cols=%d depth=%d exact=1\n",mods,m,n,ld);
 }
+template<int mods>
+void exercise(cublasHandle_t h) {
+  for (int parts : {1,2,4,16,32}) check_merge<mods>(parts);
+  compare<mods>(h,33,7,4);
+  compare<mods>(h,64,47,2);
+  compare<mods>(h,77,92,0);
+  compare<mods>(h,31,96,32);
+}
+
 int main(){
   cublasHandle_t h;
   if (cublasCreate(&h)!=CUBLAS_STATUS_SUCCESS) return 1;
-  if(!r::streamed::occupancy<96>()) return 77;
-  for (int parts : {1,2,4,16,32}) check_merge(parts);
-  compare(h,33,7,4);
-  compare(h,64,47,2);
-  compare(h,77,92,0);
-  compare(h,31,96,32);
+  if (!r::streamed::occupancy<14,96>() || !r::streamed::occupancy<18,96>()) return 77;
+  exercise<14>(h);
+  exercise<18>(h);
   cublasDestroy(h);
   std::puts("failed=0 abs_fallback=0");
 }

@@ -13,10 +13,11 @@ from unittest.mock import patch
 from collections import Counter
 from pathlib import Path
 
-from benchmark import check_backend, check_energy, check_step_energy, gpu_options, main as benchmark_main, matrix_checks, parse
+from benchmark import (PRECISIONS, REMOVED_OPTIONS, check_backend, check_energy, check_step_energy, gpu_options,
+                       main as benchmark_main, matrix_checks, parse, scf_retries)
 from inputs import make
 from research.analyze import summarize
-from research.casscf.short_probe import crt_switch, dispatch, solver, native_white, packed_active
+from research.casscf.short_probe import dispatch, solver, native_white, packed_active
 from research.casscf.checks.check_hessian import generate as generate_hessian, verify as verify_hessian
 from research.casscf.iteration import read_steps
 from research.casscf.full_inputs import cases, inputs
@@ -45,7 +46,10 @@ class BenchTests(unittest.TestCase):
                 calls.append(gpu)
                 if gpu:
                     self.assertNotIn('compensated_df', hf)
-                    stdout.write('CUDA DF-RHF device=0\nCUDA df_storage=dense integrals=cuda\n')
+                    self.assertEqual(mol['gpu']['precision'], 'fast')
+                    stdout.write('GPU_REQUEST device=0 precision=fast\n'
+                                 'GPU_FALLBACK stage=rhf reason=nonresident backend=native\n'
+                                 'CUDA DF-RHF device=0\nCUDA df_storage=dense integrals=cuda\n')
                 else:
                     self.assertIs(hf['compensated_df'], True)
                     stdout.write('CPU RHF compensated DF reference\n')
@@ -57,6 +61,8 @@ class BenchTests(unittest.TestCase):
                 self.assertEqual(calls, [False, True, True, True])
                 result = json.loads((root/'results.json').read_text())
                 self.assertEqual(result['cpu_reference'], 'compensated_df')
+                self.assertEqual(result['requested_precision'], 'fast')
+                self.assertEqual(result['runs'][1]['precision'], 'fp64')
                 self.assertEqual(result['failed'], 0)
             # A CPU executable ignoring the option must not become the reference.
             def unrecognized(command, stdout, **kwargs):
@@ -127,7 +133,10 @@ int main() {
     def test_oxazole_pair(self):
         cpu, gpu = efn_input(False), efn_input(True)
         self.assertEqual(cpu['bagel'][1]['grads'][1]['nacmtype'], 'full')
-        self.assertTrue(gpu['bagel'][1]['method'][0]['casscf_opt'].pop('gpu')['enabled'])
+        opt = gpu['bagel'][1]['method'][0]['casscf_opt'].pop('gpu')
+        self.assertTrue(opt['enabled'])
+        self.assertEqual(opt['precision'], 'fast')
+        self.assertFalse(REMOVED_OPTIONS.intersection(opt))
         self.assertEqual(cpu, gpu)
         self.assertIn('EFN_SECONDS', force_probe())
         self.assertIn('EFN_VECTOR', force_probe())
@@ -270,12 +279,12 @@ CUDA_CI_TR steps=30 rotations=2760 resident=1
 
     def test_probe_sources(self):
         self.assertIn('probe_cas', dispatch())
+        self.assertIn('molecule.gpu.precision=fp64', dispatch())
         self.assertIn('STEP_RESULT', solver())
         self.assertIn('dump("orbital_gradient"', solver())
         self.assertIn('cas/micro', solver(True))
         self.assertIn('PROBE_WHITE FP64', native_white())
         self.assertIn('PROBE_ACTIVE packed', packed_active())
-        self.assertIn('BAGEL_PROBE_SEPARATE_CRT', crt_switch())
 
     def test_local_study_input(self):
         script = Path(__file__).resolve().parent / 'research/casscf/study_input.py'
@@ -478,68 +487,107 @@ METHOD: CASSCF 1.2
         for val in (math.nan, math.inf):
             self.assertEqual(check_energy(-1., val)['failed'], 1)
 
-    def test_ozaki2_selection(self):
-        fixture = dict(ozaki2=True, reference_metric=True)
-        fp = gpu_options(fixture, 'fp64', False)
-        self.assertFalse(fp['ozaki2'])
-        self.assertFalse(fp['reference_metric'])
-        oz = gpu_options(fixture, 'ozaki2', False)
-        self.assertTrue(oz['ozaki2'] and oz['reference_metric'])
-        self.assertFalse(oz['verify'])
-        self.assertEqual(oz['df_storage'], 'auto')
+    def test_precision_selection(self):
+        fixture = dict(device=2, memory_fraction=.9, overlap_cas_df=False, reuse_cas_df=True)
+        self.assertEqual(PRECISIONS, ('fast', 'accurate', 'fp64'))
+        self.assertEqual(gpu_options(fixture, 'resident', False)['precision'], 'fast')
+        for precision in PRECISIONS:
+            opt = gpu_options(fixture, 'resident', False, precision)
+            self.assertEqual(opt['precision'], precision)
+            self.assertEqual(gpu_options(opt, 'resident', False), opt)
+            self.assertTrue(fixture.items() <= opt.items())
+            self.assertFalse(REMOVED_OPTIONS.intersection(opt))
+        for mode in ('fp64', 'ozaki2', 'resident-fp64'):
+            with self.assertRaises(ValueError):
+                gpu_options(fixture, mode, False)
+        for key in REMOVED_OPTIONS:
+            with self.assertRaisesRegex(ValueError, key):
+                gpu_options({key: False}, 'resident', False)
+        with self.assertRaises(ValueError):
+            gpu_options(fixture, 'resident', False, 'typo')
+        with self.assertRaises(ValueError):
+            gpu_options(fixture, 'resident', True)
+
+    def test_fixture_profiles(self):
+        script = Path(__file__).with_name('inputs.py')
+        baseline = None
+        with tempfile.TemporaryDirectory() as folder:
+            for precision in PRECISIONS:
+                root = Path(folder) / precision
+                subprocess.run([sys.executable, script, root, '--precision', precision], check=True)
+                cases = {}
+                for path in root.glob('*.json'):
+                    blocks = json.loads(path.read_text())['bagel']
+                    if 'gpu' in blocks[0]:
+                        opt = blocks[0]['gpu']
+                        self.assertEqual(opt.pop('precision'), precision)
+                        self.assertFalse(REMOVED_OPTIONS.intersection(opt))
+                    for stage in blocks[1:]:
+                        self.assertNotIn('precision', stage.get('casscf_opt', {}).get('gpu', {}))
+                    cases[path.name] = blocks
+                if baseline is not None:
+                    self.assertEqual(cases, baseline)
+                baseline = cases
 
     def test_resident_native_fp64(self):
-        mixed = dict(ozaki2=True, reference_metric=True, metric_inverse='spectral',
-                     adaptive_precision=True, adaptive_scf=True, ozaki2_exchange_moduli=12)
-        opt = gpu_options(mixed, 'resident-fp64', False)
+        opt = gpu_options({}, 'resident', False, 'fp64')
         self.assertTrue(opt['pipeline'] and opt['resident_scf'] and opt['integrals'])
-        self.assertFalse(opt['ozaki2'] or opt['adaptive_precision'] or opt['reference_metric'])
-        self.assertEqual(opt['metric_inverse'], 'fp64')
-        self.assertNotIn('adaptive_scf', opt)
-        self.assertNotIn('ozaki2_exchange_moduli', opt)
-        log = ('CUDA_RESIDENT_SCF n=41 orbital_moduli=0\n'
+        log = ('GPU_REQUEST device=0 precision=fp64\n'
+               'CUDA_RESIDENT_SCF n=41 orbital_moduli=0\n'
                'CUDA_METRIC source=cuda method=fp64 moduli=0 n=116\n'
                'CUDA_NATIVE_DF whitening=dgemm coulomb=dgemv half=dgemm exchange=dsyrk\n'
                'CUDA_PIPELINE pairs=861 resident=116 registered=0 spill_bytes=0\n'
+               'CUDA_SCF_PHASE iteration_moduli=0 orbital_moduli=0\n'
+               'CUDA_SCF_PRECISION fast_evaluations=0 final_evaluations=18 final_moduli=0 orbital_moduli=0\n'
                'CUDA_SCF_TRANSFERS iteration_h2d=0 iteration_d2h=628\n'
                'RHF_RESULT energy=-76 residual=9e-13 iterations=18')
         self.assertEqual(check_backend(log, opt)['resident_aux'], 116)
         for invalid in (log.replace('orbital_moduli=0', 'orbital_moduli=18'),
                         log.replace('source=cuda', 'source=cpu'),
-                        log.replace('half=dgemm', 'half=ozaki2'),
-                        log + '\nCUDA_SCF_PRECISION trials=2 final=fp64 retries=0',
-                        log + '\nCUDA_SCF_EXCHANGE verify_moduli=14',
+                        log.replace('half=dgemm', 'half=int8'),
+                        log.replace('final_moduli=0', 'final_moduli=18'),
+                        log.replace('iteration_moduli=0', 'iteration_moduli=14'),
                         log + '\nCUDA Ozaki II GEMMul8 3.5.7'):
             with self.assertRaises(ValueError):
                 check_backend(invalid, opt)
-        with self.assertRaises(ValueError):
-            gpu_options(mixed, 'resident-fp64', True)
 
     def test_spectral_metric(self):
-        opts = gpu_options(dict(metric_inverse='spectral', reference_metric=False), 'pipeline', False)
-        self.assertFalse(opts['reference_metric'])
-        log = ('CUDA Ozaki II GEMMul8 3.5.7\nCUDA_PIPELINE pairs=9\n'
-               'CUDA_METRIC source=cuda method=spectral moduli=18 n=32\n'
-               'CUDA_SPECTRAL correction_moduli=20 steps=1 initial=1e-9 final=7e-15\n')
-        check_backend(log, opts)
+        opt = gpu_options({}, 'resident', False, 'accurate')
+        log = ('GPU_REQUEST device=0 precision=accurate\n'
+               'CUDA Ozaki II GEMMul8 3.5.7 moduli=20/20/20\n'
+               'CUDA_RESIDENT_SCF n=41 orbital_moduli=0\n'
+               'CUDA_PIPELINE pairs=9 resident=116 registered=0 spill_bytes=0\n'
+               'CUDA_METRIC source=cuda method=spectral moduli=20 n=32\n'
+               'CUDA_SPECTRAL correction_moduli=20 steps=1 initial=1e-9 final=7e-15 whitening_moduli=20\n'
+               'CUDA_SCF_PHASE iteration_moduli=18 orbital_moduli=0\n'
+               'CUDA_SCF_PRECISION fast_evaluations=0 final_evaluations=18 final_moduli=18 orbital_moduli=0\n'
+               'CUDA_SCF_TRANSFERS iteration_h2d=0 iteration_d2h=628\n'
+               'RHF_RESULT energy=-76 residual=9e-13 iterations=18')
+        check_backend(log, opt)
+        self.assertEqual(scf_retries(log), 0)
         for bad in ('7e-12', 'nan', 'inf', '-1', '1.00001e-12'):
             with self.assertRaises(ValueError):
-                check_backend(log.replace('7e-15', bad), opts)
-        with self.assertRaises(ValueError):
-            check_backend(log, dict(opts, reference_metric=True))
-        with self.assertRaises(ValueError):
-            check_backend(log, dict(opts, ozaki2_metric_moduli=20))
+                check_backend(log.replace('7e-15', bad), opt)
+        for before, after in [('source=cuda', 'source=cpu'), ('20/20/20', '20/14/14'),
+                              ('whitening_moduli=20', 'whitening_moduli=18'),
+                              ('iteration_moduli=18', 'iteration_moduli=14'),
+                              ('precision=accurate', 'precision=fast')]:
+            with self.assertRaises(ValueError):
+                check_backend(log.replace(before, after), opt)
 
     def test_rhf_backend_selection(self):
-        fixture = dict(pipeline=True, ozaki2=True, reference_metric=True)
+        fixture = dict(pipeline=True, resident_scf=True)
         for mode in ('dense', 'packed', 'stream', 'direct', 'auto', 'jk'):
             opt = gpu_options(fixture, mode, True)
-            self.assertFalse(opt['pipeline'] or opt['ozaki2'])
+            self.assertFalse(opt['pipeline'])
+            self.assertNotIn('resident_scf', opt)
             self.assertEqual(opt['integrals'], mode != 'jk')
-        log = '  CUDA df_storage=packed integrals=cuda\n'
+        log = ('GPU_REQUEST device=0 precision=fast\n'
+               'GPU_FALLBACK stage=rhf reason=nonresident backend=native\n'
+               '  CUDA df_storage=packed integrals=cuda\n')
         check_backend(log, gpu_options({}, 'packed', True))
         check_backend(log, gpu_options({}, 'auto', False))
-        for mode in ('stream', 'jk', 'ozaki2', 'pipeline'):
+        for mode in ('stream', 'jk', 'resident', 'pipeline'):
             with self.assertRaises(ValueError):
                 check_backend(log, gpu_options({}, mode, False))
         for invalid in ('', log * 2, log.replace('packed', 'typo')):
@@ -583,29 +631,34 @@ METHOD: CASSCF 1.2
             subprocess.run([sys.executable, Path(__file__).with_name('inputs.py'), folder], check=True)
             mol, hf = json.loads((Path(folder)/'tpe1-resident.json').read_text())['bagel']
             opt = mol['gpu']
-            self.assertTrue(opt['resident_scf'] and opt['pipeline'] and opt['ozaki2'])
+            self.assertTrue(opt['resident_scf'] and opt['pipeline'])
+            self.assertEqual(opt['precision'], 'fast')
             self.assertEqual(gpu_options(opt, 'resident', False), opt)
-            self.assertNotIn('resident_scf', gpu_options(opt, 'pipeline', False))
+            self.assertFalse(gpu_options(opt, 'pipeline', False)['resident_scf'])
             self.assertNotIn('resident_scf', gpu_options(opt, 'dense', True))
             with self.assertRaises(ValueError):
                 gpu_options(opt, 'resident', True)
-        log = ('CUDA Ozaki II GEMMul8 3.5.7\nCUDA_RESIDENT_SCF n=41\n'
+        log = ('GPU_REQUEST device=0 precision=fast\n'
+               'CUDA Ozaki II GEMMul8 3.5.7 moduli=20/20/20\n'
+               'CUDA_RESIDENT_SCF n=840 orbital_moduli=20\n'
+               'CUDA_METRIC source=cuda method=spectral moduli=20 n=32\n'
+               'CUDA_SPECTRAL correction_moduli=20 steps=1 initial=1e-9 final=7e-15 whitening_moduli=20\n'
                'CUDA_PIPELINE pairs=861 resident=150 registered=0 spill_bytes=0\n'
+               'CUDA_SCF_PHASE iteration_moduli=14 orbital_moduli=14\n'
+               'CUDA_SCF_PHASE iteration_moduli=18 orbital_moduli=18\n'
+               'CUDA_SCF_PRECISION fast_evaluations=12 final_evaluations=7 final_moduli=18 orbital_moduli=18\n'
                'CUDA_SCF_TRANSFERS iteration_h2d=0 iteration_d2h=628\n'
                'RHF_RESULT energy=-76 residual=9e-13 iterations=18')
         self.assertEqual(check_backend(log, opt)['resident_aux'], 150)
+        self.assertEqual(scf_retries(log), 1)
         stream = gpu_options(opt, 'resident-stream', False)
-        spilled = log.replace('resident=150', 'resident=0').replace('bytes=0', 'bytes=40').replace('h2d=0', 'h2d=720')
-        self.assertEqual(check_backend(spilled, stream)['iteration_h2d'], 720)
-        precision = 'CUDA_SCF_PRECISION trials=2 accepted=2 retries=1 exact=16 reason=exchange final=fp64\n'
-        mixed = dict(stream, adaptive_precision=True)
-        retried = precision + spilled.replace('h2d=720', 'h2d=760')
-        self.assertEqual(check_backend(retried, mixed)['iteration_h2d'], 760)
-        for bad in (spilled, precision + spilled, retried.replace('final=fp64', 'final=fp32')):
-            with self.assertRaises(ValueError):
-                check_backend(bad, mixed)
+        spilled = log.replace('resident=150', 'resident=0').replace('bytes=0', 'bytes=40').replace('h2d=0', 'h2d=760')
+        self.assertEqual(check_backend(spilled, stream)['iteration_h2d'], 760)
         for invalid in (log.replace('CUDA_RESIDENT_SCF', ''), log.replace('h2d=0', 'h2d=1'),
-                        log.replace('d2h=628', 'd2h=242064'), spilled.replace('h2d=720', 'h2d=0')):
+                        log.replace('d2h=628', 'd2h=242064'), spilled.replace('h2d=760', 'h2d=720'),
+                        log.replace('final_evaluations=7', 'final_evaluations=6'),
+                        log.replace('final_moduli=18', 'final_moduli=14'),
+                        log.replace('iteration_moduli=14', 'iteration_moduli=18')):
             with self.assertRaises(ValueError):
                 check_backend(invalid, opt)
         with self.assertRaises(ValueError):
@@ -619,8 +672,9 @@ METHOD: CASSCF 1.2
             self.assertEqual(hf['thresh'], 1.e-12)
             opt = gpu_options(mol['gpu'], 'pipeline', False)
             self.assertEqual(opt, mol['gpu'])
-            self.assertTrue(opt['pipeline'] and opt['integrals'] and opt['ozaki2'])
-            for mode in ('ozaki2', 'fp64', 'jk'):
+            self.assertTrue(opt['pipeline'] and opt['integrals'])
+            self.assertFalse(opt['resident_scf'])
+            for mode in ('auto', 'dense', 'jk'):
                 self.assertFalse(gpu_options(opt, mode, False)['pipeline'])
             with self.assertRaises(ValueError):
                 gpu_options(opt, 'pipeline', True)
@@ -630,7 +684,7 @@ METHOD: CASSCF 1.2
             subprocess.run([sys.executable, Path(__file__).with_name('inputs.py'), folder], check=True)
             path = Path(folder)
             blocks = json.loads((path/'tpe1-casscf.json').read_text())['bagel']
-            self.assertEqual(blocks[:2], json.loads((path/'tpe1-pipeline.json').read_text())['bagel'])
+            self.assertEqual(blocks[:2], json.loads((path/'tpe1-resident.json').read_text())['bagel'])
             cas = blocks[2]
             self.assertEqual((cas['nstate'], cas['nspin'], cas['nact']), (2, 0, 8))
             self.assertEqual(176-2*cas['nclosed'], 8)
@@ -646,9 +700,13 @@ METHOD: CASSCF 1.2
         here = Path(__file__).resolve().parent
         saved = here / 'research/casscf/sa3/gpu'
         with tempfile.TemporaryDirectory() as folder:
-            subprocess.run([sys.executable, here/'inputs.py', folder], check=True)
+            subprocess.run([sys.executable, here/'inputs.py', folder, '--precision', 'accurate'], check=True)
             for n, tag in [(8, 'full'), (10, 'expanded')]:
                 reference = json.loads((saved/tag/'input.json').read_text())
+                gpu = reference['bagel'][0]['gpu']
+                for option in REMOVED_OPTIONS:
+                    gpu.pop(option, None)
+                gpu.update(precision='accurate', resident_scf=True)
                 cas = reference['bagel'][-1]
                 cas['csf_table'] = Path(cas['csf_table']).name
                 for states in (2, 3):

@@ -73,7 +73,7 @@ __global__ void residuals(const double* c,const double* hc,const double* energie
       const double den=fmin(energy-diagonal[i],-.1);
       constexpr double min_den=-1./FLT_MIN;
       const double d=strict_fp64 ? r/den :
-          (trial && den>=min_den ? r*double(__frcp_rn(float(den))) : corrected_step(r,den));
+          (trial && den>=min_den && fabs(r)<=DBL_MAX/16. ? r*double(__frcp_rn(float(den))) : corrected_step(r,den));
       correction[at]=d;
       dsq+=d*d;
     }
@@ -591,9 +591,7 @@ struct State {
   plan::Hardware hardware;
   plan::DavidsonPlan schedule;
   size_t trials=0,restarts=0;
-  ci_matrix::Matrix* trial_op=nullptr;
   bool strict_fp64=false;
-  size_t trial_images=0,checks=0;
 
   void split_gram(int n,int rows,int count,const double* left,const double* right,double* output) {
     const int tiles=((rows+3)/4)*((count+1)/2);
@@ -684,7 +682,6 @@ struct State {
     const size_t prior_restarts=restarts;
     const int limit=level!=1 ? fast_limit() : 0;
     double previous=0.,current=0.;
-    bool mixed=false;
     const auto gram=[&](int rows,const double* left,const double* right) {
       if (route.split) split_gram(n,rows,count,left,right,temp.p);
       else gemm(true,rows,count,n,left,right,temp.p);
@@ -707,18 +704,8 @@ struct State {
         factor_block<<<1,32>>>(temp.p,count,status.p,!offset && !pass);
         solve_block<<<(n+255)/256,256>>>(q,temp.p,n,count);
       }
-      if (trial_op && plan::CiPlan::dav_image(n,trial_op->nnz,ndet,current,tolerance)
-                   && trial_op->prepare_trial()) {
-        trial_op->trial_apply(count,q,hq);
-        mixed=true;
-        trial_images+=count;
-        // Form old/new cross terms from the resident old images. This
-        // keeps every coupling to the exact prefix in double precision.
-        gram(m,images.p,q);
-      } else {
-        apply(q,hq,count,true);
-        gram(m,basis.p,hq);
-      }
+      apply(q,hq,count,true);
+      gram(m,basis.p,hq);
       sigma_calls+=count;
       extend_projection<<<(m*m+255)/256,256>>>(temp.p,projected.p,rotation.p,cap,m,offset);
       double* coeff=rotation.p;
@@ -741,7 +728,7 @@ struct State {
         }
         // products is dead after the residual is formed. Each thread can
         // immediately overwrite its own entries with correction components.
-        if (trial_op && trial_op->allow_trial && plan::dav_trial(previous,current,tolerance)) {
+        if (!strict_fp64 && plan::dav_trial(previous,current,tolerance)) {
           correct<true>(vectors.p,products.p,products.p,n,states,ndet,tolerance);
           ++trials;
         } else
@@ -768,7 +755,7 @@ struct State {
       if (count) {
         const bool restart=m+count>cap;
         if (restart) {
-          if (!plan::restart_davidson(states,count,cap,route.split,mixed || (trial_op && trial_op->allow_trial)))
+          if (!plan::restart_davidson(states,count,cap,route.split))
             return false;
           // Collapse in device memory. Resetting offset makes the next QR
           // rebuild every Hq and the complete projected matrix from scratch.
@@ -783,21 +770,16 @@ struct State {
       }
       const auto start=Clock::now();
       apply(vectors.p,products.p,states);
-      if (mixed) {
-        ++checks;
-        residuals<false,true><<<states,256>>>(vectors.p,products.p,values.p,nullptr,n,double(ndet),rms.p,nullptr,nullptr);
-      } else
-        residuals<<<states,256>>>(vectors.p,products.p,values.p,nullptr,n,double(ndet),rms.p,nullptr,nullptr);
+      residuals<<<states,256>>>(vectors.p,products.p,values.p,nullptr,n,double(ndet),rms.p,nullptr,nullptr);
       select_trials<<<1,1>>>(states,tolerance,rms.p,nullptr,active.p,status.p);
       const Status audit=read_status();
       audit_sec=std::chrono::duration<double>(Clock::now()-start).count();
       if (audit.active) {
         sigma_calls+=states;
-        if (mixed) trial_op=nullptr; // keep later solves on the original operator
         return false;
       }
       max_rms=audit.max_rms;
-      if (recycle && restarts==prior_restarts && !mixed)
+      if (recycle && restarts==prior_restarts)
         remember(blas,n,states,iterations,ndet,tolerance);
       vectors.download(host_roots,size_t(states)*n);
       values.download(host_energies,states);

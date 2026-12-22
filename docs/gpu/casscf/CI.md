@@ -28,6 +28,6 @@
 
 初始子空间由低对角元选取，已有向量可作初猜。对 $m$ 个方向保存向量与 Hamiltonian 像，需 $O(Nm)$ 存储。投影到小矩阵后计算 Ritz 对，以 $HC_I-E_I C_I$ 生成校正。积分改变后必须重算像。
 
-[增量 Davidson](../../../src/multi/casscf/cuda/ci/davidson.cuh) 在扩展超出容量时检查根数、待加列、QR 宽度及临时空间。允许重启时保留 Ritz 向量，加入校正并重算投影。试探像不满足保护条件时用通用求解器处理，保留迭代上限与独立真残差核对。
+[增量 Davidson](../../../src/multi/casscf/cuda/ci/davidson.cuh) 在扩展超出容量时检查根数、待加列、QR 宽度及临时空间。允许重启时保留 Ritz 向量，加入校正并重算投影。仅在快速档中按残差和收敛进度启用 FP32 倒数预条件，末期使用双精度 Newton 校正。其余两档直接使用 FP64 除法。各档都保留双精度 Hamiltonian 作用、迭代上限和独立真残差核对。
 
 一、二阶密度由生成元作用和 [Gram 收缩](../../../src/multi/casscf/cuda/ci/gram.cuh)得到，输出大小分别为 $a^2$、$a^4$。按态权重合并供 Fock 和轨道梯度使用。跃迁密度保留 bra、ket 顺序。[Schur 作用](../../../src/multi/casscf/cuda/ci/schur.cuh)在参考根正交补中处理 CI 响应。

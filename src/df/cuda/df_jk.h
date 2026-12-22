@@ -9,9 +9,9 @@ namespace bagel {
 namespace gpu {
 struct CasDFLease;
 enum class MatrixLocation { Host, Device };
-enum class MetricInverse { CPU, FP64, Ozaki2, Ozaki2Gemm, ProjectedCholesky, Spectral };
+enum class MetricInverse { CPU, FP64, Spectral = 5 };
 inline bool left_whitener_only(MetricInverse method) {
-  return method == MetricInverse::ProjectedCholesky || method == MetricInverse::Spectral;
+  return method == MetricInverse::Spectral;
 }
 struct Settings {
   int device = 0;
@@ -19,9 +19,9 @@ struct Settings {
   Storage storage = Storage::Auto;
   size_t host_budget = 0;
   bool profile = false;
-  bool ozaki2 = false, pipeline = false;
-  bool adaptive_reference = false;
-  int exchange_moduli = 14, metric_moduli = 18;
+  bool pipeline = false;
+  int setup_moduli = 0, iteration_moduli = 0;
+  bool ozaki2() const { return setup_moduli != 0; }
 };
 struct Norms {
   double diff = 0, a = 0, b = 0;
@@ -66,9 +66,8 @@ class DFBackend {
   virtual void reserve_scf_host(size_t bytes) = 0;
   virtual bool retain_for_cas(int closed, int active) = 0;
   virtual CasDFLease release_cas() = 0;
-  // A true result invalidates the last Fock and requests one verification
-  // with the more accurate exchange settings. Never decrease precision.
-  virtual bool refine_exchange() { return false; }
+  // Invalidate the exchange encoding without recomputing the whitener.
+  virtual void exchange_precision(int moduli) = 0;
 };
 std::unique_ptr<DFBackend> make_df_backend(const Settings&, const Basis&, const Basis&);
 }  // namespace gpu

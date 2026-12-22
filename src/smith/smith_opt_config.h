@@ -1,6 +1,7 @@
 #ifndef BAGEL_SMITH_SMITH_OPT_CONFIG_H
 #define BAGEL_SMITH_SMITH_OPT_CONFIG_H
 
+#include <src/util/cuda/ozaki.h>
 #include <src/util/input/input.h>
 #include <src/util/parallel/mpi_interface.h>
 #include <src/util/parallel/thread_budget.h>
@@ -51,6 +52,7 @@ struct SmithOptConfig {
   bool gpu_verify = false;
   bool gpu_residual = false;
   bool gpu_df = false;
+  unsigned char iteration_moduli = 0; // opt-in resident T and lambda products
   int gpu_device = 0;
   int ozaki = 0;               // K2ext: 0 native, 1 auto, 2 check
   int ozaki_moduli = 18;
@@ -301,18 +303,11 @@ inline SmithOptConfig parse_config(const std::shared_ptr<const PTree>& smith_or_
           smith_or_method_idata->get<int>("casscf_opt.gpu.device", 0));
   if (cfg.gpu_device < 0) throw std::invalid_argument("invalid smith_opt.device");
   const auto precision = to_lower(sub->get<std::string>("precision", "fast"));
-  if (precision != "fast" && precision != "fp64")
-    throw std::invalid_argument("smith_opt.precision must be fast or fp64");
-  const auto mode = to_lower(sub->get<std::string>("ozaki", "off"));
-  if (mode == "auto") cfg.ozaki = 1;
-  else if (mode == "check") cfg.ozaki = 2;
-  else if (mode != "off") throw std::invalid_argument("smith_opt.ozaki must be off, auto or check");
-  if (precision == "fp64") cfg.ozaki = 0;
-  if (cfg.ozaki && !cfg.gpu_df && !cfg.gpu_residual)
-    throw std::invalid_argument("smith_opt.ozaki requires gpu_df, reuse_df or gpu_residual");
-  if (sub->get_child_optional("ozaki_moduli")) cfg.ozaki_moduli = sub->get<int>("ozaki_moduli");
-  if (cfg.ozaki_moduli < 12 || cfg.ozaki_moduli > 20)
-    throw std::invalid_argument("smith_opt.ozaki_moduli must be between 12 and 20");
+  gpu::ozaki::reject_overrides(*sub);
+  const gpu::ozaki::Policy policy(precision);
+  cfg.ozaki = !policy.fp64 && (cfg.gpu_df || cfg.gpu_residual);
+  cfg.ozaki_moduli = policy.setup;
+  if (cfg.gpu_residual) cfg.iteration_moduli = static_cast<unsigned char>(policy.iteration);
   const int gpu_mib = sub->get_child_optional("gpu_device_mib") ? sub->get<int>("gpu_device_mib") : 0;
   if (gpu_mib < 0 || static_cast<size_t>(gpu_mib) > (std::numeric_limits<size_t>::max() >> 20))
     throw std::invalid_argument("smith_opt.gpu_device_mib is out of range");

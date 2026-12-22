@@ -12,83 +12,6 @@ namespace bagel {
 namespace gpu {
 namespace plan {
 
-// Decide once, before forming a macro-step's preconditioner. Never change
-// the operator underneath a Krylov solve. The gradient and state energies
-// come from the outer solve, not the mixed products being judged.
-enum class TrialGuard { none, predicted, final_step, gap, rejected, stalled, invalid, denominator, unsupported };
-inline const char* guard_name(TrialGuard g) {
-  switch (g) {
-    case TrialGuard::none: return "progress";
-    case TrialGuard::predicted: return "predicted";
-    case TrialGuard::final_step: return "tail";
-    case TrialGuard::gap: return "gap";
-    case TrialGuard::rejected: return "trust";
-    case TrialGuard::stalled: return "stalled";
-    case TrialGuard::invalid: return "invalid";
-    case TrialGuard::denominator: return "denominator";
-    default: return "unsupported";
-  }
-}
-
-struct TrialPolicy {
-  double previous=0.;
-  int slow=0;
-  bool tail=false;
-  bool cumulative_recovery=false;
-  double contraction=1.;
-  TrialGuard select(double rms,double target,const std::vector<double>& energies,
-                    bool rejected) {
-    if (!std::isfinite(rms) || !(rms>=0.) || !std::isfinite(target) ||
-        !(target>0.) || energies.empty()) return TrialGuard::invalid;
-    const double ratio=previous>0. ? rms/previous : 0.;
-    previous=rms;
-    // A single increase is normal on a change of orbital model. Two
-    // consecutive weak steps or one severe increase warrant a retry at
-    // the higher precision. Require clear progress before switching back.
-    if (ratio<.75) slow=0;
-    else if (ratio>=.95) ++slow;
-    if (ratio>=4. || rejected) slow=2;
-    // Steady but modest progress can leave the solver in protected
-    // precision indefinitely. Optionally accept the same decrease over
-    // several consecutive healthy steps. Restart after any weak step.
-    if (cumulative_recovery && slow>=2 && !rejected && ratio>=.75 && ratio<.95) {
-      contraction*=ratio;
-      if (contraction<.75) {
-        slow=0;
-        contraction=1.;
-      }
-    } else contraction=1.;
-    const bool entered=!tail && rms<=10.*target;
-    tail=tail || entered;
-    if (rejected) return TrialGuard::rejected;
-    if (slow>=2) return TrialGuard::stalled;
-    // Compare gaps in Eh, independent of the common core energy shift.
-    // The outer eigensolver may track states out of energy order.
-    const double gap_floor=std::max(10.*target,64.*std::numeric_limits<float>::epsilon());
-    for (size_t i=0;i<energies.size();++i) {
-      if (!std::isfinite(energies[i])) return TrialGuard::invalid;
-      for (size_t j=0;j<i;++j)
-        if (std::abs(energies[i]-energies[j])<=gap_floor) return TrialGuard::gap;
-    }
-    // In the final decade, allow at most one more inexact step if
-    // the measured contraction predicts a gradient well inside tolerance.
-    // The next true outer gradient must confirm it, or the tail stays
-    // protected, even if the gradient rebounds above the final decade.
-    if (entered && ratio>0. && ratio*rms<.5*target) return TrialGuard::predicted;
-    if (tail) return TrialGuard::final_step;
-    return TrialGuard::none;
-  }
-};
-
-// Check the assembled host diagonal, already needed by the optimizer.
-// Cancellation in a small denominator can amplify single-precision noise.
-inline bool fragile_diagonal(const double* d,size_t len) {
-  const double floor=64.*std::numeric_limits<float>::epsilon();
-  for (size_t i=0;i<len;++i)
-    if (!std::isfinite(d[i]) || std::abs(d[i])<=floor) return true;
-  return false;
-}
-
 // The AO square and the combined Q/orbital index must fit the int
 // dimensions passed to BLAS. Check before forming c+a or q*(c+a).
 inline bool valid_df_dimensions(int n,int q,int c,int a) {
@@ -206,33 +129,6 @@ struct Hardware {
     return t;
   }
 };
-
-// Include the two casts and their launch costs when comparing a
-// single-precision preconditioner GEMM against the calibrated dense path.
-inline bool prefer_single(const Hardware& hw,double fp32,int rows,int cols,int k) {
-  if (!valid_rate(fp32) || !valid_rate(hw.fp64) || !valid_rate(hw.bandwidth) || !hw.valid_latency() ||
-      rows<1 || cols<1 || k<1) return false;
-  const double input=(double(rows)+cols)*k, out=double(rows)*cols;
-  const double cast=12.*input/hw.bandwidth;
-  const double multiply=std::max(2.*out*k/fp32,4.*(input+out)/hw.bandwidth);
-  return cast+multiply+2.e3*hw.launch_us<hw.cost(rows,cols,k);
-}
-
-// Screen once before starting the outer iteration. If even one
-// active-space pair contraction outweighs the entire DF half-transform,
-// a change in Davidson/Schur work can erase the gain from a faster HVP.
-// Compare lower bounds in ns using the measured device rates. Leave
-// the regular operator unchanged for these CI-dominated jobs.
-inline bool df_trial_candidate(const Hardware& hw,int n,int q,int occ,int active,
-                               size_t rows,int states) {
-  if (!valid_rate(hw.fp64) || !valid_rate(hw.bandwidth) ||
-      n<1 || q<1 || occ<1 || active<1 || states<1) return false;
-  const double pairs=double(active)*(active+1.)*.5;
-  const double elements=double(rows)*states*pairs;
-  const double ci=std::max(2.*elements*(pairs+1.)/hw.fp64,32.*elements/hw.bandwidth);
-  const double df=std::max(2.*q*n*n*occ/hw.fp64,8.*q*n*(double(n)+occ)/hw.bandwidth);
-  return df>ci;
-}
 
 // One T -> L T trial. Rates in G/s, traffic in bytes. Model separate
 // sequential kernels, not just a roofline on their combined work. The

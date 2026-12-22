@@ -33,6 +33,7 @@
 #include <src/ci/fci/csf_rdm4.h>
 #include <src/ci/fci/native_csf/native_context.h>
 #include <src/ci/fci/native_csf/csf_ci_kernel.h>
+#include <src/util/math/cas_response.h>
 #include <src/util/parallel/thread_budget.h>
 #include <algorithm>
 #include <cstdio>
@@ -128,6 +129,39 @@ using Tensor = bagel::SMITH::MSCASPT2::Tensor;
 using MultiTensor = bagel::SMITH::MSCASPT2::MultiTensor;
 using FlatDeci3 = bagel::SMITH::MSCASPT2::detail::FlatDeci3;
 using FactoredSSSRDeci = bagel::SMITH::MSCASPT2::detail::FactoredSSSRDeci;
+
+// Each canonical block multiplies a prefix of the same E panel. Register
+// only the longest prefix used on the device, and only if it will be reused.
+struct ResponseCISlab {
+  std::unique_ptr<cas_response::Immutable> input;
+
+  ResponseCISlab(const double* data, int rows, const csf_ci::CanonicalWeights& w,
+                 size_t states, bool direct4) {
+    if (!cas_response::enabled()) return;
+    const size_t panels = states + (direct4 ? 1 : 0);
+    const size_t width = w.bw * panels;
+    if (width > static_cast<size_t>(std::numeric_limits<int>::max())) return;
+    // The scalar projection uses the entire panel. Traverse the triangular
+    // blocks in decreasing prefix order, including any short final block.
+    int uses = cas_response::eligible(rows, static_cast<int>(states), static_cast<int>(w.pairs)) ? 1 : 0;
+    size_t prefix = uses ? w.pairs : 0;
+    for (size_t end = w.p; end && uses < 2;) {
+      const size_t begin = (end - 1) / w.bw * w.bw;
+      const size_t k = end * (end + 1) / 2;
+      if (cas_response::eligible(rows, static_cast<int>((end - begin) * panels), static_cast<int>(k))) {
+        prefix = std::max(prefix, k);
+        ++uses;
+      }
+      end = begin;
+    }
+    if (uses < 2 || !cas_response::fits(rows * prefix + width * (rows + prefix))) return;
+    try {
+      input.reset(new cas_response::Immutable(data, rows * prefix));
+    } catch (const std::bad_alloc&) {
+      // Optional registration failed. Keep the original per-product dispatch.
+    }
+  }
+};
 
 struct V3CSFCache {
   std::mutex mu;
@@ -938,7 +972,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
             csf_ci::pack_ci_density_canonical_hi_outer(
                 w, 1, *fockact_, d3_all[m].d0, d3_all[m].d1.data(), d3_all[m].d2.data(), d3_all[m].d3.data(), nullptr, 1.0);
             std::vector<double> out2(rows * 2, 0.0);
-            csf_ci::contract_canonical(
+            csf_ci::contract_canonical<ResponseCISlab>(
                 *table, c_ptrs[static_cast<size_t>(m)], *fockact_, w, slab_a, 1.0, out2.data(), gemm,
                 pre_first, pre_sec, do_fused_d4 ? &f4s : nullptr);
             double* const v3_m = v3_built->data() + static_cast<size_t>(m) * rows;
@@ -950,7 +984,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
             csf_ci::CanonicalWeights w(nact, 1, /*alloc_three=*/d4_nz, d4_nz ? 0 : -1, stage_a_bw);
             csf_ci::pack_ci_density_canonical_hi_outer(
                 w, 0, *fockact_, factored->delta_d0[m], d1p, d2p, d3p, d4_nz ? d4p : nullptr, 1.0);
-            csf_ci::contract_canonical(
+            csf_ci::contract_canonical<ResponseCISlab>(
                 *table, c_ptrs[static_cast<size_t>(m)], *fockact_, w, slab_a, factor, dst_m, gemm,
                 pre_first, pre_sec, do_fused_d4 ? &f4s : nullptr);
           }
@@ -990,7 +1024,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
               csf_ci::CanonicalWeights w_d4(nact, 1, /*alloc_three=*/false);
               csf_ci::pack_ci_density_canonical_hi_outer(
                   w_d4, 0, *fockact_, d4_m.d0, d4_m.d1.data(), d4_m.d2.data(), d4_m.d3.data(), nullptr, 1.0);
-              csf_ci::contract_canonical(
+              csf_ci::contract_canonical<ResponseCISlab>(
                   *table, c_tilde.data(), *fockact_, w_d4, slab_a, factor, dst_m, gemm,
                   use_rdm_cache ? first_tilde.data() : nullptr, nullptr, nullptr);
             }
@@ -1086,12 +1120,12 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
             exc_pack.rethrow_if_any();
             const size_t slab_b = std::min<size_t>(slab, 2048);
             if (n_active == static_cast<size_t>(nstates)) {
-              csf_ci::contract_canonical(
+              csf_ci::contract_canonical<ResponseCISlab>(
                   *table, c_I.data(), *fockact_, w_d4, slab_b, factor, sum.data(), gemm,
                   use_rdm_cache ? first_I.data() : nullptr, nullptr, nullptr);
             } else {
               std::vector<double> tmp(rows * n_active, 0.0);
-              csf_ci::contract_canonical(
+              csf_ci::contract_canonical<ResponseCISlab>(
                   *table, c_I.data(), *fockact_, w_d4, slab_b, factor, tmp.data(), gemm,
                   use_rdm_cache ? first_I.data() : nullptr, nullptr, nullptr);
               for (size_t idx = 0; idx < n_active; ++idx) {
@@ -1141,7 +1175,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
               exc.run([&]() {
                 auto weights = make_canonical_weights(s);
                 loc_sums[s].assign(rows * nstates, 0.0);
-                csf_ci::contract_canonical(
+                csf_ci::contract_canonical<ResponseCISlab>(
                     *table, c_ptrs[static_cast<size_t>(s)], *fockact_, *weights, slab_par, factor,
                     loc_sums[s].data(), gemm,
                     use_rdm_cache ? rdm_cache->d_ptr(s) : nullptr,
@@ -1164,7 +1198,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
         } else {
           for (int s=0; s<nstates; ++s) {
             auto weights = make_canonical_weights(s);
-            csf_ci::contract_canonical(
+            csf_ci::contract_canonical<ResponseCISlab>(
                 *table, c_ptrs[static_cast<size_t>(s)], *fockact_, *weights, slab_par, factor,
                 sum.data(), gemm,
                 use_rdm_cache ? rdm_cache->d_ptr(s) : nullptr,

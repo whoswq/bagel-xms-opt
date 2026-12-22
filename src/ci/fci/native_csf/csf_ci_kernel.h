@@ -611,9 +611,15 @@ struct FusedDirect4State {
   FusedDirect4State() : plan(nullptr), out_p(nullptr) {}
 };
 
+// A backend can retain the shared left operand for the lifetime of one
+// read-only slab. The next slab overwrites the same storage.
+struct HostSlab {
+  HostSlab(const double*, int, const CanonicalWeights&, size_t, bool) {}
+};
+
 // Exact A2 canonical 3-pair hi-outer CI_contr kernel with optional StateRdmCache inputs
 // (pre_first, pre_second_fock) and optional fused direct4 slab projection sharing E_hi.
-template<class Table, class Fock, class Gemm>
+template<class SlabScope = HostSlab, class Table, class Fock, class Gemm>
 void contract_canonical(
     const Table& table, const double* const c, const Fock& fock,
     const CanonicalWeights& w, size_t slab, const double factor,
@@ -685,6 +691,7 @@ void contract_canonical(
       const size_t count = std::min<size_t>(slab, rows - begin);
       const int count_i = static_cast<int>(count);
       table.double_slab_transposed_hi_outer(first_ptr, first_T.data(), begin, count, panel.data());
+      SlabScope scope(panel.data(), count_i, w, states, do_fuse_d4);
 
       // col 0: pairs x states
       gemm(count_i, static_cast<int>(states), static_cast<int>(pairs),
@@ -776,6 +783,7 @@ void contract_canonical(
         const size_t count = std::min<size_t>(slab, rows - begin);
         const int count_i = static_cast<int>(count);
         table.double_slab_transposed_hi_outer(sec_ptr, first_T.data(), begin, count, panel.data());
+        SlabScope scope(panel.data(), count_i, w, w.three_states, false);
 
         // col 0 accumulate into prod_col0(:, three_s0 .. three_s0 + three_states)
         gemm(count_i, static_cast<int>(w.three_states), static_cast<int>(pairs),

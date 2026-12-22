@@ -1,185 +1,83 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <src/df/cuda/metric.cuh>
-#if defined(BAGEL_METRIC_SOLVER) && CUSOLVER_VERSION >= 11403
-#define BAGEL_METRIC_CHOLESKY
-#include <iostream>
-#include <sstream>
+#include <src/util/cuda/ozaki.h>
+#if defined(BAGEL_METRIC_SOLVER) && defined(BAGEL_GEMMUL8)
+#include <cmath>
 
 namespace bagel {
 namespace gpu {
 namespace coulomb {
-__global__ void zero_upper(double* a, int n) {
-  const int r = blockDim.x * blockIdx.x + threadIdx.x, c = blockDim.y * blockIdx.y + threadIdx.y;
-  if (r < c && c < n) a[size_t(c) * n + r] = 0.;
-}
-
-__global__ void shift_diagonal(double* a, int n, double value) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < n) a[size_t(i) * n + i] += value;
-}
-
-// Reproducible dense starting block. No basis-specific initial guesses.
-__global__ void trial_block(double* x, int size) {
-  unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i >= size) return;
-  unsigned u = i + 1;
-  u = (u ^ (u >> 16)) * 0x7feb352du;
-  u = (u ^ (u >> 15)) * 0x846ca68bu;
-  x[i] = double(u ^ (u >> 16)) * (1. / 4294967296.) - 0.5;
-}
-
-__global__ void normalize_block(double* z, const double* sigma2, int k) {
-  const int i = threadIdx.x, j = blockIdx.x;
-  z[j * k + i] *= 1. / sqrt(sigma2[j]);
-}
-
-// For SPD J = LL^T let G = L^-1. A left whitener W = G (I-UU^T)
-// has W^T W = J^+ if U spans all excluded eigenvectors. This factor
-// is not symmetric. Use it only where a single left whitening is needed.
-inline bool projected_cholesky(cublasHandle_t blas, int n, double threshold, double* a, double* out, size_t limit,
-                               bool profile, bool raw_cpu, Clock::time_point start) {
-  constexpr int k = 12, steps = 14;
-  if (n <= k || n > 65535 || !(threshold > 0.) || !std::isfinite(threshold)) return false;
-  const size_t nn = size_t(n) * n;
-  constexpr auto lower = CUBLAS_FILL_MODE_LOWER;
-  constexpr auto unit = CUBLAS_DIAG_NON_UNIT;
-  constexpr auto job = CUSOLVER_EIG_MODE_VECTOR;
-  Solver s;
-  int pot = 0, small = 0;
-  size_t device = 0, host = 0;
-  check_solver(cusolverDnDpotrf_bufferSize(s.h, lower, n, out, n, &pot));
-  check_solver(cusolverDnXtrtri_bufferSize(s.h, lower, unit, n, CUDA_R_64F, out, n, &device, &host));
-  const size_t live = device_traffic().live;
-  const size_t fixed = (nn + 3 * n * k + k * k + k) * sizeof(double) + steps * sizeof(int);
-  if (live > limit || fixed > limit - live) return false;
-  Buffer<> cert(nn), x(n * k), b(n * k), y(n * k), z(k * k), sigma2(k);
-  Buffer<int> info(steps);
-  check_solver(cusolverDnDsyevd_bufferSize(s.h, job, lower, k, z.p, k, sigma2.p, &small));
-  size_t elements = std::max({size_t(small), size_t(pot), (device + 7) / 8});
-  if (elements > (limit - live - fixed) / 8) return false;
-  Buffer<> work(elements);
-  vector<unsigned char> cpu(host);
-  auto success = [&] {
-    int code;
-    info.download(&code, 1);
-    if (code < 0) throw runtime_error("Invalid metric factorization argument " + std::to_string(-code));
-    return code == 0;
-  };
-  const double one = 1., zero = 0., minus = -1.;
-  check(cudaMemcpy(out, a, nn * sizeof(double), cudaMemcpyDeviceToDevice));
-  auto ready = Clock::now();
-  check_solver(cusolverDnDpotrf(s.h, lower, n, out, n, work.p, pot, info.p));
-  if (!success()) return false;
-  auto fact = Clock::now();
-  check_solver(cusolverDnXtrtri(s.h, lower, unit, n, CUDA_R_64F, out, n, work.p, device, cpu.data(), host, info.p));
-  if (!success()) return false;
-  zero_upper<<<dim3((n + 31) / 32, (n + 7) / 8), dim3(32, 8)>>>(out, n);
-  check(cudaGetLastError());
-  auto inv = Clock::now();
-
-  // Inverse subspace iteration. Diagonalize the small Gram matrix of
-  // Y=G^T G X to recover orthonormal Ritz vectors and inverse scales.
-  trial_block<<<(n * k + 255) / 256, 256>>>(x.p, n * k);
-  check(cudaGetLastError());
-  for (int i = 0; i < steps; ++i) {
-    check(cublasDgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, k, n, &one, out, n, x.p, n, &zero, b.p, n));
-    check(cublasDgemm(blas, CUBLAS_OP_T, CUBLAS_OP_N, n, k, n, &one, out, n, b.p, n, &zero, y.p, n));
-    check(cublasDsyrk(blas, lower, CUBLAS_OP_T, k, n, &one, y.p, n, &zero, z.p, k));
-    check_solver(cusolverDnDsyevd(s.h, job, lower, k, z.p, k, sigma2.p, work.p, small, info.p + i));
-    normalize_block<<<k, k>>>(z.p, sigma2.p, k);
-    check(cudaGetLastError());
-    check(cublasDgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, k, k, &one, y.p, n, z.p, k, &zero, x.p, n));
-  }
-  int codes[steps];
-  info.download(codes, steps);
-  for (int code : codes)
-    if (code != 0) return false;
-  double lambda[k];
-  sigma2.download(lambda, k);
-  int r = 0;
-  for (double& v : lambda) {
-    if (!(v > 0.) || !std::isfinite(v)) return false;
-    v = 1. / std::sqrt(v);
-    if (v <= threshold) ++r;
-  }
-  // Avoid cancellation in G (I-UU^T) for nearly singular unshifted J.
-  constexpr double guard = 1.e-3;
-  if (r == k || lambda[k - 1] < threshold * guard) return false;
-  auto iterated = Clock::now();
-  double* u = x.p + n * (k - r);
-  double residual = 0., defect = 0., inverse_residual = 0.;
-  if (r) {
-    // Check against the actual metric, including when only its lower triangle was generated.
-    complete_upper<<<dim3((n + 31) / 32, (n + 31) / 32), dim3(32, 8)>>>(a, n);
-    check(cudaGetLastError());
-    check(cublasDgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, r, n, &one, a, n, u, n, &zero, b.p, n));
-    vector<double> au(n * r), basis(n * r);
-    b.download(au.data(), n * r);
-    check(cudaMemcpy(basis.data(), u, n * r * sizeof(double), cudaMemcpyDeviceToHost));
-    device_traffic().d2h += n * r * sizeof(double);
-    for (int j = 0; j < r; ++j) {
-      for (int i = 0; i < n; ++i) {
-        double d = au[j * n + i] - lambda[k - r + j] * basis[j * n + i];
-        residual += d * d;
-      }
-      for (int l = 0; l < r; ++l) {
-        double d = (j == l ? -1. : 0.);
-        for (int i = 0; i < n; ++i) d += basis[j * n + i] * basis[l * n + i];
-        defect += d * d;
-      }
+// For V containing the trial eigenvectors, W = D V^T and H = V^T J V.
+// Reduce the Frobenius defect of D H D on the retained indices. In the
+// same pass form C so that V C implements W <- (I - (W J W^T - P)/2) W.
+// P is the retained diagonal mask. Zero weights never enter a division.
+__global__ void spectral_step(const double* h, const double* d, int n, double* c, double* defects) {
+  __shared__ double sums[256];
+  const int j = blockIdx.x, t = threadIdx.x;
+  double sq = 0.;
+  for (int i = t; i < n; i += blockDim.x) {
+    const double unit = double(i == j);
+    double update = unit;
+    if (d[i] && d[j]) {
+      // Use H from the smaller-eigenvalue column of J V for both triangles.
+      const double hij = h[size_t(min(i,j))*n + max(i,j)];
+      const double residual = d[i]*hij*d[j] - unit;
+      sq += residual * residual;
+      update -= .5 * residual * (d[i] / d[j]);
     }
-    residual = std::sqrt(residual);
-    defect = std::sqrt(defect);
-    if (!(defect < 1.e-10 && residual < 0.5 * guard * threshold &&
-          lambda[k - r] + 2 * residual < threshold * (1. - guard)))
-      return false;
+    c[size_t(j)*n+i] = update;
+  }
+  sums[t] = sq;
+  __syncthreads();
+  for (int stride = 128; stride; stride >>= 1) {
+    if (t < stride) sums[t] += sums[t+stride];
+    __syncthreads();
+  }
+  if (!t) defects[j] = sums[0];
+}
 
-    // A small absolute residual can hide slow convergence within a
-    // cluster of tiny eigenvalues. Check the inverse problem as well.
-    check(cublasDgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, r, n, &one, out, n, u, n, &zero, b.p, n));
-    check(cublasDgemm(blas, CUBLAS_OP_T, CUBLAS_OP_N, n, r, n, &one, out, n, b.p, n, &zero, y.p, n));
-    y.download(au.data(), n * r);
-    for (int j = 0; j < r; ++j)
-      for (int i = 0; i < n; ++i) {
-        const double d = lambda[k - r + j] * au[j * n + i] - basis[j * n + i];
-        inverse_residual += d * d;
-      }
-    inverse_residual = std::sqrt(inverse_residual);
-    if (!(inverse_residual < 1.e-9)) return false;
-  }
+struct SpectralCheck {
+  int steps = 0;
+  double initial = 0., final = 0.;
+};
 
-  // If more than r directions were below the cutoff, a rank-r update
-  // could not make this shifted matrix positive definite.
-  check(cudaMemcpy(cert.p, a, nn * sizeof(double), cudaMemcpyDeviceToDevice));
-  shift_diagonal<<<(n + 255) / 256, 256>>>(cert.p, n, -threshold * (1. + guard));
-  check(cudaGetLastError());
-  const double lift = 2. * threshold;
-  if (r) check(cublasDsyrk(blas, lower, CUBLAS_OP_N, n, r, &lift, u, n, &one, cert.p, n));
-  check_solver(cusolverDnDpotrf(s.h, lower, n, cert.p, n, work.p, pot, info.p));
-  if (!success()) return false;
-  auto verified = Clock::now();
-  if (r) {
-    // Reuse B = G U from the inverse residual check.
-    check(cublasDgemm(blas, CUBLAS_OP_N, CUBLAS_OP_T, n, n, r, &minus, b.p, n, u, n, &one, out, n));
+// Reuse the panelled, budget-aware Ozaki II multiply. The metric products
+// need more precision than a typical AO panel as J can span many decades.
+template<class Product>
+SpectralCheck refine_spectral(cublasHandle_t blas, InverseHalf& solver, int n, int rank,
+                              double cutoff, Buffer<>& v, Buffer<>& original, Buffer<>& transpose,
+                              Buffer<>& weights, Product& product) {
+  const size_t nn = size_t(n)*n;
+  solver.spectral_basis(v.p, cutoff, transpose.p, weights.p);
+  const size_t live = device_traffic().live;
+  if (live > product.limit || (2*nn+n)*sizeof(double) > product.limit-live)
+    throw runtime_error("Insufficient GPU memory for spectral metric refinement");
+  Buffer<> x(nn), h(nn), defects(n);
+  SpectralCheck result;
+  product.w = ozaki::Policy::critical;
+  for (;;) {
+    auto multiply = [&](const double* a, const double* b, double* dst) {
+      product.whiten(blas, false, n, n, a, b, dst, nullptr, true);
+    };
+    multiply(original.p, v.p, x.p);
+    multiply(transpose.p, x.p, h.p);
+    spectral_step<<<n,256>>>(h.p, weights.p, n, x.p, defects.p);
+    check(cudaGetLastError());
+    double sum;
+    check(cublasDasum(blas, n, defects.p, 1, &sum));
+    result.final = std::sqrt(sum / rank);
+    if (!result.steps) result.initial = result.final;
+    if (result.final <= 1.e-12) return result;
+    // Reject a nonlocal or stalled update rather than silently reverting
+    // to an unverified whitener. No change to the rank selected by Dsyevd.
+    if (!std::isfinite(sum) || sum >= 1. || result.steps >= 3)
+      throw runtime_error("Spectral whitening did not reach the retained-space tolerance");
+    multiply(v.p, x.p, h.p);
+    std::swap(v.p, h.p);  // Equal shapes. No extra device copy.
+    solver.spectral_basis(v.p, cutoff, transpose.p, weights.p);
+    ++result.steps;
   }
-  if (profile) {
-    check(cudaStreamSynchronize(nullptr));
-    auto end = Clock::now();
-    std::ostringstream msg;
-    msg << "  CUDA_METRIC source=" << (raw_cpu ? "cpu" : "cuda") << " method=projected_cholesky n=" << n
-        << " cutoff=" << threshold << " removed=" << r << " last_removed=" << (r ? lambda[k - r] : 0.)
-        << " residual=" << residual << " defect=" << defect << " inverse_residual=" << inverse_residual
-        << " setup_s=" << std::chrono::duration<double>(ready - start).count()
-        << " chol_s=" << std::chrono::duration<double>(fact - ready).count()
-        << " trtri_s=" << std::chrono::duration<double>(inv - fact).count()
-        << " iter_s=" << std::chrono::duration<double>(iterated - inv).count()
-        << " verify_s=" << std::chrono::duration<double>(verified - iterated).count()
-        << " project_s=" << std::chrono::duration<double>(end - verified).count()
-        << " total_s=" << std::chrono::duration<double>(end - start).count();
-    std::cout << msg.str() << std::endl;
-  }
-  return true;
 }
 }  // namespace coulomb
 }  // namespace gpu

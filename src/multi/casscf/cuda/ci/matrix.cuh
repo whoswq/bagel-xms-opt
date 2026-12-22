@@ -176,62 +176,13 @@ __global__ void spmm(int n,const uint2* __restrict__ row,const uint16_t* __restr
   }
 }
 
-// Keep the large diagonal shift out of the single precision accumulation.
-// H and diag remain resident in FP64 for audits and retries.
-__global__ void offdiag(int n,const uint2* row,const uint16_t* col,const double* h,float* out) {
-  const int i=blockIdx.x;
-  if (i<n)
-    for (unsigned k=row[i].x+threadIdx.x;k<row[i+1].x;k+=blockDim.x)
-      out[k]=col[k]==i ? 0.f : float(h[k]);
-}
-
-__global__ void pack_trial(int n,int cols,const double* x,float4* packed) {
-  const int i=blockIdx.x*blockDim.x+threadIdx.x,s=4*blockIdx.y;
-  if (i<n) {
-    x+=s*n+i;
-    packed[blockIdx.y*n+i]=make_float4(float(x[0]),s+1<cols ? float(x[n]) : 0.f,
-                                       s+2<cols ? float(x[2*n]) : 0.f,s+3<cols ? float(x[3*n]) : 0.f);
-  }
-}
-
-// One warp per row. The final group may have fewer than four active roots.
-template<int groups>
-__global__ void trial_image(int n,int cols,const uint2* row,const uint16_t* col,const float* h,
-                            const float4* packed,const double* diag,const double* x,double* y) {
-  const int i=(blockIdx.x*blockDim.x+threadIdx.x)/32,lane=threadIdx.x%32;
-  if (i>=n) return;
-  float sum[4*groups]={};
-#pragma unroll 4
-  for (unsigned k=row[i].x+lane;k<row[i+1].x;k+=32) {
-    const float a=h[k];
-#pragma unroll
-    for (int g=0;g<groups;++g) {
-      const float4 v=packed[g*n+col[k]];
-      sum[4*g]+=a*v.x; sum[4*g+1]+=a*v.y;
-      sum[4*g+2]+=a*v.z; sum[4*g+3]+=a*v.w;
-    }
-  }
-#pragma unroll
-  for (int s=0;s<4*groups;++s) {
-    float v=sum[s];
-    for (int d=16;d;d/=2) v+=__shfl_down_sync(~0u,v,d);
-    if (!lane && s<cols) y[s*n+i]=diag[i]*x[s*n+i]+double(v);
-  }
-}
-
 struct Matrix {
-  Buffer<unsigned char> trial;
-  float4* packed=nullptr;
-  double* diag=nullptr;
-  float* off=nullptr;
-  bool allow_trial=false,ready=false;
   FastSpmm fast;
   Buffer<uint2> row;
   Buffer<uint32_t> pos;
   Buffer<uint16_t> col,idx;
   Buffer<> coeff,values;
   int n=0,nnz=0;
-  int capacity=0;
   Plan plan() {return {row.p,pos.p,col.p,idx.p,coeff.p};}
   void setup(int rows,int pairs,int states,const vector<uint32_t>& offsets,Csr s,size_t budget,const plan::CiPlan& config) {
     const auto mode=ci_tuning().matrix;
@@ -267,9 +218,6 @@ struct Matrix {
     }
     nnz=sizes.x;
     n=rows;
-    const size_t spare=budget-config.matrix_bytes(rows,states,sizes.y,nnz);
-    capacity=states;
-    allow_trial=config.trial_cache(rows,states,nnz,spare);
     col.resize(nnz); values.resize(nnz);
     pos.resize(nnz+1); idx.resize(sizes.y); coeff.resize(sizes.y);
     check(cudaMemcpy(pos.p+nnz,&sizes.y,sizeof(unsigned),cudaMemcpyHostToDevice));
@@ -282,45 +230,7 @@ struct Matrix {
     extract<<<(n+127)/128,128>>>(n,row.p,col.p,values.p,dst);
     check(cudaGetLastError());
   }
-  // Shared across Davidson and Schur until the active integrals change.
-  bool prepare_trial() {
-    if (!allow_trial || ready) return ready;
-    if (!trial.p) {
-      const size_t bytes=plan::CiPlan::trial_bytes(n,capacity,nnz);
-      auto status=cudaMalloc(&trial.p,bytes);
-      if (status==cudaErrorMemoryAllocation) {
-        cudaGetLastError();
-        trial.p=nullptr;
-        allow_trial=false;
-        return false;
-      }
-      check(status);
-      trial.count=bytes;
-      auto& traffic=device_traffic();
-      traffic.live+=bytes;
-      traffic.peak=std::max(traffic.peak,traffic.live);
-      packed=reinterpret_cast<float4*>(trial.p);
-      diag=reinterpret_cast<double*>(packed+size_t(n)*((capacity+3)/4));
-      off=reinterpret_cast<float*>(diag+n);
-    }
-    diagonal(diag);
-    offdiag<<<n,256>>>(n,row.p,col.p,values.p,off);
-    check(cudaGetLastError());
-    ready=true;
-    return true;
-  }
-  void trial_apply(int cols,const double* x,double* y) {
-    if (!ready || cols<1 || cols>capacity) throw runtime_error("Invalid trial image dimensions");
-    const int groups=(cols+3)/4;
-    pack_trial<<<dim3((n+255)/256,groups),256>>>(n,cols,x,packed);
-    if (groups==1)
-      trial_image<1><<<(n+3)/4,128>>>(n,cols,row.p,col.p,off,packed,diag,x,y);
-    else
-      trial_image<2><<<(n+3)/4,128>>>(n,cols,row.p,col.p,off,packed,diag,x,y);
-    check(cudaGetLastError());
-  }
   void build(const double* v) {
-    ready=false;
     if(nnz) assemble<<<(nnz+255)/256,256>>>(plan(),nnz,v,values.p);
   }
   template<int Width>

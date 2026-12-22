@@ -27,6 +27,9 @@ public:
   std::vector<double> project(int size);
   // Combine first pair, precondition the new residual, return both norms.
   std::vector<double> combine(const double* weights, double shift2);
+  std::vector<double> combine(const double* weights, double shift2, bool fast);
+  // Keep the current solution as the first input and discard old actions.
+  void restart_solution();
   void read(std::size_t offset, std::size_t count, double* c, double* s, double* next);
 };
 

@@ -30,75 +30,6 @@ __global__ void cas_unpack_sources(const double* src, double* dst, int n, size_t
   dst[(size_t(blockIdx.z)*n+j)*n+i] = src[blockIdx.z*pairs+hi*(hi+1)/2+min(i,j)];
 }
 
-// Use T=[Tc,Ta] without a density factor. Move gamma from the trial
-// into the two small occupied-space products. The AA blocks then carry
-// Q'' and Q' through the same two reductions as J/K. No inverse of
-// the (possibly singular) density is needed.
-__global__ void cas_pair_rhs(const double* src, double* dst, int q, int c, int a, const double* g) {
-  const int i=blockIdx.x, j=blockIdx.y, o=c+a;
-  for (int k=threadIdx.x;k<q;k+=blockDim.x) {
-    const size_t at=(size_t(j)*o+i)*q+k;
-    double x=0.;
-    if (i<c && j<c) x=2.*src[at];
-    else if (!g) x=(i<c || j<c) ? src[at] : 0.;
-    else if (i<c) {
-      for (int l=0;l<a;++l) x+=src[(size_t(l+c)*o+i)*q+k]*g[l+a*(j-c)];
-    } else if (j<c) {
-      for (int l=0;l<a;++l) x+=g[i-c+a*l]*src[(size_t(j)*o+c+l)*q+k];
-    } else x=-src[at];
-    dst[at]=x;
-  }
-}
-
-// From P = L_O T, form the symmetric active pair variation once.
-__global__ void cas_active_db(const double* p, double* db, int q, int c, int a) {
-  int i=blockIdx.x, j=blockIdx.y;
-  if (i>j) return;
-  for (int k=threadIdx.x;k<q;k+=blockDim.x) {
-    double x=p[(size_t(j+c)*(c+a)+c+i)*q+k]+p[(size_t(i+c)*(c+a)+c+j)*q+k];
-    db[(size_t(j)*a+i)*q+k]=x;
-    if (i!=j) db[(size_t(i)*a+j)*q+k]=x;
-  }
-}
-
-__global__ void cas_trace(const double* src, double* rho, int q, int c, int o, const double* g) {
-  int k=blockIdx.x*blockDim.x+threadIdx.x;
-  if (k>=q) return;
-  double closed=0.;
-  for (int l=0;l<c;++l) closed+=src[size_t(l)*(o+1)*q+k];
-  double total=2.*closed;
-  for (int i=c;i<o;++i) {
-    if (g) {
-      for (int j=c;j<o;++j) total+=src[(size_t(j)*o+i)*q+k]*g[j-c+(i-c)*(o-c)];
-    } else total+=src[size_t(i)*(o+1)*q+k];
-  }
-  rho[k]=total;
-  rho[q+k]=closed;
-}
-
-__global__ void cas_swap(const double* src, const double* rho, double* dst, int q, int c, int o,
-                         const double* g, const double* dbG, bool direct_cc) {
-  int i=blockIdx.x, j=blockIdx.y, a=o-c;
-  if (direct_cc && i<c && j<c && i!=j && i*o+j>=a*a) return;
-  // All decisions are block-uniform. RHS row j and column i multiply L_j.
-  for (int k=threadIdx.x;k<q;k+=blockDim.x) {
-    double value=0.;
-    if (!g || (i<c && j<c)) {
-      int scale=(i<c)+(j<c);
-      if (scale) value=scale*src[(size_t(j)*o+i)*q+k];
-      if (i==j) value-=4.*rho[(i<c ? 0 : q)+k];
-    } else if (i<c) {
-      for (int l=0;l<a;++l) value+=src[(size_t(c+l)*o+i)*q+k]*g[l+a*(j-c)];
-    } else if (j<c) {
-      for (int l=0;l<a;++l) value+=src[(size_t(j)*o+c+l)*q+k]*g[l+a*(i-c)];
-    } else {
-      size_t ji=size_t(i-c)*a+j-c;
-      value=-4.*rho[q+k]*g[ji]-dbG[ji*q+k];
-    }
-    dst[(size_t(i)*o+j)*q+k]=value;
-  }
-}
-
 #ifdef BAGEL_GEMMUL8
 // Expand only one auxiliary panel when FP64 wins the half-transform probe.
 __global__ void cas_aux_rows(const double* tri, const int* map, double* dst, int n, int stride) {
@@ -151,13 +82,12 @@ __global__ void cas_add_lower(const double* gram, double* fock, int n) {
 
 // Squared column norms of (Q,i,v), accumulated directly into the
 // closed-virtual diagonal. The q*nclosed*nvirtual array never leaves CUDA.
-template<class T>
-__global__ void cas_diagonal(const T* h, int q, int nv, double* vc) {
+__global__ void cas_diagonal(const double* h, int q, int nv, double* vc) {
   __shared__ double sums[256];
   int i=blockIdx.x, v=blockIdx.y;
-  const T* x = h+(size_t(v)*gridDim.x+i)*q;
+  const double* x = h+(size_t(v)*gridDim.x+i)*q;
   double s=0.;
-  for (int p=threadIdx.x; p<q; p+=blockDim.x) s += double(x[p])*double(x[p]);
+  for (int p=threadIdx.x; p<q; p+=blockDim.x) s += x[p]*x[p];
   sums[threadIdx.x]=s;
   __syncthreads();
   for (int step=128; step; step>>=1) {
@@ -231,7 +161,8 @@ class ResidentCasDF final : public CasDF {
   Buffer<> densities;
   bool active_ready = false, pending_cc = false, closed_ready = false, prepared = false, with_q = false;
   bool pending_ca = false, pending_ac = false;
-  int mods=18;
+  const int setup_moduli, iteration_moduli;
+  int orbital_moduli, mods;
   int width=0;
   struct Timer {
     cudaEvent_t t{};
@@ -335,10 +266,29 @@ class ResidentCasDF final : public CasDF {
 #ifdef BAGEL_GEMMUL8
   oz2::Ops ops;
   bool ozaki = false;
+  // Probes belong to the phase in which they ran. Count completed Ozaki
+  // products separately, including later uses of a cached selection.
+  const char* phase="";
+  size_t phase_halves=0, phase_dense=0;
+  void log_phase() {
+    if (ozaki && iteration_moduli)
+      planning_log << "  CUDA_CAS_USAGE" << phase << " mods=" << mods
+                   << " ozaki_half=" << phase_halves << " ozaki_dense=" << phase_dense << '\n';
+  }
+  void switch_phase(int count,const char* next) {
+    log_phase();
+    phase_halves=phase_dense=0;
+    phase=next;
+    reset_reduction();
+    warm=false;
+    mods=orbital_moduli=count;
+    ops.w=ops.h=ops.k=mods;
+  }
   // Measure both paths once per actual GEMM shape. The two exchange
   // reductions have the same shape, so the accumulating call can reuse
   // the overwrite call's choice without touching its input.
   struct Rate {
+    const char* phase="";
     int moduli=18, sample_m=0, sample_k=0;
     float native_ms = 0, tensor_ms = 0;
     bool tensor() const { return tensor_ms > 0 && tensor_ms < native_ms; }
@@ -460,7 +410,8 @@ class ResidentCasDF final : public CasDF {
   }
   Buffer<int> amap;
   Buffer<int16_t> shifts;
-  bool warm[2]={false,false};
+  // Every phase changes the encoding. Reuse the same exponent buffer.
+  bool warm=false;
   // The packed half-transform never reads panel. Between pair updates
   // the panel can hold the invariant residue planes of L_O instead.
   bool encoded_lo=false;
@@ -469,6 +420,14 @@ class ResidentCasDF final : public CasDF {
 #endif
   bool project_cached() {
     const int qo=q*o;
+#ifdef BAGEL_CAS_FUSED_EPILOGUE
+    // The exponent vector and the IMMA fragment layout depend on the
+    // current count. Replan only on a count change, not on orbital updates.
+    if (projected.moduli!=mods) {
+      projected.reset(mods);
+      encoded_lo=false;
+    }
+#endif
     if (!width || n<32) return false;
     const double one=1., zero=0.;
     auto call=[&](void* work,void* data,bool reuse) {
@@ -480,9 +439,12 @@ class ResidentCasDF final : public CasDF {
     if (!bytes || bytes>panel.count*sizeof(double) || total<bytes || total-bytes+512>ops.work.count)
       return false;
 #ifdef BAGEL_CAS_FUSED_EPILOGUE
-    if (mods==13 && projected.run<Timer>(blas.h,n,q,o,c,lo.p,trial.p,panel.p,bytes,ops.work.p,ops.work.count,
+    auto probe=[&]<unsigned Count>() {
+      return projected.run<Count,Timer>(blas.h,n,q,o,c,lo.p,trial.p,panel.p,bytes,ops.work.p,ops.work.count,
           projection(),permutation(),lx.p,encoded_lo,direct_cc,
-          [&](bool reuse){ call(ops.work.p,panel.p,reuse); },planning_log)) {
+          [&](bool reuse){ call(ops.work.p,panel.p,reuse); },planning_log);
+    };
+    if ((mods==14 && probe.operator()<14>()) || (mods==18 && probe.operator()<18>())) {
       check(cudaGetLastError());
       encoded_lo=true;
       return true;
@@ -495,200 +457,7 @@ class ResidentCasDF final : public CasDF {
   }
 #include <src/multi/casscf/cuda/df/reduce.cuh>
 #ifdef BAGEL_GEMMUL8_PACKED
-  // Plan for the widest trial. A is immutable for the entire geometry.
-  void plan_packed() {
-    if (n>4096) return;
-    size_t extra=size_t(n)*n*sizeof(int)+2*size_t(n)*q*sizeof(int16_t);
-    const double one=1.,zero=0.;
-    for (int b=std::min(q,std::max(1,131072/n)); b>0; b/=2) {
-      size_t work=0;
-      bool ok=true;
-      for (int count : {b,q%b}) for (int mods : {18,13}) {
-        if (!count) continue;
-        int rows=n*count;
-        auto sizes=gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,rows,o,n,&one,
-            panel.p,n,trial.p,n,&zero,lx.p,rows,mods,true,nullptr,nullptr,nullptr,true,false);
-        if (!oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)),true)) ok=false;
-        work=std::max(work,size_t(sizes.at(0))+256);
-      }
-      if (!ok || traffic.live+extra+size_t(n)*b*o*sizeof(double)+work>ops.limit) continue;
-      width=b;
-      vector<int> map(size_t(n)*n);
-      for (int i=0;i<n;++i)
-        for (int j=0;j<n;++j)
-          map[i*n+j]=int(triangle(std::max(i,j)))+std::min(i,j);
-      amap.upload(map);
-      shifts.resize(2*size_t(n)*q);
-      ops.tmp.resize(size_t(n)*width*o);
-      ops.work.resize(work);
-      break;
-    }
-  }
-  std::map<std::pair<int,int>,bool> half_native;
-#ifdef BAGEL_CAS_ORBITAL_IMMA
-  using OrbitalKernel=decltype(&oz2::orbital::launch<32>);
-  std::map<int,OrbitalKernel> orbital_kernels;
-  size_t orbital_hits=0;
-#endif
-  bool index_planned=false, triangle18=false;
-#ifdef BAGEL_SOURCE_18
-  // The first orbital probe has already established the row scales.
-  // Compare two equivalent gathers in dead scratch, including all the
-  // residues of each real row and the K padding. Keep cold scaling intact.
-  void plan_index(int rows,int pitch,size_t bytes) {
-    if (index_planned || 2*bytes+sizeof(int)>ops.work.count) return;
-    index_planned=true;
-    auto a=ops.work.p, b=a+bytes;
-    auto flag=reinterpret_cast<int*>(b+bytes);
-    auto run=[&](bool direct) {
-      oz2::encode(tri.p,int(m),amap.p,n,rows,pitch,18,direct ? b : a,shifts.p,true,nullptr,direct);
-    };
-    Timer start,mid,end;
-    run(true);
-    start.record(); run(false); mid.record(); run(true); end.record();
-    const int pitch4=pitch/4;
-    const size_t plane4=oz2::gm::common::padding(rows)*pitch4;
-    check(cudaMemsetAsync(flag,0,sizeof(int)));
-    oz2::dn18::compare<<<(rows*pitch4+255)/256,256>>>(reinterpret_cast<unsigned*>(a),
-        reinterpret_cast<unsigned*>(b),rows,pitch4,int(plane4),flag);
-    check(cudaGetLastError());
-    int mismatch=0;
-    check(cudaMemcpy(&mismatch,flag,sizeof(int),cudaMemcpyDeviceToHost));
-    const float mapped=mid.since(start), direct=end.since(mid);
-    triangle18=!mismatch && direct>0 && direct<mapped*.99;
-    planning_log << "  CUDA_CAS_INDEX rows=" << rows << " pitch=" << pitch
-                 << " mapped_ms=" << mapped << " triangle_ms=" << direct
-                 << " mismatch=" << mismatch << " selected=" << (triangle18 ? "triangle" : "map") << '\n';
-  }
-#endif
-  void native_aux(int start,int b,int k) {
-    const double one=1.,zero=0.;
-    int rows=b*n;
-    auto slab=reinterpret_cast<double*>(ops.work.p);
-    cas_aux_rows<<<rows,256>>>(tri.p+size_t(start)*m,amap.p,slab,n,int(m));
-    check(cudaGetLastError());
-    check(cublasDgemm(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,rows,k,n,&one,slab,n,
-                      trial.p,n,&zero,ops.tmp.p,rows));
-  }
-  // Compare complete gather+GEMM and encode+GEMMul8 on a few waves
-  // of the real matrix. No CPU round-trip or synthetic input data.
-  bool prefer_native(int k) {
-    auto key=std::make_pair(k,mods);
-    auto pos=half_native.find(key);
-    if (pos!=half_native.end()) return pos->second;
-    bool& use=half_native[key];
-    if (size_t(width)*n*n*sizeof(double)>ops.work.count) return false;
-    const double one=1.,zero=0.;
-    int b=std::min(width,std::max(1,(hw.sm*512+n-1)/n));
-    if (hw.fp64>0) b=std::max(1,int(std::min(double(b),hw.fp64*1.e6/(double(n)*n*k))));
-    int rows=b*n;
-    auto probe=[&](void* work,void* code,bool reuse) {
-      return gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,rows,k,n,&one,
-          panel.p,n,trial.p,n,&zero,ops.tmp.p,rows,mods,true,work,code,nullptr,true,false,reuse,false);
-    };
-    auto sizes=probe(nullptr,nullptr,false);
-    size_t bytes=(size_t(sizes.at(1))+255)&~size_t(255);
-    int pitch=oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)),true);
-    if (!pitch || size_t(sizes.at(0))+256>ops.work.count) return false;
-    auto saved=shifts.p+(mods==13 ? size_t(q)*n : 0);
-    // Prime the immutable row exponents and library handles first.
-    oz2::encode(tri.p,int(m),amap.p,n,rows,pitch,mods,ops.work.p,saved,warm[mods==13]);
-    probe(ops.work.p+bytes,ops.work.p,true);
-#ifdef BAGEL_SOURCE_18
-    if (mods==18) plan_index(rows,pitch,bytes);
-#endif
-    native_aux(0,b,k);
-    Timer begin,mid,end;
-    begin.record();
-    native_aux(0,b,k);
-    mid.record();
-    oz2::encode(tri.p,int(m),amap.p,n,rows,pitch,mods,ops.work.p,saved,true,nullptr,triangle18);
-    probe(ops.work.p+bytes,ops.work.p,true);
-    end.record();
-    check(cudaEventSynchronize(end.t));
-    use=mid.since(begin)<end.since(mid);
-    // The cold test above re-encodes L. Also check the warm direct
-    // and cached layouts on the complete single-panel response.
-    if (use && mods==13 && k==o && width==q)
-      use=!prefer_warm_half(pitch,mid.since(begin)*q/b);
-#ifdef BAGEL_CAS_ORBITAL_IMMA
-    if (mods==18 && !use && k<=96 && hw.int8>0) {
-      namespace orb=oz2::orbital;
-      OrbitalKernel run=nullptr;
-      if (k<=32) {
-        if (orb::supported<32>(n,width,k,ops.work.count)) run=orb::launch<32>;
-      } else if (k<=64) {
-        if (orb::supported<64>(n,width,k,ops.work.count)) run=orb::launch<64>;
-      } else if (orb::supported<96>(n,width,k,ops.work.count)) run=orb::launch<96>;
-      if (run) {
-        auto direct=[&] {run(n,b,b,k,tri.p,saved,int(m),ops.work.p,trial.p,lx.p,false);};
-        Timer first,last;
-        direct();
-        first.record();
-        direct();
-        last.record();
-        auto flag=reinterpret_cast<int*>(ops.work.p);
-        check(cudaMemsetAsync(flag,0,sizeof(int)));
-        orb::compare<<<(rows*k+255)/256,256>>>(ops.tmp.p,lx.p,n,b,k,flag);
-        check(cudaGetLastError());
-        int mismatch=0;
-        check(cudaMemcpy(&mismatch,flag,sizeof(int),cudaMemcpyDeviceToHost));
-        const float ms=last.since(first);
-        const bool select=!mismatch && ms>0 && ms<.99*end.since(mid);
-        if (select) orbital_kernels[k]=run;
-        planning_log << "  CUDA_CAS_ORBITAL cols=" << k << " aux=" << b << " library_ms=" << end.since(mid)
-                     << " direct_ms=" << ms << " mismatch=" << mismatch
-                     << " selected=" << (select ? "direct" : "library") << '\n';
-      }
-    }
-#endif
-    planning_log << "  CUDA_CAS_HALF k=" << k << " mods=" << mods << " probe_aux=" << b
-              << " native_ms=" << mid.since(begin) << " ozaki_ms=" << end.since(mid)
-              << " selected=" << (use ? "fp64" : "ozaki") << std::endl;
-    return use;
-  }
 #include <src/multi/casscf/cuda/df/schedule.cuh>
-  void packed(int k) {
-    if (mods==13 && k==o && scheduled_half()) return;
-#ifdef BAGEL_CAS_ORBITAL_IMMA
-    const auto orbital=orbital_kernels.find(k);
-    if (mods==18 && warm[0] && orbital!=orbital_kernels.end()) {
-      for (int j=0;j<q;j+=width) {
-        orbital->second(n,q,std::min(width,q-j),k,tri.p+size_t(j)*m,shifts.p+size_t(j)*n,
-                   int(m),ops.work.p,trial.p,lx.p+j,j!=0);
-        check(cudaGetLastError());
-      }
-      ++orbital_hits;
-      ++halves;
-      return;
-    }
-#endif
-    const double one=1.,zero=0.;
-    for (int start=0;start<q;start+=width) {
-      int b=std::min(q-start,width), rows=b*n;
-      auto call=[&](void* work,void* code,bool reuse){
-        return gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,rows,k,n,&one,
-            panel.p,n,trial.p,n,&zero,ops.tmp.p,rows,mods,true,work,code,nullptr,true,false,reuse,false);
-      };
-      auto sizes=call(nullptr,nullptr,false);
-      size_t bytes=(size_t(sizes.at(1))+255)&~size_t(255);
-      int pitch=oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)),true);
-      if (!pitch || size_t(sizes.at(0))+256>ops.work.count)
-        throw runtime_error("Incompatible CASSCF packed encoding workspace");
-      auto saved=shifts.p+size_t(start)*n;
-      const size_t plane=size_t(q)*n;
-      oz2::encode(tri.p+size_t(start)*m,int(m),amap.p,n,rows,pitch,mods,ops.work.p,
-                  saved+(mods==13 ? plane : 0),warm[mods==13],
-                  mods==18 && !warm[1] ? saved+plane : nullptr,triangle18);
-      check(cudaGetLastError());
-      call(ops.work.p+bytes,ops.work.p,true);
-      oz2::transpose_blocks<<<dim3((n+31)/32,(b+31)/32,k),dim3(32,8)>>>(ops.tmp.p,lx.p+start,n,q,b);
-      check(cudaGetLastError());
-    }
-    if (mods==18) warm[0]=true;
-    warm[1]=true;
-    ++halves;
-  }
 #endif
   void transform_ozaki(int k) {
     const double one=1., zero=0.;
@@ -770,18 +539,31 @@ class ResidentCasDF final : public CasDF {
         end.record();
         check(cudaEventSynchronize(end.t));
         auto& rate=rates[key];
+        rate.phase=phase;
         rate.moduli=mods;
         rate.sample_m=h;
         rate.sample_k=k;
         rate.native_ms=mid.since(begin);
         if (ran) rate.tensor_ms=end.since(mid);
+#ifdef BAGEL_CAS_FUSED_EPILOGUE
+        // A full probe already timed the winning cold projection without
+        // the competing layouts and their correctness checks.
+        if (ran && cacheable && h==rows && projected.moduli==mods && projected.cold_ms>0)
+          rate.tensor_ms=projected.cold_ms;
+#endif
         double work=2.*h*cols*k/1e6;
         if (rate.native_ms>0) hw.fp64=std::max(hw.fp64,work/rate.native_ms);
         if (rate.tensor_ms>0) hw.ozaki=std::max(hw.ozaki,work/rate.tensor_ms);
-        if (h==rows && k==depth && (!ran || rate.tensor())) return;
+        if (h==rows && k==depth && (!ran || rate.tensor())) {
+          if (iteration_moduli && ran) ++phase_dense;
+          return;
+        }
         pos=rates.find(key);
       }
-      if (pos!=rates.end() && pos->second.tensor() && tensor(rows,depth)) return;
+      if (pos!=rates.end() && pos->second.tensor() && tensor(rows,depth)) {
+        if (iteration_moduli) ++phase_dense;
+        return;
+      }
     }
 #endif
     native(rows,depth);
@@ -819,7 +601,11 @@ class ResidentCasDF final : public CasDF {
 #ifdef BAGEL_GEMMUL8
 #ifdef BAGEL_GEMMUL8_PACKED
     if (width) {
-      if (!prefer_native(k)) return packed(k);
+      if (!prefer_native(k)) {
+        packed(k);
+        if (iteration_moduli) ++phase_halves;
+        return;
+      }
       for (int start=0;start<q;start+=width) {
         int b=std::min(q-start,width);
         native_aux(start,b,k);
@@ -830,7 +616,11 @@ class ResidentCasDF final : public CasDF {
       return;
     }
 #endif
-    if (ozaki) return transform_ozaki(k);
+    if (ozaki) {
+      transform_ozaki(k);
+      if (iteration_moduli) ++phase_halves;
+      return;
+    }
 #endif
     const double one = 1., zero = 0.;
     for (int start = 0; start < n; start += batch) {
@@ -975,14 +765,16 @@ class ResidentCasDF final : public CasDF {
   const plan::Hardware& hardware() const override { return hw; }
   bool streamed() const override { return host_triangle!=nullptr; }
   ResidentCasDF(int device, double fraction, int q_, int n_, int c_, int a_, bool use_ozaki,
-                const double* host, const double* metric, double* host_copy,CasDFLease input_lease,bool trial_fp32,
-                CasDFHostStore spill)
+                const double* host, const double* metric, double* host_copy,CasDFLease input_lease,
+                CasDFHostStore spill, bool fast)
       : q(q_), n(n_), c(c_), a(a_),
-        o(plan::valid_df_dimensions(n,q,c,a) ? c+a : 0), m(o ? size_t(n)*(n+1)/2 : 0) {
+        o(plan::valid_df_dimensions(n,q,c,a) ? c+a : 0), m(o ? size_t(n)*(n+1)/2 : 0),
+        setup_moduli(gpu::ozaki::Policy::critical),
+        iteration_moduli(fast ? 14 : gpu::ozaki::Policy::correction),
+        orbital_moduli(setup_moduli), mods(setup_moduli) {
     if (!(fraction > 0 && fraction <= 1) || !o)
       throw runtime_error("Invalid CUDA CASSCF dimensions or memory fraction");
     lease=std::move(input_lease);
-    try_trial=trial_fp32;
     if (lease.owner || lease.raw || lease.metric || lease.packed || lease.map || lease.packed_owner || lease.whitened) {
       if (!lease.owner || !lease.raw || (lease.whitened ? (lease.metric || lease.packed) : !lease.metric) ||
           lease.device!=device || lease.q!=q || lease.n!=n ||
@@ -1019,7 +811,6 @@ class ResidentCasDF final : public CasDF {
         } else {
           host_triangle=host; // already whitened and owned by PackedWhitenedDF
         }
-        try_trial=false;
         planning_log << "  CUDA_CAS_STREAM reason=memory host_bytes=" << m*q*sizeof(double)
                      << " panel_bytes=" << layout.panel*sizeof(double) << '\n';
       }
@@ -1028,6 +819,8 @@ class ResidentCasDF final : public CasDF {
       throw CasDFCapacity("Insufficient memory for CASSCF DF panels and response cache");
 #ifdef BAGEL_GEMMUL8
     ozaki=layout.ozaki;
+    if (iteration_moduli) phase=" phase=setup";
+    ops.w=ops.h=ops.k=orbital_moduli;
     if (ozaki) ops.limit=allocation_limit;
 #else
     if (use_ozaki) throw runtime_error("CUDA CASSCF requires GEMMul8 for Ozaki II");
@@ -1073,7 +866,7 @@ class ResidentCasDF final : public CasDF {
       tri.upload(host,m*q);
     std::cout << "  CUDA_CASSCF "
 #ifdef BAGEL_GEMMUL8
-              << (ozaki ? "OzakiII-18 trial_moduli=13" : "FP64")
+              << (ozaki ? "OzakiII-"+std::to_string(orbital_moduli)+" trial_moduli="+std::to_string(orbital_moduli) : "FP64")
 #else
               << "FP64"
 #endif
@@ -1082,6 +875,28 @@ class ResidentCasDF final : public CasDF {
               << " cache_bytes=" << (layout.fixed+layout.panel)*sizeof(double)
               << " ao_panel=" << batch << " source_panel=" << bw << " packed_aux=" << width << std::endl;
   }
+  void begin_iterations() override {
+#ifdef BAGEL_GEMMUL8
+    if (!ozaki || !iteration_moduli) return;
+    switch_phase(iteration_moduli," phase=iteration");
+    std::cout << "  CUDA_CAS_PHASE setup_moduli=" << setup_moduli
+              << " iteration_moduli=" << orbital_moduli << " trial_moduli=" << orbital_moduli << std::endl;
+#endif
+  }
+  bool begin_correction() override {
+#ifdef BAGEL_GEMMUL8
+    if (ozaki && mods==14) {
+      switch_phase(gpu::ozaki::Policy::correction," phase=correction");
+      return true;
+    }
+#endif
+    return false;
+  }
+  void begin_pt2() override {
+#ifdef BAGEL_GEMMUL8
+    if (ozaki && iteration_moduli) switch_phase(setup_moduli," phase=pt2");
+#endif
+  }
   ~ResidentCasDF() override {
     // Shared counters include CI and any downstream work before handoff
     // release. These are lifetime deltas, not disjoint per-kernel totals.
@@ -1089,11 +904,10 @@ class ResidentCasDF final : public CasDF {
       std::cout << "  CUDA_CAS_TRAFFIC scope=lease_lifetime h2d_bytes=" << traffic.h2d-initial_traffic.h2d
                 << " d2h_bytes=" << traffic.d2h-initial_traffic.d2h
                 << " job_peak_bytes=" << traffic.peak << std::endl;
-    if (adaptive) std::cout << "  CUDA_CAS_ADAPTIVE fp32_hvp=" << trial_count
-        << " protected_hvp=" << protected_steps << " fp32_sources=" << trial_diagonals
-        << " fp32_vc=" << single_vc << " fp32_va=" << single_va << std::endl;
-    if (trial_count) std::cout << "  CUDA_CAS_TRIAL fp32=" << trial_count << " preconditioners=" << trial_diagonals
-                               << " cache_bytes=" << trial_cache.count+trial_sources.count << std::endl;
+
+#ifdef BAGEL_GEMMUL8
+    log_phase();
+#endif
     std::cout << planning_log.str();
     if (orbital_calls) std::cout << "  CUDA_CAS_HESSIAN steps=" << orbital_calls
         << " updates=" << orbital_updates << " uploads=" << orbital_uploads << " cache_bytes=" << orbital_storage.count << std::endl;
@@ -1121,13 +935,12 @@ class ResidentCasDF final : public CasDF {
 #ifdef BAGEL_GEMMUL8
 #ifdef BAGEL_GEMMUL8_PACKED
 #ifdef BAGEL_CAS_ORBITAL_IMMA
-    if (orbital_hits) std::cout << "  CUDA_CAS_ORBITAL_HITS " << orbital_hits << std::endl;
+    if (orbital_hits14 || orbital_hits18)
+      std::cout << "  CUDA_CAS_ORBITAL_HITS " << orbital_hits14+orbital_hits18
+                << " mods14=" << orbital_hits14 << " mods18=" << orbital_hits18 << std::endl;
 #endif
-    if (schedule_ready)
-      std::cout << "  CUDA_CAS_SCHEDULE hits=" << cached_hits << " fused_panels=" << fused_panels
-                << " mma_panels=" << mma_panels << " fallbacks=" << schedule_fallbacks << std::endl;
 #endif
-    if (!reduction_tiles.empty()) std::cout << "  CUDA_CAS_REUSE lo=" << reduction_hits[0] << " rhs=" << reduction_hits[1] << std::endl;
+    log_reduction(std::cout);
     for (const auto& entry : rates) {
       const auto& shape=entry.first;
       const auto& rate=entry.second;
@@ -1136,7 +949,8 @@ class ResidentCasDF final : public CasDF {
                 << " k=" << std::get<3>(shape) << " sample_m=" << rate.sample_m
                 << " sample_k=" << rate.sample_k << " native_ms=" << rate.native_ms
                 << " ozaki_ms=" << rate.tensor_ms
-                << " selected=" << (rate.tensor() ? (rate.moduli==13 ? "ozaki13" : "ozaki18") : "fp64") << std::endl;
+                << " selected=" << (rate.tensor() ? "ozaki"+std::to_string(rate.moduli) : "fp64")
+                << rate.phase << std::endl;
     }
 #endif
     std::cout << "  CUDA_CASSCF half_transforms=" << halves << " exchange_trials=" << steps << std::endl;
@@ -1165,7 +979,7 @@ class ResidentCasDF final : public CasDF {
     size_t nn = size_t(n)*n;
 #ifdef BAGEL_GEMMUL8
     if (tensor_gram(k)) {
-      ops.k=18;
+      ops.k=orbital_moduli;
       ops.gram(blas.h,n,q*k,lx.p,panel.p,factor);
       lx.upload(fock,nn);
       cas_add_lower<<<dim3((n+31)/32,(n+7)/8),dim3(32,8)>>>(panel.p,lx.p,n);
@@ -1207,7 +1021,7 @@ class ResidentCasDF final : public CasDF {
     }
 #ifdef BAGEL_GEMMUL8
     if (tensor_gram(k)) {
-      ops.k=18;
+      ops.k=orbital_moduli;
       ops.gram(blas.h,n,q*k,h,panel.p,exchange);
     } else
 #endif
@@ -1258,13 +1072,10 @@ class ResidentCasDF final : public CasDF {
     check(cudaMemcpy(panel.p+size_t(n)*offset,v,size_t(n)*nv*sizeof(double),cudaMemcpyHostToDevice));
     traffic.h2d+=size_t(n)*nv*sizeof(double);
     result.upload(vc,size_t(c)*nv);
-    const bool mixed=single_virtual(qc,nv);
-    if (offset || !mixed)
-      dense(false,qc,offset+(mixed ? 0 : nv),n,one,lo.p,panel.p,zero,lx.p);
+    dense(false,qc,offset+nv,n,one,lo.p,panel.p,zero,lx.p);
     if (occ) {
       if (diagonal_cc) {
-        // Until pairs(), rhs is free. Save the contiguous CC/CA columns
-        // before a mixed virtual projection can overwrite the trial slab.
+        // Until pairs(), rhs is free. Save the contiguous CC/CA columns.
         const size_t bytes=size_t(qc)*sizeof(double);
         check(cudaMemcpyAsync(rhs.p,lx.p,bytes*(ca ? c : o),cudaMemcpyDeviceToDevice));
         check(cudaMemcpy2D(cc,q*sizeof(double),lx.p,(size_t(qc)+q)*sizeof(double),
@@ -1279,13 +1090,7 @@ class ResidentCasDF final : public CasDF {
         traffic.d2h+=bytes;
       }
     }
-    if (mixed) {
-      const float* cv=virtual_projection(qc,nv,lo.p,panel.p+size_t(n)*offset);
-      cas_diagonal<<<dim3(c,nv),256>>>(cv,q,nv,result.p);
-      ++single_vc;
-    } else {
-      cas_diagonal<<<dim3(c,nv),256>>>(lx.p+size_t(qc)*offset,q,nv,result.p);
-    }
+    cas_diagonal<<<dim3(c,nv),256>>>(lx.p+size_t(qc)*offset,q,nv,result.p);
     check(cudaGetLastError());
     result.download(vc,size_t(c)*nv);
   }
@@ -1307,7 +1112,6 @@ class ResidentCasDF final : public CasDF {
                        const double* closed, double* vd, double* cd) override {
     const int count=c+2*a;
     if (nv<=0 || nv>n-o || size_t(count)*q>tmp.count) return false;
-    if (trial_diagonal(w,virt,nv,closed,vd,cd)) return true;
     auto pos=routes.find(nv);
     if (pos==routes.end()) {
       int io=int(std::min<size_t>(swapped.count/std::max(n,2*a),65535));
@@ -1427,7 +1231,6 @@ class ResidentCasDF final : public CasDF {
     cas_pair_rhs<<<dim3(o,o),256>>>(pairs,rhs.p,q,c,a,with_q ? densities.p : nullptr);
     check(cudaGetLastError());
     raw_half.mirror=nullptr;
-    new_pairs=true;
     orbital_ready=false;
     closed_ready = prepared = true;
   }
@@ -1452,78 +1255,12 @@ class ResidentCasDF final : public CasDF {
   }
 private:
 #include <src/multi/casscf/cuda/df/trial_methods.cuh>
-  void response_device() {
-    if (trial_product()) return;
-    const double one = 1., zero = 0., k = -.25;
-    int qo = q*o;
-    // Only trial contractions use 13 moduli. Keep orbital construction,
-    // whitening, denominator and Gram at 18.
-    mods=guarded ? 18 : 13;
-    if (guarded) ++protected_steps;
-#ifdef BAGEL_GEMMUL8
-    // Keep space for a pair of AH banks and the deferred raw transform.
-    // The first response can precede both allocations.
-    const size_t available=ops.limit>traffic.live ? ops.limit-traffic.live : 0;
-    const size_t reserve=2*128*size_t(n)*o*sizeof(double)+
-        (lease.raw && !raw_half.deferred.p ? size_t(n)*a*q*sizeof(double) : 0);
-    plan_reduction(available>reserve ? available-reserve : 0);
-#endif
-    const bool observe=steps%8==1 && !trial_cache.p;
-    if (observe && !telemetry) telemetry.reset(new Timer[6]);
-    auto measure=[&](int stage) { if (observe) telemetry[stage].record(); };
-    measure(0);
-    // Term 2: (L T)^T [2 CC, CA gamma; gamma AC, -AA_G].
-    transform(o);
-    measure(1);
-    dense(true,n,o,qo,k,lx.p,rhs.p,zero,result.p);
-    measure(2);
-    // Term 1: L_O^T swap(L_O T). X is now available for the two views.
-    double* p=projection();
-    double* s=permutation();
-    direct_cc=false;
-    dense(false,qo,o,n,one,lo.p,trial.p,zero,p);
-    measure(3);
-    swap_trial();
-    measure(4);
-    dense(true,n,o,qo,k,lo.p,s,one,result.p);
-    measure(5);
-    mods=18;
-  }
-  void swap_trial() {
-    const double one=1.,zero=0.;
-    double* p=projection();
-    double* s=permutation();
-    // The term-2 half transform is dead. Recycle it for dbG and traces.
-    const int aa=a*a;
-    const double* g=with_q ? densities.p : nullptr;
-    auto rho=lx.p+size_t(q)*aa;
-    if (with_q) {
-      cas_active_db<<<dim3(a,a),256>>>(p,s,q,c,a);
-      check(cublasDgemm(blas.h,CUBLAS_OP_N,CUBLAS_OP_N,q,aa,aa,&one,
-                        s,q,densities.p+aa,aa,&zero,lx.p,q));
-    }
-    cas_trace<<<(q+127)/128,128>>>(p,rho,q,c,o,g);
-    cas_swap<<<dim3(o,o),256>>>(p,rho,s,q,c,o,g,lx.p,direct_cc);
-    check(cudaGetLastError());
-  }
-  void finish_response(Clock::time_point begin) {
-    const bool observe=steps%8==1 && !trial_cache.p;
-#ifdef BAGEL_CAS_LOAD_MMA
-    finish_crt_sample();
-#endif
-    if (observe) {
-      for (int i=0;i<5;++i) stage_ms[i]+=telemetry[i+1].since(telemetry[i]);
-      ++samples;
-    }
-    (steps ? warm_ms : first_ms)+=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();
-    ++steps;
-  }
 };
 std::unique_ptr<CasDF> make_cas_df(int device, double fraction, int q, int n, int c, int a, bool ozaki,
-                                   const double* input, const double* metric, double* host_copy,CasDFLease lease,bool trial_fp32,
-                                   CasDFHostStore spill) {
+                                   const double* input, const double* metric, double* host_copy,CasDFLease lease,
+                                   CasDFHostStore spill, bool fast) {
   return std::unique_ptr<CasDF>(new ResidentCasDF(device,fraction,q,n,c,a,ozaki,input,metric,host_copy,
-                                                 std::move(lease),trial_fp32,spill));
+                                                 std::move(lease),spill,fast));
 }
 
 // The final energy consumer borrows the immutable AO triangle only.

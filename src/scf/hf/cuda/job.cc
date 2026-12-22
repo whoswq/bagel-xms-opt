@@ -6,6 +6,7 @@
 #include <src/scf/hf/cuda/options.h>
 #include <src/wfn/geometry.h>
 #include <src/util/string_util.h>
+#include <src/util/cuda/ozaki.h>
 #include <src/util/parallel/thread_budget.h>
 #include <iterator>
 
@@ -76,44 +77,21 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     throw runtime_error("hf.compensated_df selects the CPU reference only");
   integrals = option(opt, "integrals", true);
   verify = option(opt, "verify", false);
-  reference_metric = option(opt, "reference_metric", false);
-  const auto inverse = to_lower(option(opt, "metric_inverse", string("cpu")));
-  if (inverse == "fp64")
-    metric_inverse = MetricInverse::FP64;
-  else if (inverse == "ozaki2")
-    metric_inverse = MetricInverse::Ozaki2;
-  else if (inverse == "ozaki2_gemm")
-    metric_inverse = MetricInverse::Ozaki2Gemm;
-  else if (inverse == "projected_cholesky")
-    metric_inverse = MetricInverse::ProjectedCholesky;
-  else if (inverse == "spectral")
-    metric_inverse = MetricInverse::Spectral;
-  else if (inverse != "cpu")
-    throw runtime_error("gpu.metric_inverse must be cpu, fp64, ozaki2, ozaki2_gemm, projected_cholesky or spectral");
-  if (!integrals && metric_inverse != MetricInverse::CPU)
-    throw runtime_error("GPU metric inversion requires gpu.integrals=true");
   auto& cfg = df;
   cfg.device = option(opt, "device", 0);
   cfg.fraction = option(opt, "memory_fraction", 0.8);
   cfg.storage = parse_storage(option(opt, "df_storage", string("auto")));
-  cfg.ozaki2 = option(opt, "ozaki2", false);
   cfg.pipeline = option(opt, "pipeline", false);
-  if (left_whitener_only(metric_inverse) && !cfg.pipeline)
-    throw runtime_error("gpu.metric_inverse=" + inverse + " requires gpu.pipeline=true");
   const bool atomic = mol->get<string>("molden_file", "").empty();
-  adaptive_scf = option(opt, "adaptive_scf", option(opt, "adaptive_precision", false));
-  resident_scf = option(opt, "resident_scf", cfg.pipeline && atomic &&
-                        (cas || adaptive_scf) && resident_scf_available());
-  if (resident_scf && cas && !reference_metric && !opt.get_child_optional("metric_inverse"))
-    metric_inverse = MetricInverse::FP64;
-  // Preserve the reference projector through whitening. Whitening error
-  // persists across every SCF step and cannot be fixed by DIIS.
-  cfg.adaptive_reference = adaptive_scf && resident_scf && reference_metric &&
-                           metric_inverse == MetricInverse::CPU;
-  cfg.metric_moduli = option(opt, "ozaki2_metric_moduli", 18);
-  if (cfg.metric_moduli < 12 || cfg.metric_moduli > 20)
-    throw runtime_error("gpu.ozaki2_metric_moduli must be between 12 and 20");
-  cfg.exchange_moduli = option(opt, "ozaki2_exchange_moduli", 14);
+  resident_scf = option(opt, "resident_scf", cfg.pipeline && atomic && resident_scf_available());
+  const ozaki::Policy precision(option(opt, "precision", string("fast")));
+  // The resident solver owns the precision transition and DIIS history.
+  // Host-controlled and verification paths keep native arithmetic.
+  if (resident_scf) {
+    cfg.setup_moduli = precision.setup;
+    cfg.iteration_moduli = precision.iteration;
+  }
+  if (cfg.pipeline) metric_inverse = cfg.ozaki2() ? MetricInverse::Spectral : MetricInverse::FP64;
   cfg.profile = option(opt, "profile", false);
   if (cfg.device < 0 || !(cfg.fraction > 0 && cfg.fraction <= 1))
     throw runtime_error("CUDA requires device >= 0 and 0 < memory_fraction <= 1");
@@ -122,13 +100,11 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     throw runtime_error("Direct DF needs GPU integrals");
   if (cfg.pipeline && (!integrals || verify || (!packed && cfg.storage != Storage::Auto)))
     throw runtime_error("gpu.pipeline requires CUDA integrals, auto/packed/stream storage and verify=false");
-  if (cfg.pipeline && !cfg.ozaki2 && (!resident_scf || adaptive_scf || metric_inverse != MetricInverse::FP64))
-    throw runtime_error("Native FP64 gpu.pipeline requires resident_scf=true, adaptive_scf=false and metric_inverse=fp64");
-  if (cfg.ozaki2 && !cfg.pipeline && cfg.storage != Storage::Auto && cfg.storage != Storage::Dense)
-    throw runtime_error("gpu.ozaki2 requires dense DF storage");
   if (resident_scf && (!cfg.pipeline || !atomic))
     throw runtime_error("gpu.resident_scf requires the RHF pipeline and atomic guess");
 
+  if (!precision.fp64 && !resident_scf)
+    cout << "GPU_FALLBACK stage=rhf reason=nonresident backend=native" << endl;
   if (!integrals || verify) host = HostDF::Immediate;
   if (cas) {
     const bool device_cas = option(*cas,"casscf_opt.gpu.enabled",false);
@@ -140,10 +116,10 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     // (WB, I) and cannot share the host derivative representation (B, M).
     const bool compatible = device_cas && option(*cas,"casscf_opt.gpu.device",0)==cfg.device &&
         option(*cas,"casscf_opt.gpu.memory_fraction",.8)>=cfg.fraction &&
-        !(keep_host_ao && metric_inverse==MetricInverse::Spectral);
+        !(metric_inverse==MetricInverse::Spectral && (keep_host_ao ||
+          option(*cas, "casscf_opt.gpu.precision", string("fast"))=="fp64"));
     if (compatible && cfg.pipeline &&
-        option(*cas, "casscf_opt.gpu.reuse_cas_df", metric_inverse != MetricInverse::Spectral) &&
-        metric_inverse != MetricInverse::ProjectedCholesky &&
+        option(*cas, "casscf_opt.gpu.reuse_cas_df", true) &&
         cas->get<string>("casscf_opt.df_store", "packed_whitened") == "packed_whitened" &&
         cas->get<string>("casscf_opt.hessian", "df_projected") == "df_projected" &&
         cas->get<string>("casscf_opt.denominator", "exact_batched") == "exact_batched" &&

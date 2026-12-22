@@ -1720,12 +1720,83 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
 
   const size_t nbas = geom_->nbasis();
   const size_t naux = geom_->naux();
+  if (nbas && naux > numeric_limits<size_t>::max() / sizeof(double) / nbas / nbas)
+    throw overflow_error("CASPT2 gradient density size exceeds addressable memory");
   const size_t qrs_bytes = naux * nbas * nbas * sizeof(double);
   size_t max_batch_bytes = 8ULL * 1024ULL * 1024ULL * 1024ULL;
   const auto mem_snap = ::bagel::thread_budget::query_memory_snapshot();
   if (mem_snap.available_bytes > 0)
     max_batch_bytes = std::min<size_t>(max_batch_bytes, static_cast<size_t>(mem_snap.available_bytes / 4));
   const size_t max_k = (qrs_bytes > 0) ? std::max<size_t>(1, max_batch_bytes / qrs_bytes) : std::max<size_t>(1, jobs.size());
+
+  // The response and the final integral pass have different live sets.
+  // Recheck both before carrying a half transform and before expanding it.
+  auto can_pair_integrals = [&]() {
+    if (!cas_response::enabled() || mpi__->size() != 1 || !qrs_bytes ||
+        geom_->hcoreinfo()->dkh() || geom_->has_finite_nucleus()) return false;
+    const auto& cfg = task_->opt_config();
+    const auto plan = thread_budget::query_residency_plan(
+        cfg.rma_scratch_enabled ? cfg.rma_scratch_dir : string(),
+        smith_opt::residency_limit_bytes(cfg), /*force_refresh=*/true);
+    // Two 256 MiB shell batches plus transfer and verification buffers.
+    constexpr size_t reserve = size_t(1) << 30;
+    if (!plan.job_limit_bytes || !plan.current_rss_bytes || plan.headroom_bytes <= reserve ||
+        qrs_bytes > (plan.headroom_bytes - reserve) / 2) return false;
+    size_t room = plan.headroom_bytes - reserve - 2 * qrs_bytes;
+    size_t ao = 0, aux = 0;
+    for (const auto& atom : geom_->atoms()) ao += atom->shells().size();
+    for (const auto& atom : geom_->aux_atoms()) if (!atom->dummy()) aux += atom->shells().size();
+    // GradEval_base keeps the three shell-index tables throughout the pass.
+    auto charge = [&](size_t count, size_t stride) {
+      if (!stride || count > room / stride) return false;
+      room -= count * stride;
+      return true;
+    };
+    return charge(ao * (ao + 1) / 2, 3 * aux * sizeof(size_t)) &&
+           charge(ao * ao, 2 * sizeof(size_t)) &&
+           charge(aux * (aux + 1) / 2, 2 * sizeof(size_t));
+  };
+
+  struct IntegralTarget {
+    size_t index;
+    double energy, gap;
+    GradContractTarget density;
+    shared_ptr<const DFHalfDist> qri;
+    shared_ptr<const Matrix> coeff;
+    int nocc;
+    vector<shared_ptr<const VectorB>> ca;
+    vector<shared_ptr<const Matrix>> da;
+
+    void expand() {
+      auto qrs = qri->back_transform(coeff->slice(0, nocc));
+      qrs->add_direct_product(ca, da, 1.0);
+      density.o = std::move(qrs);
+      qri.reset();
+      coeff.reset();
+      ca.clear();
+      da.clear();
+    }
+  };
+  vector<IntegralTarget> ready;
+  auto contract = [&](size_t first, size_t count) {
+    vector<GradContractTarget> targets(count);
+    for (size_t k = 0; k < count; ++k)
+      targets[k] = std::move(ready[first+k].density);
+    Timer gtimer;
+    if (count > 1 && mpi__->rank() == 0)
+      cout << "    * GradInt multi-target batch: contracting " << count << " targets in single integral pass" << endl;
+    auto grads = contract_gradient_batch(targets);
+    for (size_t k = 0; k < count; ++k) {
+      const auto& t = ready[first+k];
+      const auto& job = jobs[t.index];
+      if (job.first == "nacme" && !job.second->nacmtype()->is_noweight())
+        grads[k]->scale(1.0 / t.gap);
+      grads[k]->print();
+      energy_ = t.energy;
+      outs[t.index] = grads[k];
+    }
+    gtimer.tick_print("Gradient integral contraction");
+  };
 
   struct LambdaBatchGuard {
     shared_ptr<Smith> smith;
@@ -1975,7 +2046,12 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
       }
     }
 
-    vector<GradContractTarget> ctargets(K);
+    // Pair only adjacent CI-derivative jobs split into single-target chunks.
+    // Never retain a full AO density, a Z solution or a lambda through the next solve.
+    const size_t next = chunk_idxs.back() + 1;
+    const bool defer = ready.empty() && max_k == 1 && next < jobs.size() &&
+                       jobs[next].second->cider_eval() && can_pair_integrals();
+    const bool delayed = defer || !ready.empty();
     for (size_t k = 0; k < K; ++k) {
       PhaseAState& st = states[k];
       const ZBatchResult& zr = z_results[k];
@@ -2104,31 +2180,41 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
         *qq += *form_aux_2index_fast_grad(halfjj, sepd, -1.0);
       }
 
-      shared_ptr<DFDist> qrs = qri->back_transform(ocoeff);
-      qrs->add_direct_product(ca, da, 1.0);
-
-      ctargets[k].d = std::move(dtotao);
-      ctargets[k].w = std::move(xmatao);
-      ctargets[k].o = std::move(qrs);
-      ctargets[k].o2 = std::move(qq);
-      ctargets[k].v = std::move(qxmatao);
+      ready.push_back({st.orig_idx, st.energy, st.egap,
+                       {std::move(dtotao), std::move(xmatao), nullptr, std::move(qq), std::move(qxmatao)},
+                       std::move(qri), coeff, nocc, std::move(ca), std::move(da)});
+      if (!delayed) ready.back().expand();
     }
     timer.tick_print("Effective densities");
+    if (defer) return;
 
     // ===================== PHASE C: Single-Pass Multi-Target GradInt =====================
-    Timer gtimer;
-    if (K > 1 && mpi__->rank() == 0)
-      cout << "    * GradInt multi-target batch: contracting " << K << " targets in single integral pass" << endl;
-    vector<shared_ptr<GradFile>> grads = contract_gradient_batch(ctargets);
-    for (size_t k = 0; k < K; ++k) {
-      const PhaseAState& st = states[k];
-      if ((st.jobtitle == "nacme") && !(st.gradinfo->nacmtype()->is_noweight()))
-        grads[k]->scale(1.0 / st.egap);
-      grads[k]->print();
-      energy_ = (st.jobtitle == "force") ? st.energy : 0.0;
-      outs[st.orig_idx] = grads[k];
+    if (delayed) {
+      Timer prep;
+      bool together = can_pair_integrals();
+      ready[0].expand();
+      if (together) {
+        try {
+          ready[1].expand();
+        } catch (const bad_alloc&) {
+          together = false;
+        }
+      }
+      prep.tick_print("Effective densities (deferred DF)");
+      if (!together) {
+        // Release the first qrs before forming the second, even if the
+        // response session stopped during the second target's solve.
+        contract(0, 1);
+        prep.tick();
+        ready[1].expand();
+        prep.tick_print("Effective densities (deferred DF)");
+        contract(1, 1);
+        ready.clear();
+        return;
+      }
     }
-    gtimer.tick_print("Gradient integral contraction");
+    contract(0, ready.size());
+    ready.clear();
   };
 
   vector<size_t> pending_idxs;

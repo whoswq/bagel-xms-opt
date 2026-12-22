@@ -23,7 +23,7 @@ def replace_once(source, original, replacement):
 
 
 def metric():
-    source = (ROOT / "src/df/cuda/metric.cuh").read_text()
+    source = (ROOT / "src/df/cuda/metric_subspace.cuh").read_text()
     source = replace_once(source, "#include <cmath>", """#include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -50,20 +50,18 @@ def metric():
 
 def resident():
     source = (ROOT / "src/scf/hf/cuda/resident.cu").read_text()
-    source = replace_once(source, "  SCFStep previous{};", "  SCFStep previous{};\n  int probe_iteration = 0;")
-    source = replace_once(source, "    previous = step;", "    previous = step;\n    ++probe_iteration;")
-    marker = '''      stop_trials("exchange");
-      step = evaluate_density(nuclear, threshold);'''
-    return replace_once(source, marker, r'''      stop_trials("exchange");
-      const SCFStep before = step;
-      step = evaluate_density(nuclear, threshold);
-      std::ostringstream report;
-      report.precision(17);
-      report << "  PROBE_EXCHANGE iteration=" << probe_iteration
-             << " before_energy=" << before.energy << " before_residual=" << before.residual
-             << " after_energy=" << step.energy << " after_residual=" << step.residual
-             << " after_converged=" << step.converged << '\n';
-      std::cout << report.str();''')
+    marker = '''        set_precision(ozaki::Policy::correction);
+        step = evaluate_density(nuclear, threshold);'''
+    return replace_once(source, marker, r'''        set_precision(ozaki::Policy::correction);
+        const SCFStep before = step;
+        step = evaluate_density(nuclear, threshold);
+        std::ostringstream report;
+        report.precision(17);
+        report << "  PROBE_EXCHANGE iteration=" << (fast_evaluations - 1)
+               << " before_energy=" << before.energy << " before_residual=" << before.residual
+               << " after_energy=" << step.energy << " after_residual=" << step.residual
+               << " after_converged=" << step.converged << '\n';
+        std::cout << report.str();''')
 
 
 def build(cuda_build, out):
@@ -79,7 +77,7 @@ def build(cuda_build, out):
     out = out.resolve()
     out.mkdir()
     # The overlay precedes the unmodified sources for both metric includes.
-    header = out / "src/df/cuda/metric.cuh"
+    header = out / "src/df/cuda/metric_subspace.cuh"
     header.parent.mkdir(parents=True)
     header.write_text(metric())
     (out / "resident.cu").write_text(resident())

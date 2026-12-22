@@ -2,7 +2,7 @@
 # Link diagnostic drivers against the same libtool archives as a completed CUDA build.
 set -euo pipefail
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-  echo "Usage: bash build.sh CUDA_BUILD NEW_OUTPUT_DIR [packed_cpu|check_deferred|check_whitening|full_product|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active|crt_switch]" >&2
+  echo "Usage: bash build.sh CUDA_BUILD NEW_OUTPUT_DIR [packed_cpu|check_deferred|check_whitening|full_product|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active]" >&2
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,7 +11,7 @@ build=$(cd "$1" && pwd)
 src=$build/src
 kind=${3:-packed_cpu}
 case $kind in
-  packed_cpu|check_deferred|check_whitening|full_product|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active|crt_switch) ;;
+  packed_cpu|check_deferred|check_whitening|full_product|spectral_cpu|rhf_capture|probe|efn|hvp|trace|native_white|packed_active) ;;
   *) echo "Unknown driver $kind" >&2; exit 2;;
 esac
 mkdir "$2"
@@ -72,7 +72,7 @@ else
     compile force.cc force.o
     main+=(force.o)
   fi
-  if [[ $kind == native_white || $kind == packed_active || $kind == crt_switch ]]; then
+  if [[ $kind == native_white || $kind == packed_active ]]; then
     python3 -B "$here/casscf/short_probe.py" "$kind" >"$kind.cu"
     "${NVCC[@]}" -O3 -Xcompiler=-fPIC "${NVCCFLAGS[@]}" "-I$repo" "-I$src" \
       -c "$kind.cu" -o "$kind.o"

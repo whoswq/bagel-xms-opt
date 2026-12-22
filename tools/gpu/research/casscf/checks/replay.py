@@ -10,7 +10,8 @@ static cudaEvent_t stages[6];
 static void stamp(int i) {check(cudaEventRecord(stages[i]));}
 '''
 s = (Path(sys.argv[1]) if len(sys.argv)>1 else CUDA/'resident.cuh').read_text()
-s = inline_cuda(s, 'df/schedule.cuh', (CUDA/'df/schedule.cuh').read_text())
+for header in ('df/schedule.cuh', 'df/trial_methods.cuh'):
+    s = inline_cuda(s, header, (CUDA/header).read_text())
 fock = s.index('  bool build_fock(')
 for i,needle in enumerate(['    transform(k);','    if (keep) {', '    lx.upload(fock,nn);',
                            '    lx.download(fock,nn);']):

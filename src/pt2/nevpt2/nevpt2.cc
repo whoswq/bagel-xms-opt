@@ -22,6 +22,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 
+#include <src/util/cuda/ozaki.h>
 #include <src/pt2/nevpt2/nevpt2.h>
 #include <src/scf/hf/fock.h>
 #include <src/scf/dhf/dfock.h>
@@ -64,20 +65,11 @@ NEVPT2<DataType>::NEVPT2(shared_ptr<const PTree> input, shared_ptr<const Geometr
   norm_thresh_ = idata_->get<double>("norm_thresh", 1.0e-13);
 
   backend_ = to_lower(idata_->get<string>("nevpt2_opt.backend", "reference"));
-  const auto ozaki=to_lower(idata_->get<string>("nevpt2_opt.ozaki","off"));
-  if (ozaki=="auto") ozaki_=1;
-  else if (ozaki=="prefer") ozaki_=2;
-  else if (ozaki!="off") throw invalid_argument("nevpt2_opt.ozaki must be off, auto or prefer");
-  const auto precision=to_lower(idata_->get<string>("nevpt2_opt.precision","fast"));
-  if (precision!="fast" && precision!="fp64")
-    throw invalid_argument("nevpt2_opt.precision must be fast or fp64");
-  if (precision=="fp64") ozaki_=0;
+  const gpu::ozaki::Policy precision(to_lower(idata_->get<string>("nevpt2_opt.precision","fast")));
+  if (auto opt=idata_->get_child_optional("nevpt2_opt")) gpu::ozaki::reject_overrides(*opt);
+  ozaki_ = backend_=="cuda" && !precision.fp64;
   if (idata_->get_child_optional("nevpt2_opt.device") && idata_->get<int>("nevpt2_opt.device")<0)
     throw invalid_argument("invalid nevpt2_opt.device");
-  if (idata_->get_child_optional("nevpt2_opt.ozaki_moduli")) {
-    const int count=idata_->get<int>("nevpt2_opt.ozaki_moduli");
-    if (count<12 || count>20) throw invalid_argument("nevpt2_opt.ozaki_moduli must be between 12 and 20");
-  }
   profile_ = idata_->get<bool>("nevpt2_opt.profile", false);
   verify_ = idata_->get<bool>("nevpt2_opt.verify", false);
   if (backend_!="reference" && backend_!="blocked" && backend_!="projected" && backend_!="cuda")
@@ -811,7 +803,7 @@ void NEVPT2<DataType>::compute() {
     in.norm_thresh=norm_thresh_;
     in.vi=vi.empty() ? real_vi(fullvi) : vi.data();
     in.ozaki=ozaki_;
-    in.ozaki_moduli=idata_->get<int>("nevpt2_opt.ozaki_moduli",18);
+    in.ozaki_moduli=gpu::ozaki::Policy::critical;
     in.device=idata_->get<int>("nevpt2_opt.device",idata_->get<int>("_gpu.device",0));
     if (device.owner) {
       in.device_vi=device.vi;

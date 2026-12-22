@@ -74,14 +74,11 @@ def main():
         run(cuda, folder, enabled, dict(hf, diis_size=0), 'diis_size')
         run(cuda, folder, enabled, dict(hf, charge=12), 'occupied space')
         for options, error in [
-            (dict(pipeline=True, verify=True, ozaki2=True), 'gpu.pipeline'),
-            (dict(metric_inverse='spectral'), 'requires gpu.pipeline=true'),
-            (dict(pipeline=True, resident_scf=True, metric_inverse='fp64', adaptive_scf=True),
-             'Native FP64 gpu.pipeline'),
-            (dict(pipeline=True, resident_scf=True, metric_inverse='spectral'),
-             'Native FP64 gpu.pipeline'),
-            (dict(pipeline=True, resident_scf=False, metric_inverse='fp64'),
-             'Native FP64 gpu.pipeline'),
+            (dict(precision='typo'), 'GPU precision'),
+            (dict(precision='accurate', iteration_moduli=14), 'Removed GPU option'),
+            (dict(pipeline=True, verify=True), 'gpu.pipeline'),
+            (dict(pipeline=True, integrals=False), 'gpu.pipeline'),
+            (dict(pipeline=True, df_storage='direct'), 'gpu.pipeline'),
             (dict(resident_scf=True), 'gpu.resident_scf'),
             (dict(integrals=False, df_storage='direct'), 'Direct DF'),
             (dict(df_storage='typo'), 'df_storage'),

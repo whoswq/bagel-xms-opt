@@ -27,6 +27,8 @@ def records(text, tag):
     rows = []
     for line in re.findall(r'^[ \t]*' + re.escape(tag) + r'[ \t]+([^\n]+)', text, re.M):
         row = {}
+        if tag in ('CUDA_CAS_ORBITAL_HITS', 'CUDA_CAS_PROJECT_HITS'):
+            row['total'] = number(line.split()[0])
         for key, value in re.findall(r'(\w+)=([^\s]+)', line):
             require(key not in row, f'Duplicate {key} in {tag}')
             row[key] = number(value)
@@ -128,13 +130,18 @@ def observe(text, tasks):
     coverage = dict(rhf='cuda' if 'CUDA DF-RHF device=' in text else 'cpu',
                     diagnostics=list(dict.fromkeys(s.strip() for s in cuda)),
                     fallback=list(dict.fromkeys(s.strip() for s in fallback)))
-    for tag in ('GPU_REQUEST', 'CUDA_METRIC', 'CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_CAS_HANDOFF',
+    for tag in ('GPU_REQUEST', 'GPU_FALLBACK', 'CUDA_METRIC', 'CUDA_SPECTRAL',
+                'CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_SCF_PHASE',
+                'CUDA_CAS_PHASE', 'CUDA_CAS_USAGE', 'CUDA_CAS_HANDOFF',
+                'CUDA_CAS_ORBITAL', 'CUDA_CAS_ORBITAL_HITS', 'CUDA_CAS_PROJECT', 'CUDA_CAS_PROJECT_HITS',
+                'CUDA_CAS_REDUCE', 'CUDA_CAS_REDUCE_PROBE', 'CUDA_CAS_STREAM_REDUCE', 'CUDA_CAS_REUSE',
                 'CUDA_CAS_LEASE', 'CUDA_CAS_OPTIONS', 'CUDA_CAS_ADAPTIVE', 'CUDA_CAS_TRIAL',
-                'CUDA_CAS_DEVICE', 'CUDA_CI_PRECISION', 'CUDA_CI_ROUTE', 'CUDA_CI_PLAN',
+                'CUDA_CAS_DEVICE', 'CUDA_CAS_HALF', 'CUDA_CAS_GEMM', 'CUDA_CI_PRECISION', 'CUDA_CI_ROUTE', 'CUDA_CI_PLAN',
                 'WIDE_SIGMA', 'GUGA_GRAPH',
-                'CSF_MAP', 'DAV_RECYCLE', 'CASPT2_GPU_REQUEST',
+                'CSF_MAP', 'DAV_RECYCLE', 'CASPT2_GPU_REQUEST', 'CASPT2_GPU_OZAKI',
+                'CASPT2_GPU_ITERATION', 'CASPT2_GPU_RESIDUAL',
                 'CUDA_SCF_WHITEN', 'CASPT2_GPU_K2EXT_PLAN', 'CASPT2_GPU_FOCK', 'NEVPT2_HANDOFF',
-                'NEVPT2_GEMM', 'CAS_RESPONSE', 'CAS_RESPONSE_STAGE', 'AVAS_TIMING'):
+                'NEVPT2_GEMM', 'CAS_RESPONSE', 'CAS_RESPONSE_STAGE', 'CAS_RESPONSE_Z_PAIRS', 'AVAS_TIMING'):
         if rows := records(text, tag):
             coverage[tag] = rows
     match = re.search(r'CUDA_CASSCF (FP64|OzakiII-\d+)(?: trial_moduli=(\d+))?', text)

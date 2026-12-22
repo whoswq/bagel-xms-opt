@@ -151,16 +151,7 @@ public:
     aux->upload(closed,size_t(n)*c);
     check(cudaMemcpy(aux->p+size_t(n)*c,virt,size_t(n)*nv*sizeof(double),cudaMemcpyHostToDevice));
     traffic.h2d+=size_t(n)*nv*sizeof(double);
-    // Only AV contributes exclusively to the diagonal. Keep AC and
-    // both Gram reductions at their original precision. A host LA
-    // occupies lx, so that layout cannot lend the trial slab here.
-    const bool mixed=!la && single_virtual(qa,nv);
-    dense(false,qa,mixed ? c : cols,n,one,h,aux->p,zero,proj->p);
-    if (mixed) {
-      auto av=virtual_projection(qa,nv,h,aux->p+size_t(n)*c);
-      trial32::cast(av,proj->p+size_t(qa)*c,qa*nv);
-      ++single_va;
-    }
+    dense(false,qa,cols,n,one,h,aux->p,zero,proj->p);
     // Recycle the trial slab for a batch of a-by-a Grams. The large AV
     // tensor stays on the device. Only AC is reused in later Hessian calls.
     check(cublasDgemmStridedBatched(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,a,a,q,

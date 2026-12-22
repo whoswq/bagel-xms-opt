@@ -5,8 +5,10 @@
 #include <cublas_v2.h>
 #include <gemmul8.hpp>
 #include <src/gpu/packed_encode.cuh>
+#include <src/multi/casscf/cuda/ozaki/source.cuh>
 #include <src/multi/casscf/cuda/ozaki/epilogue.cuh>
 #include <src/multi/casscf/cuda/ozaki/mma.cuh>
+#include <src/multi/casscf/cuda/ozaki/orbital.cuh>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -291,6 +293,66 @@ static size_t exercise(cublasHandle_t h,int n) {
        + compare<96,Async,Shared ? 12 : Prefetch,false,Shared>(h,n,17,92)
        + compare<96,Async,Shared ? 12 : Prefetch,false,Shared>(h,n,19,96);
 }
+#ifdef BAGEL_CAS_ORBITAL_IMMA
+// Exercise each direct tile even if the device would prefer another
+// implementation. Compare with GEMMul8 using its own packed-A encoder.
+template<int Count> static size_t orbital(cublasHandle_t h,int n,int cols) {
+  constexpr int b=9,q=b+5;
+  const int stride=n*(n+1)/2,rows=n*b;
+  std::mt19937 rng(813+n+cols);
+  std::vector<double> tri(stride*b),trial(n*cols),x(rows*cols),y(n*cols*q);
+  std::vector<int> map(n*n);
+  for (int i=0;i<n;++i) for (int j=0;j<n;++j) {
+    const int m=std::max(i,j);
+    map[i*n+j]=m*(m+1)/2+std::min(i,j);
+  }
+  for (auto& v:tri) v=std::ldexp(std::uniform_real_distribution<double>(-1.,1.)(rng),-int(rng()%64));
+  std::fill_n(tri.begin(),stride,0.);
+  for (auto& v:trial) v=std::uniform_real_distribution<double>(-1.,1.)(rng);
+  Array<double> in(tri.size()),rhs(trial.size()),ref(x.size()),out(y.size());
+  Array<int> index(map.size());
+  Array<int16_t> shifts(rows);
+  index.upload(map);
+  rhs.upload(trial);
+  const double one=1.,zero=0.;
+  auto library=[&](void* work,void* code) {
+    return gemmul8::gemm<double>(h,CUBLAS_OP_T,CUBLAS_OP_N,rows,cols,n,&one,
+        in.p,n,rhs.p,n,&zero,ref.p,rows,Count,true,work,code,nullptr,true,false,code!=nullptr,false);
+  };
+  const auto sizes=library(nullptr,nullptr);
+  const auto bytes=size_t(sizes.at(0))+256;
+  const int pitch=oz::encoding_stride(n,rows,Count,size_t(sizes.at(1)),true);
+  if (!pitch) throw std::runtime_error("incompatible GEMMul8 panel");
+  const auto select=oz::orbital::select<Count>;
+  if (select(n,b,cols,0) || select(255,b,cols,bytes) || select(n,b,97,bytes))
+    throw std::runtime_error("orbital guard failed");
+  auto run=select(n,b,cols,bytes);
+  if (!run) return 0;
+  Array<unsigned char> stage(bytes),scratch(bytes);
+  for (int pass=0;pass<2;++pass) {
+    if (pass) for (auto& v:tri) v=-v;
+    in.upload(tri);
+    oz::encode(in.p,stride,index.p,n,rows,pitch,Count,stage.p,shifts.p,false);
+    library(stage.p+((size_t(sizes.at(1))+255)&~size_t(255)),stage.p);
+    check(cudaMemset(out.p,0,y.size()*sizeof(double)));
+    // On the second pass keep the encoded RHS across a short final panel.
+    const int step=pass ? 7 : b;
+    for (int j=0;j<b;j+=step)
+      run(n,q,std::min(step,b-j),cols,in.p+j*stride,shifts.p+j*n,stride,scratch.p,
+          rhs.p,out.p+2+j,pass!=0);
+    check(cudaGetLastError());
+    check(cudaMemcpy(x.data(),ref.p,x.size()*sizeof(double),cudaMemcpyDeviceToHost));
+    check(cudaMemcpy(y.data(),out.p,y.size()*sizeof(double),cudaMemcpyDeviceToHost));
+    for (int mu=0;mu<n;++mu) for (int i=0;i<cols;++i) for (int p=0;p<q;++p) {
+      const double expected=p<2 || p>=b+2 ? 0. : x[mu+n*(p-2+b*i)];
+      if (!std::isfinite(expected) || y[p+q*(i+cols*mu)]!=expected)
+        throw std::runtime_error("orbital half transform mismatch");
+    }
+  }
+  return 2*y.size();
+}
+#endif
+
 int main(int argc,char** argv) try {
   const bool profile=argc>=2 && std::string(argv[1])=="--profile";
   const bool split=argc==6 && std::string(argv[1])=="--split";
@@ -348,6 +410,19 @@ int main(int argc,char** argv) try {
   const bool shared=oz::load_mma::supported<32,true,4,true>() &&
                     oz::load_mma::supported<64,true,8,true>() &&
                     oz::load_mma::supported<96,true,12,true>();
+#ifdef BAGEL_CAS_ORBITAL_IMMA
+  for (int count:{14,18}) {
+    size_t values=0;
+    int skipped=0;
+    for (int cols:{1,32,33,64,65,96}) {
+      const int n=cols%2 ? 257 : 1025;
+      const auto size=count==14 ? orbital<14>(h,n,cols) : orbital<18>(h,n,cols);
+      if (!size) ++skipped;
+      values+=size;
+    }
+    std::printf("IMMA orbital mods=%d outputs_with_guards=%zu skipped=%d\n",count,values,skipped);
+  }
+#endif
   check_crt<12>();
   check_crt<13>();
   Array<int> flag(1);

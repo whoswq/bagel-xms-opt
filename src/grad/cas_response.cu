@@ -3,6 +3,7 @@
 #define BAGEL_CUDA 1
 #include <src/util/math/cas_response.h>
 #include <src/grad/cas_shells.h>
+#include <src/grad/z_operator.cuh>
 #include <src/util/cuda/runtime.cuh>
 #include <src/util/cuda/resources.h>
 #include <climits>
@@ -48,12 +49,19 @@ struct Context {
   const char* reason = "unavailable";
   gpu::Blas blas;
   Buffer<> scratch;
+  std::unique_ptr<ZOperator> z;
   std::map<const Immutable*, ReadOnly> fixed;
   std::map<std::string, Count> counts;
   size_t cap = 0, pinned = 0, peak = 0;
   size_t reused = 0, h2d = 0, d2h = 0, misses = 0, errors = 0;
   size_t df_panels = 0, output_syncs = 0;
   vector<double> result, reference;
+
+  const Immutable* owner(const double* p, size_t count) const {
+    for (const auto& entry : fixed)
+      if (entry.second.host==p && entry.second.size==count) return entry.first;
+    return nullptr;
+  }
 
   explicit Context(const Options& o) : opt(o) {
     try {
@@ -190,10 +198,10 @@ struct Context {
   // This also makes an interrupted beta!=0 operation safe to retry on CPU.
   template<class Compute>
   bool finish(const char* stage, double flops, double* d, double* c, int m, int n,
-              int ldc, double beta, Compute compute) {
+              int ldc, double beta, Compute compute, bool check_first=false) {
     const size_t count = size_t(m)*n;
     if (!download(stage,flops,d,count)) return false;
-    if (opt.verify) {
+    if (opt.verify || check_first) {
       Count& stats = counts[stage];
       reference.resize(count);
       if (beta != 0.) {
@@ -294,6 +302,11 @@ Immutable::~Immutable() {
   if (!session) return;
   const auto i = session->fixed.find(this);
   if (i == session->fixed.end()) return;
+  if (session->z && (session->z->left==this || session->z->right==this)) {
+    cudaSetDevice(session->opt.device);
+    session->pinned -= session->z->matrix.count;
+    session->z.reset();
+  }
   if (i->second.device.p) cudaSetDevice(session->opt.device);
   session->pinned -= i->second.device.count;
   session->fixed.erase(i);
@@ -344,6 +357,33 @@ bool orbital_df(int e, int n, int o, int batch, const double* fdj, const double*
   if (flops < x.opt.min_flops) return false;
   size_t nf=x.transient(fdj,e*o,o,e*o), nd=x.transient(df,en,n,en);
   const size_t nz=size_t(n)*ob, np=size_t(en)*ob;
+  auto reference = [&](double* out) {
+    vector<double> tmp(np);
+    for (int b=0; b<batch; ++b)
+      for (int i=0; i<o; ++i)
+        host('N','T',e,n,o,1.,fdj+size_t(e)*o*i,e,ocz+size_t(n)*o*b,n,0.,
+             tmp.data()+size_t(en)*(i+o*b),e);
+    host('T','N',n,ob,en,2.,df,en,tmp.data(),en,1.,out,n);
+  };
+  if (x.opt.ozaki2 && batch<=65535) {
+    try {
+      if (!x.z) x.z.reset(new ZOperator);
+      if (x.z->build(x,x.owner(fdj,size_t(e)*o*o),x.owner(df,size_t(en)*n),e,n,o,fdj,df,nz)
+          && x.reserve(2*nz)) {
+        double* z=x.scratch.p;
+        double* g=z+nz;
+        x.upload(z,ocz,nz);
+        x.upload(g,buf,nz);
+        apply_z_pairs<<<dim3(n*o,batch),128,0,cudaStreamPerThread>>>(n,o,x.z->matrix.p,z,g);
+        check(cudaGetLastError());
+        // Validate the first complete action against the original DF order.
+        return x.finish("z_pairs",2.*n*o*n*ob,g,buf,n,ob,n,1.,reference,x.z->calls++==0);
+      }
+    } catch (const std::exception&) {
+      x.failed();
+      return false;
+    }
+  }
   const size_t fixed=nf+2*nz, room=x.cap-x.pinned;
   // P and D have the same leading dimension. Keep a whole D whenever
   // possible and narrow the trial batch first. Only then stream AO columns.
@@ -388,14 +428,7 @@ bool orbital_df(int e, int n, int o, int batch, const double* fdj, const double*
       }
       start+=count;
     }
-    return x.finish("orbital_df",flops,g,buf,n,ob,n,1.,[&](double* out) {
-      vector<double> tmp(np);
-      for (int b=0; b<batch; ++b)
-        for (int i=0; i<o; ++i)
-          host('N','T',e,n,o,1.,fdj+size_t(e)*o*i,e,ocz+size_t(n)*o*b,n,0.,
-               tmp.data()+size_t(en)*(i+o*b),e);
-      host('T','N',n,ob,en,2.,df,en,tmp.data(),en,1.,out,n);
-    });
+    return x.finish("orbital_df",flops,g,buf,n,ob,n,1.,reference);
   } catch (const std::exception&) {
     x.failed();
     return false;

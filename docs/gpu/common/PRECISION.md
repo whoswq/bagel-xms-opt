@@ -1,13 +1,25 @@
-# GPU 算术选择
+# GPU 精度
 
-全局请求 `"gpu":{"enabled":true,"precision":"fp64"}` 对继承的设备阶段使用原生双精度。局部可在 `casscf_opt.gpu`、`smith_opt` 或 `nevpt2_opt` 指定 `precision`，显式局部模式优先。默认 `fast` 允许已支持的快速算法，具体选择仍受构建、规模和资源约束。数值差异的解释见[开发规范](../DEVELOPMENT.md)。
+在 `molecule.gpu` 中设置 `"enabled": true`，用 `precision` 选择整项作业的精度。默认 `fast`，单卡数值对照使用 `accurate`，原生双精度使用 `fp64`。方法块继承[分子设置](DISPATCH.md)。各档沿用相同的物理模型、截断值和收敛标准。
 
-| 阶段 | 快速模式 | FP64 与保护 |
-| --- | --- | --- |
-| [RHF](../rhf/DF.md) | 自动流水线沿用标准输入的参考度量和 20 模设置。显式旧模式的度量与交换字段缺省分别为 18 和 14，白化内核可固定为 18 | 禁用 Ozaki II、混合更新和自适应 SCF。无驻留流水线时用原生 J/K 与主机迭代 |
-| [CASSCF](../casscf/ORBITAL.md) | 符合布局时用 18 模保护乘积及 13 模试探。自适应开关分别控制轨道、Davidson 和 Schur | [CasGpuOptions](../../../src/multi/casscf/cuda/options.h) 关闭全部低精度试探。Davidson 使用双精度除法，不用 FP32 倒数初值 |
-| [K2ext](../caspt2/FLOW.md) | `smith_opt.ozaki` 缺省 `off`，可选 `auto` 或 `check` | 普通面板、对角和不兼容形状保留 FP64 |
-| [NEVPT2](../nevpt2/FLOW.md) | `nevpt2_opt.ozaki` 支持 `off`、`auto`、`prefer`，有 GEMMul8 的继承式 CUDA 路径默认试选 | 严格模式禁用 Gram 分解及不兼容的变换复用 |
-| [解析响应](../caspt2/RESPONSE.md) | FP64 融合与输入复用 | 保留主机积分导数及真残差保护 |
+| 模式 | 关键矩阵与初猜 | 迭代中适用的乘积 | 收敛复核 |
+| --- | --- | --- | --- |
+| `fast` | 20 模 | 14 模，末期自动切至 18 模 | 18 模 |
+| `accurate` | 20 模 | 18 模 | 18 模 |
+| `fp64` | 原生 FP64 | 原生 FP64 | 原生 FP64 |
 
-两种微扰的 `ozaki_moduli` 取 12 至 20，缺省 18。固定布局内核只处理其支持的模数。尺寸、指数范围或工作区不合适时改用兼容实现。按实际调用计数和日志中的模数解释结果，输入字段不代表每个算子的算术。新模数组合和低精度算法须经实测及负责人确认才能设为默认。
+表中数字表示 [Ozaki II](../../../src/util/cuda/ozaki.h) 乘积所用的模数个数。`fast` 和 `accurate` 的驻留 RHF 都用 [20 模谱修正和白化](../rhf/DF.md)，CASSCF 的准备和移交微扰也使用 20 模。[K2ext](../caspt2/FLOW.md)、[Z 方程的只读预收缩](../caspt2/RESPONSE.md)和 [SC-NEVPT2](../nevpt2/FLOW.md) 的适用乘积均请求 20 模。Z 方程的方向作用、累加和真残差检查保留 FP64。只有 `fast` 允许预条件器使用 FP32 倒数初值和自适应校正。
+
+## 快速档的切换条件
+
+以下各处 $\tau$ 表示对应求解器自己的收敛阈值。切换只提高计算精度。
+
+- [驻留 RHF](../rhf/FLOW.md) 的残差 RMS 降至 $\max(100\tau,\sqrt{\epsilon_{\mathrm{FP64}}})$ 或以下时清空 DIIS 历史，在同一密度重算 Fock 和残差。出现非有限值也触发复核。
+- [二阶 CASSCF](../../../src/multi/casscf/cassecond.cc) 在上一宏步的轨道梯度 RMS 不超过 $20\tau$ 时切换。若 14 模阶段直接达到收敛条件，则切至 18 模，在同一组轨道上重建积分、重解 FCI 并复核轨道梯度。
+- [驻留 T 和 λ 方程](../../../src/smith/caspt2/resident_solver.h) 的残差不超过 $32\tau$ 时切换。若此前实际采用过 14 模乘积，则从当前解重启，重新计算算子作用和残差，再判断收敛。
+
+## 实际执行与核验
+
+[通用乘积](../../../src/util/cuda/ozaki.cuh)按设备能力、矩阵形状、指数范围和工作区筛选。试算结果与原生 FP64 结果 $A,B$ 须满足 $\|A-B\|_F\le10^{-12}\max(1,\|A\|_F,\|B\|_F)$。不适用或核验失败的乘积保留原生路径，自动选路还要核对速度。K2ext 对角和边界另有专用规则。
+
+检查 [阶段日志与调用次数](../DEVELOPMENT.md#单卡精度对照)以区分请求、试算和实际采用。`--gpu-reference` 指向同方法、同任务的单个 `accurate` 运行目录。该参照用于衡量不同精度档的差异，仍需结合固定输入检查与独立误差估计解释结果。

@@ -20,7 +20,7 @@ Nevpt2Factors finish_nevpt2_df(CasDF& df,int closed,int active,int virt,
     throw runtime_error("Invalid NEVPT2 handoff dimensions");
   const size_t vi=size_t(q)*closed*virt, nax=size_t(q)*active*all;
   const double one=1.,zero=0.;
-  d.mods=18;
+  d.mods=d.orbital_moduli;
   d.staged_operand=false;
   d.trial.upload(coeff,size_t(n)*k);
   d.transform(k);

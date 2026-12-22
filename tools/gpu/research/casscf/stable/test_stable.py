@@ -80,7 +80,7 @@ class Inputs(unittest.TestCase):
 
     def test_cpu_gpu_model(self):
         expected = {'watertz': (5, 8, 8, 'cc-pvtz'), 'fulvene': (3, 6, 6, 'cc-pvdz'),
-                    'ox': (8, 12, 10, 'aug-cc-pvdz'), 'oxirane': (3, 6, 7, 'aug-cc-pvtz'),
+                    'ox': (8, 12, 10, 'aug-cc-pvdz'), 'oxirane': (3, 6, 8, 'aug-cc-pvtz'),
                     'dz': (5, 10, 10, 'cc-pvdz'), 'dz14': (3, 14, 14, 'cc-pvdz'),
                     'tpe': (3, 10, 10, 'aug-cc-pvdz'),
                     'naphthalene': (3, 10, 10, 'aug-cc-pvtz'), 'rpsb6': (3, 12, 12, 'cc-pvdz')}
@@ -92,6 +92,9 @@ class Inputs(unittest.TestCase):
             job = settings.template(name)
             mol, hf, guess, cas = job['bagel']
             self.assertEqual((cas['nstate'], guess['nelec'], guess['nact'], mol['basis']), model)
+            n, pairs = guess['nact'], guess['nelec'] // 2
+            singlets = math.comb(n, pairs)**2 - math.comb(n, pairs-1)*math.comb(n, pairs+1)
+            self.assertEqual(settings.SUITE['cases'][name]['csf'], singlets)
             self.assertEqual(mol['df_basis'], mol['basis'] + '-jkfit')
             self.assertEqual(hf['charge'], int(name == 'rpsb6'))
             self.assertNotIn('active', cas)

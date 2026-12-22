@@ -118,13 +118,6 @@ struct State {
   int done;
 };
 
-__global__ void true_residual(int n,const double* e,const double* b,const double* z,
-                              const double* hz,double* r) {
-  const int i=blockIdx.x*blockDim.x+threadIdx.x,s=blockIdx.y;
-  const int j=i+s*n;
-  if (i<n) r[j]=b[j]-(hz[j]-e[s]*z[j]);
-}
-
 __device__ inline double sum(double x) {
   __shared__ double warp[32];
   const int tid=threadIdx.x;
@@ -140,72 +133,6 @@ __device__ inline double sum(double x) {
   const double result=warp[0];
   __syncthreads();
   return result;
-}
-
-// Both CPU and FP64 GPU Schur use a truncated CG response at the iteration
-// cap. Require each completed root to meet the original tolerance, and
-// bound the recurrence defect even for roots still active at that cap.
-__global__ void verify(int n,const double* r,const double* recurrence,const State* status,int* bad) {
-  const int s=blockIdx.x;
-  double r2=0.,d2=0.;
-  for (int i=s*n+threadIdx.x;i<(s+1)*n;i+=blockDim.x) {
-    const double d=r[i]-recurrence[i];
-    r2+=r[i]*r[i]; d2+=d*d;
-  }
-  r2=sum(r2); d2=sum(d2);
-  const double tol=status[s].tol;
-  if (!threadIdx.x && (!isfinite(tol) || !isfinite(status[s].rz) || !isfinite(r2) || !isfinite(d2) ||
-      sqrt(d2)>.01*tol || (status[s].done && sqrt(r2)>tol))) atomicExch(bad,1);
-}
-
-// Rank by (diagonal, CSF index). Each warp can stop as soon as its
-// row is excluded, without a global sort or a host list of indices.
-__global__ void lowest(int n,int k,const double* d,int* list) {
-  const int lane=threadIdx.x%32,i=(blockIdx.x*blockDim.x+threadIdx.x)/32;
-  if (i>=n) return;
-  const double x=isfinite(d[i]) ? d[i] : INFINITY;
-  int rank=0;
-  for (int l=0;l<n && rank<k;l+=32) {
-    const int j=l+lane;
-    const double t=j<n && isfinite(d[j]) ? d[j] : INFINITY;
-    rank+=__popc(__ballot_sync(~0u,t<x || (t==x && j<i)));
-  }
-  if (!lane && rank<k) list[rank]=i;
-}
-
-// Extract a principal submatrix of the sorted FP64 CSR operator.
-__global__ void block_h(int k,const int* list,const uint2* row,const uint16_t* col,
-                        const double* values,double* h) {
-  const int i=blockIdx.x*blockDim.x+threadIdx.x;
-  if (i>=k*k) return;
-  const int r=list[i%k],c=list[i/k];
-  unsigned l=row[r].x,u=row[r+1].x;
-  while (l<u) {
-    const unsigned m=(l+u)/2;
-    if (col[m]<c) l=m+1;
-    else u=m;
-  }
-  h[i]=l<row[r+1].x && col[l]==c ? values[l] : 0.;
-}
-
-// Also apply the diagonal preconditioner in the first pass. The second
-// overwrites just the selected rows before projecting against all roots.
-template<bool back>
-__global__ void block_prec(int n,int k,const int* list,const double* u,const double* lambda,
-                           const double* e,const double* src,double* dst,const double* diag,double* w) {
-  const int lane=threadIdx.x%32,i=(blockIdx.x*blockDim.x+threadIdx.x)/32,s=blockIdx.y;
-  if (!back)
-    for (int l=blockIdx.x*blockDim.x+threadIdx.x;l<n;l+=gridDim.x*blockDim.x)
-      w[l+n*s]=src[l+n*s]/fmax(diag[l]-e[s],.05);
-  if (i>=k) return;
-  double t=0.;
-  for (int j=lane;j<k;j+=32)
-    t+=u[j+k*i]*(back ? src[j+k*s] : src[list[j]+n*s]);
-  for (int d=16;d;d/=2) t+=__shfl_down_sync(~0u,t,d);
-  if (!lane) {
-    if (back) dst[list[i]+n*s]=t;
-    else dst[i+k*s]=t/fmax(lambda[i]-e[s],.05);
-  }
 }
 
 __global__ void precondition(int n,const double* diag,const double* e,const double* r,double* w) {
@@ -402,9 +329,8 @@ struct CasCISchurImpl final : CasCISchur {
   bool coupled=true;
   CasCiSigma& op;
   cublasHandle_t blas;
-  const plan::CiPlan config;
   CasCISchurImpl(CasCiSigma& sigma,cublasHandle_t handle,const plan::CiPlan& cfg)
-    : op(sigma),blas(handle),config(cfg) { gram.hardware=cfg.device; }
+    : op(sigma),blas(handle) { gram.hardware=cfg.device; }
 
 #ifdef BAGEL_CAS_SOLVER
   int rows=0,states=0,a=0,aa=0,np=0,n=0,c=0,v=0,o=0,m=0,nrot=0;
@@ -429,11 +355,7 @@ struct CasCISchurImpl final : CasCISchur {
   Buffer<> laa,lca,direct,exchange,B,qc,adj,C,F,U;
   Buffer<> trial,out,Ta,Tct,h,df,tmp,h1,h2,buf,dh,dv,G1,G2;
   size_t calls=0,products=0,spectral_calls=0;
-  bool mixed=false;
-  size_t trials=0,trial_images=0,checks=0,retries=0;
-  size_t truncated=0,block_calls=0,cg_steps=0;
-  Buffer<int> selected;
-  int order=0;
+  size_t truncated=0,cg_steps=0;
 
   ~CasCISchurImpl() override {
     if (solver) cusolverDnDestroy(solver);
@@ -499,50 +421,15 @@ struct CasCISchurImpl final : CasCISchur {
     }
     status.resize(states); ids.resize(states+1);
     op.diagonal(diag.p);
-    mixed=config.schur_trial(rows,op.matrix.nnz,rtol) && op.matrix.prepare_trial();
-    order=mixed ? config.schur_order(rows,states,op.matrix.nnz,limit) : 0;
     if (limit) {
       if (!solver) require(cusolverDnCreate(&solver));
       info.resize(1);
-      if (order && prepare_block()) limit=0;
-      else {
-        order=0;
-        Q.resize(size_t(rows)*limit); HQ.resize(size_t(rows)*limit);
-        eig.resize(limit); ritz.resize(limit*limit); count.resize(1);
-        y.resize(limit*states); ye.resize(limit*states);
-        check(cudaMemsetAsync(count.p,0,sizeof(int)));
-      }
+      Q.resize(size_t(rows)*limit); HQ.resize(size_t(rows)*limit);
+      eig.resize(limit); ritz.resize(limit*limit); count.resize(1);
+      y.resize(limit*states); ye.resize(limit*states);
+      check(cudaMemsetAsync(count.p,0,sizeof(int)));
     }
     op.prepare(states,roots.p,Bref.p);
-    return true;
-  }
-
-  // This block replaces the recycled subspace within its memory budget.
-  // Q holds the eigenvectors. HQ doubles as solver scratch and stores
-  // the transpose for contiguous warp reads during back transformation.
-  bool prepare_block() {
-    const int k=order;
-    Q.resize(size_t(k)*k);
-    eig.resize(k);
-    int lw=0;
-    require(cusolverDnDsyevd_bufferSize(solver,CUSOLVER_EIG_MODE_VECTOR,CUBLAS_FILL_MODE_LOWER,
-                                        k,Q.p,k,eig.p,&lw));
-    const int scratch=std::max(k*k,lw);
-    if (size_t(k)*(k+states+2)+scratch>2*size_t(rows)*limit) return false;
-    HQ.resize(scratch);
-    selected.resize(k);
-    y.resize(k*states);
-    const auto& h=op.matrix;
-    ci_schur::lowest<<<(rows+3)/4,128>>>(rows,k,diag.p,selected.p);
-    ci_schur::block_h<<<(k*k+255)/256,256>>>(k,selected.p,h.row.p,h.col.p,h.values.p,Q.p);
-    check(cudaGetLastError());
-    require(cusolverDnDsyevd(solver,CUSOLVER_EIG_MODE_VECTOR,CUBLAS_FILL_MODE_LOWER,
-                             k,Q.p,k,eig.p,HQ.p,lw,info.p));
-    int code;
-    info.download(&code,1);
-    if (code) return false;
-    const double one=1.,zero=0.;
-    check(cublasDgeam(blas,CUBLAS_OP_T,CUBLAS_OP_N,k,k,&one,Q.p,k,&zero,Q.p,k,HQ.p,k));
     return true;
   }
 
@@ -718,14 +605,7 @@ struct CasCISchurImpl final : CasCISchur {
   }
 
   int update(bool initial) {
-    if (order) {
-      const dim3 grid((order+3)/4,states);
-      ci_schur::block_prec<false><<<grid,128>>>(rows,order,selected.p,Q.p,eig.p,e.p,
-                                               res.p,y.p,diag.p,w.p);
-      ci_schur::block_prec<true><<<grid,128>>>(rows,order,selected.p,HQ.p,eig.p,e.p,
-                                              y.p,w.p,nullptr,nullptr);
-      project(w.p,states);
-    } else project(w.p,states,res.p);
+    project(w.p,states,res.p);
     ci_schur::directions<<<states,512>>>(rows,b.p,res.p,w.p,p.p,status.p,initial,rtol);
     ci_schur::active<<<1,1>>>(status.p,states,ids.p);
     check(cudaGetLastError());
@@ -762,31 +642,13 @@ struct CasCISchurImpl final : CasCISchur {
     return true;
   }
 
-  bool audit(size_t& sigmas) {
-    ++checks;
-    op.apply(blas,states,z.p,hp.p);
-    sigmas+=states; products+=states;
-    ci_schur::true_residual<<<dim3((rows+255)/256,states),256>>>(rows,e.p,b.p,z.p,hp.p,w.p);
-    project(w.p,states);
-    check(cudaMemsetAsync(ids.p,0,sizeof(int)));
-    ci_schur::verify<<<states,512>>>(rows,w.p,res.p,status.p,ids.p);
-    check(cudaGetLastError());
-    int bad;
-    ids.download(&bad,1);
-    if (!bad) std::swap(w.p,res.p); // recycle H*z from the true residual
-    return !bad;
-  }
-
-  bool iterate(size_t& iters,size_t& sigmas,bool trial) {
+  bool solve_iterative(size_t& iters,size_t& sigmas) {
     initialize();
     int active=update(true);
     for (int k=0;k<maxiter && active>0;++k) {
       const dim3 grid((rows+255)/256,active);
       ci_schur::gather<<<grid,256>>>(rows,ids.p,p.p,directions.p);
-      if (trial) {
-        op.matrix.trial_apply(active,directions.p,hp.p);
-        trial_images+=active;
-      } else op.apply(blas,active,directions.p,hp.p);
+      op.apply(blas,active,directions.p,hp.p);
       ++iters; ++cg_steps; sigmas+=active; products+=active;
       project(hp.p,active,directions.p,ids.p);
       ci_schur::advance<<<active,512>>>(rows,ids.p,gap,directions.p,hp.p,status.p,z.p,res.p);
@@ -795,21 +657,8 @@ struct CasCISchurImpl final : CasCISchur {
     }
     // Non-positive curvature leaves the input sigma unmodified, so the
     // outer trust-region solver can retry with an orbital-only Hessian.
-    if (active<0 || (trial && !audit(sigmas))) return false;
+    if (active<0) return false;
     if (active>0) ++truncated;
-    return true;
-  }
-
-  bool solve_iterative(size_t& iters,size_t& sigmas) {
-    if (order) ++block_calls;
-    if (mixed) ++trials;
-    if (!iterate(iters,sigmas,mixed)) {
-      if (!mixed) return false;
-      ++retries;
-      mixed=false;
-      // The recycled basis was not modified by the trial.
-      if (!iterate(iters,sigmas,false)) return false;
-    }
     recycle();
     return true;
   }

@@ -5,8 +5,8 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from tools.gpu.bench.__main__ import main
-from tools.gpu.bench.cases import base, DEFAULT
-from tools.gpu.bench.prepare import job
+from tools.gpu.bench.cases import base, CASES, DEFAULT
+from tools.gpu.bench.prepare import PRECISIONS, job
 
 
 class Inputs(TestCase):
@@ -28,6 +28,38 @@ class Inputs(TestCase):
                 if method == 'mrci':
                     self.assertEqual(a[-1], b[-1])
                     self.assertTrue(b[-1]['qrot'])
+
+    def test_precision_profiles(self):
+        self.assertEqual(PRECISIONS, ('fast', 'accurate', 'fp64'))
+        retired = {'reference_metric', 'metric_inverse', 'trial_fp32', 'iteration_moduli',
+                   'response_moduli', 'cumulative_recovery'}
+        def keys(value):
+            if isinstance(value, dict):
+                yield from value
+                for item in value.values():
+                    yield from keys(item)
+            elif isinstance(value, list):
+                for item in value:
+                    yield from keys(item)
+        for name in DEFAULT:
+            for method in ('rhf', 'casscf', 'xms-caspt2', 'sc-nevpt2', 'mrci'):
+                tasks = ['energy', 'gradient', 'nac'] if method in ('casscf', 'xms-caspt2') else ['energy']
+                gpu = job(name, method, tasks, 'gpu')
+                cpu = job(name, method, tasks, 'cpu')
+                self.assertEqual(gpu['bagel'][0]['gpu']['precision'], 'fast')
+                fields = list(keys(gpu))
+                self.assertEqual(fields.count('precision'), 1)
+                self.assertFalse(any(k in retired or k.startswith(('ozaki', 'adaptive_')) for k in fields))
+                for precision in PRECISIONS:
+                    gpu['bagel'][0]['gpu']['precision'] = precision
+                    self.assertEqual(job(name, method, tasks, 'gpu', precision=precision), gpu)
+                    self.assertEqual(job(name, method, tasks, 'cpu', precision=precision), cpu)
+
+    def test_removed_precision_modes(self):
+        for mode in ('ozaki18', 'ozaki14', 'ozaki18-iter14', 'ozaki18-casiter14',
+                     'ozaki18/18/14', 'auto', 'reference', 'FP64'):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                job('dz', 'casscf', ['energy'], 'gpu', precision=mode)
 
     def test_no_threshold_derivation(self):
         data = base('watertz')
@@ -66,4 +98,9 @@ class Inputs(TestCase):
                   'dz', '--tasks', 'energy', 'gradient', 'nac', '--backend', 'gpu'])
             self.assertEqual(len(list(out.glob('*.json'))), 2)
             self.assertEqual(json.loads((out/'dz-gpu.json').read_text())['bagel'][-1]['title'], 'forces')
+            _, _, guess, force = json.loads((out/'oxirane-gpu.json').read_text())['bagel']
+            cas = force['method'][0]
+            self.assertEqual((guess['nelec'], guess['nact'], cas['nstate']), (6, 8, 3))
+            self.assertEqual(cas['csf_table'], 'cas6-8.bgcsf')
+            self.assertEqual(CASES['oxirane']['csf'], 1176)
             launch.assert_not_called()

@@ -69,7 +69,7 @@ def inputs(mol, method):
     load = dict(title='load_ref', file='../prepare/start', continue_geom=True)
     cas = dict(method, title='casscf', probe_initial=True,
                casscf_opt=dict(method['casscf_opt'], profile=True))
-    gpu = dict(device=0, ozaki2=True, memory_fraction=.95)
+    gpu = dict(device=0, precision='fast', memory_fraction=.95)
     return dict(prepare=prepare, cpu=[load, cas], gpu=[load, dict(cas, probe_replay_gpu=gpu)])
 
 

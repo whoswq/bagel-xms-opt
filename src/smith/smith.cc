@@ -55,7 +55,9 @@ Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared
          << " residual=" << opt_cfg_.gpu_residual << " subspace=" << opt_cfg_.gpu_subspace
          << " rdm=" << opt_cfg_.gpu_rdm << " ozaki=" << opt_cfg_.ozaki
          << " moduli=" << (opt_cfg_.ozaki ? opt_cfg_.ozaki_moduli : 0)
-         << " limit_mib=" << opt_cfg_.gpu_device_mib << endl;
+         << " limit_mib=" << opt_cfg_.gpu_device_mib;
+    if (opt_cfg_.iteration_moduli) cout << " iteration_moduli=" << int(opt_cfg_.iteration_moduli);
+    cout << endl;
 #ifndef BAGEL_CUDA
     cout << "CASPT2_GPU_FALLBACK backend=cpu reason=cpu_build" << endl;
 #endif

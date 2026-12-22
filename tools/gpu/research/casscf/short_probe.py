@@ -58,26 +58,20 @@ def packed_active():
     return backend(inline_cuda((CUDA / 'resident.cuh').read_text(), 'df/active.cuh', source))
 
 
-def crt_switch():
-    """Use one binary to compare the previous separate CRT route with auto-selection."""
-    marker = '  if (mode==5)'
-    schedule = replace_once((CUDA / 'df/schedule.cuh').read_text(), marker,
-        '  if (mode>=4 && std::getenv("BAGEL_PROBE_SEPARATE_CRT")) return nullptr;\n' + marker)
-    cas = inline_cuda((CUDA / 'resident.cuh').read_text(), 'df/schedule.cuh', schedule)
-    return '#include <cstdlib>\n' + backend(cas)
-
-
 def dispatch():
     source = (ROOT / 'src/run_bagel.cc').read_text()
     marker = '  auto keys = gpu::resolve_blocks(*idata->get_child("bagel"));'
     return replace_once(source, marker, r"""
   const auto original = idata->get_child("bagel");
   auto input = make_shared<PTree>();
-  bool gpu_hf = false;
+  bool gpu_hf = false, native_hf = false;
   for (const auto& source : *original) {
     auto block = make_shared<PTree>(*source);
     const auto title = to_lower(block->get<string>("title", ""));
-    if (title == "molecule") gpu_hf = block->get<bool>("gpu.enabled", false);
+    if (title == "molecule") {
+      gpu_hf = block->get<bool>("gpu.enabled", false);
+      native_hf = to_lower(block->get<string>("gpu.precision", "fast")) == "fp64";
+    }
     if (auto replay = block->get_child_optional("probe_replay_gpu")) {
       if (title != "casscf" || gpu_hf)
         throw runtime_error("probe_replay_gpu requires a loaded CASSCF reference");
@@ -89,7 +83,8 @@ def dispatch():
       if (title != "casscf" || !gpu_hf || (mode != "cpu" && mode != "native"))
         throw runtime_error("probe_cas requires the CUDA HF fixture and cpu or native");
       if (mode == "cpu") block->put("casscf_opt.gpu.enabled", false);
-      if (mode == "native") block->put("casscf_opt.gpu.ozaki2", false);
+      if (mode == "native" && !native_hf)
+        throw runtime_error("probe_cas=native requires molecule.gpu.precision=fp64");
     }
     if (block->get<bool>("probe_white_check", false) || block->get_child_optional("probe_host_df"))
       block->put("casscf_opt.gpu.reuse_cas_df", false);
@@ -263,7 +258,7 @@ struct ShortRange {
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     units = dict(dispatch=dispatch, solver=solver, trace=lambda: solver(True),
-                 native_white=native_white, packed_active=packed_active, crt_switch=crt_switch)
+                 native_white=native_white, packed_active=packed_active)
     parser.add_argument('unit', choices=units)
     args = parser.parse_args()
     print(units[args.unit]())

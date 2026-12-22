@@ -91,8 +91,6 @@ void CASSecond::compute() {
   // Milestone 2: Geometry-lifetime packed upper-triangle whitened DF store & reusable micro scratch (freed before CASPT2/grad!)
   casopt::PackedWhitenedDF packed_df;
   casopt::CasMicroScratch micro_scratch;
-  gpu::plan::TrialPolicy precision;
-  bool adaptive_precision=false;
   bool on_device = false;
   if (casopt_cfg.enabled && casopt_cfg.df_store == "packed_whitened" && single_rank_df) {
     const int q_df = static_cast<int>(geom_->df()->naux());
@@ -140,14 +138,16 @@ void CASSecond::compute() {
   bool device_csf = false;
   if (auto gpu_opt = idata_->get_child_optional("_gpu")) {
     options = gpu::CasGpuOptions::parse(*gpu_opt);
+#ifndef BAGEL_HAS_GEMMUL8
+    if (options.ozaki2) {
+      cout << "GPU_FALLBACK stage=casscf reason=gemmul8_unavailable backend=native" << endl;
+      options.ozaki2 = false;
+    }
+#endif
     cout << "  CUDA_CAS_OPTIONS device=" << options.device << " memory_fraction=" << options.fraction
-         << " precision=" << (options.strict_fp64 ? "fp64" : "fast")
-         << " ozaki2=" << options.ozaki2 << " trial_fp32=" << options.trial_fp32
-         << " adaptive=" << options.adaptive << " davidson=" << options.adaptive_davidson
-         << " schur=" << options.adaptive_schur << endl;
+         << " precision=" << options.precision << " preconditioner=" << (options.precision=="fast" ? "adaptive" : "fp64")
+         << " ozaki2=" << options.ozaki2 << endl;
     device_csf = options.csf && idata_->get<string>("ci_basis","default") == "csf" && external_rdm_.empty();
-    adaptive_precision = options.adaptive;
-    precision.cumulative_recovery = options.cumulative_recovery;
     if ((!packed_df.ready && !on_device) || casopt_cfg.hessian != "df_projected" || nclosed_ <= 0 || nact_ <= 0)
       throw runtime_error("CUDA CASSCF requires packed_whitened DF, df_projected and closed and active orbitals");
     const double start = casopt::now_sec();
@@ -180,10 +180,9 @@ void CASSecond::compute() {
           nclosed_, nact_, options.ozaki2,
           on_device && !leased_df ? df->block(0)->data() : packed_df.L_tri.data(),
           on_device ? df->data2()->data() : nullptr, nullptr,
-          leased_df ? leased_df->take() : gpu::CasDFLease{}, options.trial_fp32,
-          {&packed_df.L_tri,spill_bytes});
+          leased_df ? leased_df->take() : gpu::CasDFLease{},
+          {&packed_df.L_tri,spill_bytes}, options.precision=="fast");
       packed_df.ready = true;
-      if (packed_df.device->streamed()) adaptive_precision=false;
     } catch (const gpu::CasDFCapacity& error) {
       if (df->block().empty()) throw;
       cout << "  GPU_FALLBACK stage=casscf backend=cpu reason=memory " << error.what() << endl;
@@ -217,11 +216,6 @@ void CASSecond::compute() {
     const auto table=csf_rdm4::load(idata_->get<string>("csf_table").c_str(),
                                     nact_,det->nelea(),det->neleb(),det->size());
     const auto op=csf_sigma::cached_operator(table);
-    if (adaptive_precision && !gpu::plan::df_trial_candidate(packed_df.device->hardware(),
-          packed_df.n,packed_df.q,nclosed_+nact_,nact_,table->ncsf(),nstate_)) {
-      adaptive_precision=false;
-      cout << "  CUDA_CAS_PRECISION reason=ci_dominated allow_df_fp32=0" << endl;
-    }
     const auto view=[](const csf_rdm4::CSR& csr) {
       return gpu::CiCsr{csr.offsets.data(),csr.columns.data(),csr.values.data(),csr.values.size()};
     };
@@ -230,9 +224,7 @@ void CASSecond::compute() {
           options.fraction,op->offsets32(),op->columns(),op->values(),
           view(table->excitations()),view(table->transform()),view(table->expansion()),
           {packed_df.device->hardware(),packed_df.n,packed_df.q,nclosed_+nact_,
-           options.ci_spectrum,options.adaptive_davidson,options.adaptive_schur,
-           options.schur_block && !idata_->get_child_optional("casscf_opt.ci_krylov_recycle"),
-           options.strict_fp64});
+           options.ci_spectrum,options.precision!="fast"});
     if (!ci_backend) cout << "  CUDA_CI unavailable for this build, shape or memory budget; using host CI" << endl;
     casopt_prof.setup_total += casopt::now_sec() - start;
   }
@@ -348,6 +340,10 @@ void CASSecond::compute() {
       }
     }
   }
+#ifdef BAGEL_CUDA
+  if (packed_df.device && options.ozaki2 && max_iter_ > 0)
+    packed_df.device->begin_iterations();
+#endif
   muffle_->mute();
   {
   FCI_base::ScopedSuppressCIPrint ci_print_guard(fci_.get(), !print_ci_all_iters);
@@ -356,6 +352,11 @@ void CASSecond::compute() {
     const double t_macro_wall0 = casopt::now_sec();
     const bool do_prof = casopt_cfg.enabled && casopt_cfg.profile;
     if (do_prof) ++casopt_prof.n_macro;
+#ifdef BAGEL_CUDA
+    // Switch before rebuilding any pair data for the next accepted point.
+    if (packed_df.device && iter && prev_grad_valid && prev_grad_rms<=20.*thresh_)
+      packed_df.device->begin_correction();
+#endif
     const casopt::MacroTimer macro_timer{do_prof ? &casopt_prof : nullptr, t_macro_wall0};
 
     Matrix u_nat(nact_, nact_);
@@ -579,7 +580,14 @@ void CASSecond::compute() {
     if (gradient < thresh_) {
       const bool ci_exact_ok = !external_rdm_.empty() ||
           (fci_exact_this_iter && (!fci_->has_fci_max_rms() || fci_->last_fci_max_rms() <= base_fci_thresh));
-      if (!ci_exact_ok) {
+      bool rebuild = !ci_exact_ok;
+#ifdef BAGEL_CUDA
+      // A single large drop can cross the threshold without a previous
+      // endgame step. Recompute the same orbitals before accepting them.
+      if (external_rdm_.empty() && packed_df.device && packed_df.device->begin_correction())
+        rebuild = true;
+#endif
+      if (rebuild) {
         // Inline exact-final verification: re-solve FCI at strict base_fci_thresh on current coeff_
         // and re-check the true orbital gradient before accepting convergence.
         if (do_prof && mpi__->rank() == 0) {
@@ -635,15 +643,6 @@ void CASSecond::compute() {
     const bool use_fast_hess = use_macro_cache && casopt_cfg.hessian == "df_projected";
     const bool want_s_qpp = !packed_df.device && use_macro_cache && (casopt_cfg.hessian != "native" || casopt_cfg.optimizer_model != "orbital_ah");
 
-    if (adaptive_precision && packed_df.device) {
-      // SO-SCI reuses the (ii|vv) projection in its Hessian. Do not
-      // approximate this or the quasi-Newton initialization.
-      const auto guard=(want_sosci_lbfgs || bfgs_active || !use_fast_hess)
-          ? gpu::plan::TrialGuard::unsupported
-          : precision.select(gradient,thresh_,energy_,tr_shrunk_recently);
-      packed_df.device->trial_precision(iter,guard);
-    }
-
     vector<double> diag_iivv;
     if (casopt_cfg.enabled && casopt_cfg.denominator == "fock_diagonal") {
       const double td0 = do_prof ? casopt::now_sec() : 0.0;
@@ -655,8 +654,7 @@ void CASSecond::compute() {
       casopt::DenomPairs pairs{macro_cache.L_AA, macro_cache.L_AA_G, macro_cache.L_CC,
                                macro_cache.L_CA, macro_cache.L_AC};
       macro_cache.resident_ca = packed_df.device && use_fast_hess && !pairs.copy_cc;
-      auto build_diagonal = [&]() {
-        return casopt::compute_denom_exact_batched(
+      denom = casopt::compute_denom_exact_batched(
           geom_, coeff_, nclosed_, nact_, nvirt_, half_1j, half_a_1j, cfock, afock,
           fci_->rdm1_av(), fci_->rdm2_av(), casopt_cfg, do_prof ? &casopt_prof : nullptr,
           want_s_qpp ? &macro_cache.S_Qpp : nullptr,
@@ -664,14 +662,6 @@ void CASSecond::compute() {
           packed_df.ready ? packed_df.L_tri.data() : nullptr,
           want_sosci_lbfgs ? &diag_iivv : nullptr, packed_df.device.get(),
           packed_df.device && use_fast_hess ? &pairs : nullptr);
-      };
-      denom=build_diagonal();
-      // The compact occupied halves are still valid until pairs().
-      if (adaptive_precision && packed_df.device && packed_df.device->mixed_diagonal() &&
-          gpu::plan::fragile_diagonal(denom->data(),denom->size())) {
-        packed_df.device->trial_precision(iter,gpu::plan::TrialGuard::denominator);
-        denom=build_diagonal();
-      }
     } else {
       half = nclosed_ ? half_1j->apply_J() : nullptr;
       halfa = fci_->jop()->mo2e_1ext()->apply_JJ();
@@ -1444,6 +1434,9 @@ void CASSecond::compute() {
   if (auto* transfer=casopt::PT2Handoff::current()) {
     if (!converged) throw runtime_error("DF handoff requires a converged CASSCF");
     if (packed_df.device && packed_df.device->streamed()) packed_df.device.reset();
+#ifdef BAGEL_CUDA
+    if (packed_df.device && options.ozaki2) packed_df.device->begin_pt2();
+#endif
     if (packed_df.ready) transfer->packed=std::move(packed_df);
   }
   packed_df.release();

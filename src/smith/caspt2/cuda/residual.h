@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <src/smith/caspt2/cuda/subspace.h>
+#include <src/util/cuda/ozaki.h>
 
 namespace bagel { namespace gpu { namespace a1 {
 
@@ -34,6 +35,10 @@ public:
   double start(const double* grad, double min_norm);
   void read_gradient(double* grad);
   void finish(double* aibj);
+  // Only the iterative action can use this optional workspace. Allocate
+  // after the Schur extension so setup and the Krylov basis take priority.
+  void begin_iterations(int moduli);
+  ozaki::Stats product_stats() const;
   void apply(double inv_norm);
   void read_incoming(double* c, double* sigma);
   // Seconds, after the small projection has synchronized the stream.

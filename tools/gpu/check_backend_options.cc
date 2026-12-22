@@ -33,10 +33,11 @@ int main() {
   using smith_opt::parse_config;
   require(!parse_config(input("{}")).enabled);
   require(!parse_config(input(R"({"smith_opt":{"enabled":false,"gpu_df":true}})")).gpu_df);
-  auto options=parse_config(input(R"({"_gpu":{"device":1},"smith":{"smith_opt":{
+  auto options=parse_config(input(R"({"casscf_opt":{"gpu":{"device":1}},"smith":{"smith_opt":{
       "device":2,"gpu_rdm":true,"gpu_subspace":true,"gpu_residual":true,
-      "reuse_df":true,"ozaki":"auto","ozaki_moduli":20}}})"));
+      "reuse_df":true}}})"));
   require(options.gpu_device==2 && options.gpu_rdm && options.gpu_subspace);
+  require(options.iteration_moduli==14);
   require(options.gpu_residual && options.gpu_df && options.ozaki==1 && options.ozaki_moduli==20);
   {
     Caspt2Device selected(options.gpu_device,options.gpu_residual,options.gpu_df,
@@ -49,13 +50,15 @@ int main() {
     require(Caspt2Device::moduli()==20);
   }
   require(!Caspt2Device::residual() && !Caspt2Device::df() && Caspt2Device::moduli()==18);
+  auto accurate=parse_config(input(R"({"smith_opt":{
+      "precision":"accurate","gpu_df":true,"gpu_subspace":true,"gpu_residual":true}})"));
+  require(accurate.gpu_df && accurate.ozaki==1 && accurate.ozaki_moduli==20 && accurate.iteration_moduli==18);
   auto strict=parse_config(input(R"({"casscf_opt":{"gpu":{"device":3}},"smith_opt":{
-      "precision":"fp64","gpu_df":true,"ozaki":"check"}})"));
-  require(strict.gpu_device==3 && strict.gpu_df && !strict.ozaki);
+      "precision":"fp64","gpu_df":true,"gpu_subspace":true,"gpu_residual":true}})"));
+  require(strict.gpu_device==3 && strict.gpu_df && !strict.ozaki && !strict.ozaki_moduli && !strict.iteration_moduli);
   for (const char* bad : {R"({"smith_opt":{"gpu_residual":true}})",
-                          R"({"smith_opt":{"ozaki":"auto"}})",
-                          R"({"smith_opt":{"ozaki_moduli":11}})",
-                          R"({"smith_opt":{"ozaki_moduli":21}})",
+                          R"({"smith_opt":{"precision":"fast","iteration_moduli":14}})",
+                          R"({"smith_opt":{"precision":"fp64","ozaki":"off"}})",
                           R"({"smith_opt":{"gpu_device_mib":"many"}})",
                           R"({"smith_opt":{"device":-1}})",
                           R"({"smith_opt":{"precision":"half"}})"})

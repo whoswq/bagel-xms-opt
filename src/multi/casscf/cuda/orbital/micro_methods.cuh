@@ -9,7 +9,7 @@ public:
     const size_t nr=size_t(c)*a+size_t(v)*o;
     if (nr>2147483647 || traffic.live>allocation_limit ||
         !ah.prepare(int(nr),count,allocation_limit-traffic.live,gradient,denominator)) return false;
-    return ah.next(blas.h,.001,1.);
+    return ah.next(blas.h,.001,1.,mods==14);
   }
   void micro_product(int v,const double* coeff,const double* fc,const double* fa,const double* qxr) override {
     const size_t off=size_t(ah.n)*ah.size;
@@ -19,7 +19,7 @@ public:
     return ah.solve(blas.h,lambda,epsilon,stepsize);
   }
   bool next_micro(double shift,double scale) override {
-    return ah.next(blas.h,shift,scale);
+    return ah.next(blas.h,shift,scale,mods==14);
   }
   void end_micro(double* step) override {
     check(cudaMemcpy(step,ah.step,ah.n*sizeof(double),cudaMemcpyDeviceToHost));

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Small algebra check, no SCF / orbital solver. Use odd sizes and padded X.
 #include <src/multi/casscf/cuda/casscf.h>
-#include <src/multi/casscf/cuda/plan.h>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -192,27 +191,18 @@ void test(bool ozaki) {
   if (!df->active_grams(nullptr,occ.data(),virt.data(),v,staged_ac.data(),staged_mc.data(),staged_g.data()))
     throw std::runtime_error("unexpected staged Gram fallback");
   check("compact_ac",staged_ac,ac);
-  // Retry the same diagonal before consuming the compact halves. A
-  // planner may skip single precision on this small shape. The CC, CA
-  // and AC blocks reused by the Hessian must always match the reference.
-  using Guard=bagel::gpu::plan::TrialGuard;
-  for (Guard guard : {Guard::none,Guard::denominator}) {
-    df->trial_precision(0,guard);
-    std::fill(diag.begin(),diag.end(),.01);
-    df->diagonal(nullptr,virt.data(),v,diag.data(),occ.data(),dcc.data(),ca2.data(),true);
-    if (!df->active_grams(nullptr,occ.data(),virt.data(),v,staged_ac.data(),staged_mc.data(),staged_g.data()) ||
-        !df->project_sources(w.data(),virt.data(),v,occ.data(),vd.data(),cd.data()))
-      throw std::runtime_error("unexpected adaptive projection fallback");
-    check("adaptive_cc",dcc,dc_ref);
-    check("adaptive_ca",ca2,ca);
-    check("adaptive_ac",staged_ac,ac);
-    if (guard==Guard::denominator) {
-      if (df->mixed_diagonal()) throw std::runtime_error("retry used single precision");
-      check("retry_diagonal",diag,dr);
-      check("retry_virtual",vd,vr);
-      check("retry_closed",cd,cr);
-    }
-  }
+  // Reusing the compact halves must preserve the independent CC, CA and AC projections.
+  std::fill(diag.begin(),diag.end(),.01);
+  df->diagonal(nullptr,virt.data(),v,diag.data(),occ.data(),dcc.data(),ca2.data(),true);
+  if (!df->active_grams(nullptr,occ.data(),virt.data(),v,staged_ac.data(),staged_mc.data(),staged_g.data()) ||
+      !df->project_sources(w.data(),virt.data(),v,occ.data(),vd.data(),cd.data()))
+    throw std::runtime_error("unexpected repeated projection fallback");
+  check("repeat_cc",dcc,dc_ref);
+  check("repeat_ca",ca2,ca);
+  check("repeat_ac",staged_ac,ac);
+  check("repeat_diagonal",diag,dr);
+  check("repeat_virtual",vd,vr);
+  check("repeat_closed",cd,cr);
   df->pairs(nullptr,nullptr,nullptr,ca.data(),ac.data(),nullptr,nullptr,nullptr,true);
   df->copy_closed(kept.data());
   check("paired_closed",kept,lc);
@@ -292,15 +282,12 @@ void test(bool ozaki) {
       if (!df->build_fock(occ.data(),c,-.6,1.7,fk.data(),true) ||
           !df->stage_active(la.data(),identity.data(),occ.data()+n*c,aa_stage.data()))
         throw std::runtime_error("unexpected compact pair fallback");
-      for (Guard guard : {Guard::none,Guard::denominator}) {
-        df->trial_precision(0,guard);
-        std::fill(diag.begin(),diag.end(),.01);
-        df->diagonal(nullptr,virt.data(),v,diag.data(),orbital.data(),dcc.data(),nullptr,true);
-        if (!fallback && !df->active_grams(nullptr,occ.data(),virt.data(),v,nullptr,staged_mc.data(),staged_g.data()))
-          throw std::runtime_error("unexpected resident AC fallback");
-        if (!df->project_sources(w.data(),virt.data(),v,occ.data(),vd.data(),cd.data()))
-          throw std::runtime_error("unexpected compact source fallback");
-      }
+      std::fill(diag.begin(),diag.end(),.01);
+      df->diagonal(nullptr,virt.data(),v,diag.data(),orbital.data(),dcc.data(),nullptr,true);
+      if (!fallback && !df->active_grams(nullptr,occ.data(),virt.data(),v,nullptr,staged_mc.data(),staged_g.data()))
+        throw std::runtime_error("unexpected resident AC fallback");
+      if (!df->project_sources(w.data(),virt.data(),v,occ.data(),vd.data(),cd.data()))
+        throw std::runtime_error("unexpected compact source fallback");
       if (fallback) {
         df->copy_ca(coupled.data());
         check("coupling_ca",coupled,mixed);

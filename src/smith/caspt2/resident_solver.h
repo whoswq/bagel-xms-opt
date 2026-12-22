@@ -120,6 +120,9 @@ class ResidentSolver {
     size_t bytes=0, basis_bytes=0, rows=0;
     int width=0;
     Audit op, sub, boundary;
+    gpu::ozaki::Stats products, corrected;
+    bool correction=false;
+    int fp32_steps=0;
     bool on_device=false;
     std::string reason="none";
     try {
@@ -170,6 +173,7 @@ class ResidentSolver {
         if (boundary.failed) throw std::runtime_error("rhs_verification");
         host_rhs=std::move(actual);
       }
+      graph.begin_iterations(cfg.iteration_moduli);
       const auto& rhs=host_rhs ? *host_rhs : source;
       Matrix mat(cap,cap), overlap(cap,cap), prod(cap,1);
       ProjectedSystem system{mat,overlap,prod};
@@ -190,6 +194,10 @@ class ResidentSolver {
           --n;
         }
         graph.apply(1./norm);
+        if (cfg.iteration_moduli) {
+          (correction ? corrected : products)=graph.product_stats();
+          bytes=graph.bytes();
+        }
         if (audit) {
           auto x=rhs.clone(), y=rhs.clone(), ref=rhs.clone();
           graph.read_incoming(buf.get(),nullptr);
@@ -227,7 +235,9 @@ class ResidentSolver {
         const double t2=now();
         auto weights=system.weights(n);
         const double t3=now();
-        const auto norms=space.combine(weights->data(),a.shift2_);
+        const bool fast=cfg.iteration_moduli==14 && !correction && !audit;
+        const auto norms=space.combine(weights->data(),a.shift2_,fast);
+        if (fast) ++fp32_steps;
         if (audit) {
           auto result=ops.combine_ortho_step(cs,ss,rhs,*weights,&dv,nullptr,state,a.shift2_,nullptr,rhs.clone());
           sub.compare(&result.res_norm,&norms[0],1);
@@ -254,8 +264,40 @@ class ResidentSolver {
         small+=t3-t2+t5-t4;
         combine+=t4-t3;
         norm=norms[1];
-        const double err=rhs_scale*norms[0]/divisor;
-        iterations.push_back({err,t5-t1});
+        double err=rhs_scale*norms[0]/divisor;
+        if (cfg.iteration_moduli==14 && !correction && err<=32.*threshold) {
+          correction=true;
+          graph.begin_iterations(gpu::ozaki::Policy::correction);
+          // Do not accept a combination of low-modulus actions as the
+          // final residual. Restart at the solution, using its true image.
+          if (products.ozaki_calls) {
+            space.restart_solution();
+            graph.apply(1.);
+            corrected=graph.product_stats();
+            n=1;
+            const auto fresh=space.project(n);
+            overlap(0,0)=fresh[0];
+            mat(0,0)=fresh[1];
+            prod(0,0)=-fresh[2];
+            const double unit=1.;
+            const auto actual=space.combine(&unit,a.shift2_);
+            norm=actual[1];
+            err=rhs_scale*actual[0]/divisor;
+            if (audit) {
+              auto x=rhs.clone(), y=rhs.clone(), check=rhs.clone();
+              space.read(0,rows,buf.get(),nullptr,nullptr);
+              layout.unpack(buf.get(),*x);
+              space.read(0,rows,nullptr,buf.get(),nullptr);
+              layout.unpack(buf.get(),*y);
+              a.apply(*x,*check,true,1.);
+              op.compare(*check,*y);
+              cs.assign(1,x);
+              ss.assign(1,y);
+              if (op.failed) throw std::runtime_error("correction_verification");
+            }
+          }
+        }
+        iterations.push_back({err,now()-t1});
         if (err<threshold) {
           auto x=rhs.clone(), y=rhs.clone();
           // finish() adds the Schur right hand side in place. Lambda recycling
@@ -307,6 +349,14 @@ class ResidentSolver {
            << " bytes=" << bytes << " reason=" << reason << " rows=" << rows << " panel=" << width;
     if (lambda_target>=0) report << " phase=lambda target=" << lambda_target;
     op.report(report);
+    if (cfg.iteration_moduli)
+      report << "CASPT2_GPU_ITERATION state=" << state << " requested=" << int(cfg.iteration_moduli)
+             << " moduli=" << (products.ozaki_calls ? int(cfg.iteration_moduli) : 0)
+             << " int8_calls=" << products.ozaki_calls << " fp64_calls=" << products.fp64_calls
+             << " fp32_steps=" << fp32_steps << " correction_moduli=" << (correction ? 18 : 0)
+             << " correction_int8=" << corrected.ozaki_calls << " correction_fp64=" << corrected.fp64_calls
+             << " probes=" << products.ozaki_probes << " rejected=" << products.ozaki_rejected
+             << " error=" << products.ozaki_error << " ratio=" << products.ozaki_ratio << '\n';
     if (on_device) {
       report << "CASPT2_GPU_SCHUR state=" << state;
       boundary.report(report);

@@ -11,14 +11,17 @@ from statistics import median
 from bench import (TOL, STAGES, compare, launch, link_table, parse_result, preparation, read_log,
                    require, save)
 from tools.gpu.bench.accuracy import measure
+from tools.gpu.bench.prepare import PRECISIONS
+from tools.gpu.bench.report import precision_errors
+from tools.gpu.bench.timings import observe
 
 
-def inputs(name, mode):
+def inputs(name, mode, precision='fast'):
+    require(mode in ('base', 'reuse') and precision in PRECISIONS, 'invalid mode or precision')
     job, cas = preparation(name, True)
     job['bagel'].pop()
-    options = dict(profile=True, backend='cuda', gpu_gram=True)
-    if mode != 'base':
-        options.update(reuse_df=True, ozaki=mode)
+    job['bagel'][0]['gpu']['precision'] = precision
+    options = dict(profile=True, backend='cuda', gpu_gram=True, reuse_df=mode == 'reuse')
     job['bagel'].append(dict(title='nevpt2', istate=0, ci_basis='csf', csf_table=cas['csf_table'],
                              nevpt2_opt=options))
     return job
@@ -55,12 +58,14 @@ def check_routes(row, mode):
                 'invalid matrix multiply counters')
 
 
-def read(folder, name, mode, index):
+def read(folder, name, mode, index, precision):
     stem = 'run' + str(index)
-    spec = inputs(name, mode)
+    spec = inputs(name, mode, precision)
     require(json.loads((folder / (stem + '.json')).read_text()) == spec, 'unexpected benchmark input')
     meta = json.loads((folder / (stem + '.meta.json')).read_text())
     log, wall = read_log(folder, stem)
+    errors = list(precision_errors(observe(log, ('energy',))['coverage'], precision, 'sc-nevpt2'))
+    require(not errors, ', '.join(errors))
     require(wall and 'SCF iteration converged.' in log and 'Second-order optimization converged.' in log
             and 'NEVPT2_GRAM_FALLBACK' not in log and 'CUDA DF-RHF' in log, 'solver did not converge on GPU')
     _, hf, _, cas, _ = spec['bagel']
@@ -99,7 +104,7 @@ def read(folder, name, mode, index):
     if mode != 'base':
         row['handoff'] = fields(log, 'NEVPT2_HANDOFF')
         row['external_gemm'] = fields(log, 'NEVPT2_GEMM')
-        check_routes(row, mode)
+        check_routes(row, 'off' if precision == 'fp64' else 'auto')
     return row
 
 
@@ -130,7 +135,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--work', type=Path, required=True)
     ap.add_argument('--cases', nargs='+', required=True)
-    ap.add_argument('--mode', choices=['base', 'off', 'auto', 'prefer'], required=True)
+    ap.add_argument('--mode', choices=['base', 'reuse'], required=True,
+                    help='disable or enable the CASSCF DF handoff')
+    ap.add_argument('--precision', choices=PRECISIONS, default='fast')
     ap.add_argument('--repeat', type=int, default=1)
     ap.add_argument('--start', type=int, default=0, help='index of the first additional run')
     ap.add_argument('--tables', type=Path)
@@ -140,26 +147,28 @@ def main():
     args = ap.parse_args()
     require(args.repeat > 0 and len(set(args.cases)) == len(args.cases), 'invalid repeats or case list')
     require(args.start >= 0 and (not args.start or args.run), '--start applies only to runs')
+    work = args.work / args.precision
     cases = {}
     for name in args.cases:
-        folder = args.work / args.mode / name
+        folder = work / args.mode / name
         if args.run:
             require(args.tables is not None, '--tables required for runs')
-            job = inputs(name, args.mode)
+            job = inputs(name, args.mode, args.precision)
             folder.mkdir(exist_ok=True, parents=True)
             link_table(folder, args.tables, job['bagel'][-1]['csf_table'])
             for i in range(args.start, args.start + args.repeat):
                 launch(args.run.resolve(), folder, 'run'+str(i), job)
-                row = read(folder, name, args.mode, i)
+                row = read(folder, name, args.mode, i, args.precision)
                 print(name, i, row['wall'], row['seconds'], flush=True)
         else:
             require(args.mode != 'base', 'choose a candidate to audit')
             def samples(tag):
-                return [read(args.work/tag/name, name, tag, i) for i in range(args.repeat)]
+                return [read(work/tag/name, name, tag, i, args.precision) for i in range(args.repeat)]
             cases[name] = compare_runs(samples('base'), samples(args.mode))
     if args.audit:
         failed = sum(bool(case['errors']) for case in cases.values())
-        save(args.audit, dict(mode=args.mode, cases=cases, failed_cases=failed, tolerance_Eh=TOL))
+        save(args.audit, dict(mode=args.mode, precision=args.precision, cases=cases,
+                              failed_cases=failed, tolerance_Eh=TOL))
         return int(bool(failed))
     return 0
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/smith/caspt2/cuda/device.h>
 #include <src/smith/caspt2/cuda/k2ext.h>
-#include <src/pt2/nevpt2/cuda/ozaki.cuh>
+#include <src/util/cuda/ozaki.cuh>
 #include <src/util/cuda/runtime.cuh>
 #include <src/util/cuda/resources.h>
 #include <climits>
@@ -24,7 +24,7 @@ struct Trial {
 };
 
 #ifdef BAGEL_GEMMUL8
-namespace probe = nevpt2_ozaki::detail;
+namespace probe = ozaki::detail;
 
 // SYRK only defines the lower triangle. Complete its symmetric matrix
 // before the full Frobenius comparison, including both copies of each pair.
@@ -36,24 +36,13 @@ __global__ void complete(int p, double* a, double* b) {
   }
 }
 
-bool valid(Trial& t, size_t count, const double* ref, const double* candidate, double* work) {
-  probe::compare<<<probe::blocks,probe::threads,0,cudaStreamPerThread>>>(count,ref,candidate,work);
-  check(cudaGetLastError());
-  double sums[3*probe::blocks];
-  check(cudaMemcpy(sums,work,sizeof(sums),cudaMemcpyDeviceToHost));
-  device_traffic().d2h+=sizeof(sums);
-  double aa=0.,bb=0.,dd=0.;
-  for (unsigned i=0; i<probe::blocks; ++i) {
-    aa+=sums[3*i];
-    bb+=sums[3*i+1];
-    dd+=sums[3*i+2];
-  }
+bool valid(Trial& t, cudaStream_t stream, size_t count, const double* ref, const double* candidate, void* work) {
+  const auto diff=probe::validate(stream,work,count,ref,candidate);
   t.checked=1;
-  const double scale=std::sqrt(std::max(aa,bb));
-  t.error=std::sqrt(dd);
-  t.relative=scale ? t.error/scale : 0.;
-  t.failed=!std::isfinite(aa+bb+dd) || t.error>1.e-12*std::max(1.,scale);
-  t.absolute=!t.failed && t.error>1.e-12*scale;
+  t.error=diff.error;
+  t.relative=diff.scale ? t.error/diff.scale : 0.;
+  t.failed=!diff.finite || t.error>1.e-12*std::max(1.,diff.scale);
+  t.absolute=!t.failed && t.error>1.e-12*diff.scale;
   return !t.failed;
 }
 
@@ -93,32 +82,27 @@ const char* try_ozaki(cublasHandle_t h,int q,int p,const double* b,double* gram,
   Buffer<unsigned char> work(need);
   t.scratch=need;
   double* tmp=reinterpret_cast<double*>(work.p+work_bytes);
-  int* flag=reinterpret_cast<int*>(work.p);
-  check(cudaMemsetAsync(flag,0,sizeof(int),cudaStreamPerThread));
-  probe::screen<<<probe::blocks,probe::threads,0,cudaStreamPerThread>>>(size_t(p)*q,b,flag);
-  check(cudaGetLastError());
-  int bad;
-  check(cudaMemcpy(&bad,flag,sizeof(int),cudaMemcpyDeviceToHost));
-  device_traffic().d2h+=sizeof(int);
-  if (bad) return "range";
+  cudaStream_t stream;
+  check(cublasGetStream(h,&stream));
+  if (!probe::safe(stream,work.p,b,size_t(p)*q)) return "range";
 
   probe::Event start,mid,stop;
-  start.record();
+  start.record(stream);
   if (!audit) {
     product(w,0,tmp,w,work.p);
     check(cudaGetLastError());
-    mid.record();
+    mid.record(stream);
     // The rest of gram is still empty, so use it as contiguous reference.
     check(cublasDgemm(h,CUBLAS_OP_T,CUBLAS_OP_N,w,w,q,&one,b+size_t(w)*q,q,b,q,&zero,gram,w));
-    stop.record();
-    const bool pass=valid(t,count,gram,tmp,reinterpret_cast<double*>(work.p));
+    stop.record(stream);
+    const bool pass=valid(t,stream,count,gram,tmp,work.p);
     t.ozaki_ms=mid.since(start);
     t.native_ms=stop.since(mid);
     if (!pass) return "verification";
     // Leave headroom for the panel copies and the smaller diagonal SYRKs.
     if (!(t.ozaki_ms>0. && 1.15*t.ozaki_ms<t.native_ms)) return "timing";
     check(cudaMemcpy2DAsync(gram+w,p*sizeof(double),tmp,w*sizeof(double),w*sizeof(double),w,
-                            cudaMemcpyDeviceToDevice,cudaStreamPerThread));
+                            cudaMemcpyDeviceToDevice,stream));
     ++t.calls;
   }
   if (!tiled) {
@@ -146,12 +130,12 @@ const char* try_ozaki(cublasHandle_t h,int q,int p,const double* b,double* gram,
   }
   check(cudaGetLastError());
   if (audit) {
-    mid.record();
+    mid.record(stream);
     syrk(h,q,p,b,tmp,p);
-    stop.record();
-    complete<<<dim3((p+31)/32,(p+7)/8),dim3(32,8),0,cudaStreamPerThread>>>(p,tmp,gram);
+    stop.record(stream);
+    complete<<<dim3((p+31)/32,(p+7)/8),dim3(32,8),0,stream>>>(p,tmp,gram);
     check(cudaGetLastError());
-    const bool pass=valid(t,count,tmp,gram,reinterpret_cast<double*>(work.p));
+    const bool pass=valid(t,stream,count,tmp,gram,work.p);
     t.ozaki_ms=mid.since(start);
     t.native_ms=stop.since(mid);
     if (!pass) return "verification";

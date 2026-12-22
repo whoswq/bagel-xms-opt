@@ -29,7 +29,7 @@ bool resident_scf_available();
 
 // Reserve SCF storage before the DF planner allocates resident planes.
 std::unique_ptr<ResidentSCF> make_resident_scf(DFBackend&, int nao, int nmo, int nocc, int history,
-                                               bool adaptive, bool allow_ozaki);
+                                               int setup_moduli, int iteration_moduli);
 
 }  // namespace gpu
 }  // namespace bagel

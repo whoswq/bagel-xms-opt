@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <bagel_config.h>
+#include <src/util/cuda/ozaki.h>
 #include <src/util/input/input.h>
 #include <iostream>
 #include <memory>
@@ -42,60 +43,37 @@ inline void set_default(PTree& node, const std::string& key, const T& value) {
 
 inline std::string precision(const PTree& node, const std::string& fallback = "fast") {
   const auto mode = to_lower(read(node, "precision", fallback));
-  if (mode != "fast" && mode != "fp64")
-    throw std::invalid_argument("GPU precision must be fast or fp64");
+  ozaki::reject_overrides(node);
+  (void)ozaki::Policy{mode};
   return mode;
 }
 
-inline void set_precision(PTree& opt) {
-  auto mode = precision(opt);
+inline void set_precision(PTree& opt, const Node& parent = nullptr) {
+  const auto mode = precision(opt);
+  if (parent && mode != precision(*parent))
+    throw std::invalid_argument("A GPU job must use one precision profile for all stages");
   opt.put("precision", mode);
-  if (mode == "fp64") {
-    for (const char* name : {"ozaki2", "adaptive_precision", "adaptive_scf", "adaptive_casscf",
-                             "adaptive_davidson", "adaptive_schur", "trial_fp32"})
-      opt.put(name, false);
-    const auto inverse = to_lower(opt.get<std::string>("metric_inverse", "cpu"));
-    if (inverse == "ozaki2" || inverse == "ozaki2_gemm" || read(opt, "pipeline", false))
-      opt.put("metric_inverse", "fp64");
-  }
 }
 
 inline void rhf(PTree& block, PTree& opt) {
-  const bool strict = precision(opt) == "fp64";
+  set_precision(opt);
   const bool eligible = read(opt, "integrals", true) && !read(opt, "verify", false) &&
       block.get<std::string>("molden_file", "").empty();
   const auto storage = to_lower(opt.get<std::string>("df_storage", "auto"));
 #if defined(BAGEL_HAS_GEMMUL8) && defined(BAGEL_HAS_CUSOLVER)
-  // The packed pipeline currently needs the GEMMul8 layouts even when
-  // its arithmetic is entirely native. Keep explicit legacy modes.
   if (eligible && (storage=="auto" || storage=="stream" || storage=="packed") &&
-      !opt.get_child_optional("pipeline") && !opt.get_child_optional("metric_inverse") &&
-      !opt.get_child_optional("ozaki2") && !opt.get_child_optional("resident_scf")) {
+      !opt.get_child_optional("pipeline") && !opt.get_child_optional("resident_scf")) {
     opt.put("pipeline", true);
     opt.put("resident_scf", true);
-    opt.put("ozaki2", !strict);
-    if (!strict) {
-      set_default(opt, "reference_metric", true);
-      set_default(opt, "ozaki2_metric_moduli", 20);
-      set_default(opt, "ozaki2_exchange_moduli", 20);
-    }
   }
 #else
   (void)eligible;
   (void)storage;
-  if (strict && read(opt, "pipeline", false)) {
+  if (read(opt, "pipeline", false)) {
     opt.put("pipeline", false);
     opt.put("resident_scf", false);
     std::cout << "GPU_FALLBACK stage=rhf reason=pipeline_unavailable backend=native" << std::endl;
   }
-#endif
-  if (strict && read(opt, "pipeline", false)) {
-    if (read(opt, "resident_scf", true)) opt.put("resident_scf", true);
-    else opt.put("pipeline", false);
-  }
-  set_precision(opt);
-#ifndef BAGEL_HAS_CUSOLVER
-  if (strict) opt.put("metric_inverse", "cpu");
 #endif
   replace(block, "gpu", std::make_shared<PTree>(opt));
 }
@@ -110,7 +88,7 @@ inline int reference(PTree& method, Node global, bool derivative) {
     if (!read(*cas, "enabled", false)) opts->put("enabled", false);
   }
   if (derivative && global) set_default(*opts, "response", true);
-  set_precision(*opts);
+  set_precision(*opts, global);
   replace(*cas, "gpu", opts);
   replace(method, "casscf_opt", cas);
   return read(*opts, "enabled", false) ? read(*opts, "device", 0) : -1;
@@ -122,9 +100,16 @@ inline void pt2(PTree& method, Node global, int producer, bool nested) {
   auto inner = smith ? smith->get_child_optional("smith_opt") : nullptr;
   if (!global && !outer && !inner) return;
   auto opt = merge(outer, inner);
+  if (global) set_default(*opt, "precision", precision(*global));
+  set_precision(*opt, global);
+  const auto resolved = opt->get<std::string>("precision");
+  // A nested selector must not silently mask a conflicting outer request.
+  for (const auto& candidate : {outer, inner}) {
+    if (candidate && precision(*candidate, resolved) != resolved)
+      throw std::invalid_argument("Conflicting smith_opt precision profiles");
+  }
   if (global && read(*opt, "enabled", true)) {
     set_default(*opt, "device", read(*global, "device", 0));
-    set_default(*opt, "precision", precision(*global));
     set_default(*opt, "auto_codegen", 2);
     set_default(*opt, "gpu_subspace", true);
     set_default(*opt, "gpu_residual", read(*opt, "gpu_subspace", false));
@@ -132,7 +117,6 @@ inline void pt2(PTree& method, Node global, int producer, bool nested) {
     set_default(*opt, "gpu_df", true);
     set_default(*opt, "reuse_df", producer >= 0 && read(*opt, "gpu_df", false) &&
                 !read(*opt, "gpu_device_mib", 0));
-    if (precision(*opt) == "fp64") opt->put("ozaki", "off");
   }
   if (producer >= 0 && read(*opt, "device", 0) != producer) opt->put("reuse_df", false);
   replace(method, "smith_opt", opt);
@@ -152,15 +136,12 @@ inline void nevpt2(PTree& method, Node global, int producer, bool native_referen
     const bool cuda = to_lower(opt->get<std::string>("backend")) == "cuda";
     set_default(*opt, "gpu_gram", cuda);
     set_default(*opt, "reuse_df", cuda && producer >= 0 && !read(*opt, "device_mib", 0));
-#ifdef BAGEL_HAS_GEMMUL8
-    if (cuda) set_default(*opt, "ozaki", std::string("auto"));
-#endif
   }
+  set_precision(*opt, global);
   // This handoff reuses the producer's transformation routines as well
   // as its tensor. Those routines must honor a consumer-only FP64 request.
   if (producer != read(*opt, "device", 0) || (precision(*opt) == "fp64" && !native_reference))
     opt->put("reuse_df", false);
-  if (precision(*opt) == "fp64") opt->put("ozaki", "off");
   replace(method, "nevpt2_opt", opt);
 }
 } // namespace dispatch

@@ -53,9 +53,13 @@ void GradBatch::compute() {
   // CAUTION!
   // integrals in the 0(1(2(3(x2(x3(x0(x1))))))) order
 
-  // loop over gradient...
+  static const SortList sph(true), cart(false);
+  const SortList& sort1 = spherical1_ ? sph : cart;
+  const SortList& sort2 = spherical2_ ? sph : cart;
+  // The final real center is recovered by translation invariance below.
+  const int components = basisinfo_[3]->dummy() ? 6 : 9;
   double* cdata = data_;
-  for (int i = 0; i != 9; ++i, cdata += size_block_) {
+  for (int i = 0; i != components; ++i, cdata += size_block_) {
     const int iatom = i/3;
     if (basisinfo_[iatom]->dummy()) continue;
 
@@ -137,9 +141,6 @@ void GradBatch::compute() {
       swapped = swapped != true;
     }
 
-    if (spherical1_) {
-    }
-
     target_now = swapped ? bkup_ : cdata;
     source_now = swapped ? cdata : bkup_;
 
@@ -148,7 +149,6 @@ void GradBatch::compute() {
     if (basisinfo_[2]->angular_number() != 0) {
       const int nloop = a * b * cont0size_ * cont1size_;
       const unsigned int index = basisinfo_[3]->angular_number() * ANG_HRR_END + basisinfo_[2]->angular_number();
-      const SortList sort2(spherical2_);
       sort2.sortfunc_call(index, target_now, source_now, cont3size_, cont2size_, nloop, swap23_);
     } else {
       swapped = swapped != true;
@@ -173,7 +173,6 @@ void GradBatch::compute() {
     if (basisinfo_[0]->angular_number() != 0) {
       const int nloop = c * d * cont2size_ * cont3size_;
       const unsigned int index = basisinfo_[1]->angular_number() * ANG_HRR_END + basisinfo_[0]->angular_number();
-      const SortList sort1(spherical1_);
       sort1.sortfunc_call(index, target_now, source_now, cont1size_, cont0size_, nloop, swap01_);
     } else {
       swapped = swapped != true;
@@ -181,7 +180,7 @@ void GradBatch::compute() {
 
     if (swapped) copy_n(bkup_, size_block_, cdata);
 
-  } // end of loop 12
+  }
 
   using bagel::blas::ax_plus_y_n;
   if (!basisinfo_[3]->dummy()) {

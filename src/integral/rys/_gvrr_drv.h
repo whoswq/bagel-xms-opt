@@ -57,28 +57,41 @@ void gvrr_driver(double* out, const double* const roots, const double* const wei
   constexpr int isize = (amax_+1) * (cmax_+1);
   constexpr int worksize = rank_ * isize;
 
+  auto transform = [&](const double* work, const double* ab, const double* cd, double* out_axis) {
+    constexpr int rows = rank_*a2;
+    constexpr int stride = rows*b2;
+    if (b_ == 0 && dummy[1]) {
+      // Only ib=0 is read, so the AB translation is the identity. Retain
+      // the original output stride. Center D is recovered by translation
+      // invariance and does not need a raised angular momentum.
+      if (d_ == 0) {
+        for (int ic = 0; ic < c2; ++ic)
+          std::copy_n(work + ic*rows, rows, out_axis + ic*stride);
+      } else {
+        dgemm_("N", "N", rows, c2*(d_+1), cmax_+1, 1.0, work, rows, cd, cmax_+1, 0.0, out_axis, stride);
+      }
+      return;
+    }
+    for (int i = 0; i <= cmax_; ++i)
+      dgemm_("N", "N", rank_, b2*a2, amax_+1, 1.0, work+i*rank_*(amax_+1), rank_, ab, amax_+1, 0.0, intermediate+i*stride, rank_);
+    dgemm_("N", "N", stride, c2*d2, cmax_+1, 1.0, intermediate, stride, cd, cmax_+1, 0.0, out_axis, stride);
+  };
+
   const double oxp2 = 0.5 / xp;
   const double oxq2 = 0.5 / xq;
   const double opq = 1.0 / (xp + xq);
   int2d<amax_,cmax_,rank_>(p[0], q[0], a[0], b[0], c[0], d[0], xp, xq, oxp2, oxq2, opq, roots, workx);
   scaledata<rank_, worksize>(workx, weights, coeff , workx);
 
-  // first (0:a+b, 0, 0:c+d, 0)-> (0:a+1, 0:b+1, 0:c+1, 0:d+1)
-  for (int i = 0; i <= cmax_; ++i)
-    dgemm_("N", "N", rank_, b2*a2, amax_+1, 1.0, workx+i*rank_*(amax_+1), rank_, transx, amax_+1, 0.0, intermediate+i*rank_*b2*a2, rank_);
-  dgemm_("N", "N", rank_*b2*a2, c2*d2, cmax_+1, 1.0, intermediate, rank_*b2*a2, trans2x, cmax_+1, 0.0, final_x, rank_*b2*a2);
+  transform(workx, transx, trans2x, final_x);
 
   int2d<amax_,cmax_,rank_>(p[1], q[1], a[1], b[1], c[1], d[1], xp, xq, oxp2, oxq2, opq, roots, worky);
 
-  for (int i = 0; i <= cmax_; ++i)
-    dgemm_("N", "N", rank_, b2*a2, amax_+1, 1.0, worky+i*rank_*(amax_+1), rank_, transy, amax_+1, 0.0, intermediate+i*rank_*b2*a2, rank_);
-  dgemm_("N", "N", rank_*b2*a2, c2*d2, cmax_+1, 1.0, intermediate, rank_*b2*a2, trans2y, cmax_+1, 0.0, final_y, rank_*b2*a2);
+  transform(worky, transy, trans2y, final_y);
 
   int2d<amax_,cmax_,rank_>(p[2], q[2], a[2], b[2], c[2], d[2], xp, xq, oxp2, oxq2, opq, roots, workz);
 
-  for (int i = 0; i <= cmax_; ++i)
-    dgemm_("N", "N", rank_, b2*a2, amax_+1, 1.0, workz+i*rank_*(amax_+1), rank_, transz, amax_+1, 0.0, intermediate+i*rank_*b2*a2, rank_);
-  dgemm_("N", "N", rank_*b2*a2, c2*d2, cmax_+1, 1.0, intermediate, rank_*b2*a2, trans2z, cmax_+1, 0.0, final_z, rank_*b2*a2);
+  transform(workz, transz, trans2z, final_z);
 
   // if 3 is dummy, 2 is skipped
   if (!(dummy[2] || dummy[3]))

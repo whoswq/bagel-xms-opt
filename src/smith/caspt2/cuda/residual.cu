@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/smith/caspt2/cuda/residual.h>
 #include <src/util/cuda/runtime.cuh>
+#include <src/util/cuda/ozaki.cuh>
 #include <src/util/cuda/resources.h>
 #include <climits>
 #include <cmath>
@@ -150,6 +151,7 @@ struct Residual::Storage {
   Buffer<AibjTile> tiles;
   Buffer<int> bad;
   size_t remaining;
+  std::unique_ptr<ozaki::Route> products;
   Caspt2Space::Slot front{};
   dim3 tile_grid() const {
     return dim3(tiles.count,std::min<size_t>(256,1+bd.count/tiles.count/threads));
@@ -261,13 +263,14 @@ Residual::Residual(Dimensions dims, const Host& factors, size_t rows, size_t lim
 Residual::~Residual() = default;
 size_t Residual::bytes() const {
   auto& a=*data_;
-  return (a.mem.count+a.bd.count)*sizeof(double)+a.tiles.count*sizeof(AibjTile)+a.bad.count*sizeof(int);
+  return (a.mem.count+a.bd.count)*sizeof(double)+a.tiles.count*sizeof(AibjTile)+a.bad.count*sizeof(int)
+      +(a.products ? a.products->bytes() : 0);
 }
 int Residual::panel_width() const { return schur::panel_width(data_->d); }
 
 bool Residual::prepare_schur(const vector<AibjTile>& tiles, const double* source) {
   auto& a=*data_;
-  if (tiles.empty() || panel_width()!=a.d.nv) return false;
+  if (a.products || a.bd.p || tiles.empty() || panel_width()!=a.d.nv) return false;
   const size_t cv=a.d.nc*a.d.nv;
   const size_t extra=cv*cv*sizeof(double)+tiles.size()*sizeof(AibjTile)+sizeof(int);
   size_t avail,total;
@@ -276,6 +279,7 @@ bool Residual::prepare_schur(const vector<AibjTile>& tiles, const double* source
   a.tiles.upload(tiles);
   a.bad.resize(1);
   a.bd.upload(source,cv*cv);
+  a.remaining-=extra;
   return true;
 }
 
@@ -338,6 +342,20 @@ void Residual::finish(double* aibj) {
   a.bd.download(aibj,a.bd.count);
 }
 
+void Residual::begin_iterations(int moduli) {
+  auto& a=*data_;
+  a.products.reset();
+  if (!moduli) return;
+  size_t avail,total;
+  check(cudaMemGetInfo(&avail,&total));
+  const size_t budget=std::min(a.remaining,MemoryBudget{avail,total}.available(0.8));
+  a.products.reset(new ozaki::Route(1,budget,moduli));
+}
+
+ozaki::Stats Residual::product_stats() const {
+  return data_->products ? data_->products->stats : ozaki::Stats{};
+}
+
 void Residual::apply(double scale) {
   auto& a=*data_;
   auto slot=a.space.incoming();
@@ -346,7 +364,7 @@ void Residual::apply(double scale) {
   auto x=a.views(a.dx), y=a.views(a.yr);
   schur::apply(a.blas.h,a.d,x,y,a.work);
   pairs::apply(a.blas.h,a.d,x,y,a.work);
-  triples::apply(a.blas.h,a.d,x,y,a.work);
+  triples::apply(a.blas.h,a.d,x,y,a.work,a.products.get());
   for (int i=0;i<7;++i) {
     const auto& s=a.sector[i];
     if (i==1 || i==2)

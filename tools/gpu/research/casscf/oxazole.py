@@ -25,7 +25,7 @@ def efn_input(device):
     job['casscf_opt']['profile'] = True
     job['smith_opt']['profile'] = True
     if device:
-        job['casscf_opt']['gpu'] = dict(enabled=True, device=0, memory_fraction=.95, ozaki2=True)
+        job['casscf_opt']['gpu'] = dict(enabled=True, device=0, memory_fraction=.95, precision='fast')
     return data
 
 

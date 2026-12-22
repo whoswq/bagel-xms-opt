@@ -1,43 +1,70 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Trial products only. The geometry is immutable, so one dense layout can
-// serve every Krylov vector. P has stride q in both the output and L_O.
-namespace trial32 {
-__global__ void expand(const double* tri,float* l,int n,int q,size_t m,bool planes) {
-  __shared__ float tile[32][33];
-  const int i=blockIdx.z, j=blockIdx.y*32, p=blockIdx.x*32;
-  const int x=threadIdx.x;
-  for (int y=threadIdx.y;y<32;y+=8) {
-    const int mu=j+(planes ? x : y), r=p+(planes ? y : x);
-    if (mu<n && r<q) {
-      const size_t pair=triangle(max(i,mu))+min(i,mu);
-      tile[mu-j][r-p]=float(tri[planes ? m*r+pair : pair*q+r]);
-    }
+// Occupied-space kernels for a projected Hessian trial vector.
+// Use T=[Tc,Ta] without a density factor. Move gamma from the trial
+// into the two small occupied-space products. The AA blocks then carry
+// Q'' and Q' through the same two reductions as J/K. No inverse of
+// the (possibly singular) density is needed.
+__global__ void cas_pair_rhs(const double* src, double* dst, int q, int c, int a, const double* g) {
+  const int i=blockIdx.x, j=blockIdx.y, o=c+a;
+  for (int k=threadIdx.x;k<q;k+=blockDim.x) {
+    const size_t at=(size_t(j)*o+i)*q+k;
+    double x=0.;
+    if (i<c && j<c) x=2.*src[at];
+    else if (!g) x=(i<c || j<c) ? src[at] : 0.;
+    else if (i<c) {
+      for (int l=0;l<a;++l) x+=src[(size_t(l+c)*o+i)*q+k]*g[l+a*(j-c)];
+    } else if (j<c) {
+      for (int l=0;l<a;++l) x+=g[i-c+a*l]*src[(size_t(j)*o+c+l)*q+k];
+    } else x=-src[at];
+    dst[at]=x;
   }
-  __syncthreads();
-  for (int y=threadIdx.y;y<32;y+=8)
-    if (j+y<n && p+x<q) l[(size_t(i)*n+j+y)*q+p+x]=tile[y][x];
-}
-template<class T,class U>
-__global__ void convert(const T* x,U* y,int len) {
-  const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
-  if (i<len) y[i]=U(x[i]);
-}
-template<class T,class U>
-inline void cast(const T* x,U* y,int len) {
-  convert<<<(len+255u)/256u,256>>>(x,y,len);
-  check(cudaGetLastError());
-}
-__global__ void permute(const float* h,float* out,int n,int q) {
-  const int k=blockIdx.y, j=blockIdx.x;
-  for (int p=threadIdx.x;p<q;p+=blockDim.x)
-    out[(size_t(j)*gridDim.y+k)*q+p]=h[(size_t(k)*n+j)*q+p];
-}
 }
 
-__global__ void cas_trial_density(const double* x,int n,size_t m,float* d) {
-  const int j=blockIdx.x;
-  x+=size_t(blockIdx.y)*n;
-  d+=size_t(blockIdx.y)*m+triangle(j);
-  for (int i=threadIdx.x;i<=j;i+=blockDim.x)
-    d[i]=float(x[i]*x[j]*(i==j ? 1. : 2.));
+// From P = L_O T, form the symmetric active pair variation once.
+__global__ void cas_active_db(const double* p, double* db, int q, int c, int a) {
+  int i=blockIdx.x, j=blockIdx.y;
+  if (i>j) return;
+  for (int k=threadIdx.x;k<q;k+=blockDim.x) {
+    double x=p[(size_t(j+c)*(c+a)+c+i)*q+k]+p[(size_t(i+c)*(c+a)+c+j)*q+k];
+    db[(size_t(j)*a+i)*q+k]=x;
+    if (i!=j) db[(size_t(i)*a+j)*q+k]=x;
+  }
+}
+
+__global__ void cas_trace(const double* src, double* rho, int q, int c, int o, const double* g) {
+  int k=blockIdx.x*blockDim.x+threadIdx.x;
+  if (k>=q) return;
+  double closed=0.;
+  for (int l=0;l<c;++l) closed+=src[size_t(l)*(o+1)*q+k];
+  double total=2.*closed;
+  for (int i=c;i<o;++i) {
+    if (g) {
+      for (int j=c;j<o;++j) total+=src[(size_t(j)*o+i)*q+k]*g[j-c+(i-c)*(o-c)];
+    } else total+=src[size_t(i)*(o+1)*q+k];
+  }
+  rho[k]=total;
+  rho[q+k]=closed;
+}
+
+__global__ void cas_swap(const double* src, const double* rho, double* dst, int q, int c, int o,
+                         const double* g, const double* dbG, bool direct_cc) {
+  int i=blockIdx.x, j=blockIdx.y, a=o-c;
+  if (direct_cc && i<c && j<c && i!=j && i*o+j>=a*a) return;
+  // All decisions are block-uniform. RHS row j and column i multiply L_j.
+  for (int k=threadIdx.x;k<q;k+=blockDim.x) {
+    double value=0.;
+    if (!g || (i<c && j<c)) {
+      int scale=(i<c)+(j<c);
+      if (scale) value=scale*src[(size_t(j)*o+i)*q+k];
+      if (i==j) value-=4.*rho[(i<c ? 0 : q)+k];
+    } else if (i<c) {
+      for (int l=0;l<a;++l) value+=src[(size_t(c+l)*o+i)*q+k]*g[l+a*(j-c)];
+    } else if (j<c) {
+      for (int l=0;l<a;++l) value+=src[(size_t(j)*o+c+l)*q+k]*g[l+a*(i-c)];
+    } else {
+      size_t ji=size_t(i-c)*a+j-c;
+      value=-4.*rho[q+k]*g[ji]-dbG[ji*q+k];
+    }
+    dst[(size_t(i)*o+j)*q+k]=value;
+  }
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Link this diagnostic TU in place of cuda_df.o. Reuse the exact production
-// cuSOLVER, correction and 18-modulus kernels, with fixed host integrals.
+// cuSOLVER, correction and 20-modulus kernels, with fixed host integrals.
 #include <src/df/cuda/df_jk.cu>
 
 namespace bagel::gpu {
@@ -33,13 +33,13 @@ CasDFLease abcd_lease(const double* raw, const double* metric, const double* ide
     Buffer<> v;
     v.upload(metric,qq);
     const auto method = spectral ? MetricInverse::Spectral : MetricInverse::FP64;
-    coulomb::InverseHalf solver(blas.h,q,method,v.p,output.p,budget);
+    coulomb::InverseHalf solver(blas.h,q,method,v.p,budget);
     vector<double> eigen;
     solver.diagonalize(v.p,eigen);
     const int rank = eigen.end()-std::upper_bound(eigen.begin(),eigen.end(),cutoff);
     if (!rank) throw runtime_error("Empty ABCD metric");
     std::cout << "ABCD_METRIC side=gpu rank=" << rank << " naux=" << q
-              << " method=" << (spectral ? "spectral20/18" : "Dsyevd/Dsyrk/Dgemm") << std::endl;
+              << " method=" << (spectral ? "spectral20/20" : "Dsyevd/Dsyrk/Dgemm") << std::endl;
     if (spectral) {
       Buffer<> original;
       original.upload(metric,qq);
@@ -61,7 +61,7 @@ CasDFLease abcd_lease(const double* raw, const double* metric, const double* ide
   Buffer<> input(tile*q);
   rhf::oz2::Ops product;
   product.limit = budget;
-  product.w = 18;
+  product.w = ozaki::Policy::critical;
   bool saved = false;
   size_t first = 0, width = 0;
   const double one=1.,zero=0.;
