@@ -32,6 +32,9 @@
 #include <src/smith/caspt2/fused_density_deci_kernels.h>
 #include <src/smith/caspt2/auto_builder_mscaspt2_deciq.h>
 #include <src/smith/caspt2/generated_v2/auto_v2_builder_mscaspt2_deciq.h>
+#ifdef BAGEL_CUDA
+#include <src/smith/caspt2/deci_schedule.h>
+#endif
 
 using namespace std;
 using namespace bagel;
@@ -102,6 +105,12 @@ shared_ptr<Queue> MSCASPT2::MSCASPT2::make_deciq(const bool reset, const bool di
     };
     if (is_diag) {
       std::shared_ptr<const std::vector<double>> eig_ptr(auto_df, &auto_df->eig);
+#ifdef BAGEL_CUDA
+      if (gpu::Caspt2Device::residual() && smith_opt::active_config().gpu_subspace)
+        return v2_rt::build_v2_queue<v2_rt::DeciSchedule>(
+            v2_gen::mscaspt2_deciq_diag::table(), reset, diagonal, 0.0, eig_ptr, pindex, tmap,
+            resolve_gamma, nullptr, false, false, opaque_cb);
+#endif
       return ::bagel::SMITH::v2_gen::build_auto_v2_mscaspt2_deciq_diag<std::shared_ptr<Queue>>(
           reset, diagonal, 0.0, eig_ptr, pindex, tmap, resolve_gamma, nullptr, false, false, opaque_cb);
     } else {

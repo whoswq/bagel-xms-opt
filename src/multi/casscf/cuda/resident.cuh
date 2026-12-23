@@ -258,6 +258,8 @@ class ResidentCasDF final : public CasDF {
       }
     }
 #endif
+    const DeviceRates sample{hw.sm,hw.bandwidth,hw.fp64,hw.int8,hw.launch_us,hw.l2};
+    device_rates(device,&sample);
     std::cout << "  CUDA_CAS_DEVICE sm=" << hw.sm << " l2_bytes=" << hw.l2
               << " copy_GBs=" << hw.bandwidth << " fp64_GFLOPs=" << hw.fp64
               << " int8_GOPs=" << hw.int8 << " launch_us=" << hw.launch_us
@@ -360,7 +362,9 @@ class ResidentCasDF final : public CasDF {
       size_t bytes=size_t(multiply(0,0,0,mb,nb,kb,nullptr).at(0));
       // CI/Schur allocations can exhaust the allowance after DF planning.
       // A tile that fits the workspace already owned needs no new bytes.
-      if (bytes && (bytes<=ops.work.count || (traffic.live<ops.limit &&
+      // The optional AO-pair contraction may retile, never grow scratch.
+      const bool optional=x==tri.p && y==rhs.p;
+      if (bytes && (bytes<=ops.work.count || (!optional && traffic.live<ops.limit &&
                     bytes-ops.work.count<=ops.limit-traffic.live))) {
         ops.work.resize(bytes);
         break;
@@ -546,10 +550,10 @@ class ResidentCasDF final : public CasDF {
         rate.native_ms=mid.since(begin);
         if (ran) rate.tensor_ms=end.since(mid);
 #ifdef BAGEL_CAS_FUSED_EPILOGUE
-        // A full probe already timed the winning cold projection without
-        // the competing layouts and their correctness checks.
+        // Amortize a full projection probe over one cold and one warm
+        // direction, excluding the other layouts and correctness checks.
         if (ran && cacheable && h==rows && projected.moduli==mods && projected.cold_ms>0)
-          rate.tensor_ms=projected.cold_ms;
+          rate.tensor_ms=.5f*(projected.cold_ms+projected.warm_ms);
 #endif
         double work=2.*h*cols*k/1e6;
         if (rate.native_ms>0) hw.fp64=std::max(hw.fp64,work/rate.native_ms);
@@ -763,6 +767,7 @@ class ResidentCasDF final : public CasDF {
 #include <src/multi/casscf/cuda/df/active.cuh>
 #include <src/multi/casscf/cuda/df/raw_methods.cuh>
   const plan::Hardware& hardware() const override { return hw; }
+  bool fast_preconditioner() const override { return mods==14; }
   bool streamed() const override { return host_triangle!=nullptr; }
   ResidentCasDF(int device, double fraction, int q_, int n_, int c_, int a_, bool use_ozaki,
                 const double* host, const double* metric, double* host_copy,CasDFLease input_lease,
@@ -910,7 +915,7 @@ class ResidentCasDF final : public CasDF {
 #endif
     std::cout << planning_log.str();
     if (orbital_calls) std::cout << "  CUDA_CAS_HESSIAN steps=" << orbital_calls
-        << " updates=" << orbital_updates << " uploads=" << orbital_uploads << " cache_bytes=" << orbital_storage.count << std::endl;
+        << " fused=" << finish_hits << " updates=" << orbital_updates << " uploads=" << orbital_uploads << " cache_bytes=" << orbital_storage.count << std::endl;
     std::cout << "  CUDA_CAS_RAW_HITS " << raw_half.hits << " rotations=" << raw_half.rotations
               << " core=" << core_calls << " eri=" << raw_half.second_hits << " staged=" << raw_half.staged << " projections=" << fock_projections << " active=" << active_builds << std::endl;
     if (raw_half.deferred_writes)
@@ -1173,6 +1178,8 @@ class ResidentCasDF final : public CasDF {
              const double* gamma, const double* rdm2, const double* aa_g, bool reuse_closed) override {
 #ifdef BAGEL_GEMMUL8
     invalidate_reduction();
+    pair_plan.previous=pair_plan.trials;
+    pair_plan.trials=0;
 #endif
     size_t qc = size_t(q)*c, qa = size_t(q)*a, qo = qc+qa;
     auto put = [qo](double* dst, const double* src, size_t rows, int cols) {

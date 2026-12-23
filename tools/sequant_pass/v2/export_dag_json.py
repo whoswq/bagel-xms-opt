@@ -29,6 +29,7 @@ QUEUE_SPECS = [
     ("casa_residualq", ["casa/CASA_residualq.cc"], "casa", "CASA", ["r"], 40),
     ("mscaspt2_densityq", ["caspt2/MSCASPT2_densityq.cc"], "caspt2", "MSCASPT2", ["den2"], 28),
     ("mscaspt2_deciq", ["caspt2/MSCASPT2_deciq.cc"], "caspt2", "MSCASPT2", ["den0ci", "den1ci", "den2ci", "den3ci", "den4ci"], 282),
+    ("mscaspt2_deci2q", ["caspt2/MSCASPT2_deci2q.cc"], "caspt2", "MSCASPT2", ["den0ci", "den1ci", "den2ci", "den3ci", "den4ci"], 470),
     ("mrci_residualq", [f"mrci/MRCI_residualq{i}.cc" for i in range(1, 10)], "mrci", "MRCI", ["r"], 108),
     ("caspt2_sourceq", ["caspt2/CASPT2_sourceq.cc"], "caspt2", "CASPT2", ["s"], 210),
     ("caspt2_normq", ["caspt2/CASPT2_normq.cc"], "caspt2", "CASPT2", ["n"], 242),
@@ -658,7 +659,7 @@ def export_queue(qname: str, qrels: list[str], subdir: str, prefix: str, outputs
 def main() -> None:
     global ARCH_SMITH
     ap = argparse.ArgumentParser()
-    ap.add_argument("--all", action="store_true", help="Export all 7 queues")
+    ap.add_argument("--all", action="store_true", help="Export all queues")
     ap.add_argument("--queue", type=str, help="Export single queue name")
     ap.add_argument(
         "--smith-src",
@@ -666,10 +667,11 @@ def main() -> None:
         default=ARCH_SMITH,
         help="Path to BAGEL src/smith directory containing unmodified SMITH3 task sources",
     )
+    ap.add_argument("--out-dir", type=Path, default=HERE / "dags")
     args = ap.parse_args()
     ARCH_SMITH = args.smith_src.resolve()
 
-    out_dir = HERE / "dags"
+    out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     specs = QUEUE_SPECS if (args.all or not args.queue) else [s for s in QUEUE_SPECS if s[0] == args.queue]
     assert specs, f"Unknown queue {args.queue!r}"

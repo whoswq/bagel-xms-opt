@@ -221,9 +221,11 @@ inline GemmSchedule plan_gemm_layout(
               double score = hw.estimate_contract_ms(m_el, n_el, k_el, pack_a_b, pack_b_b, unpack_c_b,
                                                      is_c_direct, K > 0);
               // Slight tie-breaker favoring direct_c > a_id/b_id > non-swapped
-              if (!is_c_direct) score += 0.05 + 1e-6 * m_tile * n_tile;
-              if (!a_id) score += 1e-4;
-              if (!b_id) score += 1e-4;
+              if (!hw.gpu()) {
+                if (!is_c_direct) score += 0.05 + 1e-6 * m_tile * n_tile;
+                if (!a_id) score += 1e-4;
+                if (!b_id) score += 1e-4;
+              }
               if (trA) score += 1e-7;  // small preference for "N" when tied
               if (trB) score += 1e-7;
               if (do_swap) score += 1e-8;
@@ -303,7 +305,8 @@ inline ScalarDdotSchedule plan_scalar_ddot(
   }
   double k_el = hw.elements(sd.k_spaces);
   sd.guard = narrow_effective_guard(guard, sd.opA, sd.is_unary_trace ? sd.opA : sd.opB);
-  sd.predicted_ms = (k_el * 16.0 / (hw.bw_dram_gbs * 1e9)) * 1e3;
+  sd.predicted_ms = hw.gpu() ? bagel::gpu::deci::move_us(hw.device, k_el * 16.) * .001
+                              : (k_el * 16.0 / (hw.bw_dram_gbs * 1e9)) * 1e3;
   return sd;
 }
 
@@ -1027,13 +1030,18 @@ inline QueuePlan plan_queue(const Arena& arena, const CostHardwareProfile& hw = 
         double t_bytes = static_cast<double>(temp_bytes[ti]);
         double old_t_io_ms = (t_bytes * (1.0 + static_cast<double>(sinks.size())) /
                               (hw.effective_bw_gbs(t_bytes, t_bytes > hw.rma_scratch_min_bytes) * 1e9)) * 1e3;
-        double new_t_io_ms = (t_bytes * (1.0 + static_cast<double>(sinks.size())) /
+        double new_t_io_ms = hw.gpu() ? old_t_io_ms : (t_bytes * (1.0 + static_cast<double>(sinks.size())) /
                               (hw.bw_l2_gbs * 1e9)) * 1e3;
-        double priv_merge_ms = any_priv ? ((total_priv_bytes * 8.0) / (hw.bw_dram_gbs * 1e9)) * 1e3 : 0.0;
-        double stream_ms = std::max(0.01, unfused_ms - alloc_ms - old_t_io_ms + new_t_io_ms + priv_merge_ms);
+        double priv_merge_ms = 0.;
+        if (any_priv) {
+          priv_merge_ms = hw.gpu() ? bagel::gpu::deci::move_us(hw.device, total_priv_bytes * 8.) * .001
+                                    : ((total_priv_bytes * 8.0) / (hw.bw_dram_gbs * 1e9)) * 1e3;
+        }
+        double stream_ms = std::max(hw.gpu() ? hw.device.launch_us * .001 : 0.01,
+                                    unfused_ms - alloc_ms - old_t_io_ms + new_t_io_ms + priv_merge_ms);
         if (stream_ms > hw.stream_min_benefit_ratio * unfused_ms) continue;
 
-        double sc_metric = stream_ms + 0.05 * (total_priv_bytes / (1024.0 * 1024.0)) +
+        double sc_metric = hw.gpu() ? stream_ms : stream_ms + 0.05 * (total_priv_bytes / (1024.0 * 1024.0)) +
                            (own == StreamOwnership::SwapOrbit ? 0.0 : 0.001);
         if (!found_best || sc_metric < best_score) {
           found_best = true;

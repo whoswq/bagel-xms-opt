@@ -23,7 +23,7 @@ template<int N,int Count,int First> inline auto kernel() {
 template<int N,int Count=18>
 inline bool supported(int n,int rows,int cols,size_t capacity) {
   constexpr int group=Count/2;
-  if (n<256 || n>4096 || cols<1 || cols>N || rows<1 || rows>8*65535) return false;
+  if (n<32 || n>4096 || cols<1 || cols>N || rows<1 || rows>8*65535) return false;
   const int pitch=(n+31)/32*32;
   const size_t ld=gm::common::padding(size_t(n)*rows);
   const size_t bytes=gm::common::padding((size_t(pitch)*Count+sizeof(int16_t))*cols)

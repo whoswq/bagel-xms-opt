@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <src/util/math/cas_response.h>
+#include <src/integral/cuda/df_gradient.h>
 #include <algorithm>
 #include <climits>
 #include <functional>
@@ -21,6 +22,9 @@ struct Tile {
 
 #ifdef BAGEL_CUDA
 size_t shell_budget(double operations);
+size_t gradient_budget(double operations);
+void gradient_report(const gpu::GradientStats& stats, double operations,
+                     const std::vector<double>& result, const double* reference);
 bool shell_products(int naux, int nbas, int ncenter, const Tile* tiles, size_t count,
                     const double* packed, size_t words, const std::vector<const double*>& density,
                     double* products);

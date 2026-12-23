@@ -32,6 +32,7 @@ public:
   std::size_t bytes() const;
   int panel_width() const;
   bool prepare_schur(const std::vector<AibjTile>& tiles, const double* source);
+  bool prepare_schur(const std::vector<AibjTile>& tiles, const double* source, double scale);
   double start(const double* grad, double min_norm);
   void read_gradient(double* grad);
   void finish(double* aibj);

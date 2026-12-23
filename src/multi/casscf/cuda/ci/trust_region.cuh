@@ -24,12 +24,15 @@ __device__ inline double sum(double x) {
 
 // One block keeps the ordered Gram-Schmidt recurrence entirely on device.
 __global__ void orthogonalize(int n,int m,double* basis,const double* r,const double* d,
-                              double shift,double scale,Result* out) {
+                              double shift,double scale,Result* out,bool fast) {
   const int t=threadIdx.x;
   double* x=basis+size_t(m)*n;
   for (int i=t;i<n;i+=blockDim.x) {
     const double den=d[i]*scale+shift;
-    x[i]=fabs(den)>1.e-12 ? r[i]/den : r[i];
+    if (fast && fabs(den)>1.e-12 && fabs(den)<=1./FLT_MIN && fabs(r[i])<=DBL_MAX*1.e-13) {
+      const double inv=__frcp_rn(float(den));
+      x[i]=r[i]*fma(inv,fma(-den,inv,1.),inv);
+    } else x[i]=fabs(den)>1.e-12 ? r[i]/den : r[i];
   }
   double norm=0.;
   for (int pass=0;pass<10;++pass) {
@@ -54,7 +57,7 @@ __global__ void orthogonalize(int n,int m,double* basis,const double* r,const do
 
 // Append the symmetric part of B^T H B and the new element of B^T g.
 __global__ void project(int n,int m,int ld,const double* basis,const double* images,
-                        const double* gradient,double* projected,double* product) {
+                        const double* gradient,double* projected,double* product,double* column) {
   const int j=blockIdx.x;
   const double* x=basis+size_t(m-1)*n;
   const double* y=images+size_t(m-1)*n;
@@ -65,12 +68,12 @@ __global__ void project(int n,int m,int ld,const double* basis,const double* ima
   }
   const double ax=sum(a);
   const double bx=sum(b);
-  if (!threadIdx.x) projected[(m-1)*ld+j]=projected[j*ld+m-1]=.5*(ax+bx);
+  if (!threadIdx.x) column[j]=projected[(m-1)*ld+j]=projected[j*ld+m-1]=.5*(ax+bx);
   if (!j) {
     double p=0.;
     for (int i=threadIdx.x;i<n;i+=blockDim.x) p+=x[i]*gradient[i];
     const double gx=sum(p);
-    if (!threadIdx.x) product[m-1]=gx;
+    if (!threadIdx.x) column[m]=product[m-1]=gx;
   }
 }
 
@@ -117,6 +120,10 @@ __global__ void reconstruct(int n,int m,const double* basis,const double* images
 }
 
 struct Solver final : CasCITrust {
+  Diagonalize diagonalize=nullptr;
+  // Only the new column and scalar product cross the bus, once per
+  // direction. Preserve the full device projection for any fallback.
+  double projected_host[small_order*small_order],product_host[small_order];
   int n,cap,m=0;
   double radius;
   cusolverDnHandle_t handle{};
@@ -138,7 +145,9 @@ struct Solver final : CasCITrust {
     require(cusolverDnCreate(&handle));
     require(cusolverDnDsyevd_bufferSize(handle,CUSOLVER_EIG_MODE_VECTOR,CUBLAS_FILL_MODE_LOWER,
                                        cap,nullptr,cap,nullptr,&lwork));
-    const size_t elements=size_t(2*cap+4)*n+2*cap*cap+3*cap+lwork;
+    // The eigensolver matrix doubles as the newest column plus g^T x.
+    const int staging=std::max(cap*cap,cap+1);
+    const size_t elements=size_t(2*cap+4)*n+cap*cap+staging+3*cap+lwork;
     size_t avail,total;
     check(cudaMemGetInfo(&avail,&total));
     if (elements*sizeof(double)+sizeof(Result)>avail/2) return false;
@@ -153,7 +162,7 @@ struct Solver final : CasCITrust {
     denominator=gradient+n;
     projected=denominator+n;
     matrix=projected+cap*cap;
-    prod=matrix+cap*cap;
+    prod=matrix+staging;
     mu=prod+cap;
     vec=mu+cap;
     work=vec+cap;
@@ -164,7 +173,7 @@ struct Solver final : CasCITrust {
   }
   bool next(double shift,double scale,double* trial) override {
     if (m>=cap) return false;
-    orthogonalize<<<1,256>>>(n,m,basis,m?r:gradient,denominator,shift,scale,result.p);
+    orthogonalize<<<1,256>>>(n,m,basis,m?r:gradient,denominator,shift,scale,result.p,fast_preconditioner);
     check(cudaGetLastError());
     result.download(&last,1);
     if (!std::isfinite(last.norm)) throw runtime_error("Invalid CUDA trust-region trial norm");
@@ -176,6 +185,34 @@ struct Solver final : CasCITrust {
     }
     return true;
   }
+  bool small_projection() {
+    if (!diagonalize || m>small_order) return false;
+    double column[small_order+1],vectors[small_order*small_order],values[small_order];
+    double gt[small_order],xeig[small_order],weights[small_order];
+    check(cudaMemcpy(column,matrix,(m+1)*sizeof(double),cudaMemcpyDeviceToHost));
+    device_traffic().d2h+=(m+1)*sizeof(double);
+    product_host[m-1]=column[m];
+    for (int i=0;i<m;++i)
+      projected_host[i*small_order+m-1]=projected_host[(m-1)*small_order+i]=column[i];
+    for (int i=0;i<m;++i)
+      std::copy_n(projected_host+i*small_order,m,vectors+i*m);
+    if (!diagonalize(m,vectors,values)) return false;
+    Result r{};
+    r.mu_min=values[0];
+    casopt::solve_projected_rfo(m,vectors,values,product_host,radius,gt,xeig,weights,r.lambda,r.epsilon,r.step);
+    double gx=0.,xhx=0.;
+    for (int i=0;i<m;++i) {
+      gx+=weights[i]*product_host[i];
+      for (int j=0;j<m;++j) xhx+=weights[i]*projected_host[i+small_order*j]*weights[j];
+    }
+    r.model=gx+.5*xhx;
+    if (!std::isfinite(r.mu_min+r.model+r.lambda+r.epsilon+r.step)) return false;
+    check(cudaMemcpy(vec,weights,m*sizeof(double),cudaMemcpyHostToDevice));
+    device_traffic().h2d+=m*sizeof(double);
+    result.upload(&r,1);
+    ++host_projections;
+    return true;
+  }
   double residual(const double* s,double& lambda,double& epsilon,double& stepsize) override {
     if (m>=cap) throw runtime_error("CUDA trust-region subspace exhausted");
     if (s) {
@@ -183,11 +220,13 @@ struct Solver final : CasCITrust {
       device_traffic().h2d+=n*sizeof(double);
     }
     ++m;
-    project<<<m,256>>>(n,m,cap,basis,images,gradient,projected,prod);
-    pack<<<(m*m+255)/256,256>>>(m,cap,projected,matrix);
-    require(cusolverDnDsyevd(handle,CUSOLVER_EIG_MODE_VECTOR,CUBLAS_FILL_MODE_LOWER,
-                             m,matrix,m,mu,work,lwork,&result.p->info));
-    rfo<<<1,1>>>(m,cap,radius,projected,prod,matrix,mu,vec,result.p);
+    project<<<m,256>>>(n,m,cap,basis,images,gradient,projected,prod,matrix);
+    if (!small_projection()) {
+      pack<<<(m*m+255)/256,256>>>(m,cap,projected,matrix);
+      require(cusolverDnDsyevd(handle,CUSOLVER_EIG_MODE_VECTOR,CUBLAS_FILL_MODE_LOWER,
+                               m,matrix,m,mu,work,lwork,&result.p->info));
+      rfo<<<1,1>>>(m,cap,radius,projected,prod,matrix,mu,vec,result.p);
+    }
     reconstruct<<<1,256>>>(n,m,basis,images,gradient,vec,x,r,result.p);
     check(cudaGetLastError());
     result.download(&last,1);
@@ -211,9 +250,11 @@ struct Solver final : CasCITrust {
 #endif
 
 std::unique_ptr<CasCITrust> make_ci_tr(int n,int capacity,double radius,
-                                      const double* gradient,const double* denominator) {
+                                      const double* gradient,const double* denominator,
+                                      CasCITrust::Diagonalize diagonalize) {
 #ifdef BAGEL_CAS_SOLVER
   std::unique_ptr<ci_tr::Solver> solver(new ci_tr::Solver);
+  solver->diagonalize=diagonalize;
   if (solver->init(n,capacity,radius,gradient,denominator)) return solver;
 #endif
   return nullptr;

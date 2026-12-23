@@ -888,8 +888,10 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
 
   const double store_s=phase.tick();
 #ifdef BAGEL_CUDA
+  // Share the energy solver's size and memory checks for SS-SR derivatives.
+  // Both eigenproblems must succeed before the host drops its input.
   gpu::Caspt2Device denom_device(gpu::Caspt2Device::current(),
-      gpu::Caspt2Device::residual() && info_->method()=="caspt2" && !info_->grad());
+      gpu::Caspt2Device::residual() && info_->method()=="caspt2" && (!info_->grad() || info_->sssr()));
 #endif
   denom->compute();
   if (smith_opt::active_config().caspt2_iter_profile)

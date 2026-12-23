@@ -16,9 +16,15 @@
     auto measure=[&](int stage) { if (observe) telemetry[stage].record(); };
     measure(0);
     // Term 2: (L T)^T [2 CC, CA gamma; gamma AC, -AA_G].
-    transform(o);
-    measure(1);
-    dense(true,n,o,qo,k,lx.p,rhs.p,zero,result.p);
+#ifdef BAGEL_GEMMUL8
+    if (pair_response()) measure(1);
+    else
+#endif
+    {
+      transform(o);
+      measure(1);
+      dense(true,n,o,qo,k,lx.p,rhs.p,zero,result.p);
+    }
     measure(2);
     // Term 1: L_O^T swap(L_O T). X is now available for the two views.
     double* p=projection();
@@ -53,6 +59,12 @@
     const bool observe=steps%8==1;
     if (observe) {
       for (int i=0;i<5;++i) stage_ms[i]+=telemetry[i+1].since(telemetry[i]);
+#ifdef BAGEL_GEMMUL8
+      // Sample an ordinary warm trial in this phase only. Cached actions
+      // must not dilute the estimated cost of the original contraction.
+      if (!pair_plan.checked && pair_plan.trials>1 && !pair_plan.direct_ms)
+        pair_plan.direct_ms=telemetry[2].since(telemetry[0]);
+#endif
       ++samples;
     }
     (steps ? warm_ms : first_ms)+=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();

@@ -67,12 +67,12 @@ __global__ void restore(const void* products,const int16_t* sa,const int16_t* sb
 struct Route {
   bool planned=false, enabled=false, fragments=false;
   int moduli=0;
-  float cold_ms=0;
+  float cold_ms=0,warm_ms=0;
   size_t hits=0;
   void reset(int count) {
     moduli=count;
     planned=enabled=fragments=false;
-    cold_ms=0;
+    cold_ms=warm_ms=0;
   }
   // Only the first response is probed. It returns the ordinary product,
   // so the outer FP64-vs-Ozaki sample remains free to overwrite it.
@@ -165,7 +165,8 @@ struct Route {
     const float fused=probe(mismatch), normal=mid.since(start);
     enabled=!mismatch && fused>0 && fused<normal;
     const float regular=ready ? 0.f : start.since(begin);
-    cold_ms=regular+(enabled ? fused : normal);
+    warm_ms=enabled ? fused : normal;
+    cold_ms=regular+warm_ms;
     log << "  CUDA_CAS_PROJECT mods=" << Count << " library_ms=" << normal << " fused_ms=" << fused
         << " mismatch=" << mismatch << " encode_ms=" << regular;
 #ifdef BAGEL_CAS_LOAD_MMA
@@ -177,10 +178,11 @@ struct Route {
       int failed=0;
       const float mma=probe(failed), packing=mid.since(start);
       const float best=enabled ? fused : normal;
-      // Require a win both on cache hits and on a single cold projection.
-      fragments=!failed && mma>0 && mma<best && packing+mma<regular+best;
+      // Charge the encoding once for a cold and a warm projection.
+      fragments=!failed && mma>0 && mma<1.1*best && packing+2*mma<regular+2*best;
       if (fragments) {
         enabled=true;
+        warm_ms=mma;
         cold_ms=packing+mma;
       }
       else encode(); // restore GEMMul8 planes for the legacy paths

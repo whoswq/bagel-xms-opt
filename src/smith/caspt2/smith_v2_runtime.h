@@ -238,6 +238,10 @@ struct AutoWorkspace {
   }
 };
 
+inline bool mock_bool_env_or(const char* key, bool fallback) {
+  const char* value = std::getenv(key);
+  return value ? std::atoi(value) != 0 : fallback;
+}
 inline bool v2_profile_enabled() { return false; }
 inline void record_v2_profile(const char*, const char*, double, double) {}
 
@@ -5121,7 +5125,16 @@ inline void execute_plan_persistent_omp(ExecState& st, const V2TopologyPlan& pla
 }
 #endif
 
-class V2QueueTask final : public Task {
+// An optional schedule can prepare independent contractions over read-only
+// external slots. Results are consumed in the original step order, after
+// allocation and before any dependent opaque or streaming operation.
+struct HostSchedule {
+  bool prepare(ExecState&) { return false; }
+  bool apply(ExecState&, int) const { return false; }
+};
+
+template<class Schedule>
+class ScheduledQueueTask final : public Task {
   PlanTable table_;
   bool reset_;
   bool diagonal_;
@@ -5240,6 +5253,9 @@ class V2QueueTask final : public Task {
     }
 #endif
 
+    Schedule schedule;
+    if (!do_prof && !do_trace && !use_schur_filter && schedule.prepare(st)) return;
+
     if (do_trace) {
       std::cerr << "[V2_TRACE] enter " << table_.queue_name
                 << " steps=" << table_.num_steps
@@ -5257,7 +5273,7 @@ class V2QueueTask final : public Task {
       std::chrono::steady_clock::time_point t0;
       if (do_prof) t0 = std::chrono::steady_clock::now();
 
-      execute_step_ref(st, sr);
+      if (!schedule.apply(st, si)) execute_step_ref(st, sr);
 
       if (do_prof) {
         const auto t1 = std::chrono::steady_clock::now();
@@ -5268,7 +5284,7 @@ class V2QueueTask final : public Task {
   }
 
  public:
-  V2QueueTask(PlanTable table,
+  ScheduledQueueTask(PlanTable table,
               bool reset,
               bool diagonal,
               double e0,
@@ -5296,7 +5312,9 @@ class V2QueueTask final : public Task {
         slot_meta_(std::move(slot_meta)) {}
 };
 
-template <class TensorMapT, class GammaFnT>
+using V2QueueTask = ScheduledQueueTask<HostSchedule>;
+
+template <class Schedule = HostSchedule, class TensorMapT, class GammaFnT>
 inline std::shared_ptr<Queue> build_v2_queue(
     const PlanTable& table,
     const bool reset,
@@ -5320,7 +5338,7 @@ inline std::shared_ptr<Queue> build_v2_queue(
 
   auto q = std::make_shared<Queue>();
   std::function<std::shared_ptr<Tensor>(int)> res_fn = std::forward<GammaFnT>(resolve_gamma);
-  auto task = std::make_shared<V2QueueTask>(
+  auto task = std::make_shared<ScheduledQueueTask<Schedule>>(
       table, reset, diagonal, e0, eig, pindex,
       std::move(slots), std::move(res_fn), gamma_cache,
       pair_k40, has_weight, opaque_cb,

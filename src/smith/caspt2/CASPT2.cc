@@ -49,6 +49,7 @@
 #include "mkl_service.h"
 #endif
 #include <src/smith/caspt2/CASPT2.h>
+#include <src/smith/caspt2/gradient_df.h>
 #include <src/smith/caspt2/residual_gamma.h>
 #include <src/util/archive.h>
 #include <src/util/parallel/rma_scratch_pool.h>
@@ -76,6 +77,26 @@
 using namespace std;
 using namespace bagel;
 using namespace bagel::SMITH;
+
+namespace bagel { namespace SMITH {
+namespace {
+thread_local GradientDF* current_gradient_df = nullptr;
+}
+
+GradientDF::GradientDF(const Matrix* coeff, const DFDist* df,
+                       std::function<std::shared_ptr<const DFHalfDist>()> get)
+    : previous_(current_gradient_df), coeff_(coeff), df_(df), get_(std::move(get)) {
+  current_gradient_df = this;
+}
+
+GradientDF::~GradientDF() { current_gradient_df = previous_; }
+
+std::shared_ptr<const DFHalfDist> GradientDF::occupied(const Matrix* coeff, const DFDist* df) {
+  auto* p = current_gradient_df;
+  return p && p->coeff_ == coeff && p->df_ == df ? p->get_() : nullptr;
+}
+
+} } // namespace bagel::SMITH
 
 namespace {
 // Both the sequential and batch solvers use the same protected Schur
@@ -123,6 +144,15 @@ bool resident_response_enabled(const SMITH_Info<double>& info) {
          cfg.lambda_batch != "check";
 }
 
+// All teams read the same immutable Fock tensor. Reuse the generated
+// diagonal queue's measured bound only after its maximum and Frobenius
+// tests pass. The diagonal elements must still agree with the spectrum.
+double response_fock_bound(bool enabled, const shared_ptr<const dagopt::DiagFockCacheEntry>& fock) {
+  const auto& cfg=smith_opt::active_config();
+  return enabled && fock && fock->is_diagonal && auto_rt::auto_codegen_v2_enabled() &&
+         cfg.diag_fock_tol==0. && !cfg.gpu_device_mib ? fock->max_offdiag : 0.;
+}
+
 // Each concurrent state owns one basis. The lambda targets within a
 // state reuse that budget sequentially, with their own (often larger) cap.
 void limit_resident_teams(thread_budget::StateSchedule& schedule, size_t rows, int capacity,
@@ -153,9 +183,13 @@ bool projected_residual_enabled(const SMITH_Info<double>& info) {
 bool share_external_source(const SMITH_Info<double>& info, int roots) {
 #ifdef BAGEL_CUDA
   const auto& cfg = smith_opt::active_config();
+  // A property copy may need the unprojected diagonal source. Only the
+  // mixed adjoint with cached projected residuals builds its own source
+  // and intentionally leaves the diagonal of sall_ empty after T.
+  if (info.grad() && (!mixed_lambda_source(info,roots) || !resident_response_enabled(info))) return false;
   if (roots < 2 || !cfg.gpu_subspace || !gpu::Caspt2Device::residual() ||
       !auto_rt::auto_codegen_v2_enabled() || !smith_opt::local_rma_active(cfg) ||
-      !solver_mem_opt_enabled() || !projected_residual_enabled(info) || info.grad() ||
+      !solver_mem_opt_enabled() || !projected_residual_enabled(info) ||
       !info.convergence_throw() || info.maxiter() <= 0 || cfg.smith_iter_energy ||
       cfg.aibj_schur == "check" || cfg.orth_residual == "check") return false;
   using namespace v2_gen::caspt2_sourceq_general;
@@ -2897,13 +2931,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
   std::vector<StateKrylovCache> saved_krylov(capture_energy_krylov ? nstates_ : 0);
   double v2_offdiag = 0.;
 #ifdef BAGEL_CUDA
-  // The V2 diagonal queue already uses just the eigenvalues in cc/vv.
-  // Reuse its measured bound only after both the maximum and Frobenius
-  // checks, with the default tolerance and an unshared device budget.
-  if (resident_gradient && use_aibj_schur && pt2_sched.outer_teams == 1 &&
-      auto_rt::auto_codegen_v2_enabled() && opt_cfg.diag_fock_tol == 0. &&
-      !opt_cfg.gpu_device_mib && diag_fock_schur->is_diagonal)
-    v2_offdiag = diag_fock_schur->max_offdiag;
+  v2_offdiag=response_fock_bound(resident_gradient && use_aibj_schur,diag_fock_schur);
 #endif
 
   if (use_aibj_schur) {
@@ -3252,8 +3280,12 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
         dv_all && auto_rt::pt2_denom_mode()>=2 && ::bagel::smith_opt::local_rma_active(opt_cfg) &&
         info_->maxiter()>0 && !opt_cfg.smith_iter_energy && !check_orth_residual &&
         !check_aibj_schur;
-    // Form the projected RHS and handle zero-step adjoints before dispatch.
-    const bool defer_resident = try_resident && (t_orthogonal_ || ::bagel::namd::active_context());
+    // The adjoint only needs a host Schur RHS before dispatch if it has
+    // a genuine warm start. Otherwise eliminate and recover aibj in the
+    // same device pass as T. A vanishing Schur RHS still takes the host
+    // zero-step path when Residual::start rejects it.
+    const bool defer_resident = try_resident &&
+        ((krylov_guard.active && !krylov_guard.cache.pairs.empty()) || ::bagel::namd::active_context());
 #endif
     if (state_use_schur) {
       b_d = std::move(source->data(i)->at(Excitations::aibj));
@@ -4597,9 +4629,12 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
       : ::bagel::thread_budget::StateSchedule{1, ::bagel::thread_budget::total_threads()};
 #ifdef BAGEL_CUDA
   const bool try_device_lambda = use_aibj_schur && resident_response_enabled(*info_);
+  const double v2_offdiag=response_fock_bound(try_device_lambda,diag_fock_schur);
   const int lambda_capacity = std::min(32, max_block_sub);
   if (try_device_lambda)
     limit_resident_teams(batch_sched, eff_ortho_elems, lambda_capacity, nstates_, batch_worker_bytes, batch_budget_bytes);
+#else
+  constexpr double v2_offdiag=0.;
 #endif
 
   const double t_batch0 = steady_now_sec();
@@ -4725,10 +4760,11 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
     }
 
     bagel::SMITH::CASPT2::OrthogonalResidualContext a1_ctx;
+    const bool use_v2_diagonal=state_use_schur && obj.f1_==f1_ && v2_offdiag>1.e-11;
     if (!obj.rdm1_ || !obj.rdm2_ || !obj.rdm3_ ||
         !a1_ctx.init(l, *obj.f1_, *obj.rdm1_, *obj.rdm2_, *obj.rdm3_,
                      *denom_, *dv_all, closed_, active_, virt_,
-                     e0loc_diag, shift2)) {
+                     e0loc_diag, shift2, 1.e-11, use_v2_diagonal ? v2_offdiag : 0.)) {
       state_ok[l] = 0;
       return;
     }
@@ -4819,22 +4855,36 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
       obj.s.reset();
     }
 
-    // 4. Shared Schur RHS correction ONCE per state across all K targets:
-    //    b_D^(l,a) = (w_diag[a] * ref_d_scale) * ref_d_ten => ONE eval_schur_corr_from_bd!
-    if (state_use_schur) {
+    // 4. An unseeded, well-conditioned adjoint can eliminate and recover
+    // the external sector in one resident solve. Recycling and independent
+    // audits still need the projected host RHS before starting the solver.
+    ScopedKrylovRestore krylov_guard;
+    if (!use_v2_diagonal && opt_cfg.lambda_recycle && opt_cfg.lambda_recycle_max_vecs > 0)
+      krylov_guard.engage(t_orthogonal_.get(), &op_fp, l, state_use_schur);
+    bool device_boundary=false;
+#ifdef BAGEL_CUDA
+    device_boundary=try_device_lambda && state_use_schur && !opt_cfg.gpu_verify &&
+        a1_ctx.max_ovlp_cond()<=1.e8 && !(krylov_guard.active && !krylov_guard.cache.pairs.empty()) &&
+        eff_ortho_elems>=(1u<<20);
+#endif
+    // On fallback all remaining targets share ONE Schur correction, as
+    // they have b_D^(l,a) = (w_diag[a] * ref_d_scale) * ref_d_ten.
+    auto correct_rhs = [&](size_t first) {
+      if (!state_use_schur) return;
       bool any_w_diag = false;
-      for (size_t a = 0; a < n_act; ++a) {
+      for (size_t a = first; a < n_act; ++a) {
         if (w_diag[a] != 0.0) { any_w_diag = true; break; }
       }
       if (any_w_diag) {
         auto schur_corr_base = alloc_zero_mt(*src_ob, l, /*include_aibj=*/false);
         a1_ctx.eval_schur_corr_from_bd(*ref_d_ten, *schur_corr_base);
-        for (size_t a = 0; a < n_act; ++a) {
+        for (size_t a = first; a < n_act; ++a) {
           if (w_diag[a] != 0.0)
             mt_axpy_parallel(w_diag[a] * ref_d_scale, *schur_corr_base, *rhs[a]);
         }
       }
-    }
+    };
+    if (!device_boundary) correct_rhs(0);
 
     const size_t full_ortho_size = t_orthogonal_->data(l)->size();
     const double full_scale = std::pow(static_cast<double>(full_ortho_size), 0.25);
@@ -4849,17 +4899,20 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
     std::vector<std::shared_ptr<MultiTensor_<double>>> r(n_act);
     std::vector<uint8_t> converged(n_act, 0);
 
-    ScopedKrylovRestore krylov_guard;
-    if (opt_cfg.lambda_recycle && opt_cfg.lambda_recycle_max_vecs > 0)
-      krylov_guard.engage(t_orthogonal_.get(), &op_fp, l, state_use_schur);
-
+    auto zero_rhs = [&](size_t a) {
+      if (!(rhs[a]->rms() < 1.0e-15)) return false;
+      x[a] = alloc_zero_mt(*l_orths[active_targets[a]], l, /*include_aibj=*/!state_use_schur);
+      converged[a] = 1;
+      ++state_zero_iters[l];
+      return true;
+    };
     for (size_t a = 0; a < n_act; ++a) {
-      if (rhs[a]->rms() < 1.0e-15) {
-        x[a] = alloc_zero_mt(*l_orths[active_targets[a]], l, /*include_aibj=*/!state_use_schur);
-        converged[a] = 1;
-        ++state_zero_iters[l];
+      if (device_boundary) {
+        // Residual::start checks the norm of the *corrected* RHS.
+        r0[a] = rhs[a];
         continue;
       }
+      if (zero_rhs(a)) continue;
       bool seeded = false;
       if (krylov_guard.active && !krylov_guard.cache.pairs.empty() &&
           mt_same_layout(*krylov_guard.cache.pairs[0].w, *rhs[a])) {
@@ -4890,8 +4943,6 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
             ++state_zero_iters[l];
           } else if (safe_shift) {
             x[a] = std::move(x0_c);
-            r[a] = ws.acquire_matching(*rhs[a], /*zero_it=*/false);
-            mt_copy_parallel(*r0_c, *r[a]);
             r0[a] = std::move(r0_c);
             seeded = true;
           } else {
@@ -4900,12 +4951,7 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
           }
         }
       }
-      if (!seeded) {
-        x[a] = ws.acquire_matching(*rhs[a], /*zero_it=*/true);
-        r0[a] = rhs[a];
-        r[a] = ws.acquire_matching(*rhs[a], /*zero_it=*/false);
-        mt_copy_parallel(*rhs[a], *r[a]);
-      }
+      if (!seeded) r0[a] = rhs[a];
     }
 
 #ifdef BAGEL_CUDA
@@ -4921,15 +4967,30 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
         // tiny right hand sides without turning a zero into a device error.
         const bool shifted = r0[a] != rhs[a];
         if (shifted && r0[a]->rms() < 1.e-15) continue;
-        if (!run.run(a1_ctx, *dv_all, *r0[a], lambda_capacity, info_->maxiter(),
-                     1., full_scale, conv_thresh, batch_sched.outer_teams, log_out,
-                     nullptr, false, static_cast<int>(active_targets[a])))
-          break;
+        auto solve = [&](bool boundary) {
+          return run.run(a1_ctx, *dv_all, *r0[a], lambda_capacity, info_->maxiter(),
+                         1., full_scale, conv_thresh, batch_sched.outer_teams, log_out,
+                         boundary ? ref_d_ten : nullptr, false, static_cast<int>(active_targets[a]),
+                         false, boundary ? w_diag[a]*ref_d_scale : 1.);
+        };
+        if (!solve(device_boundary)) {
+          if (!device_boundary) break;
+          // No result committed. Restore the shared host projection and
+          // zero-source checks, including for the current target. r0 aliases
+          // rhs on this unseeded route. Retry without the external buffer.
+          device_boundary=false;
+          correct_rhs(a);
+          for (size_t j=a;j<n_act;++j) zero_rhs(j);
+          if (converged[a]) continue;
+          run=bagel::SMITH::CASPT2::ResidentSolver{};
+          if (!solve(false)) break;
+        }
         if (shifted) mt_axpy_parallel(1., *x[a], *run.amplitude);
         // The device norm is already for the full RHS unless we added a
         // recycled solution. Keep the block solver's conditioning safeguard.
         double err = run.iterations.back().error;
         if (shifted || opt_cfg.gpu_verify || a1_ctx.max_ovlp_cond() > 1.e8) {
+          run.sigma = rhs[a]->clone();
           a1_ctx.apply(*run.amplitude, *run.sigma, true, 1.);
           mt_axpy_parallel(1., *rhs[a], *run.sigma);
           err = mt_norm_parallel(*run.sigma) / full_scale;
@@ -4945,11 +5006,22 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
         state_op_calls[l] += run.iterations.size();
         if (accepted) {
           x[a] = std::move(run.amplitude);
+          if (run.recovered) x[a]->at(Excitations::aibj) = std::move(run.recovered);
           converged[a] = 1;
         }
       }
     }
 #endif
+
+    // Only targets that still need the host block solver require a mutable
+    // residual and a zero initial iterate. Recycled solutions retain x and
+    // their shifted r0, even if a later device solve failed.
+    for (size_t a = 0; a < n_act; ++a) {
+      if (converged[a]) continue;
+      if (!x[a]) x[a] = ws.acquire_matching(*rhs[a], /*zero_it=*/true);
+      r[a] = ws.acquire_matching(*rhs[a], /*zero_it=*/false);
+      mt_copy_parallel(*r0[a], *r[a]);
+    }
 
     // 6. Exact Shared-Subspace Block-LinearRM:
     //    Maintains strictly orthonormal C (C^T C = I) and UNMODIFIED Sigma = M_l C (1-ULP exact,
@@ -5278,7 +5350,7 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
 
     // 7. Recover aibj (if Schur) and publish all active targets' orthogonal solutions for state l
     for (size_t a = 0; a < n_act; ++a) {
-      if (state_use_schur) {
+      if (state_use_schur && !x[a]->at(Excitations::aibj)) {
         auto amp_aibj = ref_d_ten->clone();
         a1_ctx.recover_aibj(*x[a], *ref_d_ten, *amp_aibj, w_diag[a] * ref_d_scale);
         x[a]->at(Excitations::aibj) = std::move(amp_aibj);
@@ -6067,15 +6139,60 @@ void CASPT2::CASPT2::solve_gradient(const int targetJ, const int targetI, shared
     shared_ptr<const Matrix> jop = ref->geom()->df()->compute_Jop(make_shared<Matrix>(coeff * *moden ^ coeff));
     auto out = make_shared<Matrix>(acoeff % (add ? (*ref->hcore() + *jop) : *jop) * acoeff);
     shared_ptr<const DFFullDist> full = ref->geom()->df()->compute_half_transform(acoeff)->apply_J()->compute_second_transform(coeff)->swap();
-    shared_ptr<DFFullDist> full2 = full->copy();
-    full2 = full2->transform_occ1(moden);
+    auto full2 = full->transform_occ1(moden);
     *out += *full->form_2index(full2, -0.5);
     return out;
   };
 
   if (nact && !nocider) {
-    shared_ptr<const Matrix> fock = focksub(ref->rdm1_mat(), coeff_->slice(0, ref->nocc()), true); // f
-    shared_ptr<const Matrix> gd2 = focksub(den2_, coeff_->slice(ncore, coeff_->mdim()), false); // g(d2)
+    // The energy Fock can use different whitened factors. Rebuild the
+    // averaged active block with the derivative's own DF representation.
+    const auto df = ref->geom()->df();
+    const auto halfj = cas_response::enabled() && mpi__->size() == 1 && xmsmat_ &&
+                       info_->external_rdm().empty() && fockact_ && df
+        ? GradientDF::occupied(coeff_.get(), df.get()) : nullptr;
+    shared_ptr<const DFHalfDist> active_j;
+    shared_ptr<const DFFullDist> aa;
+    if (halfj && df->naux() && df->data2() && coeff_->ndim() &&
+        halfj->nocc() == size_t(ref->nocc()) && halfj->block().size() == 1 &&
+        halfj->block(0)->asize() == df->naux() && halfj->block(0)->astart() == 0 &&
+        size_t(ref->nocc()) <= size_t(numeric_limits<int>::max()) / df->naux() / coeff_->ndim()) {
+      active_j = halfj->slice_b1(nclosed+ncore, nact);
+      aa = active_j->compute_second_transform(acoeff);
+    }
+    // For a density confined to the active space, both sides of the
+    // Coulomb contraction use B(Q,a,b). For d2 only one AO scan survives.
+    auto projected_g = [&](shared_ptr<const Matrix> d, const MatView c, bool active_only) {
+      if (!aa) return focksub(d, c, false);
+      const auto cd = active_only ? aa->compute_cd(d, df->data2(), 0)
+                                  : df->compute_cd(make_shared<Matrix>(c * *d ^ c), nullptr, 1);
+      auto out = aa->compute_Jop_from_cd(cd);
+      const auto full = (active_only ? aa : active_j->compute_second_transform(c))->swap();
+      *out += *full->form_2index(full->transform_occ1(d), -0.5);
+      return out;
+    };
+    // Build once in the original AO contraction order. Even an equivalent
+    // active-space contraction can change a cancellation-sensitive Fock.
+    auto average = [&] { return focksub(ref->rdm1_mat(), coeff_->slice(0, ref->nocc()), true); };
+    bool fock_hit=false;
+    shared_ptr<const Matrix> fock = aa ? GradientDF::averaged_fock(halfj.get(), ref, average, fock_hit) : average();
+    shared_ptr<const Matrix> gd2 = projected_g(den2_, coeff_->slice(ncore, coeff_->mdim()), false);
+    auto check_df = [&](shared_ptr<const Matrix>& test, shared_ptr<const Matrix> reference, const char* name) {
+      const double error = (*test - *reference).norm();
+      const double scale = max({1., test->norm(), reference->norm()});
+      const bool finite = isfinite(error) && isfinite(scale);
+      const bool ok = finite && error <= 1.e-11 * scale;
+      std::printf("CASPT2_GRAD_DF_CHECK matrix=%s failed=%d diff=%.16e scale=%.16e\n", name, int(!ok), error, scale);
+      if (!finite) throw runtime_error("Nonfinite projected DF gradient in verification");
+      test = std::move(reference);
+    };
+    const bool check = aa && (cas_response::verify_enabled() || smith_opt::active_config().gpu_verify);
+    if (check) {
+      if (fock_hit) check_df(fock, average(), "fock");
+      check_df(gd2, focksub(den2_, coeff_->slice(ncore, coeff_->mdim()), false), "gd2");
+    }
+    if (iprof && aa) cout << "CASPT2_GRAD_DF occupied_reuse=1 fock_reuse=" << int(fock_hit)
+                          << " active=" << nact << endl;
 
     auto* csf=native_csf::current();
     std::shared_ptr<Matrix> rotated, unrotated;
@@ -6153,7 +6270,8 @@ void CASPT2::CASPT2::solve_gradient(const int targetJ, const int targetI, shared
       dcheck_ = dc->matrix();
 
       // fill this into CI derivative. (Y contribution is done inside Z-CASSCF together with frozen core)
-      shared_ptr<const Matrix> gdc = focksub(dcheck_, acoeff, false);
+      shared_ptr<const Matrix> gdc = projected_g(dcheck_, acoeff, true);
+      if (check) check_df(gdc, focksub(dcheck_, acoeff, false), "gdc");
       for (int ist = 0; ist != nstates_; ++ist) {
         shared_ptr<const Dvec> deriv = csf ? nullptr : ref->rdm1deriv(ist);
         for (int jst = 0; jst != nstates_; ++jst) {

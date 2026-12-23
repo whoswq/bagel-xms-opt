@@ -30,16 +30,41 @@ __device__ double block_sum(double x) {
   return x;
 }
 
+// A new column participates in every dot of the same kind. Stream it
+// once per four products, retaining the same per-dot summation order.
+// Sigma has the extra RHS product, so schedule its stripe first.
+constexpr int stripe=4;
+template<int N>
+__device__ void project_stripe(size_t n, const Basis& basis, const double* grad, double* out,
+                               bool sigma, int start) {
+  const auto* v = sigma ? basis.s : basis.c;
+  const double* x = v[basis.count-1];
+  const double* y[N];
+  double dot[N]={};
+  #pragma unroll
+  for (int k=0;k<N;++k) y[k]=start+k==basis.count ? grad : v[start+k];
+  for (size_t i=blockIdx.x*threads+threadIdx.x; i<n; i+=gridDim.x*threads) {
+    const double xi=x[i];
+    #pragma unroll
+    for (int k=0;k<N;++k) dot[k]+=xi*y[k][i];
+  }
+  #pragma unroll
+  for (int k=0;k<N;++k) {
+    const double value=block_sum(dot[k]);
+    const int j=start+k, col=2*j+int(sigma && j!=basis.count);
+    if (!threadIdx.x) out[col*gridDim.x+blockIdx.x]=value;
+  }
+}
+
 __global__ void products(size_t n, Basis basis, const double* grad, double* out) {
-  const int col = blockIdx.y, j = col / 2;
-  const bool sigma = (col % 2) || j == basis.count;
-  const double* x = (sigma ? basis.s : basis.c)[basis.count - 1];
-  const double* y = j == basis.count ? grad : (sigma ? basis.s : basis.c)[j];
-  double dot = 0.;
-  for (size_t i = blockIdx.x * threads + threadIdx.x; i < n; i += gridDim.x * threads)
-    dot += x[i] * y[i];
-  dot = block_sum(dot);
-  if (!threadIdx.x) out[col * gridDim.x + blockIdx.x] = dot;
+  const int start=(blockIdx.y/2)*stripe;
+  const bool sigma=blockIdx.y%2==0;
+  switch (basis.count+int(sigma)-start) {
+    case 1: project_stripe<1>(n,basis,grad,out,sigma,start); break;
+    case 2: project_stripe<2>(n,basis,grad,out,sigma,start); break;
+    case 3: project_stripe<3>(n,basis,grad,out,sigma,start); break;
+    default: project_stripe<stripe>(n,basis,grad,out,sigma,start);
+  }
 }
 
 __global__ void update(size_t n, Basis basis, const double* grad, const double* d,
@@ -173,7 +198,8 @@ vector<double> Caspt2Space::project(int size) {
     std::rotate(b.c+1, b.c+2, b.c+a.cap);
     std::rotate(b.s+1, b.s+2, b.s+a.cap);
   } else ++b.count;
-  products<<<dim3(a.blocks,2*size+1),threads>>>(a.n,b,a.grad,a.partial);
+  const int groups=1+size/stripe+1+(size-1)/stripe;
+  products<<<dim3(a.blocks,groups),threads>>>(a.n,b,a.grad,a.partial);
   return a.finish(2*size+1);
 }
 

@@ -94,12 +94,21 @@ CASPT2_GPU_ITERATION state=0 requested=14 moduli=14 int8_calls=2 fp64_calls=0 fp
 CASPT2_GPU_RESIDUAL state=1 steps=8 phase=lambda reason=memory
 CASPT2_GPU_ITERATION state=1 requested=14 moduli=0 int8_calls=0 fp64_calls=0 fp32_steps=0 correction_moduli=0 correction_int8=0 correction_fp64=0
 CAS_RESPONSE_Z_PAIRS backend=ozaki moduli=20 requested=20 int8_calls=8
+CAS_RESPONSE_Y tasks=3 targets=2 requested=20 int8_calls=4 fp64_calls=2 probes=2
+CAS_RESPONSE_CI expanded=16 requested=20 int8_calls=8 fp64_calls=8 probes=1
 """
         def errors(text, mode='fast'):
             scope = observe(text, [])['coverage']
             return list(precision_errors(scope, mode, 'xms-caspt2')) + list(dispatch_errors(scope, True, False))
         self.assertFalse(errors(log))
         self.assertTrue(errors(log, 'accurate'))
+        self.assertTrue(errors(log.replace('targets=2 requested=20', 'targets=2 requested=14')))
+        self.assertTrue(errors(log.replace('expanded=16 requested=20', 'expanded=16 requested=14')))
+        self.assertFalse(errors(log.replace('expanded=16 requested=20', 'expanded=16 shared=0 requested=14')))
+        self.assertTrue(errors(log.replace('expanded=16 requested=20', 'expanded=16 shared=1 requested=20')))
+        self.assertFalse(errors(log+'CASPT2_GPU_COST requested=14 probes=1 int8_calls=8'))
+        self.assertFalse(errors(log+'CASPT2_GPU_COST requested=0 probes=0 int8_calls=0'))
+        self.assertTrue(errors(log+'CASPT2_GPU_COST requested=0 probes=1 int8_calls=0'))
         self.assertEqual(observe(log, [])['coverage']['CUDA_CAS_PROJECT_HITS'][0]['total'], 35)
         for old, new in (('precision=fast', 'precision=accurate'), ('20/20', '18/20'),
                          ('final_evaluations=2', 'final_evaluations=0'), ('final_moduli=18', 'final_moduli=14'),
@@ -145,6 +154,11 @@ CAS_RESPONSE_Z_PAIRS backend=fp64 moduli=0 requested=0 int8_calls=0
         scope = observe(log, [])['coverage']
         self.assertFalse(list(precision_errors(scope, 'fp64', 'xms-caspt2')))
         self.assertFalse(list(dispatch_errors(scope, True, True)))
+        for extra in ('CAS_RESPONSE_Y requested=0 int8_calls=1', 'CAS_RESPONSE_CI requested=0 probes=1',
+                      'CASPT2_GPU_COST requested=0 probes=1',
+                      'CAS_RESPONSE_CI requested=0 int8_calls=1', 'CUDA_CI_TR fp32_seed=1'):
+            leak = observe(log+extra, [])['coverage']
+            self.assertTrue(list(precision_errors(leak, 'fp64', 'xms-caspt2')))
         leak = observe(log+'CASPT2_GPU_ITERATION state=1 fp32_steps=1', [])['coverage']
         self.assertTrue(list(precision_errors(leak, 'fp64', 'xms-caspt2')))
         for field in ('orbital_moduli', 'iteration_moduli', 'final_moduli', 'fast_evaluations'):

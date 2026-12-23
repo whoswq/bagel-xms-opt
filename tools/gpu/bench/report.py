@@ -166,6 +166,22 @@ def precision_errors(scope, precision, method):
                      (not setup or row.get('moduli') != setup))):
                 yield f'Inconsistent {tag} moduli'
 
+    for tag in ('CAS_RESPONSE_Y', 'CAS_RESPONSE_CI', 'CASPT2_GPU_COST'):
+        for row in scope.get(tag, []):
+            # Before the shared-input projection, CI used setup precision.
+            # Keep prior plans auditable with their original policy.
+            fast_product = precision == 'fast' and (tag == 'CASPT2_GPU_COST' or
+                                                    (tag == 'CAS_RESPONSE_CI' and 'shared' in row))
+            request = row.get('requested')
+            # An explicit memory cap or a native CUDA build disables graph trials.
+            if tag == 'CASPT2_GPU_COST' and request == 0 and not (row.get('int8_calls') or row.get('probes')):
+                continue
+            if (request != (14 if fast_product else setup) or
+                    (not setup and (row.get('int8_calls') or row.get('probes')))):
+                yield f'Inconsistent {tag} moduli'
+    if precision != 'fast' and any(r.get('fp32_seed') for r in scope.get('CUDA_CI_TR', [])):
+        yield 'Unexpected FP32 trust-region seed'
+
     cas = scope.get('cas_precision')
     phases = scope.get('CUDA_CAS_PHASE', [])
     usage = scope.get('CUDA_CAS_USAGE', [])
@@ -259,6 +275,9 @@ def dispatch_errors(scope, reuse_df, fp64):
                'CUDA_CAS_TRIAL': ('fp32',), 'CASPT2_GPU_K2EXT_PLAN': ('moduli',),
                'CASPT2_GPU_REQUEST': ('ozaki', 'iteration_moduli'),
                'CASPT2_GPU_ITERATION': ('moduli', 'int8_calls'), 'NEVPT2_GEMM': ('ozaki',),
+               'CAS_RESPONSE_Y': ('requested', 'int8_calls', 'probes'),
+               'CASPT2_GPU_COST': ('requested', 'int8_calls', 'probes'),
+               'CAS_RESPONSE_CI': ('requested', 'int8_calls', 'probes'), 'CUDA_CI_TR': ('fp32_seed',),
                'CAS_RESPONSE_Z_PAIRS': ('moduli', 'int8_calls')}
     if (probes or hits or scope.get('rhf_ozaki_moduli') or scope.get('cas_precision', 'FP64') != 'FP64' or
             any(r.get('iteration_moduli') or r.get('orbital_moduli') for r in scope.get('CUDA_SCF_PHASE', [])) or

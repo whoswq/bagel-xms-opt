@@ -43,6 +43,7 @@
 #include <src/casopt/fgmres.h>
 #include <src/casopt/thc_exchange.h>
 #include <src/ci/fci/native_csf/native_context.h>
+#include <src/grad/z_ci.h>
 #include <src/ci/fci/native_csf/native_solver.h>
 #include <src/ci/fci/csf_sigma.h>
 #include <src/grad/z_reference_plan.h>
@@ -2190,6 +2191,10 @@ class bagel::NativeZAction {
   vector<vector<double>> fused_sig_batches_;
   vector<vector<LaneMeta>> fused_meta_batches_;
   bool fused_batch_pending_ = false;
+#ifdef BAGEL_CUDA
+  cas_response::ZCI device_ci_;
+  bool device_pending_ = false;
+#endif
   bool force_unfused_ = false;
 
   template <int L>
@@ -3037,6 +3042,31 @@ public:
     const size_t gsz = p_u * (q_u + 1);
     vector<double> gram_all(B * gsz, 0.0);
 
+    const auto unpack=[&](const vector<double>& gram) {
+      for (size_t b=0;b<B;++b) {
+        Matrix block(static_cast<int>(p_u),static_cast<int>(q_u+1),true);
+        std::copy_n(gram.data()+b*gsz,gsz,block.data());
+        tie(ones[b],twos[b])=response_rdms(block,n_,true);
+      }
+      if (h) fused_batch_pending_=true;
+      if (prof) zprof().trial_first+=znow()-t0;
+    };
+#ifdef BAGEL_CUDA
+    device_pending_=false;
+    vector<double> candidate;
+    if (h && cas_response::enabled() && B<=2) {
+      const auto& ex=table_->excitations();
+      vector<const double*> trials;
+      for (const auto* z : zs) trials.push_back(z->data());
+      device_pending_=device_ci_.trial(n_,rows_,weights_,ex.offsets,ex.columns,ex.values,
+                    ref_cache_->pairs,ref_cache_->reference,trials,h->mo1e_ptr(),h->mo2e_ptr(),candidate);
+      if (device_pending_ && !device_ci_.checking()) {
+        for (auto& sigma : sigmas) sigma=make_shared<Matrix>(rows_,states_,true);
+        unpack(candidate);
+        return;
+      }
+    }
+#endif
     // Group roots state-first so distinct targets sharing state s sit in the same L-lane batch
     vector<LaneMeta> all_meta;
     all_meta.reserve(total_roots);
@@ -3082,13 +3112,11 @@ public:
       pos += L;
     }
 
-    for (size_t b = 0; b < B; ++b) {
-      Matrix gram_b(static_cast<int>(p_u), static_cast<int>(q_u + 1), true);
-      std::copy_n(gram_all.data() + b * gsz, gsz, gram_b.data());
-      tie(ones[b], twos[b]) = response_rdms(gram_b, n_, true);
-    }
-    if (h) fused_batch_pending_ = true;
-    if (prof) zprof().trial_first += znow() - t0;
+#ifdef BAGEL_CUDA
+    for (size_t b=0;device_pending_ && b<B;++b)
+      device_pending_=device_ci_.compare("z_ci_trial",candidate.data()+b*gsz,gram_all.data()+b*gsz,gsz);
+#endif
+    unpack(gram_all);
   }
 
   void finish_ci_batch(const vector<const Matrix*>& zs, const vector<const MOFile*>& htildes,
@@ -3113,6 +3141,39 @@ public:
     vector<double> state_energies(static_cast<size_t>(states_), 0.0);
     for (int s = 0; s < states_; ++s) state_energies[static_cast<size_t>(s)] = fci.energy(s);
 
+#ifdef BAGEL_CUDA
+    vector<double> image;
+    if (device_pending_) {
+      device_pending_=false;
+      const bool check=device_ci_.checking();
+      vector<const double*> h1,h2;
+      for (const auto* h : htildes) {
+        h1.push_back(h->mo1e_ptr());
+        h2.push_back(h->mo2e_ptr());
+      }
+      vector<double> shifts(states_);
+      for (int s=0;s<states_;++s) shifts[s]=core_energy-state_energies[s];
+      const bool done=device_ci_.finish(h1,h2,shifts,lambda,image);
+      if (done && !check) {
+        for (size_t b=0;b<B;++b) {
+          const size_t size=sigmas[b]->size();
+          std::copy_n(image.data()+b*size,size,sigmas[b]->data());
+        }
+        if (prof) zprof().fin_reduce+=znow()-t0;
+        return;
+      }
+      if (!done && !check) {
+        // Rebuild the deferred product from the same trial, never from
+        // stale lane buffers left by the last validation step.
+        cas_response::HostCheck stay_on_host;
+        vector<shared_ptr<RDM<1>>> ones;
+        vector<shared_ptr<RDM<2>>> twos;
+        vector<shared_ptr<Matrix>> rebuilt;
+        trial_batch(zs,fci.jop().get(),ones,twos,rebuilt);
+        fused_batch_pending_=false;
+      }
+    }
+#endif
     const size_t n_batches = fused_meta_batches_.size();
     for (size_t bid = 0; bid < n_batches; ++bid) {
       const size_t L = fused_meta_batches_[bid].size();
@@ -3131,6 +3192,13 @@ public:
         default: throw logic_error("NativeZAction finish_ci multi-lane batch width out of range");
       }
     }
+#ifdef BAGEL_CUDA
+    if (!image.empty())
+      for (size_t b=0;b<B;++b) {
+        const size_t size=sigmas[b]->size();
+        if (!device_ci_.compare("z_ci_image",image.data()+b*size,sigmas[b]->data(),size)) break;
+      }
+#endif
     if (prof) zprof().fin_reduce += znow() - t0;
   }
 };

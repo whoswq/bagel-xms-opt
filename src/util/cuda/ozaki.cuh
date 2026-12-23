@@ -103,7 +103,7 @@ struct Event {
 #endif
 
 // One route per CUDA invocation. Inputs and outputs are dense, column major,
-// with B untransposed, alpha=1, beta=0 or 1. Keep one handle stream and
+// with alpha=1, beta=0 or 1. Keep one handle stream and
 // host scalars throughout. Budget excludes the caller's permanent buffers.
 class Route {
   int mode_, moduli_;
@@ -114,7 +114,7 @@ class Route {
   struct Shape {
     int m,n,k;
     cublasOperation_t op;
-    bool enabled;
+    bool transpose_b,enabled;
   };
   vector<Shape> shapes_;
   const double* saved_=nullptr;
@@ -157,11 +157,26 @@ public:
             const double* a,const double* b,double* c,bool add=false,bool same_left=false) {
     const double one=1.,beta=add ? 1. : 0.;
     const int lda=op==CUBLAS_OP_N ? m : k;
-    auto native=[&] {
+    gemm_with_native(h,op,m,n,k,a,b,c,add,same_left,budget_,[&] {
       check(cublasDgemm(h,op,CUBLAS_OP_N,m,n,k,&one,a,lda,b,k,&beta,c,m));
+    });
+  }
+
+  // A structured operand may admit a cheaper native implementation than
+  // a dense DGEMM. Use that implementation for *both* the trial and fallback.
+  // The caller may tighten the workspace bound as other panels grow.
+  template<bool TransposeB=false,class Native>
+  void gemm_with_native(cublasHandle_t h,cublasOperation_t op,int m,int n,int k,
+                        const double* a,const double* b,double* c,bool add,bool same_left,
+                        size_t available,Native run_native) {
+    auto native=[&] {
+      run_native();
       ++stats.fp64_calls;
     };
 #ifdef BAGEL_GEMMUL8
+    const size_t budget=std::min(available,budget_);
+    const double one=1.,beta=add ? 1. : 0.;
+    const int lda=op==CUBLAS_OP_N ? m : k;
     const bool reuse=same_left && saved_==a;
     saved_=nullptr;
     const size_t count=size_t(m)*n;
@@ -174,23 +189,23 @@ public:
     size_t s=0;
     for (;s<shapes_.size();++s) {
       const auto& t=shapes_[s];
-      if (t.m==m && t.n==n && t.k==k && t.op==op) break;
+      if (t.m==m && t.n==n && t.k==k && t.op==op && t.transpose_b==TransposeB) break;
     }
     const bool trial=s==shapes_.size();
-    if (trial) shapes_.push_back({m,n,k,op,false});
+    if (trial) shapes_.push_back({m,n,k,op,TransposeB,false});
     else if (!shapes_[s].enabled) return native();
 
     // The alignment of the GEMMul8 region is invariant across all calls.
     // The trial output lives after it and can be recycled for other shapes.
     auto candidate=[&](void* work,double* out,bool loaded) {
-      return gemmul8::gemm<double>(h,op,CUBLAS_OP_N,m,n,k,&one,a,lda,b,k,&beta,
+      return gemmul8::gemm<double>(h,op,TransposeB ? CUBLAS_OP_T : CUBLAS_OP_N,m,n,k,&one,a,lda,b,TransposeB ? n : k,&beta,
                                    out,m,moduli_,true,work,nullptr,nullptr,true,false,loaded,false);
     };
     const double query=candidate(nullptr,c,false).at(0);
     const size_t tail=detail::validation_bytes+(trial ? count*sizeof(double) : 0);
-    if (!(query>0. && query<1.e12) || tail>budget_ || query>budget_-tail) return native();
+    if (!(query>0. && query<1.e12) || tail>budget || query>budget-tail) return native();
     const size_t aligned=(size_t(query)+255)&~size_t(255);
-    if (aligned>budget_-tail) return native();
+    if (aligned>budget-tail) return native();
     const size_t need=tail+aligned;
     const bool loaded=reuse && s==saved_shape_ && need<=work_.count;
     cudaStream_t stream;

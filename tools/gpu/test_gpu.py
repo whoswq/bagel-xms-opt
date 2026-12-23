@@ -78,12 +78,15 @@ class BenchTests(unittest.TestCase):
         generator = Path(__file__).resolve().parents[2] / 'src/integral/cuda/tables.py'
         generated = subprocess.check_output([sys.executable, generator], text=True)
         self.assertIn('struct Roots<6>', generated)
+        deriv = generated.split('#define DISPATCH_DERIVATIVE ')[1].splitlines()[0].split()
+        self.assertEqual(len(deriv), 50)
         eri, core = generated.split('#define DISPATCH_ERI ')[1].split('#define DISPATCH_CORE ')
         for a in range(4):
             for b in range(a+1):
                 self.assertIn(f'LAUNCH({a},{b})', core.split())
                 for c in range(5):
                     self.assertIn(f'LAUNCH({a},{b},{c})', eri.split())
+                    self.assertIn(f'LAUNCH({a},{b},{c})', deriv)
         for c in range(5):
             self.assertIn(f'LAUNCH(4,0,{c})', eri.split())
 

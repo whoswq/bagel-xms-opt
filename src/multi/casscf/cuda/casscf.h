@@ -98,6 +98,7 @@ class CasDF {
   virtual void begin_iterations() = 0;
   virtual void begin_pt2() = 0;
   virtual bool begin_correction() = 0;
+  virtual bool fast_preconditioner() const { return false; }
 };
 // The host store belongs to PackedWhitenedDF and outlives the device
 // object. Only allocate it when a complete device triangle does not fit.

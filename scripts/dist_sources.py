@@ -16,6 +16,7 @@ def copy_sources(source, target):
         'docs/xms-opt': {'.md'},
         'examples': {'.json', '.md'},
         'tools/sequant_pass': {'.md', '.py', '.h', '.cc', '.cu', '.cuh', '.sh', '.inc'},
+        'tools/sequant_pass/v2': {'.cpp', '.hpp'},
         'tools/active_guess': {'.md', '.py', '.cc'},
         'tools/csf_table': {'.py'},
         'tools/gpu': {'.py', '.sh', '.cc', '.h', '.cu', '.cuh', '.md', '.xyz', '.template', '.in', '.json'},

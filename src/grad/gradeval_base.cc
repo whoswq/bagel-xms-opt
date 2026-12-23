@@ -184,19 +184,8 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
     }
   }
 
-  struct TripleIdx { size_t i0, i1, i2; };
   const size_t n_ao = ao_shells.size();
   const size_t n_aux = aux_shells.size();
-  vector<TripleIdx> triples;
-  triples.reserve((n_ao * (n_ao + 1) / 2) * n_aux);
-  for (size_t i0 = 0; i0 < n_ao; ++i0) {
-    for (size_t i1 = i0; i1 < n_ao; ++i1) {
-      for (size_t i2 = 0; i2 < n_aux; ++i2) {
-        triples.push_back({i0, i1, i2});
-      }
-    }
-  }
-
   struct PairIdx { size_t i0, i1; };
   vector<PairIdx> pairs2;
   pairs2.reserve(n_aux * (n_aux + 1) / 2);
@@ -228,6 +217,60 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
 #endif
   const size_t g_stride = ntarget * static_cast<size_t>(natom) * 3;
   vector<double> grad_threads(static_cast<size_t>(nth) * g_stride, 0.0);
+  bool host_triples=true;
+#ifdef BAGEL_CUDA
+  vector<double> direct;
+  gpu::GradientStats direct_stats;
+  const double operations=18.*naux*nbas*nbas*ntarget;
+#ifndef LIBINT_INTERFACE
+  // Preserve the mapping back to atoms when splitting general contractions.
+  auto flatten=[](const vector<ShellRef>& refs, size_t n, gpu::GradientBasis& b) {
+    for (const auto& r : refs) {
+      const auto& s=*r.sh;
+      if (!s.spherical() || s.dummy() || r.offset!=b.n) return false;
+      const auto& exp=s.exponents();
+      for (int i=0; i<s.num_contracted(); ++i) {
+        const auto range=s.contraction_ranges()[i];
+        b.shells.push_back({{s.position(0),s.position(1),s.position(2)},0.,s.angular_number(),
+                            b.n,int(b.primitives.size()),range.second-range.first});
+        b.atom.push_back(r.atom);
+        for (int j=range.first; j<range.second; ++j)
+          b.primitives.push_back({exp[j],s.contractions()[i][j]});
+        b.n+=2*s.angular_number()+1;
+      }
+    }
+    return size_t(b.n)==n;
+  };
+  if (ntarget<=2 && cas_response::shell_budget(operations)) {
+    try {
+      gpu::GradientBasis ao, aux;
+      if (flatten(ao_shells,nbas,ao) && flatten(aux_shells,naux,aux)) {
+        size_t budget=cas_response::gradient_budget(operations);
+        const auto mem=thread_budget::query_memory_snapshot();
+        if (mem.available_bytes) budget=min(budget,mem.available_bytes/16);
+        if (budget && gpu::df_gradient(ao,aux,natom,q_ptrs,budget,nth,direct,direct_stats)
+            && !cas_response::verify_enabled()) {
+          cas_response::gradient_report(direct_stats,operations,direct,nullptr);
+          copy(direct.begin(),direct.end(),grad_threads.begin());
+          host_triples=false;
+        }
+      }
+    } catch (const std::exception& e) {
+      cout << "CAS_RESPONSE_DF3 fallback=host reason=" << e.what() << '\n';
+    }
+  }
+#endif
+#endif
+
+  struct TripleIdx { size_t i0, i1, i2; };
+  vector<TripleIdx> triples;
+  if (host_triples) {
+    triples.reserve((n_ao * (n_ao + 1) / 2) * n_aux);
+    for (size_t i0=0; i0<n_ao; ++i0)
+      for (size_t i1=i0; i1<n_ao; ++i1)
+        for (size_t i2=0; i2<n_aux; ++i2)
+          triples.push_back({i0,i1,i2});
+  }
 #ifdef BAGEL_CUDA
   cas_response::ShellBatch three(naux, nbas, 3, ntarget, triples.size(), [&](size_t idx) {
     const auto& u = triples[idx];
@@ -322,6 +365,27 @@ vector<shared_ptr<GradFile>> GradEval_base::contract_gradient_batch(const vector
         }
     });
 
+#ifdef BAGEL_CUDA
+    // Diagnostic runs keep the original contracted gradient. Only compare
+    // the complete three-center operator, before adding any other terms.
+    if (host_triples && !direct.empty()) {
+#ifdef _OPENMP
+      #pragma omp barrier
+      #pragma omp master
+#endif
+      {
+        exc.run([&]() {
+          vector<double> ref(g_stride);
+          for (int t=0; t<nth; ++t)
+            for (size_t i=0; i<g_stride; ++i) ref[i]+=grad_threads[t*g_stride+i];
+          cas_response::gradient_report(direct_stats,operations,direct,ref.data());
+        });
+      }
+#ifdef _OPENMP
+      #pragma omp barrier
+#endif
+    }
+#endif
     // 2. 2-index 2-electron metric derivative integrals (exact GradTask2 math, evaluated ONCE across all K targets)
     contract_shells(pairs2.size(), exc,
 #ifdef BAGEL_CUDA

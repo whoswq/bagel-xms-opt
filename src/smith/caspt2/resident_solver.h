@@ -109,7 +109,7 @@ class ResidentSolver {
   bool run(Context& a, const DenominatorView& dv, const MultiTensor& source, int cap, int maxiter,
            double rhs_scale, double divisor, double threshold, int teams, std::ostream& log,
            const Tensor* bd=nullptr, bool save_action=false, int lambda_target=-1,
-           bool adaptive_capacity=false) {
+           bool adaptive_capacity=false, double external_scale=1.) {
     // Verification and fallback must never compare two device applications.
     cas_response::HostCheck host_check;
     const auto& cfg=::bagel::smith_opt::active_config();
@@ -153,7 +153,10 @@ class ResidentSolver {
       basis_bytes=space.bytes();
       std::shared_ptr<MultiTensor> host_rhs;
       if (bd) {
-        on_device=graph.prepare_schur(aibj_tiles(a,*bd),bd->storage_window().local_data());
+        on_device=graph.prepare_schur(aibj_tiles(a,*bd),bd->storage_window().local_data(),external_scale);
+        // The batched caller owns the shared host correction. Return its
+        // unmodified RHS to that path when the scaled extension cannot fit.
+        if (lambda_target>=0 && (!on_device || audit)) throw std::runtime_error("schur_extension");
         if (!on_device || audit) {
           host_rhs=source.clone();
           a.eval_schur_rhs_from_bd(*bd,source,*host_rhs);
@@ -299,7 +302,7 @@ class ResidentSolver {
         }
         iterations.push_back({err,now()-t1});
         if (err<threshold) {
-          auto x=rhs.clone(), y=rhs.clone();
+          auto x=rhs.clone();
           // finish() adds the Schur right hand side in place. Lambda recycling
           // needs the original (x, A*x) pair, before this becomes the residual.
           if (save_action) {
@@ -316,13 +319,18 @@ class ResidentSolver {
               if (n!=bd->storage_window().localsize()) throw std::runtime_error("recovery_layout");
               graph.finish(dst[0]);
             });
-          } else {
+          } else if (lambda_target<0) {
             graph.finish(nullptr);
           }
           space.read(0,rows,buf.get(),nullptr,nullptr);
           layout.unpack(buf.get(),*x);
-          space.read(0,rows,nullptr,buf.get(),nullptr);
-          layout.unpack(buf.get(),*y);
+          // The batched adjoint consumes only the solution and the residual
+          // norm. Its optional host check independently recomputes A*x+b.
+          if (lambda_target<0) {
+            sigma=rhs.clone();
+            space.read(0,rows,nullptr,buf.get(),nullptr);
+            layout.unpack(buf.get(),*sigma);
+          }
           if (on_device && audit) {
             auto ref=bd->clone();
             a.recover_aibj(*x,*bd,*ref);
@@ -332,7 +340,6 @@ class ResidentSolver {
           }
           recovered=std::move(out);
           amplitude=std::move(x);
-          sigma=std::move(y);
           finish=now()-t5;
           break;
         }

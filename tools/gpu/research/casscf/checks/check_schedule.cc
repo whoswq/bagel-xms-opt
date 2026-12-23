@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// GPU-only: two pair updates with two independent trials each. Compare
+// GPU-only: multiple pair updates with independent trials. Compare
 // the adaptive dispatch against native FP64, including warm cache hits.
 #include <src/multi/casscf/cuda/casscf.h>
+#include <src/multi/casscf/cuda/ci/trust_region.h>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -67,7 +68,8 @@ static void test(int n,int q,int c,int a,double fraction,bool fast) {
     candidate->begin_iterations();
     transforms();
   }
-  for (int change=0;change<2;++change) {
+  const bool repeated=n==230;
+  for (int change=0;change<(repeated ? 3 : 2);++change) {
     if (size_t(q)*(a+c)*n < size_t(n)*(n+1)/2*(n-a-c)) {
       // A large D can live after the source panel. Repeat with new
       // coefficients to catch stale encodings in reclaimed storage.
@@ -84,16 +86,32 @@ static void test(int n,int q,int c,int a,double fraction,bool fast) {
     for (auto df:{reference.get(),candidate.get()})
       df->pairs(lc.data(),la.data(),cc.data(),ca.data(),ac.data(),change ? g.data() : nullptr,
                 change ? g2.data() : nullptr,change ? aa.data() : nullptr);
-    for (int j=0;j<2;++j) {
+    for (int j=0;j<(repeated ? 64 : 2);++j) {
       fill(trial);
       reference->response(trial.data(),trial.data()+nc,ref.data(),ref.data()+nc);
       candidate->response(trial.data(),trial.data()+nc,got.data(),got.data()+nc);
       compare(got,ref,0,nc);
       compare(got,ref,nc,nc+na);
     }
+    if (change) {
+      // Rectangular orbitals and nonsymmetric input blocks expose
+      // transposes that symmetric chemistry data can obscure.
+      const int d=n-1,v=d-c-a,nr=c*a+v*(c+a);
+      Array coeff(n*d),fc(d*d),fa(d*d),qx(d*a),rot(nr),standard(nr),actual(nr);
+      fill(coeff); fill(fc); fill(fa); fill(qx); fill(rot);
+      auto image=[&](bagel::gpu::CasDF& df,Array& out) {
+        if (!df.hessian(v,coeff.data(),fc.data(),fa.data(),qx.data(),rot.data(),out.data()))
+          throw std::runtime_error("Hessian workspace unavailable");
+      };
+      image(*candidate,actual);
+      image(*candidate,actual);
+      image(*reference,standard);
+      compare(actual,standard,0,nr);
+    }
   }
   {
     if (candidate->begin_correction()!=fast) throw std::runtime_error("correction phase");
+    if (candidate->fast_preconditioner()) throw std::runtime_error("FP32 after correction");
     if (fast) transforms();
     candidate->begin_pt2();
     transforms();
@@ -113,7 +131,45 @@ static void exercise(bool fast) {
   test_shape(279,1153,53,6);
 }
 
+// One exact scalar solve followed by an intentional host failure. The
+// second and third residuals require the complete device projection.
+static void trust(int capacity) {
+  constexpr int n=1024;
+  Array gradient(n),denominator(n),image(n),trial(n),other(n),rhs(n),step(n),second(n);
+  for (int i=0;i<n;++i) {
+    gradient[i]=std::sin(.7*i);
+    denominator[i]=1.+std::cos(.1*i)/2.;
+  }
+  auto scalar=[](int m,double* v,double* w) {
+    if (m!=1) return false;
+    w[0]=v[0]; v[0]=1.; return true;
+  };
+  auto a=bagel::gpu::make_ci_tr(n,capacity,.3,gradient.data(),denominator.data());
+  auto b=bagel::gpu::make_ci_tr(n,capacity,.3,gradient.data(),denominator.data(),scalar);
+  if (!a || !b) throw std::runtime_error("cuSOLVER trust region unavailable");
+  b->fast_preconditioner=true;
+  for (int m=0;m<capacity;++m) {
+    if (!a->next(.001,1.,trial.data()) || !b->next(.001,1.,other.data()))
+      throw std::runtime_error("missing trust direction");
+    for (int i=0;i<n;++i) {
+      const double z=1.+i*.005;
+      image[i]=z*trial[i]; rhs[i]=z*other[i];
+    }
+    Array x(6),y(6);
+    x[0]=a->residual(image.data(),x[1],x[2],x[3]);
+    y[0]=b->residual(rhs.data(),y[1],y[2],y[3]);
+    x[4]=a->last_min_eig(); y[4]=b->last_min_eig();
+    x[5]=a->finish(step.data()); y[5]=b->finish(second.data());
+    compare(x,y,0,x.size());
+    compare(step,second,0,n);
+  }
+  if (a->host_projections || b->host_projections!=1)
+    throw std::runtime_error("unexpected host projection count");
+}
+
 int main() {
+  trust(1);
+  trust(3);
   exercise(false);
   exercise(true);
   std::cout<<"checks="<<checks<<" failed="<<failed<<" abs_fallback="<<fallback

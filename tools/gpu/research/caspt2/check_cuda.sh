@@ -30,6 +30,7 @@ run_check() {
 build_check gram "$here/../nevpt2/checks/check_gram.cc" "$src/cuda_nevpt2_gram.o"
 build_check fock "$here/check_fock.cc" "$src/cuda_caspt2_fock.o"
 build_check ozaki "$here/check_ozaki.cc" "$src/cuda_caspt2_k2ext.o"
+build_check deci "$here/check_deci.cc" "$src/cuda_caspt2_deci.o"
 build_check subspace "$here/check_subspace.cc" "$src/cuda_caspt2.o"
 build_check residual "$here/check_residual.cc" "$src/cuda_caspt2.o" "$src/cuda_caspt2_residual.o"
 
@@ -41,6 +42,7 @@ else
   echo "GEMMul8 disabled, checking FP64 fallback only"
   run_check ozaki
 fi
+run_check deci
 run_check subspace
 run_check residual
 if [[ " ${NVCCFLAGS[*]} " == *" -DBAGEL_CUSOLVER "* ]]; then

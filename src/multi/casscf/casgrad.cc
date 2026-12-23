@@ -29,6 +29,9 @@
 #include <src/grad/gradeval.h>
 #include <src/grad/finite.h>
 #include <src/grad/cpcasscf.h>
+#include <src/ci/fci/native_csf/native_context.h>
+#include <src/util/math/cas_response.h>
+#include <src/util/parallel/thread_budget.h>
 #include <src/casopt/context.h>
 #include <src/prop/multipole.h>
 #include <src/prop/moprint.h>
@@ -274,10 +277,35 @@ shared_ptr<GradFile> GradEval<CASSCF>::compute(const string jobtitle, shared_ptr
     // solve CP-CASSCF (propagate JSON casscf_opt config via RAII guard, zero ABI change)
     casopt::ScopedConfigGuard casopt_guard(task_->idata());
     const double zthresh = z_threshold(task_->idata());
-    auto cp = make_shared<CPCASSCF>(grad, civ, half, ref_, task_->fci());
+    // Share the occupied DF transform already used to form the right hand side.
+    auto cache=CPCASSCF::create_shared_context();
+    CPCASSCF::seed_shared_fullb(cache,half,coeff,full);
+    auto cp=make_shared<CPCASSCF>(grad,civ,half,ref_,task_->fci(),0,false,coeff,halfjj,cache);
+    // The SA orbital derivative has a zero CI source. Preserve the singlet
+    // basis selected by the reference when its response panels fit in RAM.
+    native_csf::Context ctx;
+    const auto roots=task_->fci()->csf_roots();
+    if (cas_response::enabled() && roots && nact>0 && native_csf::requested(task_->idata()) &&
+        roots->mdim()==ref_->nstate() && !native_csf::current()) {
+      const auto det=civ->det();
+      const size_t bytes=sizeof(double)*size_t(nact)*nact*roots->ndim()*roots->mdim();
+      if (bytes && bytes<=thread_budget::available_extra_worker_bytes(0,0)/8) {
+        ctx.table_path=task_->idata()->get<string>("csf_table");
+        ctx.table=csf_rdm4::load(ctx.table_path.c_str(),nact,det->nelea(),det->neleb(),det->size());
+        if (roots->ndim()==ctx.table->ncsf()) {
+          ctx.source=make_shared<Matrix>(roots->ndim(),roots->mdim(),true);
+          ctx.audit=task_->idata()->get<bool>("csf_audit",false);
+        }
+      }
+    }
     shared_ptr<const Matrix> zmat, xmat, dummy;
     shared_ptr<const Dvec> zvec;
-    tie(zmat, zvec, xmat, dummy) = cp->solve(zthresh, gradinfo->maxziter(), nullptr, true);
+    Timer response_timer;
+    {
+      native_csf::TargetScope scope(ctx.source ? &ctx : nullptr);
+      tie(zmat, zvec, xmat, dummy) = cp->solve(zthresh, gradinfo->maxziter(), nullptr, true);
+    }
+    response_timer.tick_print("Z-CASSCF solution");
 
     // form Zd + dZ^+
     shared_ptr<const RDM<1>> rdm1_av = task_->fci()->rdm1_av();
@@ -289,10 +317,26 @@ shared_ptr<GradFile> GradEval<CASSCF>::compute(const string jobtitle, shared_ptr
     dtot->ax_plus_y(1.0, dm);
 
     // form zdensity
-    auto detex = make_shared<Determinants>(task_->fci()->norb(), task_->fci()->nelea(), task_->fci()->neleb(), false, /*mute=*/true);
     shared_ptr<const RDM<1>> zrdm1;
     shared_ptr<const RDM<2>> zrdm2;
-    tie(zrdm1, zrdm2) = task_->fci()->compute_rdm12_av_from_dvec(zvec, civ, detex);
+    if (ctx.source) {
+      // Native response returns <C|E|Z>. CASSCF needs <Z|E|C>, including
+      // for the unsymmetrized transition density in a full coupling.
+      auto one=make_shared<RDM<1>>(nact);
+      auto two=make_shared<RDM<2>>(nact);
+      for (int j=0;j<nact;++j)
+        for (int i=0;i<nact;++i) {
+          one->element(i,j)=ctx.zrdm1->element(j,i);
+          for (int l=0;l<nact;++l)
+            for (int k=0;k<nact;++k)
+              two->element(i,j,k,l)=ctx.zrdm2->element(j,i,l,k);
+        }
+      zrdm1=one;
+      zrdm2=two;
+    } else {
+      auto detex=make_shared<Determinants>(task_->fci()->norb(),task_->fci()->nelea(),task_->fci()->neleb(),false,true);
+      tie(zrdm1,zrdm2)=task_->fci()->compute_rdm12_av_from_dvec(zvec,civ,detex);
+    }
 
     shared_ptr<Matrix> zrdm1_mat = zrdm1->rdm1_mat(nclosed, false)->resize(nmobasis, nmobasis);
     if (jobtitle != "nacme")
@@ -359,7 +403,9 @@ shared_ptr<GradFile> GradEval<CASSCF>::compute(const string jobtitle, shared_ptr
     shared_ptr<const Matrix> qq  = qri->form_aux_2index(halfjj, 1.0);
     shared_ptr<const DFDist> qrs = qri->back_transform(ocoeff);
 
+    response_timer.tick_print("Effective densities");
     gradient = contract_gradient(dtotao, xmatao, qrs, qq, qxmatao);
+    response_timer.tick_print("Gradient integral contraction");
     // NACME sign convention (smith-accel branch, 2026-11): NACME_i_j = <i|d/dR j> (i = target,
     // j = target2), the same as CASPT2Grad (smith/caspt2grad.cc divides by E_j - E_i) and the
     // finite-difference NACME (grad/finite.cc: <target1|d target2>). Upstream divided by

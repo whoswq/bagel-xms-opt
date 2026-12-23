@@ -19,6 +19,7 @@ oz2::reduction::streamed::Route streamed_reduction;
 #endif
 
 void invalidate_reduction() {
+  pair_plan.ready=false;
   encoded_lo=false;
   reduction_ready[0]=reduction_ready[1]=false;
   for (auto& t:reduction_tiles) t.packed_rhs=false;
@@ -31,7 +32,7 @@ void log_reduction(std::ostream& log) const {
 #if defined(BAGEL_CAS_LOAD_MMA) && defined(BAGEL_CAS_REDUCE_FUSED)
   log << " streamed=" << streamed_reduction.hits;
 #endif
-  log << '\n';
+  log << " pair_builds=" << pair_plan.builds << " pair_hits=" << pair_plan.hits << '\n';
 }
 
 // A precision switch changes the encoded extents, not just their contents.
@@ -39,6 +40,7 @@ void log_reduction(std::ostream& log) const {
 void reset_reduction() {
   log_reduction(planning_log);
   invalidate_reduction();
+  pair_plan={};
   reduction_tiles.clear();
   reduction_extra.clear();
   reduction_mods=0;
@@ -205,6 +207,7 @@ void plan_reduction(size_t extra) {
     }
     spill=0;
   }
+  pair_plan.used=(used+sizeof(double)-1)/sizeof(double);
   reduction_tiles.swap(tiles);
   planning_log << "  CUDA_CAS_REDUCE tiles=" << reduction_tiles.size()
                << " compact=" << bool(reduction_tiles.front().parts)
@@ -267,4 +270,75 @@ bool reduce_cached(int rows,int cols,int depth,double alpha,const double* x,
   if (mods==14) return reduce_tiles<14>(rows,cols,depth,alpha,x,y,beta,dst);
   if (mods==18) return reduce_tiles<18>(rows,cols,depth,alpha,x,y,beta,dst);
   return false;
+}
+
+// Avoid reforming L T for each direction when the previous macro had
+// enough trials. Restrict G to the unused tail of the resident panel.
+struct PairPlan {
+  size_t used=0,previous=0,trials=0,builds=0,hits=0;
+  double direct_ms=0,build_ms=0,apply_ms=0;
+  bool checked=false,valid=false,ready=false;
+} pair_plan;
+
+bool pair_response() {
+  auto& p=pair_plan;
+  ++p.trials;
+  if (!p.used || p.used>=panel.count || !width || size_t(o)*o>(panel.count-p.used)/m ||
+      size_t(n)*o>ops.tmp.count || n>4096 || o>256 || !p.previous) return false;
+  const size_t count=size_t(n)*o;
+  auto g=panel.p+p.used;
+  auto apply=[&](double* out) {
+    cas_apply_pairs<<<dim3((n+3)/4,o),128>>>(g,trial.p,out,n,o,m);
+    check(cudaGetLastError());
+  };
+  if (!p.ready) {
+    if (p.trials!=1 || (p.checked && !p.valid)) return false;
+    const double direct=p.direct_ms;
+    const double build=p.checked ? p.build_ms : hw.cost(int(m),o*o,q)*1.e-6;
+    const double action=p.checked ? p.apply_ms : plan::roof_ms(hw,8.*count*count,2.*count*count,hw.fp64,1);
+    if (!plan::valid_rate(direct) || !(build+action*p.previous<.9*direct*p.previous)) return false;
+    auto build_pairs=[&] { dense(false,int(m),o*o,q,1.,tri.p,rhs.p,0.,g); };
+    if (!p.checked) {
+      // First trial stays on the original path. Compare the entire term
+      // and calibrate both products, excluding the GEMM shape probe.
+      Timer start,mid,stop;
+      start.record();
+      transform(o);
+      dense(true,n,o,q*o,-.25,lx.p,rhs.p,0.,result.p);
+      stop.record();
+      check(cudaEventSynchronize(stop.t));
+      p.direct_ms=stop.since(start);
+      build_pairs();
+      start.record();
+      build_pairs();
+      mid.record();
+      apply(ops.tmp.p);
+      stop.record();
+      vector<double> primary(count),candidate(count);
+      result.download(primary.data(),count);
+      ops.tmp.download(candidate.data(),count);
+      p.build_ms=mid.since(start);
+      p.apply_ms=stop.since(mid);
+      double error=0.,norm=0.;
+      for (size_t j=0;j<count;++j) {
+        const double e=primary[j]-candidate[j];
+        error+=e*e;
+        norm+=primary[j]*primary[j];
+      }
+      p.checked=true;
+      p.valid=std::isfinite(norm) && error<=1.e-22*std::max(1.,norm) &&
+              p.build_ms>0. && p.apply_ms>0. && p.direct_ms>p.apply_ms;
+      p.ready=p.valid;
+      planning_log << "  CUDA_CAS_PAIRS mods=" << mods << " direct_ms=" << p.direct_ms
+                   << " build_ms=" << p.build_ms << " apply_ms=" << p.apply_ms
+                   << " error=" << std::sqrt(error) << " valid=" << p.valid << '\n';
+      return true;
+    }
+    build_pairs();
+    ++p.builds;
+    p.ready=true;
+  }
+  apply(result.p);
+  ++p.hits;
+  return true;
 }

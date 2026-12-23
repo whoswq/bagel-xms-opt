@@ -27,6 +27,8 @@
 #include <atomic>
 #include <chrono>
 #include <src/util/math/cas_response.h>
+#include <src/grad/ci_projection.h>
+#include <src/grad/y_density.h>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -52,6 +54,7 @@
 #include <src/multi/casscf/qvec.h>
 #include <src/smith/smith.h>
 #include <src/smith/caspt2/ci_projection.h>
+#include <src/smith/caspt2/gradient_df.h>
 #include <src/smith/caspt2grad.h>
 #include <src/prop/multipole.h>
 #include <src/prop/hyperfine.h>
@@ -80,6 +83,8 @@ struct TargetCache {
   std::shared_ptr<const Matrix> hmo;              // coeff_^T * hcore * coeff_
   std::shared_ptr<const Matrix> fock_d0sa_mo;     // coeff_^T * Fock(D0SA) * coeff_
   std::shared_ptr<const Matrix> rdm1_occ;         // ref_->rdm1_mat()
+  std::weak_ptr<const Reference> active_ref;
+  std::shared_ptr<const Matrix> active_fock;
 
   // Cached reference-only GradInt / Effective-density quantities (single rank)
   std::shared_ptr<const DFFullDist> qij;          // halfjj->compute_second_transform(ocoeff)
@@ -116,6 +121,21 @@ std::shared_ptr<TargetCache> find(const DFHalfDist* halfj_key) {
 }
 
 }  // namespace caspt2grad_cache
+
+std::shared_ptr<const Matrix> SMITH::GradientDF::averaged_fock(
+    const DFHalfDist* half, const std::shared_ptr<const Reference>& ref,
+    const std::function<std::shared_ptr<const Matrix>()>& build, bool& hit) {
+  auto cache=caspt2grad_cache::find(half);
+  if (!cache) return build();
+  std::lock_guard<std::mutex> guard(cache->mu);
+  hit=cache->active_fock && cache->active_ref.lock()==ref;
+  if (!hit) {
+    cache->active_fock=build();
+    cache->active_ref=ref;
+  }
+  return cache->active_fock;
+}
+
 }  // namespace bagel
 
 namespace {
@@ -299,19 +319,8 @@ vector<shared_ptr<DFFullDist>> contract_D1_batch_direct(
   for (size_t k = 0; k < K; ++k)
     d2_bases[k] = targets[k].d2->storage_window().local_data();
 
-  struct D2TermBatch {
-    size_t k_off, k_sz, l_off, l_sz;
-    vector<const double*> dptrs;
-    vector<char> trans;
-    D2TermBatch() : k_off(0), k_sz(0), l_off(0), l_sz(0) {}
-  };
-  struct OutTaskBatch {
-    size_t i_off, i_sz, j_off, j_sz;
-    size_t work;
-    vector<D2TermBatch> terms;
-    OutTaskBatch() : i_off(0), i_sz(0), j_off(0), j_sz(0), work(0) {}
-  };
-
+  using D2TermBatch = cas_response::YTerm;
+  using OutTaskBatch = cas_response::YTask;
   vector<OutTaskBatch> tasks;
   tasks.reserve(static_cast<size_t>(ind[0].nblock()) * static_cast<size_t>(ind[1].nblock()));
   size_t max_ij_area = 0;
@@ -375,7 +384,20 @@ vector<shared_ptr<DFFullDist>> contract_D1_batch_direct(
     return a.work > b.work;
   });
 
-  if (!tasks.empty() && asize > 0) {
+  bool device_density=false;
+#ifdef BAGEL_CUDA
+  auto device_y=[&]() {
+    if (nocc1!=size_t(nocc) || full->nocc2()!=nall) return false;
+    vector<const double*> one;
+    for (const auto& target : targets) {
+      if (!target.d11 || target.d11->ndim()!=nall || target.d11->mdim()!=nall) return false;
+      one.push_back(target.d11->data());
+    }
+    return cas_response::y_density(asize,nocc1,nall,iptr,tasks,optrs,nclosed,one,nall);
+  };
+  if (cas_response::enabled() && !cas_response::verify_enabled()) device_density=device_y();
+#endif
+  if (!device_density && !tasks.empty() && asize > 0) {
     int nth = std::max<int>(1, static_cast<int>(resources__->max_num_threads()));
 #ifdef _OPENMP
     if (omp_in_parallel()) nth = 1;
@@ -489,6 +511,10 @@ vector<shared_ptr<DFFullDist>> contract_D1_batch_direct(
     exc.rethrow_if_any();
   }
 
+#ifdef BAGEL_CUDA
+  if (device_density) return outs;
+#endif
+
   // Exact factored & parallel one-body part sharing w(a) and full reads across all K targets
   if (nclosed > 0 && asize > 0) {
     auto is_cc = [&](const int i) { return i < nclosed; };
@@ -583,6 +609,9 @@ vector<shared_ptr<DFFullDist>> contract_D1_batch_direct(
       }
     }
   }
+#ifdef BAGEL_CUDA
+  if (cas_response::enabled() && cas_response::verify_enabled()) device_y();
+#endif
   return outs;
 }
 #endif
@@ -745,7 +774,32 @@ void CASPT2Grad::compute_gradient(const int istate, const int jstate, shared_ptr
 
   target_ = istate;
 
-  smith_->compute_gradient(istate, jstate, nacmtype, nocider);
+  // The canonical orbitals are fixed by the energy calculation. Supply the
+  // same occupied DF transform to the CI derivative and to Y and Z below.
+  auto occupied = [&]() -> shared_ptr<const DFHalfDist> {
+    if (halfj_) return coeff_.get() == smith_->algo()->coeff().get() ? halfj_ : nullptr;
+    const size_t ao = ref_->geom()->nbasis(), aux = ref_->geom()->naux();
+    if (!ao || !aux || nocc <= 0 ||
+        size_t(nocc) > size_t(numeric_limits<int>::max()) / ao / aux) return {};
+    const auto plan = thread_budget::query_residency_plan(
+        opt_cfg_.rma_scratch_enabled ? opt_cfg_.rma_scratch_dir : string(),
+        smith_opt::residency_limit_bytes(opt_cfg_), /*force_refresh=*/true);
+    // Three occupied panels plus the active slice, exchange and DF work.
+    if (!plan.job_limit_bytes || !plan.current_rss_bytes ||
+        ao * aux * nocc * sizeof(double) > plan.headroom_bytes / 8) return {};
+    coeff_ = smith_->algo()->coeff();
+    try {
+      return get<1>(half_transforms());
+    } catch (const bad_alloc&) {
+      // The old CI path needs only an active slice. Y can retry once
+      // the property copy and its adjoint have been released.
+      return {};
+    }
+  };
+  {
+    SMITH::GradientDF gradient_df(smith_->algo()->coeff().get(), ref_->geom()->df().get(), occupied);
+    smith_->compute_gradient(istate, jstate, nacmtype, nocider);
+  }
 
   coeff_ = smith_->coeff();
 
@@ -858,9 +912,9 @@ tuple<shared_ptr<const DFHalfDist>, shared_ptr<const DFHalfDist>, shared_ptr<con
   // target-independent (depends only on the reference orbitals), so build once and cache
   if (!half_) {
     const MatView ocoeff = coeff_->slice(0, ref_->nocc());
-    half_ = ref_->geom()->df()->compute_half_transform(ocoeff);
-    auto raw_halfj = apply_J_half_fast_grad(half_);
-    halfjj_ = apply_J_half_fast_grad(raw_halfj);
+    auto raw_half = ref_->geom()->df()->compute_half_transform(ocoeff);
+    auto raw_halfj = apply_J_half_fast_grad(raw_half);
+    auto raw_halfjj = apply_J_half_fast_grad(raw_halfj);
 
     // Pair a lifetime-bound TargetCache with halfj_ via a custom deleter so all
     // cross-target caches (Yrs transforms, GradInt intermediates, Z-CASSCF shared
@@ -880,7 +934,9 @@ tuple<shared_ptr<const DFHalfDist>, shared_ptr<const DFHalfDist>, shared_ptr<con
       std::lock_guard<std::mutex> lk(reg->mu);
       reg->entries[raw_key] = std::move(entry);
     }
+    half_ = std::move(raw_half);
     halfj_ = std::move(wrapped);
+    halfjj_ = std::move(raw_halfjj);
   }
   return make_tuple(half_, halfj_, halfjj_);
 }
@@ -1731,7 +1787,7 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
 
   // The response and the final integral pass have different live sets.
   // Recheck both before carrying a half transform and before expanding it.
-  auto can_pair_integrals = [&]() {
+  auto can_pair_integrals = [&](bool pair_response = false) {
     if (!cas_response::enabled() || mpi__->size() != 1 || !qrs_bytes ||
         geom_->hcoreinfo()->dkh() || geom_->has_finite_nucleus()) return false;
     const auto& cfg = task_->opt_config();
@@ -1752,9 +1808,23 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
       room -= count * stride;
       return true;
     };
-    return charge(ao * (ao + 1) / 2, 3 * aux * sizeof(size_t)) &&
-           charge(ao * ao, 2 * sizeof(size_t)) &&
-           charge(aux * (aux + 1) / 2, 2 * sizeof(size_t));
+    if (!charge(ao * (ao + 1) / 2, 3 * aux * sizeof(size_t)) ||
+        !charge(ao * ao, 2 * sizeof(size_t)) ||
+        !charge(aux * (aux + 1) / 2, 2 * sizeof(size_t))) return false;
+    if (!pair_response) return true;
+
+    // Before the AO expansion, only one extra Den1 is live. Its sparse
+    // residual sectors fit into (occupied x MO)^2. Allow four extra DF
+    // transforms for Y and the retained half density, plus dense matrices.
+    // Keep this incremental storage under the original batch budget.
+    const size_t nocc = task_->ref()->nocc();
+    if (!nocc || nocc > nbas) return false;
+    room = min(room, max_batch_bytes);
+    const size_t orbitals = nocc * nbas;
+    return charge(orbitals, orbitals * sizeof(double)) &&
+           charge(naux, 4 * orbitals * sizeof(double)) &&
+           charge(nbas, 16 * nbas * sizeof(double)) &&
+           charge(naux, 2 * naux * sizeof(double));
   };
 
   struct IntegralTarget {
@@ -1851,12 +1921,25 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
 
     vector<PhaseAState> states(K);
     {
-      LambdaBatchGuard lam_guard(task_->smith(), K >= 2);
-      if (K >= 2)
+      // A pair admitted on half densities has no budget for a second
+      // lambda cache. Keep its adaptive single-RHS device solves.
+      const bool batch_lambda = K >= 2 && K <= max_k;
+      LambdaBatchGuard lam_guard(task_->smith(), batch_lambda);
+      if (batch_lambda)
         task_->smith()->precompute_lambda_batch(batch_pairs);
+      if (K > max_k)
+        cout << "CAS_RESPONSE_BATCH targets=" << K << " lambda=sequential deferred_df=1"
+             << " qrs_bytes=" << qrs_bytes << " budget_bytes=" << max_batch_bytes << endl;
 
-      SMITH::CIProjectionBatch ci_batch(K >= 2 && !use_native && cas_response::enabled());
+      // Also share native CSF excitations and their read-only ket panels.
+      // Release them before constructing Y and the block Z solver.
+      SMITH::CIProjectionBatch ci_batch(K >= 2 && cas_response::enabled());
       for (size_t k = 0; k < K; ++k) {
+#ifdef BAGEL_CUDA
+        // An unbatched adjoint needs its Schur and encoding buffers before
+        // the next projection. Only the immutable CSR and D/F panels survive.
+        if (k && !batch_lambda) cas_response::release_projection_scratch();
+#endif
         const size_t idx = chunk_idxs[k];
         PhaseAState& st = states[k];
         st.orig_idx = idx;
@@ -2027,7 +2110,11 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
     auto cp = make_shared<CPCASSCF>(z_targets[0].grad, civector, halfj, ref, fci, ncore,
                                     task_->smith()->algo()->info()->shift_imag(), coeff, halfjj, z_ctx);
     ztimer.tick_print("Z-CASSCF object construction");
-    vector<ZBatchResult> z_results = cp->solve_batch(z_targets, z_batch_mode);
+    // Pairing half densities may admit more targets than the original
+    // response budget. Preserve their sequential recycled Krylov solves
+    // while still sharing CI panels, Y and the final integral traversal.
+    const bool recycle_z = K > max_k && z_batch_mode == "auto";
+    vector<ZBatchResult> z_results = cp->solve_batch(z_targets, recycle_z ? "off" : z_batch_mode);
     ztimer.tick_print("Z-CASSCF solve (nested)");
     timer.tick_print("Z-CASSCF solution");
 
@@ -2046,12 +2133,12 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
       }
     }
 
-    // Pair only adjacent CI-derivative jobs split into single-target chunks.
-    // Never retain a full AO density, a Z solution or a lambda through the next solve.
+    // Single-target chunks may still share the final integral pass. A
+    // response pair admitted on half densities also needs the late check.
     const size_t next = chunk_idxs.back() + 1;
-    const bool defer = ready.empty() && max_k == 1 && next < jobs.size() &&
+    const bool defer = K == 1 && ready.empty() && max_k == 1 && next < jobs.size() &&
                        jobs[next].second->cider_eval() && can_pair_integrals();
-    const bool delayed = defer || !ready.empty();
+    const bool delayed = defer || !ready.empty() || K > max_k;
     for (size_t k = 0; k < K; ++k) {
       PhaseAState& st = states[k];
       const ZBatchResult& zr = z_results[k];
@@ -2231,6 +2318,10 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
     }
     pending_idxs.push_back(idx);
     if (pending_idxs.size() >= max_k) {
+      if (max_k == 1 && pending_idxs.size() == 1 && ready.empty() && idx+1 < jobs.size() &&
+          jobs[idx+1].second->cider_eval() && cas_response::enabled() &&
+          native_csf::requested(task_->idata()) && can_pair_integrals(true))
+        continue;
       run_3phase_chunk(pending_idxs);
       pending_idxs.clear();
     }

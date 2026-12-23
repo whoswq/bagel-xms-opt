@@ -24,6 +24,35 @@ CASPT2_GPU_FOCK backend=cuda source=casscf reason=none abs_fallback=0
         self.assertFalse(row['coverage']['fallback'])
         self.assertEqual(row['resources']['CAS_RESPONSE'][0]['h2d_bytes'], 50)
 
+    def test_derivative_routes(self):
+        tags = ('CASPT2_V2_DIAG', 'CASPT2_GPU_DECI', 'CUDA_CAS_PAIRS',
+                'CUDA_CAS_HESSIAN', 'CUDA_CAS_HESSIAN_FINISH', 'CUDA_CI_TR',
+                'CASPT2_GPU_DENSITY', 'CASPT2_GPU_DENOM', 'CAS_RESPONSE_CI',
+                'CASPT2_GPU_COST', 'CASPT2_GRAD_DF', 'CASPT2_GRAD_DF_CHECK', 'CASPT2_GPU_SCHUR',
+                'CAS_RESPONSE_BATCH', 'CAS_RESPONSE_CI_ACTION', 'CAS_RESPONSE_DF3', 'CAS_RESPONSE_Y')
+        log = '\n'.join(f'{key} n={n}' for n, key in enumerate(tags))
+        row = observe(log, ['gradient', 'nac'])
+        for n, key in enumerate(tags):
+            self.assertEqual(row['coverage'][key], [{'n': n}])
+        self.assertNotIn('CAS_RESPONSE', row['coverage'])
+
+    def test_derivative_graph(self):
+        row = observe("""
+CASPT2_GPU_GRAPH joined=0 fallback=layout
+CASPT2_GPU_DECI_OFFLOAD mapped=1024 offset=4096 device=65536 input=32000
+CASPT2_GPU_DECI products=103 joined=1 projections=38
+CASPT2_GPU_DECI_CHECK density=4 error=3e-12 scale=4 failed=0
+CASPT2_GPU_DECI_CHECK step=29 error=1e-12 scale=0 failed=1
+CASPT2_GRAD_DF_CHECK matrix=fock failed=0 diff=2.1e-11 scale=4
+CASPT2_GRAD_DF_CHECK matrix=gdc failed=1 diff=2e-11 scale=1
+""", ['gradient', 'nac'])
+        self.assertEqual(row['coverage']['CASPT2_GPU_GRAPH'][0]['fallback'], 'layout')
+        self.assertEqual(row['coverage']['CASPT2_GPU_DECI_OFFLOAD'][0]['mapped'], 1024)
+        self.assertEqual(row['coverage']['CASPT2_GPU_DECI'], [dict(products=103, joined=1, projections=38)])
+        self.assertEqual([(r['item'], r['accuracy']) for r in row['operator_checks']],
+                         [('deci_density_4', 'within_target'), ('deci_step_29', 'over_target'),
+                          ('grad_df_fock', 'within_target'), ('grad_df_gdc', 'over_target')])
+
     def test_counters(self):
         text = """
     [CASOPT_PROF] macros=2 micros=8 micro=0.400s(hc=0.12,K=0.00) macro_sum=1.000s rejected=1 hvp=0.312s | sigmas(dav=2,semi=1)

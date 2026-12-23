@@ -21,11 +21,16 @@ int main(int argc, char** argv) {
   std::string v2_dir = ".";
   std::string gen_dir = "../../src/smith/caspt2/generated_v2";
   bool check_criteria = false;
+  std::string gpu_profile;
   std::vector<std::string> queues;
 
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
     if (arg == "--check-criteria") check_criteria = true;
+    else if (arg == "--gpu-profile") {
+      if (++i == argc) { std::cerr << "Missing GPU profile path\n"; return 2; }
+      gpu_profile=argv[i];
+    }
     else if (arg == "--v2-dir" && i + 1 < argc) v2_dir = argv[++i];
     else if (arg == "--gen-dir" && i + 1 < argc) gen_dir = argv[++i];
     else queues.push_back(arg);
@@ -44,6 +49,48 @@ int main(int argc, char** argv) {
   }
 
   smith_v2::CostHardwareProfile hw;
+  if (!gpu_profile.empty()) {
+    try {
+      std::ifstream file(gpu_profile);
+      const auto cfg=nlohmann::json::parse(file);
+      auto extent=[&](const char* key,int lower) {
+        if (!cfg.at(key).is_number_integer()) throw std::invalid_argument(key);
+        auto n=cfg.at(key).get<long long>();
+        if (n<lower || n>INT_MAX) throw std::invalid_argument(key);
+        return int(n);
+      };
+      hw.n_closed=extent("n_closed",0);
+      hw.n_active=extent("n_active",1);
+      hw.n_virt=extent("n_virt",1);
+      hw.tile_size=extent("tile_size",1);
+      hw.device.sm=extent("sm",1);
+      if (cfg.contains("l2_bytes")) hw.device.l2_bytes=extent("l2_bytes",1);
+      hw.device.gb_s=cfg.at("copy_GBs");
+      hw.device.fp64_gflops=cfg.at("fp64_GFLOPs");
+      hw.device.int8_gops=cfg.at("int8_GOPs");
+      hw.device.launch_us=cfg.at("launch_us");
+      hw.link_gbs=cfg.at("link_GBs");
+      hw.m_budget_bytes=cfg.at("available_bytes");
+      const std::string mode=cfg.at("precision");
+      if (mode!="fp64" && mode!="fast" && mode!="accurate")
+        throw std::invalid_argument("precision");
+      hw.moduli=mode=="fp64" ? 0 : (mode=="fast" ? 14 : 20);
+      if (!hw.gpu() || !(hw.device.int8_gops>=0.) || !(hw.link_gbs>0.) ||
+          !(hw.m_budget_bytes>=8. && hw.m_budget_bytes<double(SIZE_MAX)))
+        throw std::invalid_argument("GPU calibration or workspace");
+      hw.use_disk_scratch=false;
+      // Charge device traffic even for an L2-sized slab unless a cache
+      // bandwidth measurement is available. Bound two panels and a
+      // private output by the same device working set.
+      const double working=hw.device.l2_bytes ?
+          std::min(hw.m_budget_bytes,double(hw.device.l2_bytes)) : hw.m_budget_bytes;
+      hw.stream_slab_budget_bytes=hw.stream_private_budget_bytes=working/3.;
+      std::cout<<"GPU model, "<<mode<<", "<<hw.device.sm<<" SMs, "<<hw.m_budget_bytes<<" bytes available\n";
+    } catch (const std::exception& ex) {
+      std::cerr<<"Invalid GPU profile: "<<ex.what()<<"\n";
+      return 2;
+    }
+  }
   bool all_ok = true;
 
   for (const auto& q : queues) {

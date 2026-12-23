@@ -76,6 +76,7 @@ def generate(a, b, c):
 
 
 cases = [(a,b,c) for a in range(ao_max+1) for b in range(a+1) for c in range(aux_max+1)]
+print('#define DISPATCH_DERIVATIVE ' + ' '.join(f'LAUNCH({a},{b},{c})' for a,b,c in cases))
 cases += [(a,0,c) for a in range(ao_max+1,aux_max+1) for c in range(aux_max+1)]
 for abc in cases:
     generate(*abc)

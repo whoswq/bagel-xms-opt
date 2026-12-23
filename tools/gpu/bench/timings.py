@@ -133,13 +133,17 @@ def observe(text, tasks):
     for tag in ('GPU_REQUEST', 'GPU_FALLBACK', 'CUDA_METRIC', 'CUDA_SPECTRAL',
                 'CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_SCF_PHASE',
                 'CUDA_CAS_PHASE', 'CUDA_CAS_USAGE', 'CUDA_CAS_HANDOFF',
+                'CUDA_CAS_PAIRS', 'CUDA_CAS_HESSIAN', 'CUDA_CAS_HESSIAN_FINISH', 'CUDA_CI_TR',
                 'CUDA_CAS_ORBITAL', 'CUDA_CAS_ORBITAL_HITS', 'CUDA_CAS_PROJECT', 'CUDA_CAS_PROJECT_HITS',
                 'CUDA_CAS_REDUCE', 'CUDA_CAS_REDUCE_PROBE', 'CUDA_CAS_STREAM_REDUCE', 'CUDA_CAS_REUSE',
                 'CUDA_CAS_LEASE', 'CUDA_CAS_OPTIONS', 'CUDA_CAS_ADAPTIVE', 'CUDA_CAS_TRIAL',
                 'CUDA_CAS_DEVICE', 'CUDA_CAS_HALF', 'CUDA_CAS_GEMM', 'CUDA_CI_PRECISION', 'CUDA_CI_ROUTE', 'CUDA_CI_PLAN',
                 'WIDE_SIGMA', 'GUGA_GRAPH',
                 'CSF_MAP', 'DAV_RECYCLE', 'CASPT2_GPU_REQUEST', 'CASPT2_GPU_OZAKI',
-                'CASPT2_GPU_ITERATION', 'CASPT2_GPU_RESIDUAL',
+                'CASPT2_GPU_ITERATION', 'CASPT2_GPU_RESIDUAL', 'CASPT2_GPU_DECI', 'CASPT2_GPU_DENSITY', 'CASPT2_V2_DIAG',
+                'CASPT2_GPU_DECI_CHECK', 'CASPT2_GPU_DECI_OFFLOAD', 'CASPT2_GPU_GRAPH', 'CASPT2_GPU_DENOM',
+                'CASPT2_GPU_COST', 'CASPT2_GRAD_DF', 'CASPT2_GRAD_DF_CHECK', 'CASPT2_GPU_SCHUR', 'CAS_RESPONSE_BATCH',
+                'CAS_RESPONSE_DF3', 'CAS_RESPONSE_Y', 'CAS_RESPONSE_CI', 'CAS_RESPONSE_CI_ACTION',
                 'CUDA_SCF_WHITEN', 'CASPT2_GPU_K2EXT_PLAN', 'CASPT2_GPU_FOCK', 'NEVPT2_HANDOFF',
                 'NEVPT2_GEMM', 'CAS_RESPONSE', 'CAS_RESPONSE_STAGE', 'CAS_RESPONSE_Z_PAIRS', 'AVAS_TIMING'):
         if rows := records(text, tag):
@@ -164,6 +168,19 @@ def observe(text, tasks):
         if error is not None and 'target' in row:
             summary['operator_checks'].append(dict(item=label if tag == 'GPU_CHECK' else 'active_eri',
                                                    **measure(error, row['target'])))
+    for row in coverage.get('CASPT2_GPU_DECI_CHECK', ()):
+        field = 'density' if 'density' in row else 'step'
+        check = measure(row['error'], 1.e-12 * max(1., row['scale']))
+        # C++ evaluates the flag before rounding the printed norms.
+        if row['failed'] and check['accuracy'] == 'within_target':
+            check['accuracy'] = 'over_target'
+        summary['operator_checks'].append(dict(item=f'deci_{field}_{row[field]}', **check))
+    for row in coverage.get('CASPT2_GRAD_DF_CHECK', ()):
+        if 'scale' in row:
+            check = measure(row['diff'], 1.e-11 * max(1., row['scale']))
+            if row['failed'] and check['accuracy'] == 'within_target':
+                check['accuracy'] = 'over_target'
+            summary['operator_checks'].append(dict(item='grad_df_' + row['matrix'], **check))
     thresholds = {k: records(text, k) for k in ('RHF_THRESH', 'CAS_THRESH', 'CASPT2_RESIDUAL_TARGET', 'CAS_RESPONSE_Z')}
     threads = sorted(set(map(int, re.findall(r'using (\d+) threads per process', text))))
     summary.update(coverage=coverage, effective_thresholds=thresholds, threads=threads,

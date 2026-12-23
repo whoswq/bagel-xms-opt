@@ -14,6 +14,9 @@
 #include <src/smith/smith_info.h>
 #include <src/smith/smith_opt_config.h>
 #include <src/smith/caspt2/density_four_task.h>
+#ifdef BAGEL_CUDA
+#include <src/smith/caspt2/density_pairs.h>
+#endif
 #include <src/util/f77.h>
 #include <src/util/math/cas_response.h>
 #include <src/util/math/matrix.h>
@@ -2144,6 +2147,7 @@ inline bool tensor_is_all_zero_local(const Tensor_<double>& t) {
 //     Gamma allocations (6-DGEMM R3 reuse), zero giant (nv,nv,na,na) /
 //     (na,nv,nc,nv) / (nc,nv,nc,na) V2 intermediates, tile-parallel BLAS-3.
 // =========================================================================
+struct DensityJoin;
 inline void eval_density2_direct4_fast(
     Tensor_<double>& den2,
     const bool reset,
@@ -2158,7 +2162,9 @@ inline void eval_density2_direct4_fast(
     const Tensor_<double>* l2_b,
     const IndexRange& closed,
     const IndexRange& active,
-    const IndexRange& virt) {
+    const IndexRange& virt,
+    size_t* device_products = nullptr, const DensityJoin* joined = nullptr) {
+  if (device_products) *device_products = 0;
   if (reset) den2.zero();
   const size_t A = static_cast<size_t>(active.size());
   if (A == 0) return;
@@ -3077,29 +3083,51 @@ inline void eval_density2_direct4_fast(
   // PASS 1C: cvxx (arbs) & xvcx (airs) -> M_T, M_L, I94, I103, 8 cross-terms,
   //          U_T_dir/exc, U_L_dir/exc, zero-Q D_cc & D_vv
   // =========================================================================
-  std::vector<double> M_T(C * V, 0.0);
-  std::vector<double> M_L(C * V, 0.0);
-  std::vector<double> U_T_dir(A2 * C * V, 0.0);
-  std::vector<double> U_T_exc(A2 * C * V, 0.0);
-  std::vector<double> U_L_dir(A2 * C * V, 0.0);
-  std::vector<double> U_L_exc(A2 * C * V, 0.0);
+  bool device_active = false;
+  const bool pairs_present = C > 0 && V > 0;
+  double s208 = 0.;
+  std::vector<double> I79(V * A), I190_193(A * V), I222(A * C), I246(C * A);
+  std::vector<double> I252(pairs_present ? A2 : 0), I285_raw(V ? A4 : 0), I43(pairs_present ? A2 : 0);
+  std::vector<double> I94_raw(pairs_present ? A4 : 0), I103_raw(pairs_present ? A4 : 0);
+  // U (Pass 1C) and V (Pass 4B) share the same pair of amplitude inputs.
+  // Collect just the active-space factors before choosing a device route.
+  const size_t width = pairs_present ? A4 : 0;
+  std::vector<double> M_G32(width), M_G35(width), M_UL_d(width), M_UL_e1(width), M_UL_e2(width);
+  std::vector<double> M_G29(width), M_G7v(width), M_VL_d1(width), M_VL_d2(width), M_VL_e(width);
+  for (size_t x1 = 0; pairs_present && x1 < A; ++x1)
+    for (size_t x0 = 0; x0 < A; ++x0)
+      for (size_t x2 = 0; x2 < A; ++x2)
+        for (size_t x3 = 0; x3 < A; ++x3) {
+          const size_t i = x3 + A * x2 + A2 * (x0 + A * x1);
+          M_G32[i] = G32(x3, x0, x1, x2);
+          M_G35[i] = G35(x3, x2, x1, x0);
+          M_UL_d[i] = G35(x0, x1, x3, x2);
+          M_UL_e1[i] = G32(x0, x3, x2, x1);
+          M_UL_e2[i] = G35(x0, x1, x2, x3);
+          M_G29[i] = G29(x1, x3, x2, x0);
+          M_G7v[i] = G7(x2, x3, x1, x0);
+          M_VL_d1[i] = G22(x0, x3, x2, x1);
+          M_VL_d2[i] = G12(x0, x1, x2, x3);
+          M_VL_e[i] = G12(x0, x1, x3, x2);
+        }
 
-  if (C > 0 && V > 0) {
-    std::vector<double> M_G32(A4, 0.0), M_G35(A4, 0.0), M_UL_d(A4, 0.0), M_UL_e1(A4, 0.0), M_UL_e2(A4, 0.0);
-    for (size_t x1 = 0; x1 < A; ++x1)
-      for (size_t x0 = 0; x0 < A; ++x0) {
-        const size_t c01 = x0 + A * x1;
-        for (size_t x2 = 0; x2 < A; ++x2)
-          for (size_t x3 = 0; x3 < A; ++x3) {
-            const size_t r32 = x3 + A * x2;
-            M_G32[r32 + A2 * c01] = G32(x3, x0, x1, x2);
-            M_G35[r32 + A2 * c01] = G35(x3, x2, x1, x0);
-            M_UL_d[r32 + A2 * c01] = G35(x0, x1, x3, x2);
-            M_UL_e1[r32 + A2 * c01] = G32(x0, x3, x2, x1);
-            M_UL_e2[r32 + A2 * c01] = G35(x0, x1, x2, x3);
-          }
-      }
+#ifdef BAGEL_CUDA
+  if (pairs_present && (!lv.has_b() || l2_b == &t2)) {
+    const ActiveDensity factors{I181_base, I240_base, G65_mat, r2, G62_Trist, G62_Lrist,
+                                I22_base, I37_base, W_T_cxcx, W_L_cxcx, G16_Tmat,
+                                G37_Lrist, G51_Lrist, G56_Trist, G57_Trist, G9_Tarst,
+                                G6_Tarst, G28_Larst, G6_Larst, M_G32, M_G35, M_UL_d,
+                                M_UL_e1, M_UL_e2, M_G29, M_G7v, M_VL_d1, M_VL_d2, M_VL_e,
+                                I94_raw, I103_raw, I43, D_xv, D_vx, D_xc, D_cx, I252, I285_raw};
+    device_active = density_pairs(t2, l2_a, lv.alpha, closed, active, virt, {}, {}, s208,
+                                  D_vv, D_cc, D_cv, D_vc, I79, I190_193, I222, I246, &factors, device_products, joined);
+  }
+#endif
+  std::vector<double> M_T(device_active ? 0 : C * V), M_L(M_T.size());
+  std::vector<double> U_T_dir(A2 * M_T.size()), U_T_exc(A2 * M_T.size());
+  std::vector<double> U_L_dir(A2 * M_T.size()), U_L_exc(A2 * M_T.size());
 
+  if (pairs_present && !device_active) {
     // Reorder 8 G* tables into [x0 + A*x1 + A2*(x2 + A*(a or c))] and free originals
     std::vector<double> G37_r(A3 * V, 0.0), G51_r(A3 * V, 0.0), G56_r(A3 * V, 0.0), G57_r(A3 * V, 0.0);
     for (size_t a = 0; a < V; ++a)
@@ -3141,8 +3169,6 @@ inline void eval_density2_direct4_fast(
       for (size_t ic = 0; ic < c_sub_1c.size(); ++ic)
         tiles_1c.push_back(Tile1C{ic, ia});
 
-    std::vector<double> I94_raw(A4, 0.0);
-    std::vector<double> I103_raw(A4, 0.0);
     const size_t nt1c_tasks = tiles_1c.size();
     const int nt1c = (nth > 1 && nt1c_tasks >= 2) ? static_cast<int>(std::min<size_t>(static_cast<size_t>(nth), nt1c_tasks)) : 1;
     struct Loc1C {
@@ -3278,8 +3304,6 @@ inline void eval_density2_direct4_fast(
         impl::add_inplace(D_vx, locs1c[t].D_vx);
       }
     }
-    add_G31_deltas_and_Vr3(I94_raw);
-    add_G34_into_Dxx(I103_raw);
 
     // Zero-Q D_cc from U_T_dir & U_T_exc (parallel over vblocks)
     {
@@ -3470,20 +3494,25 @@ inline void eval_density2_direct4_fast(
   // PASS 2: cvcv (aibj) — Pass 2A (nv-free, 6 terms) + Pass 2B (nc-free, 3 terms)
   // =========================================================================
   if (C > 0 && V > 0) {
+    add_G31_deltas_and_Vr3(I94_raw);
+    add_G34_into_Dxx(I103_raw);
+    bool device_pairs = device_active;
+#ifdef BAGEL_CUDA
+    if (!device_pairs && (!lv.has_b() || l2_b == &t2))
+      device_pairs = density_pairs(t2, l2_a, lv.alpha, closed, active, virt, M_T, M_L, s208,
+                                   D_vv, D_cc, D_cv, D_vc, I79, I190_193, I222, I246, nullptr, device_products);
+#endif
     // --- Pass 2A: tile-parallel over (bc1, sub_c3, ba2) ---
     const size_t sc3_max = std::max<size_t>(1, std::min<size_t>(4, 524288ull / std::max<size_t>(1, max_nc * max_na * V)));
     const std::vector<impl::SubIndex> c3_subs = impl::split_index_range(closed, sc3_max);
     struct Tile2A { size_t ic1; size_t ic3; size_t ia2; };
     std::vector<Tile2A> tiles_2a;
-    tiles_2a.reserve(ncblk * c3_subs.size() * nvblk);
-    for (size_t ic1 = 0; ic1 < ncblk; ++ic1)
+    if (!device_pairs) tiles_2a.reserve(ncblk * c3_subs.size() * nvblk);
+    for (size_t ic1 = 0; !device_pairs && ic1 < ncblk; ++ic1)
       for (size_t ic3 = 0; ic3 < c3_subs.size(); ++ic3)
         for (size_t ia2 = 0; ia2 < nvblk; ++ia2)
           tiles_2a.push_back(Tile2A{ic1, ic3, ia2});
 
-    double s208 = 0.0;
-    std::vector<double> I79(V * A, 0.0);
-    std::vector<double> I190_193(A * V, 0.0);
     const size_t nt2a_tasks = tiles_2a.size();
     const int nt2a = (nth > 1 && nt2a_tasks >= 2) ? static_cast<int>(std::min<size_t>(static_cast<size_t>(nth), nt2a_tasks)) : 1;
     struct Loc2A {
@@ -3741,14 +3770,12 @@ inline void eval_density2_direct4_fast(
     const std::vector<impl::SubIndex> c1_2b_subs = impl::split_index_range(closed, sc1_2b_max);
     struct Tile2B { size_t ic1; size_t ib2; size_t ib4; };
     std::vector<Tile2B> tiles_2b;
-    tiles_2b.reserve(c1_2b_subs.size() * (nvblk * (nvblk + 1) / 2));
-    for (size_t ic1 = 0; ic1 < c1_2b_subs.size(); ++ic1)
+    if (!device_pairs) tiles_2b.reserve(c1_2b_subs.size() * (nvblk * (nvblk + 1) / 2));
+    for (size_t ic1 = 0; !device_pairs && ic1 < c1_2b_subs.size(); ++ic1)
       for (size_t ib2 = 0; ib2 < nvblk; ++ib2)
         for (size_t ib4 = ib2; ib4 < nvblk; ++ib4)
           tiles_2b.push_back(Tile2B{ic1, ib2, ib4});
 
-    std::vector<double> I222(A * C, 0.0);
-    std::vector<double> I246(C * A, 0.0);
     const size_t nt2b_tasks = tiles_2b.size();
     const int nt2b = (nth > 1 && nt2b_tasks >= 2) ? static_cast<int>(std::min<size_t>(static_cast<size_t>(nth), nt2b_tasks)) : 1;
     struct Loc2B {
@@ -3939,12 +3966,11 @@ inline void eval_density2_direct4_fast(
     const std::vector<impl::SubIndex> c2_subs = impl::split_index_range(closed, sc2_max);
     struct Tile3A { size_t ic2; size_t ia1; };
     std::vector<Tile3A> tiles_3a;
-    tiles_3a.reserve(c2_subs.size() * nvblk);
-    for (size_t ic2 = 0; ic2 < c2_subs.size(); ++ic2)
+    if (!device_active) tiles_3a.reserve(c2_subs.size() * nvblk);
+    for (size_t ic2 = 0; !device_active && ic2 < c2_subs.size(); ++ic2)
       for (size_t ia1 = 0; ia1 < nvblk; ++ia1)
         tiles_3a.push_back(Tile3A{ic2, ia1});
 
-    std::vector<double> I252(A2, 0.0);
     const size_t nt3a_tasks = tiles_3a.size();
     const int nt3a = (nth > 1 && nt3a_tasks >= 2) ? static_cast<int>(std::min<size_t>(static_cast<size_t>(nth), nt3a_tasks)) : 1;
     struct Loc3A {
@@ -4135,8 +4161,8 @@ inline void eval_density2_direct4_fast(
     std::vector<double>().swap(I240_base);
 
     // --- Pass 3B: tile-parallel over unordered (ib1 <= ib3) ---
-    std::vector<double> M_G60_T(A4, 0.0), M_G60_L(A4, 0.0);
-    for (size_t x1 = 0; x1 < A; ++x1)
+    std::vector<double> M_G60_T(device_active ? 0 : A4), M_G60_L(device_active ? 0 : A4);
+    for (size_t x1 = 0; !device_active && x1 < A; ++x1)
       for (size_t x0 = 0; x0 < A; ++x0)
         for (size_t x2 = 0; x2 < A; ++x2)
           for (size_t x3 = 0; x3 < A; ++x3) {
@@ -4146,8 +4172,8 @@ inline void eval_density2_direct4_fast(
 
     struct Tile3B { size_t ib1; size_t ib3; };
     std::vector<Tile3B> tiles_3b;
-    tiles_3b.reserve(nvblk * (nvblk + 1) / 2);
-    for (size_t ib1 = 0; ib1 < nvblk; ++ib1)
+    if (!device_active) tiles_3b.reserve(nvblk * (nvblk + 1) / 2);
+    for (size_t ib1 = 0; !device_active && ib1 < nvblk; ++ib1)
       for (size_t ib3 = ib1; ib3 < nvblk; ++ib3)
         tiles_3b.push_back(Tile3B{ib1, ib3});
 
@@ -4344,7 +4370,7 @@ inline void eval_density2_direct4_fast(
   // =========================================================================
   // PASS 4: cvcx (arbi) — Pass 4A (unordered sc1 <= sc3) + Pass 4B (sc1, ba2)
   // =========================================================================
-  if (C > 0 && V > 0) {
+  if (pairs_present && !device_active) {
     // --- Pass 4A: tile-parallel over unordered (sc1 <= sc3) ---
     const size_t sc_4a = std::max<size_t>(2, std::min<size_t>(10, (C + 7) / 8));
     const std::vector<impl::SubIndex> c_sub_4a = impl::split_index_range(closed, sc_4a);
@@ -4356,7 +4382,6 @@ inline void eval_density2_direct4_fast(
       for (size_t ib3 = ib1; ib3 < nc4a; ++ib3)
         tiles_4a.push_back(Tile4A{ib1, ib3});
 
-    std::vector<double> I43(A2, 0.0);
     const size_t nt4a_tasks = tiles_4a.size();
     const int nt4a = (nth > 1 && nt4a_tasks >= 2) ? static_cast<int>(std::min<size_t>(static_cast<size_t>(nth), nt4a_tasks)) : 1;
     struct Loc4A {
@@ -4541,14 +4566,6 @@ inline void eval_density2_direct4_fast(
         impl::add_inplace(D_vv, locs4a[t].D_vv);
       }
     }
-    for (size_t x2 = 0; x2 < A; ++x2)
-      for (size_t x1 = 0; x1 < A; ++x1) {
-        double s = 0.0;
-        for (size_t x0 = 0; x0 < A; ++x0)
-          for (size_t x3 = 0; x3 < A; ++x3)
-            s += G14(x0, x3, x2, x1) * I43[x3 + A * x0];
-        D_xx[x1 + A * x2] += s;
-      }
     std::vector<double>().swap(W_T_cxcx);
     std::vector<double>().swap(W_L_cxcx);
     std::vector<double>().swap(I22_base);
@@ -4560,20 +4577,6 @@ inline void eval_density2_direct4_fast(
     std::vector<double> V_L_dir(A2 * C * V, 0.0);
     std::vector<double> V_L_exc(A2 * C * V, 0.0);
     {
-      std::vector<double> M_G29(A4, 0.0), M_G7v(A4, 0.0), M_VL_d1(A4, 0.0), M_VL_d2(A4, 0.0), M_VL_e(A4, 0.0);
-      for (size_t x1 = 0; x1 < A; ++x1)
-        for (size_t x0 = 0; x0 < A; ++x0) {
-          const size_t c01 = x0 + A * x1;
-          for (size_t x2 = 0; x2 < A; ++x2)
-            for (size_t x3 = 0; x3 < A; ++x3) {
-              const size_t r32 = x3 + A * x2;
-              M_G29[r32 + A2 * c01] = G29(x1, x3, x2, x0);
-              M_G7v[r32 + A2 * c01] = G7(x2, x3, x1, x0);
-              M_VL_d1[r32 + A2 * c01] = G22(x0, x3, x2, x1);
-              M_VL_d2[r32 + A2 * c01] = G12(x0, x1, x2, x3);
-              M_VL_e[r32 + A2 * c01] = G12(x0, x1, x3, x2);
-            }
-        }
       const size_t scv_max = (ncblk * nvblk < static_cast<size_t>(nth)) ? static_cast<size_t>(4) : max_nc;
       const std::vector<impl::SubIndex> c_sub_v = impl::split_index_range(closed, scv_max);
       struct TileV { size_t ic; size_t ia; };
@@ -4791,12 +4794,22 @@ inline void eval_density2_direct4_fast(
     std::vector<double>().swap(I37_base);
   }
 
+  if (pairs_present) {
+    for (size_t x2 = 0; x2 < A; ++x2)
+      for (size_t x1 = 0; x1 < A; ++x1) {
+        double s = 0.0;
+        for (size_t x0 = 0; x0 < A; ++x0)
+          for (size_t x3 = 0; x3 < A; ++x3)
+            s += G14(x0, x3, x2, x1) * I43[x3 + A * x0];
+        D_xx[x1 + A * x2] += s;
+      }
+  }
   // =========================================================================
   // PASS 5: xvxv (risj) — single streaming pass!
   // =========================================================================
   if (V > 0) {
-    std::vector<double> M_G60_4(A4, 0.0);
-    for (size_t x1 = 0; x1 < A; ++x1)
+    std::vector<double> M_G60_4(device_active ? 0 : A4);
+    for (size_t x1 = 0; !device_active && x1 < A; ++x1)
       for (size_t x0 = 0; x0 < A; ++x0)
         for (size_t x2 = 0; x2 < A; ++x2)
           for (size_t x3 = 0; x3 < A; ++x3)
@@ -4806,10 +4819,9 @@ inline void eval_density2_direct4_fast(
     const size_t sa1_par = std::max<size_t>(4, (V + static_cast<size_t>(nth) - 1) / static_cast<size_t>(nth));
     const size_t sa1_max = std::min<size_t>(sa1_mem, sa1_par);
     const std::vector<impl::SubIndex> v_sub_5 = impl::split_index_range(virt, sa1_max);
-    const size_t nt5_tasks = v_sub_5.size();
+    const size_t nt5_tasks = device_active ? 0 : v_sub_5.size();
     const int nt5 = (nth > 1 && nt5_tasks >= 2) ? static_cast<int>(std::min<size_t>(static_cast<size_t>(nth), nt5_tasks)) : 1;
 
-    std::vector<double> I285_raw(A4, 0.0);
     struct Loc5 {
       std::vector<double> D_xv, D_vx, I285_raw, D_vv;
     };

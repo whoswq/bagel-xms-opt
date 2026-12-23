@@ -28,6 +28,9 @@
 
 #include <src/smith/caspt2/MSCASPT2.h>
 #include <src/smith/caspt2/fast_density_deci.h>
+#ifdef BAGEL_CUDA
+#include <src/smith/caspt2/deci_join.h>
+#endif
 #include <src/smith/smith_opt_config.h>
 #include <src/smith/caspt2/direct_rdm4.h>
 #include <src/ci/fci/rdm4_vjp.h>
@@ -1038,6 +1041,7 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
   // When fast_density_deci is enabled, Phase 3 uses zero-copy linear view (L + 2*w_s*T) so
   // l_half = L + w_s*T is preserved untouched and reused directly by deci when bounded.
   vector<shared_ptr<Tensor>> l_half_shared;
+  vector<array<vector<double>,5>> joined_deci(nstates);
   if (batch_density12) {
     if (need_den2) {
       if (!Den1->allocated()) Den1->allocate();
@@ -1084,9 +1088,26 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
         (static_cast<size_t>(nstates) * t2_bytes <= 256ull * 1024ull * 1024ull);
     if (keep_l_half_for_deci)
       l_half_shared.resize(static_cast<size_t>(nstates));
-    const size_t density_budget_bytes = ::bagel::smith_opt::state_memory_budget_bytes(
+    size_t density_budget_bytes = ::bagel::smith_opt::state_memory_budget_bytes(
         opt_cfg, ::bagel::smith_opt::StateMemoryPhase::PT2Density, density_worker_bytes,
         keep_l_half_for_deci ? (static_cast<size_t>(nstates) * t2_bytes) : 0ull);
+#ifdef BAGEL_CUDA
+    shared_ptr<const vector<double>> join_eig;
+    // The lifetime of these results is exactly one target. Their temporary
+    // host storage replaces the much larger L + w T amplitude copy.
+    const size_t join_bytes=size_t(nstates)*(1+nact_s*nact_s+2*den4_bytes/sizeof(double)
+                            +nact_s*nact_s*nact_s*nact_s)*sizeof(double);
+    if (use_fast_p2 && !nocider && !fast_dd_check && !opt_cfg.gpu_verify &&
+        !opt_cfg.v2_profile && !opt_cfg.v2_trace && opt_cfg.v2_stream_allow.empty() &&
+        auto_rt::auto_codegen_v2_enabled() && gpu::Caspt2Device::residual() && opt_cfg.gpu_subspace &&
+        active_.nblock()==1 && join_bytes<=density_budget_bytes && join_bytes<=256ull*1024*1024) {
+      const auto diag=dagopt::inspect_diag_fock(f1_,closed_,virt_);
+      if (diag && diag->is_diagonal) {
+        join_eig=shared_ptr<const vector<double>>(diag,&diag->eig);
+        density_budget_bytes-=join_bytes;
+      }
+    }
+#endif
     const auto density_sched = can_density_par
         ? ::bagel::thread_budget::choose_state_schedule(
               nstates, ::bagel::thread_budget::total_threads(),
@@ -1368,11 +1389,23 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
         // Phase 2: diagonal (istate, istate) second-order density (den2 / direct4)
         if (use_fast_p2) {
           const double alpha_p2 = obj.info_->orthogonal_basis() ? w_s : 0.0;
+          const fast_dd::DensityJoin* tail=nullptr;
+#ifdef BAGEL_CUDA
+          fast_dd::DensityJoin joined;
+          if (join_eig) {
+            joined.run=[&](gpu::deci::Batch& batch,double mix,const fast_dd::DensityJoin::Links& links) {
+              const double e0 = obj.e0all_[istate] - (obj.info_->shift_imag() ? 0.0 : obj.info_->shift());
+              return v2_rt::joined_deci(batch,mix,e0,{{obj.rclosed_,obj.ractive_,obj.rvirt_}},
+                  t_diag,l_diag,obj.f1_,join_eig,joined_deci[istate],links);
+            };
+            tail=&joined;
+          }
+#endif
           ::bagel::SMITH::MSCASPT2::fast_dd::eval_density2_direct4_fast(
               *obj.den2, /*reset=*/true, four_weights[istate].get(),
               obj.rdm0_.get(), obj.rdm1_.get(), obj.rdm2_.get(), obj.rdm3_.get(),
               *t_diag, *l_diag, alpha_p2, t_diag.get(),
-              obj.closed_, obj.active_, obj.virt_);
+              obj.closed_, obj.active_, obj.virt_, nullptr, tail);
         } else {
           if (obj.info_->orthogonal_basis() && w_s != 0.0) {
             l2_work = make_linear_comb_local(l_diag, w_s, t_diag);
@@ -1868,38 +1901,52 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
           }
         }
 
-        const bool l_is_zero = (l_diag->norm() == 0.0);
+        auto& ready = joined_deci[m];
+        const bool have_joint = use_fast_deci && !ready[0].empty();
+        const bool l_is_zero = have_joint ? fast_dd::tensor_is_all_zero_local(*l_diag)
+                                          : l_diag->norm() == 0.0;
+        double z0 = 0.0;
+        vector<double> z1, z2, z3, z4;
+        if (have_joint) {
+          z0 = ready[0][0];
+          z1.swap(ready[1]);
+          z2.swap(ready[2]);
+          z3.swap(ready[3]);
+          z4.swap(ready[4]);
+        }
         obj.e0_ = obj.info_->shift_imag() ? obj.e0all_[m] : (obj.e0all_[m] - obj.info_->shift());
         if (!l_is_zero) {
           // Single-pass Hermitian-adjoint accumulation:
           //   Z = deci3q(L_m) + deciq(L_m + a*T_m, T_m) + deci2q(L_m + a*T_m, T_m)
           //   Z + A(Z) == [deci3q(L_m) + deci4q(L_m)] + [Q(L_m + 2*a*T_m, T_m) + Q(T_m, L_m)]
           shared_ptr<Tensor> l_half;
-          if (static_cast<size_t>(m) < l_half_shared.size() && l_half_shared[static_cast<size_t>(m)]) {
-            l_half = l_half_shared[static_cast<size_t>(m)];
-          } else if (obj.info_->orthogonal_basis() && mmhJI != 0.0) {
-            l_half = make_linear_comb_local(l_diag, mmhJI, t_diag);
-          } else {
-            l_half = l_diag;
+          if (!have_joint) {
+            if (static_cast<size_t>(m) < l_half_shared.size() && l_half_shared[static_cast<size_t>(m)]) {
+              l_half = l_half_shared[static_cast<size_t>(m)];
+            } else if (obj.info_->orthogonal_basis() && mmhJI != 0.0) {
+              l_half = make_linear_comb_local(l_diag, mmhJI, t_diag);
+            } else {
+              l_half = l_diag;
+            }
           }
 
-          double z0 = 0.0;
-          vector<double> z1, z2, z3, z4;
           if (use_fast_deci) {
-            obj.l2 = l_half;
-            obj.t2 = t_diag;
-            auto dec = obj.make_deciq(/*zero=*/true);
-            while (!dec->done())
-              dec->next_compute();
-            l_half.reset();
-            obj.l2.reset();
-            obj.t2.reset();
+            if (!have_joint) {
+              obj.l2 = l_half;
+              obj.t2 = t_diag;
+              auto dec = obj.make_deciq(/*zero=*/true);
+              while (!dec->done())
+                dec->next_compute();
+              l_half.reset();
+              obj.l2.reset();
+              obj.t2.reset();
 
-            z0 = unpack_rank0_local(*obj.den0ci);
-            unpack_rank2_local(*obj.den1ci, nact, z1);
-            unpack_rank4_local(*obj.den2ci, nact, z2);
-            unpack_rank6_local(*obj.den3ci, nact, z3);
-            unpack_rank6_local(*obj.den4ci, nact, z4);
+              z0 = unpack_rank0_local(*obj.den0ci);
+              unpack_rank2_local(*obj.den1ci, nact, z1);
+              unpack_rank4_local(*obj.den2ci, nact, z2);
+              unpack_rank6_local(*obj.den3ci, nact, z3);
+              unpack_rank6_local(*obj.den4ci, nact, z4);
+            }
 
             FlatDeci3 z_d3;
             ::bagel::SMITH::MSCASPT2::fast_dd::eval_deci3_fast(
@@ -1910,15 +1957,17 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
             add_scaled_flat_vec(z2, 1.0, z_d3.d2);
             add_scaled_flat_vec(z3, 1.0, z_d3.d3);
 
-            FlatDeci3 z_d2;
-            const double alpha_d2 = obj.info_->orthogonal_basis() ? mmhJI : 0.0;
-            ::bagel::SMITH::MSCASPT2::fast_dd::eval_deci2_fast(
-                *t_diag, *l_diag, alpha_d2, t_diag.get(), obj.e0_,
-                obj.closed_, obj.active_, obj.virt_, /*include_caca=*/true, z_d2);
-            z0 += z_d2.d0;
-            add_scaled_flat_vec(z1, 1.0, z_d2.d1);
-            add_scaled_flat_vec(z2, 1.0, z_d2.d2);
-            add_scaled_flat_vec(z3, 1.0, z_d2.d3);
+            if (!have_joint) {
+              FlatDeci3 z_d2;
+              const double alpha_d2 = obj.info_->orthogonal_basis() ? mmhJI : 0.0;
+              ::bagel::SMITH::MSCASPT2::fast_dd::eval_deci2_fast(
+                  *t_diag, *l_diag, alpha_d2, t_diag.get(), obj.e0_,
+                  obj.closed_, obj.active_, obj.virt_, /*include_caca=*/true, z_d2);
+              z0 += z_d2.d0;
+              add_scaled_flat_vec(z1, 1.0, z_d2.d1);
+              add_scaled_flat_vec(z2, 1.0, z_d2.d2);
+              add_scaled_flat_vec(z3, 1.0, z_d2.d3);
+            }
           } else {
             obj.l2 = l_diag;
             auto dec = obj.make_deci3q(/*zero=*/true);
@@ -1949,38 +1998,40 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
           add_scaled_flat_vec(d3, 1.0, z3);
           add_scaled_flat_vec(d4, den4factor, z4);
         } else if (obj.info_->orthogonal_basis() && mmhJI != 0.0) {
-          // Zero-copy scaling for Q(2*mmhJI*T_m, T_m) == (2*mmhJI) * Q(T_m, T_m)
-          obj.l2 = t_diag;
-          obj.t2 = t_diag;
-          auto dec = obj.make_deciq(/*zero=*/true);
-          while (!dec->done())
-            dec->next_compute();
-          if (!use_fast_deci) {
-            dec = obj.make_deci2q(/*zero=*/false);
+          // With L exactly zero the joined result already contains
+          // mmhJI * Q(T,T), including the energy-weighted contribution.
+          if (!have_joint) {
+            obj.l2 = t_diag;
+            obj.t2 = t_diag;
+            auto dec = obj.make_deciq(/*zero=*/true);
             while (!dec->done())
               dec->next_compute();
-          }
-          obj.l2.reset();
-          obj.t2.reset();
+            if (!use_fast_deci) {
+              dec = obj.make_deci2q(/*zero=*/false);
+              while (!dec->done())
+                dec->next_compute();
+            }
+            obj.l2.reset();
+            obj.t2.reset();
 
-          double z0 = unpack_rank0_local(*obj.den0ci);
-          vector<double> z1, z2, z3, z4;
-          unpack_rank2_local(*obj.den1ci, nact, z1);
-          unpack_rank4_local(*obj.den2ci, nact, z2);
-          unpack_rank6_local(*obj.den3ci, nact, z3);
-          unpack_rank6_local(*obj.den4ci, nact, z4);
-          if (use_fast_deci) {
-            FlatDeci3 z_d2;
-            ::bagel::SMITH::MSCASPT2::fast_dd::eval_deci2_fast(
-                *t_diag, *t_diag, 0.0, nullptr, obj.e0_,
-                obj.closed_, obj.active_, obj.virt_, /*include_caca=*/true, z_d2);
-            z0 += z_d2.d0;
-            add_scaled_flat_vec(z1, 1.0, z_d2.d1);
-            add_scaled_flat_vec(z2, 1.0, z_d2.d2);
-            add_scaled_flat_vec(z3, 1.0, z_d2.d3);
+            z0 = unpack_rank0_local(*obj.den0ci);
+            unpack_rank2_local(*obj.den1ci, nact, z1);
+            unpack_rank4_local(*obj.den2ci, nact, z2);
+            unpack_rank6_local(*obj.den3ci, nact, z3);
+            unpack_rank6_local(*obj.den4ci, nact, z4);
+            if (use_fast_deci) {
+              FlatDeci3 z_d2;
+              ::bagel::SMITH::MSCASPT2::fast_dd::eval_deci2_fast(
+                  *t_diag, *t_diag, 0.0, nullptr, obj.e0_,
+                  obj.closed_, obj.active_, obj.virt_, /*include_caca=*/true, z_d2);
+              z0 += z_d2.d0;
+              add_scaled_flat_vec(z1, 1.0, z_d2.d1);
+              add_scaled_flat_vec(z2, 1.0, z_d2.d2);
+              add_scaled_flat_vec(z3, 1.0, z_d2.d3);
+            }
           }
 
-          const double sc = 2.0 * mmhJI;
+          const double sc = have_joint ? 2.0 : 2.0 * mmhJI;
           d0 += sc * z0;
           add_scaled_flat_vec(d1, sc, z1);
           add_scaled_flat_vec(d2, sc, z2);

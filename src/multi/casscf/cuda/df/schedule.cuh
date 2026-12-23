@@ -112,7 +112,7 @@
     check(cudaEventSynchronize(end.t));
     use=mid.since(begin)<end.since(mid);
 #ifdef BAGEL_CAS_ORBITAL_IMMA
-    if ((mods==18 || mods==14) && !use && k<=96 && hw.int8>0) {
+    if ((mods==18 || mods==14) && k<=96 && hw.int8>0) {
       namespace orb=oz2::orbital;
       auto run=mods==18 ? orb::select<18>(n,width,k,ops.work.count)
                         : orb::select<14>(n,width,k,ops.work.count);
@@ -130,11 +130,14 @@
         int mismatch=0;
         check(cudaMemcpy(&mismatch,flag,sizeof(int),cudaMemcpyDeviceToHost));
         const float ms=last.since(first);
-        const bool select=!mismatch && ms>0 && ms<.99*end.since(mid);
-        if (select) orbital_kernels[key]=run;
+        const bool select=!mismatch && ms>0 && ms<.99*std::min(end.since(mid),mid.since(begin));
+        if (select) {
+          orbital_kernels[key]=run;
+          use=false;
+        }
         planning_log << "  CUDA_CAS_ORBITAL cols=" << k << " aux=" << b << " library_ms=" << end.since(mid)
                      << " direct_ms=" << ms << " mismatch=" << mismatch
-                     << " selected=" << (select ? "direct" : "library") << " mods=" << mods << phase << '\n';
+                     << " selected=" << (select ? "direct" : use ? "fp64" : "library") << " mods=" << mods << phase << '\n';
       }
     }
 #endif

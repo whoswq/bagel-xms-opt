@@ -93,7 +93,7 @@ __global__ void assemble(Sector s, double shift2, const double* diag, const doub
 // workspace. The eliminated source remains in physical order on device.
 template<bool Recover>
 __global__ void boundary(Data d, const AibjTile* tiles, double* bd, double* h,
-                         const double* m, int* bad) {
+                         const double* m, int* bad, double scale) {
   const auto t=tiles[blockIdx.x];
   const int c=d.nc, v=d.nv, cv=c*v;
   const unsigned count=t.ni*t.na*t.nj*t.nb;
@@ -109,6 +109,10 @@ __global__ void boundary(Data d, const AibjTile* tiles, double* bd, double* h,
       value=-(value+u)/den;
       if (!isfinite(value)) atomicExch(bad,1);
     } else {
+      // Each adjoint scales the same external source. Keep its scaled
+      // copy in device tile order until back substitution, and leave
+      // the original host tensor untouched for the other targets.
+      if (scale!=1.) value*=scale;
       h[pos]=-(D/den)*value;
     }
   }
@@ -148,6 +152,7 @@ struct Residual::Storage {
   Sector sector[7];
   int n;
   Buffer<> mem, bd;
+  double bd_scale=1.;
   Buffer<AibjTile> tiles;
   Buffer<int> bad;
   size_t remaining;
@@ -269,8 +274,12 @@ size_t Residual::bytes() const {
 int Residual::panel_width() const { return schur::panel_width(data_->d); }
 
 bool Residual::prepare_schur(const vector<AibjTile>& tiles, const double* source) {
+  return prepare_schur(tiles,source,1.);
+}
+
+bool Residual::prepare_schur(const vector<AibjTile>& tiles, const double* source, double scale) {
   auto& a=*data_;
-  if (a.products || a.bd.p || tiles.empty() || panel_width()!=a.d.nv) return false;
+  if (a.products || a.bd.p || tiles.empty() || !std::isfinite(scale) || panel_width()!=a.d.nv) return false;
   const size_t cv=a.d.nc*a.d.nv;
   const size_t extra=cv*cv*sizeof(double)+tiles.size()*sizeof(AibjTile)+sizeof(int);
   size_t avail,total;
@@ -279,6 +288,7 @@ bool Residual::prepare_schur(const vector<AibjTile>& tiles, const double* source
   a.tiles.upload(tiles);
   a.bad.resize(1);
   a.bd.upload(source,cv*cv);
+  a.bd_scale=scale;
   a.remaining-=extra;
   return true;
 }
@@ -297,7 +307,8 @@ double Residual::start(const double* grad, double min_norm) {
     auto y=a.views(a.yr);
     check(cudaMemsetAsync(sum,0,cv*sizeof(double)));
     check(cudaMemsetAsync(a.yr,0,a.n*sizeof(double)));
-    boundary<false><<<a.tile_grid(),threads>>>(d,a.tiles.p,a.bd.p,h,nullptr,nullptr);
+    boundary<false><<<a.tile_grid(),threads>>>(d,a.tiles.p,a.bd.p,h,nullptr,nullptr,a.bd_scale);
+    a.bd_scale=1.;
     exchange_rhs<<<blocks(cv*cv),threads>>>(cv*cv,d.nc,d.nv,h);
     schur::adjoint(a.blas.h,d,y,full,full,h,sum);
     for (int i : {1,2})
@@ -334,7 +345,7 @@ void Residual::finish(double* aibj) {
   check(cublasDgemv(a.blas.h,CUBLAS_OP_T,d.rxh,cv,&one,x.airs,d.rxh,d.v_airs_aibj,1,&zero,m,1));
   schur::forward(a.blas.h,d,x,full,full,h);
   check(cudaMemsetAsync(a.bad.p,0,sizeof(int)));
-  boundary<true><<<a.tile_grid(),threads>>>(d,a.tiles.p,a.bd.p,h,m,a.bad.p);
+  boundary<true><<<a.tile_grid(),threads>>>(d,a.tiles.p,a.bd.p,h,m,a.bad.p,1.);
   check(cudaGetLastError());
   int bad;
   a.bad.download(&bad,1);

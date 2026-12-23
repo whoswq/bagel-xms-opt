@@ -5,6 +5,13 @@
 
 namespace bagel { namespace gpu {
 
+// CASPT2 band b has 32 rows of b+1 tiles. Only the last band may
+// be incomplete. For p<=1600 the grid has at most 40800 y entries.
+inline dim3 csf_prefix_grid(int rows,int p) {
+  const int full=p/32;
+  return dim3(1+(rows-1)/32,16*full*(full+1)+(p%32)*(full+1));
+}
+
 // CASPT2 groups columns by the higher index for prefix products.
 // NEVPT2 groups by the lower index to match its host double slabs.
 // Apply E_kl to D_ij = E_ij|psi>, then normal order in registers. Only
@@ -13,8 +20,17 @@ namespace bagel { namespace gpu {
 template<bool HiOuter>
 __global__ void csf_pairs(int n, size_t rows, size_t offset, int k, CiCsr ops,
                           const double* singles_t, double* b) {
-  const int p=n*n, kl=blockIdx.y, first=blockIdx.z*32;
-  if (first>kl) return;
+  const int p=n*n;
+  int kl=blockIdx.y, first=blockIdx.z*32;
+  if constexpr (HiOuter) {
+    int tile=blockIdx.y, band=0;
+    while (tile>=32*(band+1)) {
+      tile-=32*(band+1);
+      ++band;
+    }
+    kl=32*band+tile/(band+1);
+    first=32*(tile%(band+1));
+  } else if (first>kl) return;
   const int lane=threadIdx.x, ij=first+lane, base=blockIdx.x*32;
   __shared__ double block[32][33];
   for (int i=threadIdx.y;i<32;i+=blockDim.y) {

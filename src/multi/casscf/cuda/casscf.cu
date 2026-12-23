@@ -2,6 +2,7 @@
 #include <src/util/cuda/runtime.cuh>
 #include <src/util/cuda/ozaki.h>
 #include <src/util/cuda/resources.h>
+#include <src/util/cuda/device_rates.h>
 #include <src/multi/casscf/cuda/casscf.h>
 #include <src/pt2/nevpt2/cuda/factors.h>
 #include <src/multi/casscf/cuda/plan.h>

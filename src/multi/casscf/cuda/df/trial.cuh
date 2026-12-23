@@ -68,3 +68,21 @@ __global__ void cas_swap(const double* src, const double* rho, double* dst, int 
     dst[(size_t(i)*o+j)*q+k]=value;
   }
 }
+
+// G[{mu,nu},i,j] = sum_P L[{mu,nu},P] RHS[P,i,j]. Keep the
+// occupied pair ordered even though the AO pair is symmetric.
+__global__ void cas_apply_pairs(const double* __restrict__ g,const double* __restrict__ trial,
+                                double* __restrict__ out,int n,int o,size_t pairs) {
+  const int mu=blockIdx.x*(blockDim.x/32)+threadIdx.x/32,j=blockIdx.y,lane=threadIdx.x%32;
+  if (mu>=n) return;
+  double sum=0.;
+  for (int i=0;i<o;++i) {
+    auto column=g+size_t(i+j*o)*pairs;
+    for (int nu=lane;nu<n;nu+=32) {
+      const int high=max(mu,nu),low=min(mu,nu);
+      sum+=column[high*(high+1)/2+low]*trial[i*n+nu];
+    }
+  }
+  for (int d=16;d;d/=2) sum+=__shfl_down_sync(0xffffffffu,sum,d);
+  if (!lane) out[mu+j*n]=-.25*sum;
+}

@@ -324,7 +324,7 @@ template<int Count> static size_t orbital(cublasHandle_t h,int n,int cols) {
   const int pitch=oz::encoding_stride(n,rows,Count,size_t(sizes.at(1)),true);
   if (!pitch) throw std::runtime_error("incompatible GEMMul8 panel");
   const auto select=oz::orbital::select<Count>;
-  if (select(n,b,cols,0) || select(255,b,cols,bytes) || select(n,b,97,bytes))
+  if (select(n,b,cols,0) || select(31,b,cols,bytes) || select(n,b,97,bytes))
     throw std::runtime_error("orbital guard failed");
   auto run=select(n,b,cols,bytes);
   if (!run) return 0;
@@ -414,8 +414,7 @@ int main(int argc,char** argv) try {
   for (int count:{14,18}) {
     size_t values=0;
     int skipped=0;
-    for (int cols:{1,32,33,64,65,96}) {
-      const int n=cols%2 ? 257 : 1025;
+    for (int n:{32,127,230,257,1025}) for (int cols:{1,17,32,33,64,65,96}) {
       const auto size=count==14 ? orbital<14>(h,n,cols) : orbital<18>(h,n,cols);
       if (!size) ++skipped;
       values+=size;

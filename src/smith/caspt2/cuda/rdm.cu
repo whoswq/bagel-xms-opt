@@ -66,7 +66,7 @@ struct GramShape {
     for (size_t off=0; off<rows; off+=tile) {
       const int k=std::min(tile,rows-off);
       const double beta=off ? 1. : 0.;
-      csf_pairs<true><<<dim3(1+(k-1)/32,p,(p+31)/32),dim3(32,8)>>>(n,rows,off,k,ops,first_t,b);
+      csf_pairs<true><<<csf_prefix_grid(k,p),dim3(32,8)>>>(n,rows,off,k,ops,first_t,b);
       check(cudaGetLastError());
       pack_caspt2_rhs<<<dim3(1+(k-1)/256,cols),256>>>(n,bw,panels,rows,k,input+off,ids,packed);
       check(cudaGetLastError());

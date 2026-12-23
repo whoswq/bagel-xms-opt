@@ -4,6 +4,8 @@
 private:
   Buffer<unsigned char> orbital_storage;
   bool orbital_ready=false;
+  bool finish_planned=false, fused_finish=false;
+  size_t finish_hits=0;
   size_t orbital_calls=0, orbital_uploads=0, orbital_updates=0;
   size_t allocation_limit=0, fock_projections=0;
   bool orbital_workspace(int v) {
@@ -71,56 +73,95 @@ private:
       gemm(ta,n,a,c,-1.,C,X);
     }
     response_device();
-    // Incorporate the final factor 1/2 in every coefficient.
-    Block yc{result.p,n}, ya{result.p+size_t(n)*c,n};
-    gemm(sv,v,c,n,8.,V,yc,T,N,0.);
-    gemm(sa,v,a,n,8.,V,ya,T,N,0.);
-    gemm(sc,c,a,n,8.,yc,A,T,N,0.);
-    gemm(sc,c,a,n,-8.,C,ya,T);
+    auto standard=[&] {
+      // Incorporate the final factor 1/2 in every coefficient.
+      Block yc{result.p,n}, ya{result.p+size_t(n)*c,n};
+      gemm(sv,v,c,n,8.,V,yc,T,N,0.);
+      gemm(sa,v,a,n,8.,V,ya,T,N,0.);
+      gemm(sc,c,a,n,8.,yc,A,T,N,0.);
+      gemm(sc,c,a,n,-8.,C,ya,T);
 
-    Block qc{vec,d}, qa{vec+c,d}, qv{vec+o,d};
-    gemm(sa,v,a,a,-1.,Y,qa,N,T);
-    gemm(sa,v,a,a,-1.,Y,qa);
-    gemm(sv,v,c,a,-1.,Y,qc,N,T);
-    gemm(sa,v,a,c,-1.,Z,qc);
-    gemm(sc,c,a,v,-1.,Z,qv,T);
-    gemm(sv,v,c,a,-1.,qv,X,N,T);
-    gemm(sc,c,a,a,-1.,X,qa,N,T);
-    gemm(sc,c,a,a,-1.,X,qa);
+      Block qc{vec,d}, qa{vec+c,d}, qv{vec+o,d};
+      gemm(sa,v,a,a,-1.,Y,qa,N,T);
+      gemm(sa,v,a,a,-1.,Y,qa);
+      gemm(sv,v,c,a,-1.,Y,qc,N,T);
+      gemm(sa,v,a,c,-1.,Z,qc);
+      gemm(sc,c,a,v,-1.,Z,qv,T);
+      gemm(sv,v,c,a,-1.,qv,X,N,T);
+      gemm(sc,c,a,a,-1.,X,qa,N,T);
+      gemm(sc,c,a,a,-1.,X,qa);
 
-    Block fcc{f,d}, faa{f+c*(size_t(d)+1),d}, fvv{f+o*(size_t(d)+1),d};
-    Block fva{f+o+size_t(c)*d,d}, fca{f+size_t(c)*d,d}, fvc{f+o,d};
-    Block fccc{fc,d}, fcva{fc+o+size_t(c)*d,d}, fcca{fc+size_t(c)*d,d};
-    Block fcvc{fc+o,d}, fcvv{fc+o*(size_t(d)+1),d};
-    Block tmp{work,d};
-    gemm(tmp,v,a,v,1.,fcvv,Y,N,N,0.);
-    gemm(sa,v,a,a,2.,tmp,g);
-    gemm(sa,v,a,a,-1.,Y,h);
-    gemm(sc,c,a,a,4.,X,faa);
-    gemm(sc,c,a,v,4.,Z,fva,T);
-    gemm(sv,v,c,c,-4.,Z,fcc);
-    gemm(sa,v,a,c,-2.,Z,fca);
-    gemm(sv,v,c,a,-2.,Y,fca,N,T);
-    gemm(sc,c,a,a,-1.,X,h);
-    gemm(sv,v,c,v,4.,fvv,Z);
-    gemm(sc,c,a,c,-4.,fcc,X);
-    gemm(sa,v,a,c,2.,fvc,X);
-    gemm(sc,c,a,v,2.,fvc,Y,T);
-    gemm(sv,v,c,a,4.,fva,X,N,T);
-    gemm(tmp,c,a,c,1.,fccc,X,N,N,0.);
-    gemm(sc,c,a,a,2.,tmp,g);
-    gemm(tmp,c,a,v,1.,fcvc,Y,T,N,0.);
-    gemm(sc,c,a,a,-2.,tmp,g);
-    gemm(tmp,v,a,c,1.,fcvc,X,N,N,0.);
-    gemm(sa,v,a,a,-2.,tmp,g);
-    gemm(tmp,v,a,a,1.,fcva,g,N,N,0.);
-    gemm(sv,v,c,a,-1.,tmp,X,N,T);
-    gemm(tmp,v,a,a,1.,Y,g,N,N,0.);
-    gemm(sv,v,c,a,-1.,tmp,fcca,N,T);
-    gemm(tmp,c,a,v,1.,Z,fcva,T,N,0.);
-    gemm(sc,c,a,a,-1.,tmp,g);
-    gemm(tmp,v,a,c,1.,Z,fcca,N,N,0.);
-    gemm(sa,v,a,a,-1.,tmp,g);
+      Block fcc{f,d}, faa{f+c*(size_t(d)+1),d}, fvv{f+o*(size_t(d)+1),d};
+      Block fva{f+o+size_t(c)*d,d}, fca{f+size_t(c)*d,d}, fvc{f+o,d};
+      Block fccc{fc,d}, fcva{fc+o+size_t(c)*d,d}, fcca{fc+size_t(c)*d,d};
+      Block fcvc{fc+o,d}, fcvv{fc+o*(size_t(d)+1),d};
+      Block tmp{work,d};
+      gemm(tmp,v,a,v,1.,fcvv,Y,N,N,0.);
+      gemm(sa,v,a,a,2.,tmp,g);
+      gemm(sa,v,a,a,-1.,Y,h);
+      gemm(sc,c,a,a,4.,X,faa);
+      gemm(sc,c,a,v,4.,Z,fva,T);
+      gemm(sv,v,c,c,-4.,Z,fcc);
+      gemm(sa,v,a,c,-2.,Z,fca);
+      gemm(sv,v,c,a,-2.,Y,fca,N,T);
+      gemm(sc,c,a,a,-1.,X,h);
+      gemm(sv,v,c,v,4.,fvv,Z);
+      gemm(sc,c,a,c,-4.,fcc,X);
+      gemm(sa,v,a,c,2.,fvc,X);
+      gemm(sc,c,a,v,2.,fvc,Y,T);
+      gemm(sv,v,c,a,4.,fva,X,N,T);
+      gemm(tmp,c,a,c,1.,fccc,X,N,N,0.);
+      gemm(sc,c,a,a,2.,tmp,g);
+      gemm(tmp,c,a,v,1.,fcvc,Y,T,N,0.);
+      gemm(sc,c,a,a,-2.,tmp,g);
+      gemm(tmp,v,a,c,1.,fcvc,X,N,N,0.);
+      gemm(sa,v,a,a,-2.,tmp,g);
+      gemm(tmp,v,a,a,1.,fcva,g,N,N,0.);
+      gemm(sv,v,c,a,-1.,tmp,X,N,T);
+      gemm(tmp,v,a,a,1.,Y,g,N,N,0.);
+      gemm(sv,v,c,a,-1.,tmp,fcca,N,T);
+      gemm(tmp,c,a,v,1.,Z,fcva,T,N,0.);
+      gemm(sc,c,a,a,-1.,tmp,g);
+      gemm(tmp,v,a,c,1.,Z,fcca,N,N,0.);
+      gemm(sa,v,a,a,-1.,tmp,g);
+    };
+    // Neither trial nor the response scratch in lx survives this action.
+    auto fused=[&](double* out) {
+      orbital::Action op{n,c,a,v,{mo,n},{fc,d},{f,d},{vec,d},{g.ptr,a},{sym,a},
+                         {X.ptr,c},{Y.ptr,v},{Z.ptr,v}};
+      double *yg=lx.p,*fg=yg+va;
+      orbital::intermediates<<<dim3((c+v+3)/4,a),128>>>(op,work,yg,fg);
+      orbital::complete<<<(nr+3)/4,128>>>(op,{result.p,n},{work,c+v},{yg,v},{fg,v},out);
+      check(cudaGetLastError());
+    };
+    if (!finish_planned && n<=4096 && o<=256 && 2*va<=lx.count && nr<=trial.count) {
+      Timer begin,split,end;
+      begin.record();
+      standard();
+      split.record();
+      fused(trial.p);
+      end.record();
+      vector<double> reference(nr),candidate(nr);
+      check(cudaMemcpy(reference.data(),dst,nr*sizeof(double),cudaMemcpyDeviceToHost));
+      trial.download(candidate.data(),nr);
+      traffic.d2h+=nr*sizeof(double);
+      double diff=0.,scale=0.;
+      for (size_t j=0;j<nr;++j) {
+        double e=candidate[j]-reference[j];
+        diff+=e*e;
+        scale+=reference[j]*reference[j];
+      }
+      const auto regular=split.since(begin),combined=end.since(split);
+      fused_finish=std::isfinite(scale) && diff<=1.e-22*std::max(1.,scale) &&
+                   combined>0 && combined<.99*regular;
+      planning_log << "  CUDA_CAS_HESSIAN_FINISH gemm_ms=" << regular
+                   << " fused_ms=" << combined << " error=" << std::sqrt(diff)
+                   << " selected=" << (fused_finish ? "fused" : "gemm") << '\n';
+      finish_planned=true;
+    } else if (fused_finish) {
+      fused(dst);
+      ++finish_hits;
+    } else standard();
     if (device) {
       // All HVP kernels use the same stream. Only timed planning events
       // need to be resolved before the next product.

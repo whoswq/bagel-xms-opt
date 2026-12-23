@@ -1073,7 +1073,15 @@ void CASSecond::compute() {
           device->begin_micro(nvirt_,eff_micro_budget,grad->data(),denom->data());
 #ifdef BAGEL_CUDA
       if (use_tr_ah && gpu::active_ci() && device && use_fast_hess_eff && !use_thc_hess_eff)
-        tr_gpu=gpu::make_ci_tr(grad->size(),eff_micro_budget,tr_radius,grad->data(),denom->data());
+        tr_gpu=gpu::make_ci_tr(grad->size(),eff_micro_budget,tr_radius,grad->data(),denom->data(),
+            [](int m,double* vectors,double* values) {
+              const int length=6*gpu::CasCITrust::small_order;
+              double work[length];
+              int info=0;
+              ::dsyev_("V","L",&m,vectors,&m,values,work,&length,&info);
+              return !info;
+            });
+      if (tr_gpu) tr_gpu->fast_preconditioner=device->fast_preconditioner();
 #endif
       if (use_tr_ah && !tr_gpu)
         tr_solver.reset(new casopt::TrustRegionAugHess(max_micro_iter_, grad, tr_radius));
@@ -1216,7 +1224,8 @@ void CASSecond::compute() {
       if (tr_gpu && do_prof) {
         muffle_->unmute();
         cout << "  CUDA_CI_TR steps=" << tr_device_steps << " rotations=" << grad->size()
-             << " resident=" << int(resident_tr) << endl;
+             << " resident=" << int(resident_tr) << " host_projected=" << tr_gpu->host_projections
+             << " fp32_seed=" << tr_gpu->fast_preconditioner << endl;
         muffle_->mute();
       }
       if (schur_aborted && solve_pass == 0) {

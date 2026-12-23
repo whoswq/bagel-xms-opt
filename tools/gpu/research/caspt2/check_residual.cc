@@ -17,7 +17,7 @@ using Vector = std::vector<double>;
 int checked=0, failed=0, fallback=0, rejected=0, no_extension=0;
 double max_abs=0., max_relative=0.;
 
-void test(int c, int a, int v, int width) {
+void test(int c, int a, int v, int width, double scale=1.) {
   const a1::Dimensions d{c,a,v,2,3,5,6,7,8,9,-.37,.13,.04};
   const int rank[]={d.rxx,d.rx,d.rh,d.rhh,d.rxh,d.rxxh,d.rxhh};
   const int count[]={d.rxx*v*v,d.rx*v*c*v,d.rh*c*v*c,d.rhh*c*c,d.rxh*c*v,d.rxxh*v,d.rxhh*c};
@@ -125,13 +125,15 @@ void test(int c, int a, int v, int width) {
   }
 
   a1::Residual op(d,host,rows,0,space,false);
-  if (!op.prepare_schur(tiles,source.data())) throw std::runtime_error("Schur extension rejected");
+  const auto saved=source;
+  if (!op.prepare_schur(tiles,source.data(),scale)) throw std::runtime_error("Schur extension rejected");
   const double norm=op.start(grad.data(),0.);
   if (!(norm>0.) || !std::isfinite(norm)) throw std::runtime_error("invalid Schur norm");
   Vector rhs(rows), recovered(cv*cv), sigma(rows);
   op.read_gradient(rhs.data());
   space.append(0,rows,amplitude.data(),full.data());
   op.finish(recovered.data());
+  if (source!=saved) throw std::runtime_error("modified shared external source");
   space.read(0,rows,nullptr,sigma.data(),nullptr);
 
   // Scalar reference. Accumulate the inverse metric into both mixed
@@ -164,14 +166,14 @@ void test(int c, int a, int v, int width) {
         for (int i=0;i<c;++i) {
           const int k=physical[pos(i,a,j,b)], exchange=physical[pos(i,b,j,a)];
           const double D=(*ev)[a]+(*ev)[b]-(*ec)[i]-(*ec)[j], den=D*(D+d.e0loc)+d.shift2;
-          const double h=-D*(4.*source[k]-2.*source[exchange])/den;
+          const double h=-D*scale*(4.*source[k]-2.*source[exchange])/den;
           for (int r=0;r<d.rx;++r)
             mixed(arbi(r,a,j,b),arbi(r,b,j,a),-h*(*host.M_cx_arbi)[i+c*r]);
           for (int r=0;r<d.rh;++r)
             mixed(airj(r,i,a,j),airj(r,j,a,i),h*(*host.M_xa_airj)[b+v*r]);
           for (int r=0;r<d.rxh;++r)
             expected[airs(r,i,a)]+=h*(*host.F_ca)[j+c*b]*(*host.v_airs_aibj)[r];
-          bd[k]=-(source[k]+.25*(forward(i,a,j,b)+forward(j,b,i,a)))/den;
+          bd[k]=-(scale*source[k]+.25*(forward(i,a,j,b)+forward(j,b,i,a)))/den;
         }
   for (int s=0;s<7;++s) compare("rhs",expected,rhs,s);
   compare("aibj",bd,recovered);
@@ -185,6 +187,8 @@ int main() {
   test(11,4,53,18);
   test(17,4,67,17);
   test(29,4,43,7); // one virtual orbital in the last panel
+  test(7,3,43,22,-.037);
+  test(11,4,53,18,0.);
   std::cout << "checked=" << checked << " failed=" << failed << " abs_fallback=" << fallback
             << " max_abs=" << max_abs << " max_relative=" << max_relative
             << " budget_rejected=" << rejected << " extension_rejected=" << no_extension << std::endl;
