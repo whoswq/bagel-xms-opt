@@ -4,7 +4,6 @@
 #include <cublas_v2.h>
 #include <gemmul8.hpp>
 #include <src/gpu/packed_encode.cuh>
-#include <src/gpu/cas_fast_encode.cuh>
 #include <src/multi/casscf/cuda/ozaki/source.cuh>
 #include <algorithm>
 #include <cmath>
@@ -16,20 +15,6 @@
 #include <vector>
 
 namespace oz = bagel::gpu::oz2;
-
-template<unsigned I = 1> size_t exhaustive() {
-  using D = gemmul8::mod::int8_dot_traits<I, false>;
-  constexpr int p = D::p;
-  for (int a = 0; a <= int(D::biased_mant64_max); ++a) {
-    const int ref = (a + p / 2) % p - p / 2;
-    if (oz::cas13::centered<I>(a) != ref ||
-        (unsigned(a)>=D::bias_corr64 && oz::cas13::centered<I,true>(a-D::bias_corr64)!=ref))
-      throw std::runtime_error("centering mismatch for p=" + std::to_string(p) + " a=" + std::to_string(a));
-  }
-  size_t count = D::biased_mant64_max + 1;
-  if constexpr (I < 12) count += exhaustive<I + 1>();
-  return count;
-}
 
 static void check(cudaError_t status) {
   if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
@@ -46,7 +31,7 @@ template<class T> struct Device {
   }
 };
 
-static size_t compare(int n, int pitch, bool max_value = false) {
+static void compare(int n, int pitch, bool max_value = false) {
   using Limits = std::numeric_limits<double>;
   const int q = max_value ? 1 : 6, rows = q * n;
   const int stride = n * (n + 1) / 2 + 3;
@@ -78,44 +63,26 @@ static size_t compare(int n, int pitch, bool max_value = false) {
   input.upload(tri);
   indices.upload(map);
   const size_t plane = gemmul8::common::padding(rows) * pitch;
-  const size_t bytes = 13 * plane + 2 * gemmul8::common::padding(rows);
-  Device<unsigned char> buf(bytes+5*plane);
-  std::vector<unsigned char> ref(bytes), got(bytes);
-  // DBL_MAX squared overflows FP64. Supply a valid scale for this case
-  // explicitly. All other rows get their scale from the reference kernel.
-  if (max_value) saved.upload(std::vector<int16_t>(rows, 984));
-  check(cudaMemset(buf.ptr, 0xa5, bytes));
-  oz::encode(input.ptr, stride, indices.ptr, n, rows, pitch, 13, buf.ptr, saved.ptr, max_value);
-  check(cudaGetLastError());
-  check(cudaMemcpy(ref.data(), buf.ptr, bytes, cudaMemcpyDeviceToHost));
-  if (!max_value) {
-    Device<int16_t> orbital(rows);
-    check(cudaMemset(saved.ptr,0x75,rows*sizeof(int16_t)));
-    oz::encode(input.ptr,stride,indices.ptr,n,rows,pitch,18,buf.ptr,orbital.ptr,false,saved.ptr);
-    check(cudaGetLastError());
-    // Use the ordinary mapped warm path as reference. Include the
-    // noncontiguous stride, K padding and the row-scale vector.
-    const size_t full=bytes+5*plane;
-    std::vector<unsigned char> mapped(full), direct(full);
-    for (bool triangle : {false,true}) {
-      check(cudaMemset(buf.ptr,0xa5,full));
-      oz::encode(input.ptr,stride,indices.ptr,n,rows,pitch,18,buf.ptr,orbital.ptr,true,nullptr,triangle);
+  for (int mods : {14,18,20}) {
+    const size_t bytes = mods * plane + 2 * gemmul8::common::padding(rows);
+    Device<unsigned char> buf(bytes);
+    std::vector<unsigned char> ref(bytes), got(bytes);
+    // DBL_MAX squared overflows FP64. Supply a valid scale in this case.
+    if (max_value) saved.upload(std::vector<int16_t>(rows, 984));
+    auto run=[&](bool warm, bool triangle, std::vector<unsigned char>& result) {
+      check(cudaMemset(buf.ptr,0xa5,bytes));
+      oz::encode(input.ptr,stride,indices.ptr,n,rows,pitch,mods,buf.ptr,saved.ptr,warm,triangle);
       check(cudaGetLastError());
-      check(cudaMemcpy((triangle ? direct : mapped).data(),buf.ptr,full,cudaMemcpyDeviceToHost));
+      check(cudaMemcpy(result.data(),buf.ptr,bytes,cudaMemcpyDeviceToHost));
+    };
+    run(max_value,false,ref);
+    run(true,false,got);
+    if (ref!=got) throw std::runtime_error("cached encoding mismatch for mods="+std::to_string(mods));
+    if (mods==18) {
+      run(true,true,got);
+      if (ref!=got) throw std::runtime_error("18-plane triangle indexing mismatch");
     }
-    if (mapped!=direct) throw std::runtime_error("18-plane triangle indexing mismatch");
   }
-  check(cudaMemset(buf.ptr, 0xa5, bytes));
-  oz::fast_encode13(input.ptr, stride, indices.ptr, n, rows, pitch, buf.ptr, saved.ptr, true);
-  check(cudaGetLastError());
-  check(cudaMemcpy(got.data(), buf.ptr, bytes, cudaMemcpyDeviceToHost));
-  const size_t at = std::mismatch(ref.begin(), ref.end(), got.begin()).first - ref.begin();
-  if (at < bytes) {
-    std::fprintf(stderr, "n=%d pitch=%d max=%d plane=%zu offset=%zu expected=%u got=%u\n",
-                 n, pitch, int(max_value), at / plane, at % plane, unsigned(ref[at]), unsigned(got[at]));
-    throw std::runtime_error("encoded bytes or row shifts differ");
-  }
-  return bytes;
 }
 
 #ifdef BAGEL_SOURCE_18
@@ -158,24 +125,21 @@ static void compare_source(int m,int k) {
 
 int main(int argc, char** argv) try {
   const std::string mode = argc > 1 ? argv[1] : "";
-  if (argc > 2 || (!mode.empty() && mode != "--exhaustive" && mode != "--cpu-only"))
-    throw std::runtime_error("usage: check_encode [--exhaustive|--cpu-only]");
-  if (!mode.empty()) std::printf("CPU centered residue checks=%zu failed=0\n", exhaustive());
-  if (mode == "--cpu-only") return 0;
-  size_t bytes = compare(37, 64, true);
+  if (argc > 2 || (!mode.empty() && mode != "--exhaustive"))
+    throw std::runtime_error("usage: check_encode [--exhaustive]");
+  compare(37, 64, true);
   int cases = 1;
   for (int n : {1, 3, 4, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 257, 778, 1025}) {
     int prev = 0;
     for (int align : {32, 64, 256}) {
       const int pitch = ((n + align - 1) / align) * align;
       if (pitch == prev) continue;
-      bytes += compare(n, pitch);
+      compare(n, pitch);
       ++cases;
       prev = pitch;
     }
   }
-  std::printf("CUDA 13 planes + shifts cases=%d bytes=%zu failed=0\n", cases, bytes);
-  std::printf("CUDA 18 planes mapped vs triangle cases=%d failed=0 abs_fallback=0\n",cases-1);
+  std::printf("CUDA packed 14/18/20 cold and warm cases=%d failed=0\n", cases);
 #ifdef BAGEL_SOURCE_18
   for (int k : {32,63,64,65,377,1025,2876,4096})
     for (int m : {31,32,257}) compare_source(m,k);

@@ -5,7 +5,6 @@
 #include <gemmul8.hpp>
 #include <src/gpu/packed_encode.cuh>
 #include <src/multi/casscf/cuda/ozaki/source.cuh>
-#include <src/multi/casscf/cuda/ozaki/epilogue.cuh>
 #include <src/multi/casscf/cuda/ozaki/mma.cuh>
 #include <src/multi/casscf/cuda/ozaki/reduce_fused.cuh>
 #include <random>

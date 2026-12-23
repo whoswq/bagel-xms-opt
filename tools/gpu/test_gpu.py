@@ -453,22 +453,6 @@ METHOD: CASSCF 1.2
             self.assertEqual(row['H2D'], 4)
             self.assertEqual(row['H2D overlap main'], 2)
             self.assertEqual(row['main gaps'], 3)
-            # The fused transform has neither a transpose nor an H undo kernel.
-            with sqlite3.connect(path) as db:
-                db.executescript("""
-                    INSERT INTO StringIds VALUES (7,'void bagel::gpu::oz2::load_mma::multiply<...>'),
-                        (8,'void bagel::gpu::rhf_gram::encode_half<...>'),
-                        (9,'bagel::gpu::rhf_gram::panels(...)'), (10,'bagel::gpu::rhf_gram::restore(...)');
-                    UPDATE CUPTI_ACTIVITY_KIND_KERNEL SET demangledName=CASE start
-                        WHEN 21000000 THEN 7 WHEN 22000000 THEN 8 WHEN 23000000 THEN 9
-                        WHEN 25000000 THEN 10 ELSE demangledName END;
-                    UPDATE CUPTI_ACTIVITY_KIND_KERNEL SET shortName=demangledName WHERE demangledName>=7;
-                """)
-            db.close()
-            row = analyze(path)
-            for key in ('H fused', 'K encoding', 'K setup', 'K MMA', 'K CRT'):
-                self.assertEqual(row[key], 0.5)
-            self.assertNotIn('transpose_blocks', row)
 
     def test_geometries(self):
         for n in (1, 2, 4):

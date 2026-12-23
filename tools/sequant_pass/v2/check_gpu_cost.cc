@@ -27,7 +27,7 @@ int main() {
   assert(!plan_product(h,512,512,4095,14,room).encoded_width);
   h.int8_gops=100.;
   assert(!test(14,room).encoded_width);
-  auto cost=[&]{return p.estimate_contract_ms(512,512,32769,2048,1024,0,true,true);};
+  auto cost=[&]{return p.estimate_contract_ms(512,512,32769,2048,1024,0,true);};
   const double resident=cost();
   p.m_budget_bytes=1024;
   const double streamed=cost();

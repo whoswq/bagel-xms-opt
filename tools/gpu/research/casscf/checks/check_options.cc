@@ -27,7 +27,7 @@ void check_profile(const CasGpuOptions& opt, const char* name, int setup, int it
   assert(opt.precision == name);
   const ozaki::Policy policy(opt.precision);
   assert(policy.setup == setup && policy.iteration == iteration && policy.correction == 18);
-  assert(opt.ozaki2 == (setup != 0) && opt.strict_fp64 == (setup == 0));
+  assert(opt.ozaki2 == (setup != 0) && policy.fp64 == (setup == 0));
 }
 
 int main() {

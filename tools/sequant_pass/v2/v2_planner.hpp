@@ -199,8 +199,8 @@ inline GemmSchedule plan_gemm_layout(
               bool b_id = (!b_view.is_linear_comb) && make_native_match(b_axes, expB);
 
               // Score layout by pack/unpack tile bytes + Roofline
-              double m_el = 1.0, n_el = 1.0, k_el = 1.0;
-              double m_tile = 1.0, n_tile = 1.0, k_tile = 1.0;
+              double m_el = 1.0, n_el = 1.0;
+              double m_tile = 1.0, n_tile = 1.0;
               for (uint8_t ax : m_ax) {
                 m_el *= static_cast<double>(hw.extent(cd.out_spaces[caller_perm[ax]]));
                 m_tile *= static_cast<double>(std::min(hw.tile_size, hw.extent(cd.out_spaces[caller_perm[ax]])));
@@ -209,17 +209,14 @@ inline GemmSchedule plan_gemm_layout(
                 n_el *= static_cast<double>(hw.extent(cd.out_spaces[caller_perm[ax]]));
                 n_tile *= static_cast<double>(std::min(hw.tile_size, hw.extent(cd.out_spaces[caller_perm[ax]])));
               }
-              for (Space sp : cd.k_spaces) {
-                k_el *= static_cast<double>(hw.extent(sp));
-                k_tile *= static_cast<double>(std::min(hw.tile_size, hw.extent(sp)));
-              }
+              const double k_el = hw.elements(cd.k_spaces);
 
               double pack_a_b = a_id ? 0.0 : (a_view.is_linear_comb ? 1.5 : 1.0) * (m_el * k_el * 8.0);
               double pack_b_b = b_id ? 0.0 : (b_view.is_linear_comb ? 1.5 : 1.0) * (k_el * n_el * 8.0);
               // Note: for direct C epilogue, no c_unpack transpose cost!
               double unpack_c_b = is_c_direct ? 0.0 : (m_el * n_el * 8.0);
               double score = hw.estimate_contract_ms(m_el, n_el, k_el, pack_a_b, pack_b_b, unpack_c_b,
-                                                     is_c_direct, K > 0);
+                                                     is_c_direct);
               // Slight tie-breaker favoring direct_c > a_id/b_id > non-swapped
               if (!hw.gpu()) {
                 if (!is_c_direct) score += 0.05 + 1e-6 * m_tile * n_tile;

@@ -5312,8 +5312,6 @@ class ScheduledQueueTask final : public Task {
         slot_meta_(std::move(slot_meta)) {}
 };
 
-using V2QueueTask = ScheduledQueueTask<HostSchedule>;
-
 template <class Schedule = HostSchedule, class TensorMapT, class GammaFnT>
 inline std::shared_ptr<Queue> build_v2_queue(
     const PlanTable& table,

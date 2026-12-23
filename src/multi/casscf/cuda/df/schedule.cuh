@@ -13,7 +13,7 @@
         int rows=n*count;
         auto sizes=gemmul8::gemm<double>(blas.h,CUBLAS_OP_T,CUBLAS_OP_N,rows,o,n,&one,
             panel.p,n,trial.p,n,&zero,lx.p,rows,mods,true,nullptr,nullptr,nullptr,true,false);
-        if (!oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)),true)) ok=false;
+        if (!oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)))) ok=false;
         work=std::max(work,size_t(sizes.at(0))+256);
       }
       if (!ok || traffic.live+extra+size_t(n)*b*o*sizeof(double)+work>ops.limit) continue;
@@ -45,7 +45,7 @@
     auto a=ops.work.p, b=a+bytes;
     auto flag=reinterpret_cast<int*>(b+bytes);
     auto run=[&](bool direct) {
-      oz2::encode(tri.p,int(m),amap.p,n,rows,pitch,18,direct ? b : a,shifts.p,true,nullptr,direct);
+      oz2::encode(tri.p,int(m),amap.p,n,rows,pitch,18,direct ? b : a,shifts.p,true,direct);
     };
     Timer start,mid,end;
     run(true);
@@ -92,7 +92,7 @@
     };
     auto sizes=probe(nullptr,nullptr,false);
     size_t bytes=(size_t(sizes.at(1))+255)&~size_t(255);
-    int pitch=oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)),true);
+    int pitch=oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)));
     if (!pitch || size_t(sizes.at(0))+256>ops.work.count) return false;
     auto saved=shifts.p;
     // Prime the immutable row exponents and library handles first.
@@ -106,7 +106,7 @@
     begin.record();
     native_aux(0,b,k);
     mid.record();
-    oz2::encode(tri.p,int(m),amap.p,n,rows,pitch,mods,ops.work.p,saved,true,nullptr,triangle18);
+    oz2::encode(tri.p,int(m),amap.p,n,rows,pitch,mods,ops.work.p,saved,true,triangle18);
     probe(ops.work.p+bytes,ops.work.p,true);
     end.record();
     check(cudaEventSynchronize(end.t));
@@ -171,12 +171,12 @@
       };
       auto sizes=call(nullptr,nullptr,false);
       size_t bytes=(size_t(sizes.at(1))+255)&~size_t(255);
-      int pitch=oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)),true);
+      int pitch=oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)));
       if (!pitch || size_t(sizes.at(0))+256>ops.work.count)
         throw runtime_error("Incompatible CASSCF packed encoding workspace");
       auto saved=shifts.p+size_t(start)*n;
       oz2::encode(tri.p+size_t(start)*m,int(m),amap.p,n,rows,pitch,mods,ops.work.p,
-                  saved,warm,nullptr,triangle18);
+                  saved,warm,triangle18);
       check(cudaGetLastError());
       call(ops.work.p+bytes,ops.work.p,true);
       oz2::transpose_blocks<<<dim3((n+31)/32,(b+31)/32,k),dim3(32,8)>>>(ops.tmp.p,lx.p+start,n,q,b);

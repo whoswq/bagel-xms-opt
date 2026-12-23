@@ -418,8 +418,6 @@ class RecyclingCASPT2LinearRM : public bagel::SMITH::CASPT2::CASPT2LinearRM {
     }
     return sigma_.empty() ? nullptr : sigma_.front()->copy();
   }
-  const std::list<std::shared_ptr<const MultiTensor_<double>>>& basis_c() const { return c_; }
-  const std::list<std::shared_ptr<const MultiTensor_<double>>>& basis_sigma() const { return sigma_; }
 };
 
 double mt_dot_parallel(const MultiTensor_<double>& a, const MultiTensor_<double>& b) {

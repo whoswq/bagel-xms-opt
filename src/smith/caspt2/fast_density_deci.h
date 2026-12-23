@@ -5125,7 +5125,7 @@ inline void eval_deci3_fast(
     std::vector<double> I748(n6, 0.0), I751(n6, 0.0);
     // Notice: n6 can be 8 MB for nact=10, so keep per-block GEMMs in serial/MKL-parallel or
     // accumulate with small critical/direct loop (ncblk is small: 1..9).
-    std::vector<double> L_c_012, V_c_543, V_54_c_3, H_cx, G6_tmp, G4_tmp;
+    std::vector<double> L_c_012, V_c_543, V_54_c_3, H_cx, G4_tmp;
     for (size_t ic = 0; ic < ncblk; ++ic) {
       const Index& bc = cblocks[ic];
       const size_t nc = bc.size();
@@ -5363,7 +5363,7 @@ inline void eval_deci3_fast(
       double* const p766 = loc_766[static_cast<size_t>(tid)].data();
       double* const p775 = loc_775[static_cast<size_t>(tid)].data();
       double* const p796 = loc_796[static_cast<size_t>(tid)].data();
-      std::vector<double> L_caxx, L_xacx, V_sum, V_xacx, V_cxxa, V_comb, Gc, H_ca;
+      std::vector<double> L_caxx, L_xacx, V_sum, V_xacx, V_cxxa, V_comb, Gc;
 #ifdef _OPENMP
       #pragma omp for schedule(dynamic, 1)
 #endif

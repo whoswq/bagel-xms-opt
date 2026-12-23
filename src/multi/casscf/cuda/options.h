@@ -23,7 +23,6 @@ struct CasGpuOptions {
   int device = 0;
   double fraction = 0.8;
   bool ozaki2 = false, csf = true, ci_spectrum = true;
-  bool strict_fp64 = false;
   std::string precision = "fast";
 
   template<class Tree>
@@ -36,7 +35,6 @@ struct CasGpuOptions {
     ozaki::reject_overrides(input);
     opt.precision = cas_option(input, "precision", opt.precision);
     const ozaki::Policy policy(opt.precision);
-    opt.strict_fp64 = policy.fp64;
     opt.ozaki2 = !policy.fp64;
     opt.csf = cas_option(input, "csf", opt.csf);
     opt.ci_spectrum = cas_option(input, "ci_spectrum", opt.ci_spectrum);

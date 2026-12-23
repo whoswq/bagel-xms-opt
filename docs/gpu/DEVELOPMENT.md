@@ -138,7 +138,7 @@ $$ D_{ij}=\left|(E_i^A-E_j^A)-(E_i^B-E_j^B)\right|. $$
 
 在仓库根目录运行 `python3 -m unittest discover -s tools/gpu/bench/tests` 和 `python3 -B tools/gpu/test_gpu.py`。主机配置测试见 [check_options.cc](../../tools/gpu/check_options.cc) 和 [check_backend_options.cc](../../tools/gpu/check_backend_options.cc)，用同一构建的头文件和库链接并启用断言。设备核验见 [DF 交接与分块](../../tools/gpu/research/casscf/checks/check_lease.cu)、[K2ext](../../tools/gpu/research/caspt2/check_ozaki.cc) 和 [Z 作用](../../tools/gpu/check_response.cc)。
 
-[直接半变换回归](../../tools/gpu/research/casscf/checks/check_mma.cu)需具备 GEMMul8 3.5.7 源码头文件。在支持 INT8 MMA 的设备上运行以下命令，核对 14、18 模各自的 `outputs_with_guards` 和 `skipped`。覆盖 32、64、96 列布局、零行、末块、试探向量复用和容量不足时的回退。跳过的布局单独记录。
+[直接半变换回归](../../tools/gpu/research/casscf/checks/check_mma.cu)需具备 GEMMul8 3.5.7 源码头文件。在支持 INT8 MMA 的设备上运行以下命令，核对 14、18 模各自的 `outputs_with_guards` 和 `skipped`。覆盖 32、64、96 列布局、零行、末块、试探向量复用和容量不足时的回退。跳过的布局单独记录。任一模数没有可用布局时，程序返回 77。
 
 ```bash
 nvcc -O3 -std=c++20 -arch=native -I. -I"$GEMMUL8_ROOT/include" \
@@ -146,6 +146,8 @@ nvcc -O3 -std=c++20 -arch=native -I. -I"$GEMMUL8_ROOT/include" \
   -lgemmul8 -lcublas -lcublasLt -o "$BUILD_DIR/check_mma"
 "$BUILD_DIR/check_mma"
 ```
+
+沿用上述编译选项，分别替换源文件和输出名，核对[三种模数的首次编码和缓存复用](../../tools/gpu/research/casscf/checks/check_encode.cu)、[流式归约](../../tools/gpu/research/casscf/checks/check_streamed.cu)、[小面板 Gram 乘积](../../tools/gpu/research/rhf_gram.cu)和[白化工作区不足时的补偿求和](../../tools/gpu/research/check_whitening_fallback.cu)。编码检查覆盖 14、18、20 模，另对照 18 模的直接三角索引和映射索引。
 
 [固定输入的 CASSCF 面板](../../tools/gpu/research/casscf/checks/check_schedule.cc)和 [Rys 积分导数](../../tools/gpu/check_grad_rys.cc)用同一配置编译并链接 `libbagel`。面板检查对照原生 FP64，覆盖 `fast` 和 `accurate` 的准备、迭代、缓存复用及 `fast` 的末期校正。Z 检查用 CUDA 头文件及 `-DBAGEL_CUDA` 编译，链接响应设备对象及其 BLAS、CUDA 和可选 GEMMul8 依赖。核对 `CAS_RESPONSE_Z_PAIRS` 与 `CAS_RESPONSE_STAGE` 中的采用次数、首次核验和回退。Rys 以普通零指数壳的四中心结果为参照。
 

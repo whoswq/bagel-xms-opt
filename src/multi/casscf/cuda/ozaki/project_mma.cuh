@@ -7,18 +7,7 @@ namespace bagel::gpu::oz2::project::packed {
 // Twelve m16n8k32 fragments per group, zero-padding the tail of B.
 constexpr int columns=12*8, threads=128;
 
-// The projection launches all moduli together. Assemble both halves
-// using the same reciprocal constants as the direct half transform.
-struct Divisors {
-  uint4 table[18]{};
-  explicit Divisors(int count) {
-    const int half=count/2;
-    for (int first : {0,half}) {
-      imul::Divisors part(first,half);
-      for (int j=0;j<half;++j) table[first+j]=part.table[j];
-    }
-  }
-};
+using Divisors=imul::Divisors<18>;
 
 // Map contiguous FP64 L_O rows to the IMMA A operand in one pass.
 // The xor maps each half-warp of register fragments to distinct double banks.
@@ -104,7 +93,7 @@ inline int8_t* multiply(const Layout& l,int o,int pitch,const int8_t* a,int8_t* 
   auto product=kernel(pitch);
   product<<<dim3((l.ld+threads-1)/threads,Count),threads>>>(
       reinterpret_cast<const uint4*>(a),rhs,reinterpret_cast<unsigned*>(products),l.ld,o,pitch,
-      Divisors(Count));
+      Divisors{});
   return products;
 }
 } // namespace bagel::gpu::oz2::project::packed

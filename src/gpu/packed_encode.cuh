@@ -17,8 +17,7 @@ constexpr auto i8 = gm::Backend::INT8;
 // FP64 slab and reading it twice (norm, then modular encoding).
 template <unsigned Mods>
 __global__ void packed_encode(const double* __restrict__ values, int stride, const int* __restrict__ map, int n,
-                              int ld, size_t plane, int8_t* encoded, int16_t* shifts, int16_t* saved,
-                              int16_t* trial_shifts=nullptr) {
+                              int ld, size_t plane, int8_t* encoded, int16_t* shifts, int16_t* saved) {
   extern __shared__ double row[];
   __shared__ double partial[32];
   int col = blockIdx.x;
@@ -33,12 +32,6 @@ __global__ void packed_encode(const double* __restrict__ values, int stride, con
   sum = gm::scaling::fast::reduction_nrm(sum, partial);
   int shift = gm::scaling::fast::calc_sft<i8, Mods, double>(sum);
   if (!threadIdx.x) saved[col] = shifts[col] = -shift;
-  // The orbital and response moduli differ, but use exactly the same
-  // FP64 row norm. Compute both before discarding this reduction.
-  if constexpr (Mods==18) {
-    if (trial_shifts && !threadIdx.x)
-      trial_shifts[col] = -gm::scaling::fast::calc_sft<i8, 13, double>(sum);
-  }
   gm::common::matptr_t<int8_t, false> a{encoded};
   gm::scaling::general::scaling_colwise_full_device<double, i8, Mods, false>(n, row, a, ld / 4, plane / 4, shift);
 }
@@ -73,46 +66,45 @@ __global__ void encode_scaled(const double* __restrict__ values, int stride, con
         reinterpret_cast<char4*>(encoded) + off, plane / 4, 0, x[0], x[1], x[2], x[3], shift);
   }
 }
-inline int encoding_stride(int n, int m, int mods, size_t bytes, bool allow18=false) {
+inline int encoding_stride(int n, int m, int mods, size_t bytes) {
   // Derive the pitch from the linked library's workspace query. Both
   // standard and reduced contraction padding must match the exact layout.
-  if ((mods != 12 && mods != 13 && mods != 14 && !(allow18 && (mods == 18 || mods == 20))) || n > 4096) return 0;
+  if ((mods != 14 && mods != 18 && mods != 20) || n > 4096) return 0;
   for (int alignment : {64, 256}) {
     int ld = ((n + alignment - 1) / alignment) * alignment;
     if (gm::common::padding(m) * (size_t(ld) * mods + sizeof(int16_t)) + gm::common::PAD_SIZE - 1 == bytes) return ld;
   }
   return 0;
 }
-inline void encode(const double* values, int stride, const int* map, int n, int m, int ld, int mods, void* buffer,
-                   int16_t* saved, bool ready, int16_t* trial_shifts=nullptr, bool triangle18=false) {
-  size_t plane = gm::common::padding(m) * ld;
+
+template<unsigned Mods>
+inline void encode_fixed(const double* values, int stride, const int* map, int n, int m, int ld,
+                         void* buffer, int16_t* saved, bool ready, bool triangle=false) {
+  const size_t plane = gm::common::padding(m) * ld;
   auto a = static_cast<int8_t*>(buffer);
-  auto shift = reinterpret_cast<int16_t*>(a + plane * mods);
-  if (ready) {
-    if (mods == 12)
-      encode_scaled<12><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
-    else if (mods == 13)
-      encode_scaled<13><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
-    else if (mods == 14)
-      encode_scaled<14><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
-    else if (mods == 20)
-      encode_scaled<20><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
-    else if (triangle18 && mods == 18 && n <= 4096)
-      encode_scaled<18,true><<<m, 256>>>(values, stride, nullptr, n, ld, plane, a, shift, saved);
-    else
-      encode_scaled<18><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
+  auto shift = reinterpret_cast<int16_t*>(a + plane * Mods);
+  if (!ready) {
+    packed_encode<Mods><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
     return;
   }
-  if (mods == 12)
-    packed_encode<12><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
-  else if (mods == 13)
-    packed_encode<13><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
-  else if (mods == 14)
-    packed_encode<14><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
+  if constexpr (Mods == 18) {
+    if (triangle && n <= 4096) {
+      encode_scaled<18,true><<<m, 256>>>(values, stride, nullptr, n, ld, plane, a, shift, saved);
+      return;
+    }
+  }
+  encode_scaled<Mods><<<m, 256>>>(values, stride, map, n, ld, plane, a, shift, saved);
+}
+
+// Only profiles validated by encoding_stride reach the runtime dispatch.
+inline void encode(const double* values, int stride, const int* map, int n, int m, int ld, int mods, void* buffer,
+                   int16_t* saved, bool ready, bool triangle18=false) {
+  if (mods == 14)
+    encode_fixed<14>(values, stride, map, n, m, ld, buffer, saved, ready);
   else if (mods == 20)
-    packed_encode<20><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved);
+    encode_fixed<20>(values, stride, map, n, m, ld, buffer, saved, ready);
   else
-    packed_encode<18><<<m, 256, n * 8>>>(values, stride, map, n, ld, plane, a, shift, saved, trial_shifts);
+    encode_fixed<18>(values, stride, map, n, m, ld, buffer, saved, ready, triangle18);
 }
 }  // namespace bagel::gpu::oz2
 #endif

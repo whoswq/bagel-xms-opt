@@ -422,7 +422,7 @@ TestSuite_LDADD = libbagel.la $(INTLIBS)
 cuda_common = util/cuda/runtime.cuh util/cuda/resources.h integral/cuda/integrals.cuh
 cuda_basis = util/constants.h integral/cuda/basis.h integral/cuda/device_basis.cuh
 cuda_ozaki_route = util/cuda/ozaki.cuh util/cuda/ozaki.h
-cuda_ozaki = gpu/ozaki2.cuh gpu/packed_encode.cuh gpu/cas_fast_encode.cuh gpu/cas_crt13.cuh gpu/int8_mma.cuh
+cuda_ozaki = gpu/ozaki2.cuh gpu/packed_encode.cuh
 cuda_df = util/cuda/ozaki.h df/cuda/df_jk.h df/cuda/resident_df.h df/cuda/cas_lease.h df/cuda/metric.cuh \
   df/cuda/metric_subspace.cuh df/cuda/storage.h df/cuda/pipeline.cuh
 
@@ -432,7 +432,7 @@ cuda_cas = util/cuda/ozaki.h util/cuda/device_rates.h pt2/nevpt2/cuda/factors.h 
   $(cas_cuda)/df/active.cuh $(cas_cuda)/df/raw.cuh $(cas_cuda)/df/raw_methods.cuh \
   $(cas_cuda)/df/reduce.cuh $(cas_cuda)/df/schedule.cuh $(cas_cuda)/df/trial.cuh $(cas_cuda)/df/trial_methods.cuh \
   $(cas_cuda)/orbital/hessian.cuh $(cas_cuda)/orbital/micro.cuh $(cas_cuda)/orbital/micro_methods.cuh \
-  $(cas_cuda)/orbital/update.cuh $(cas_cuda)/ozaki/epilogue.cuh $(cas_cuda)/ozaki/mma.cuh \
+  $(cas_cuda)/orbital/update.cuh gpu/int8_mma.cuh $(cas_cuda)/ozaki/mma.cuh \
   $(cas_cuda)/ozaki/orbital.cuh $(cas_cuda)/ozaki/project.cuh $(cas_cuda)/ozaki/project_mma.cuh \
   $(cas_cuda)/ozaki/reduce_fused.cuh $(cas_cuda)/ozaki/reduce_streamed.cuh $(cas_cuda)/ozaki/source.cuh
 
@@ -466,7 +466,7 @@ EXTRA_DIST = integral/cuda/df_gradient.cu integral/cuda/df_gradient.h grad/cas_r
   casopt/pt2_handoff.h pt2/nevpt2/cuda/ozaki.cuh pt2/nevpt2/cuda/gram.cu pt2/nevpt2/cuda/gram.h \
   pt2/nevpt2/cuda/external.cu pt2/nevpt2/cuda/external.h ci/fci/projected.h \
   pt2/nevpt2/blocked.h pt2/nevpt2/projected.h pt2/mrpt/generated.h \
-  $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) $(cuda_cas) gpu/rhf_half.cuh gpu/rhf_gram.cuh \
+  $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) $(cuda_cas) \
   $(cuda_ci) $(cas_cuda)/ci/ci.cu $(cas_cuda)/casscf.cu df/cuda/df_jk.cu integral/cuda/integrals.cu integral/cuda/rys.cuh \
   integral/cuda/tables.py df/deferred_df.h scf/hf/cuda/resident.cu scf/hf/cuda/resident.h \
   $(cas_cuda)/options.h util/cuda/options.h casopt/orbital_extrapolation.h

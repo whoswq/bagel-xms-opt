@@ -62,12 +62,6 @@ struct CostHardwareProfile {
     return elements(sp) * 8.0;
   }
 
-  double tile_elements(const std::vector<Space>& sp) const {
-    double n = 1.0;
-    for (Space s : sp) n *= static_cast<double>(std::min(tile_size, extent(s)));
-    return n;
-  }
-
   double effective_bw_gbs(double working_set_bytes, bool uses_scratch) const {
     if (gpu()) return device.gb_s;
     if (use_disk_scratch && uses_scratch && working_set_bytes > rma_scratch_min_bytes) return bw_scratch_gbs;
@@ -78,7 +72,7 @@ struct CostHardwareProfile {
 
   double estimate_contract_ms(double m_elems, double n_elems, double k_elems,
                               double pack_a_bytes, double pack_b_bytes, double unpack_c_bytes,
-                              bool direct_c, bool has_k_loop) const {
+                              bool direct_c) const {
     if (gpu()) {
       using namespace bagel::gpu::deci;
       if (m_elems == 0 || n_elems == 0 || k_elems == 0) return 0.;
@@ -111,7 +105,6 @@ struct CostHardwareProfile {
     double bw = effective_bw_gbs(ws_bytes, scratch);
     double pack_pen = (pack_a_bytes + pack_b_bytes + unpack_c_bytes) / (rma_copy_bw_gbs * 1e9) * 1e3;
     double mem_ms = (total_bytes / (bw * 1e9)) * 1e3 + pack_pen;
-    (void)has_k_loop;
     return std::max(compute_ms, mem_ms) + 0.15 * std::min(compute_ms, mem_ms);
   }
 

@@ -17,7 +17,7 @@ template<int Count,int First> struct Encoder {
 };
 
 template<int N,int Count,int First> inline auto kernel() {
-  return load_mma::multiply<32,N,true,N/8,true,0,Count/2,Encoder<Count,First>>;
+  return load_mma::multiply<N,Count/2,Encoder<Count,First>>;
 }
 
 template<int N,int Count=18>
@@ -73,9 +73,9 @@ inline void launch(int n,int q,int rows,int cols,const double* tri,const int16_t
   constexpr int threads=load_mma::block_threads(group);
   for (int first : {0,group}) {
     auto op=first ? kernel<N,Count,group>() : kernel<N,Count,0>();
-    auto rhs=reinterpret_cast<uint2*>(packed+size_t(first)*pitch*N);
+    auto rhs=reinterpret_cast<uint4*>(packed+size_t(first)*pitch*N);
     auto dots=reinterpret_cast<unsigned*>(residual+size_t(first)*ld*cols);
-    op<<<(n*rows+31)/32,threads,group*32*N>>>(tri,shifts,rhs,dots,n,n*rows,cols,pitch,stride,ld,imul::Divisors(first,group));
+    op<<<(n*rows+31)/32,threads,group*32*N>>>(tri,shifts,rhs,dots,n,n*rows,cols,pitch,stride,ld,imul::Divisors<group>(first));
   }
   imul::restore<8,Count><<<dim3((n+31)/32,(rows+7)/8,cols),dim3(32,8)>>>(residual,shifts,sb,out,n,q,rows,ld);
 }

@@ -132,13 +132,6 @@ __global__ void cas_gradient(const double* fc,const double* fa,const double* gam
 
 __global__ void cas_empty() {}
 
-#ifdef BAGEL_GEMMUL8_PACKED
-__global__ void cas_compare_panel(const double* x, const double* y, size_t count, int* mismatch) {
-  size_t i=size_t(blockIdx.x)*blockDim.x+threadIdx.x;
-  if (i<count && (x[i]!=y[i] || !isfinite(x[i]))) atomicExch(mismatch,1);
-}
-#endif
-
 #include <src/multi/casscf/cuda/df/trial.cuh>
 #include <src/multi/casscf/cuda/orbital/update.cuh>
 #include <src/multi/casscf/cuda/df/raw.cuh>
@@ -377,7 +370,7 @@ class ResidentCasDF final : public CasDF {
                 depth==q && full_depth==depth && kb==q;
     if (source && !source_planned) {
       auto sizes=multiply(0,0,0,mb,nb,kb,nullptr);
-      plan_source(mb,oz2::encoding_stride(q,mb,18,size_t(sizes.at(1)),true));
+      plan_source(mb,oz2::encoding_stride(q,mb,18,size_t(sizes.at(1))));
     }
     source=source && source_scale.p;
 #endif
@@ -390,7 +383,7 @@ class ResidentCasDF final : public CasDF {
             throw runtime_error("Unexpected Ozaki II tail workspace");
 #ifdef BAGEL_SOURCE_18
           if (source) {
-            int pitch=oz2::encoding_stride(q,nr,18,size_t(sizes.at(1)),true);
+            int pitch=oz2::encoding_stride(q,nr,18,size_t(sizes.at(1)));
             if (pitch) {
               size_t code=oz2::gm::common::padding(nr)*(18*size_t(pitch)+sizeof(int16_t));
               auto saved=reinterpret_cast<int16_t*>(source_scale.p)+i;

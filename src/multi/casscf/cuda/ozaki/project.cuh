@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-// Include after epilogue.cuh. Reuse the GEMMul8 encoding of L_O when ready.
+#include "mma.cuh"
+// Reuse the GEMMul8 encoding of L_O when ready.
 // Each off-diagonal closed-closed pair contributes 2 P_ij directly to
 // S_ji. Leave the diagonal to trace and reserve the prefix used by db.
 #ifdef BAGEL_CAS_FUSED_EPILOGUE
@@ -88,7 +89,7 @@ struct Route {
       return false;
     };
     if (planned && !enabled) return fallback();
-    const int rows=q*o, pitch=encoding_stride(n,rows,Count,bytes,true);
+    const int rows=q*o, pitch=encoding_stride(n,rows,Count,bytes);
     if (pitch<n || pitch>65536 || pitch%32 || o>65535) return fallback();
     const Layout<Count> l(rows,o,pitch);
     if (!gm::common::use_grouped_crt(l.c) || l.bytes()>capacity) return fallback();
