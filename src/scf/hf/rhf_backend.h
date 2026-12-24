@@ -4,6 +4,18 @@
 
 namespace bagel {
 
+// A solver borrows this provider for one open-shell single point. Both
+// spin channels see the same Coulomb density and distinct occupied columns.
+class OpenHFBackend {
+ public:
+  using Focks = std::pair<std::shared_ptr<const Matrix>, std::shared_ptr<const Matrix>>;
+  virtual ~OpenHFBackend() = default;
+  virtual std::shared_ptr<const Matrix> atomic_fock(const Matrix& core, const Matrix& density) = 0;
+  virtual Focks spin_fock(const Matrix& core, const Matrix& density,
+                          const MatView& alpha, const MatView& beta) = 0;
+  virtual size_t jk_calls() const = 0;
+};
+
 // Optional single-point DF provider, borrowed for one RHF solve. The solver
 // owns the SCF state, density, energy, DIIS history and convergence test.
 class RHFBackend {

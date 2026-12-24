@@ -20,6 +20,17 @@ int main() {
   assert(budget.remaining(1., 200, 800) == 600);
   auto cpu = job(R"([{"title":"molecule"},{"title":"casscf"}])");
   assert(!(*cpu->rbegin())->get_child_optional("casscf_opt"));
+  for (const char* input : {R"([{"title":"molecule","gpu":{"enabled":true,"precision":"FP64"}},{"title":"rohf"}])",
+                            R"([{"title":"molecule","gpu":{"enabled":true,"precision":"fp64"}},{"title":"UHF"}])"}) {
+    auto open = job(input);
+    const auto options = (*open->begin())->get_child("gpu");
+    assert(options->get<std::string>("precision") == "fp64");
+#if defined(BAGEL_HAS_GEMMUL8) && defined(BAGEL_HAS_CUSOLVER)
+    assert(options->get<bool>("pipeline") && options->get<bool>("resident_scf"));
+#else
+    assert(!options->get<bool>("pipeline", false) && !options->get<bool>("resident_scf", false));
+#endif
+  }
   auto disabled = job(R"([{"title":"molecule","gpu":{"enabled":true}},
                             {"title":"casscf","casscf_opt":{"enabled":false}}])");
   assert(!(*disabled->rbegin())->get<bool>("casscf_opt.gpu.enabled"));

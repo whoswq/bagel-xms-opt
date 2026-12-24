@@ -27,11 +27,11 @@
 #define __BAGEL_SRC_SCF_UHF_H
 
 #include <src/scf/scf_base.h>
-
-// I only implement a DF version
-//template<int DF>
+#include <optional>
 
 namespace bagel {
+
+class OpenHFBackend;
 
 class UHF : public SCF_base {
   protected:
@@ -43,9 +43,16 @@ class UHF : public SCF_base {
     VectorB eigB_;
     VectorB& eigB() { return eigB_; }
 
-    void print_S2(const std::string) const;
-
-    void initial_guess();
+    UHF(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>,
+        std::shared_ptr<const Reference>, CoreMatrices);
+    void compute_impl(OpenHFBackend*);
+    void initial_guess(OpenHFBackend*);
+    std::pair<std::shared_ptr<const Matrix>, std::shared_ptr<const Matrix>>
+        spin_fock(OpenHFBackend*, bool restricted) const;
+    void finish_scf(const char* tag, OpenHFBackend*, double residual, int iterations,
+                    std::optional<double> spin_overlap = {});
+    std::shared_ptr<const Reference> make_reference(std::shared_ptr<const Coeff> natural, int occupied,
+                                                    std::shared_ptr<const VecRDM<1>>) const;
 
   private:
     friend class boost::serialization::access;
@@ -57,15 +64,7 @@ class UHF : public SCF_base {
   public:
     UHF() { }
     UHF(const std::shared_ptr<const PTree> idata, const std::shared_ptr<const Geometry> geom, const std::shared_ptr<const Reference> re = nullptr)
-      : SCF_base(idata, geom, re), eigB_(geom->nbasis()) {
-
-      std::cout << indent << "*** Open-shell HF ***" << std::endl << std::endl;
-
-      if (re != nullptr) {
-        coeff_  = re->coeffA();
-        coeffB_ = re->coeffB();
-      }
-    }
+      : UHF(idata, geom, re, CoreMatrices{}) { }
     virtual ~UHF() { }
 
     std::tuple<std::shared_ptr<const Matrix>,std::shared_ptr<const Matrix>, std::shared_ptr<const Matrix>> form_density_uhf() const;

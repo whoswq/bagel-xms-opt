@@ -33,6 +33,9 @@ namespace bagel {
 
 class ROHF : public UHF {
   protected:
+    ROHF(std::shared_ptr<const PTree> input, std::shared_ptr<const Geometry> geom,
+         std::shared_ptr<const Reference> ref, CoreMatrices core) : UHF(input, geom, ref, core) { }
+    void compute_impl(OpenHFBackend*);
     void symmetrize_cv(std::shared_ptr<Matrix>, std::shared_ptr<Matrix>);
 
   public:

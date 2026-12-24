@@ -23,8 +23,6 @@
 //
 
 #include <src/scf/hf/rohf.h>
-#include <src/scf/hf/fock.h>
-#include <src/prop/multipole.h>
 #include <src/util/math/diis.h>
 
 using namespace std;
@@ -32,9 +30,10 @@ using namespace bagel;
 
 BOOST_CLASS_EXPORT_IMPLEMENT(ROHF)
 
-void ROHF::compute() {
+void ROHF::compute() { compute_impl(nullptr); }
 
-  initial_guess();
+void ROHF::compute_impl(OpenHFBackend* backend) {
+  initial_guess(backend);
 
   cout << indent << "=== Nuclear Repulsion ===" << endl << indent << endl;
   cout << indent << fixed << setprecision(10) << setw(15) << geom_->nuclear_repulsion() << endl;
@@ -50,9 +49,7 @@ void ROHF::compute() {
   Timer scftime;
   for (int iter = 0; iter != max_iter_; ++iter) {
 
-    shared_ptr<const Matrix> fockA = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, coeff_->slice(0,nocc_));
-    shared_ptr<const Matrix> fockB = noccB_ ? make_shared<const Fock<1>>(geom_, hcore_, aodensity_, coeffB_->slice(0, noccB_))
-                                            : make_shared<const Matrix>(geom_->nbasis(), geom_->nbasis());
+    auto [fockA, fockB] = spin_fock(backend, true);
 
     shared_ptr<const Coeff> natorb = get<0>(natural_orbitals());
 
@@ -66,13 +63,8 @@ void ROHF::compute() {
     cout << indent << setw(5) << iter << setw(20) << fixed << setprecision(8) << energy_ << "   "
                                       << setw(17) << error << setw(15) << setprecision(2) << scftime.tick() << endl;
 
-    if (error < thresh_scf_) {
-      cout << indent << endl << indent << "  * SCF iteration converged." << endl << endl;
-      break;
-    } else if (iter == max_iter_-1) {
-      cout << indent << endl << indent << "  * Max iteration reached in SCF." << endl << endl;
-      break;
-    }
+    if (error < thresh_scf_ || iter == max_iter_-1)
+      return finish_scf("ROHF", backend, error, iter + 1);
 
     if (iter >= diis_start_) {
       shared_ptr<Matrix> tmp_fock = diis.extrapolate({fockA, error_vector});
@@ -106,12 +98,6 @@ void ROHF::compute() {
 
   }
 
-  print_S2("ROHF");
-  // by default we compute dipoles
-  if (!geom_->external() && multipole_print_) {
-    Multipole mu(geom_, aodensity_, multipole_print_);
-    scf_dipole_ = mu.compute();
-  }
 }
 
 

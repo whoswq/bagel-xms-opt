@@ -1,6 +1,6 @@
 # BAGEL for CPU XMS-CASPT2 and single-GPU electronic structure
 
-This fork of BAGEL 1.2.0 accelerates XMS-CASPT2 on multicore CPUs and develops single-GPU support for closed-shell DF-RHF and state-averaged DF-CASSCF. Selected integral transformations, perturbation solvers and analytic response operations also run on the GPU.
+This fork of BAGEL 1.2.0 accelerates XMS-CASPT2 on multicore CPUs and supports single-GPU DF-RHF and state-averaged DF-CASSCF. Standalone [open-shell ROHF and UHF](examples/gpu/li3/rohf.json) share the resident RHF solver, including GPU density fitting, DIIS and orbital updates. All three methods support the same [precision profiles](docs/gpu/rhf/FLOW.md). Selected integral transformations, perturbation solvers and analytic response operations also run on the GPU.
 
 ## CPU XMS-CASPT2
 

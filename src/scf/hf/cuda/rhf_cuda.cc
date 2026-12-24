@@ -4,13 +4,17 @@
 #include <src/scf/hf/cuda/resident.h>
 #include <src/scf/atomicdensities.h>
 #include <src/scf/hf/rhf.h>
+#include <src/scf/hf/rohf.h>
+#include <src/scf/hf/fock.h>
 #include <src/scf/hf/rhf_backend.h>
+#include <src/util/string_util.h>
 #include <src/df/deferred_df.h>
 #include <src/df/cuda/resident_df.h>
 #include <src/mat1e/kinetic.h>
 #include <src/mat1e/nai.h>
 #include <cmath>
 #include <sstream>
+#include <type_traits>
 
 using namespace bagel;
 using namespace bagel::gpu;
@@ -55,22 +59,22 @@ struct ReferenceMetric : DFDist {
   }
 };
 
-// Local to this translation unit. No device state or configuration is
-// serialized with a CPU RHF object.
-class CudaRHF final : public RHF, private RHFBackend {
+SCF_base::CoreMatrices startup(const shared_ptr<const Geometry>&, const RHFOptions&);
+
+// One DF store for the entire SCF solve, including the atomic guess.
+// Both solvers can own a resident iteration. Only RHF hands DF to CASSCF.
+class CudaFock final : public RHFBackend, public OpenHFBackend {
+  shared_ptr<const Geometry> geometry_;
   unique_ptr<DFBackend> backend_;
   unique_ptr<ResidentSCF> resident_;
   unique_ptr<DeferredDF> deferred_;
   shared_ptr<Matrix> cas_metric_;
-  bool verify_, pipeline_;
+  bool verify_, pipeline_, verify_spin_;
+  size_t jk_calls_ = 0;
   vector<double> work_;
   vector<int> iwork_;
 
-  static CoreMatrices startup(const shared_ptr<const Geometry>&, const RHFOptions&);
-  CudaRHF(shared_ptr<const PTree>, shared_ptr<const Geometry>, shared_ptr<const Reference>,
-          const RHFOptions&, CoreMatrices);
   void diagonalize_local(Matrix&, VectorB&);
-  void compute_resident(shared_ptr<const Matrix>* final_fock);
   void diagonalize(DistMatrix& a, VectorB& values) override {
 #ifdef HAVE_SCALAPACK
     a.diagonalize(values);
@@ -80,10 +84,36 @@ class CudaRHF final : public RHF, private RHFBackend {
   }
   shared_ptr<const Matrix> fock(const Matrix&, const Matrix&, const MatView*, const Matrix*,
                                  shared_ptr<const Matrix>&) override;
+  shared_ptr<const Matrix> atomic_fock(const Matrix& core, const Matrix& density) override {
+    shared_ptr<const Matrix> unused;
+    return fock(core, density, nullptr, nullptr, unused);
+  }
+  Focks spin_fock(const Matrix&, const Matrix&, const MatView&, const MatView&) override;
+  size_t jk_calls() const override { return resident_ ? resident_->spin_calls() : jk_calls_; }
+
+ public:
+  CudaFock(shared_ptr<const Geometry>, const RHFOptions&, int occupied, int history, SpinOptions spin = {});
+  ResidentSCF* resident() const { return resident_.get(); }
+  DeferredDF* deferred() const { return deferred_.get(); }
+  void finish() {
+    auto host = deferred_ ? deferred_->finish(bool(cas_metric_)) : nullptr;
+    if (cas_metric_) {
+      DeferredDF::publish(*geometry_, make_shared<ResidentDF>(backend_->release_cas(), std::move(cas_metric_), host));
+      cout << "  CUDA_CAS_HANDOFF host_ao=" << bool(host) << " device=1" << endl;
+    }
+  }
+};
+
+class CudaRHF final : public RHF {
+  CudaFock provider_;
+  void compute_resident(shared_ptr<const Matrix>* final_fock);
+  int checked_occupation(const RHFOptions& options) const;
 
  public:
   CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, shared_ptr<const Reference> ref,
-          const RHFOptions& options) : CudaRHF(hf, geom, ref, options, startup(geom, options)) {}
+          const RHFOptions& options)
+      : RHF(hf, geom, ref, startup(geom, options)),
+        provider_(geom, options, checked_occupation(options), min(diis_size_, max_iter_)) {}
   shared_ptr<const Reference> conv_to_ref() const override {
     auto out = make_shared<Reference>(geom_, hcore_, coeff(), nocc(), 0,
                                       coeff_->mdim()-nocc(), vector<double>{energy_});
@@ -92,40 +122,39 @@ class CudaRHF final : public RHF, private RHFBackend {
   }
   void compute() override { compute(nullptr); }
   void compute(shared_ptr<const Matrix>* final_fock) {
-    if (resident_) compute_resident(final_fock);
-    else compute_impl(this, final_fock);
-    auto host = deferred_ ? deferred_->finish(bool(cas_metric_)) : nullptr;
-    if (cas_metric_) {
-      DeferredDF::publish(*geom_, make_shared<ResidentDF>(backend_->release_cas(), std::move(cas_metric_), host));
-      cout << "  CUDA_CAS_HANDOFF host_ao=" << bool(host) << " device=1" << endl;
-    }
+    if (provider_.resident()) compute_resident(final_fock);
+    else compute_impl(&provider_, final_fock);
+    provider_.finish();
   }
 };
 
-CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, shared_ptr<const Reference> ref,
-                 const RHFOptions& options, CoreMatrices initial)
-    : RHF(hf, geom, ref, initial), verify_(options.verify), pipeline_(options.df.pipeline) {
-  auto cfg = options.df;
-  const bool integrals = options.integrals, overlap_df = options.host == HostDF::Overlap;
-  if (!dodf_ || do_grad_ || dofmm_ || geom->magnetism() || restart_ || restarted_)
+int CudaRHF::checked_occupation(const RHFOptions& options) const {
+  if (!dodf_ || do_grad_ || dofmm_ || geom_->magnetism() || restart_ || restarted_)
     throw runtime_error("CUDA supports real DF-RHF single points only");
   if (max_iter_ < 1 || diis_size_ < 1 || !(thresh_scf_ > 0 && isfinite(thresh_scf_)))
     throw runtime_error("CUDA RHF requires positive maxiter, diis_size and SCF threshold");
-  if (nocc_ <= 0 || nocc_ > (tildex_ ? tildex_->mdim() : geom->nbasis()) || (coeff_ && nocc_ > coeff_->mdim()))
+  if (nocc_ <= 0 || nocc_ > (tildex_ ? tildex_->mdim() : geom_->nbasis()) || (coeff_ && nocc_ > coeff_->mdim()))
     throw runtime_error("Invalid occupied space for CUDA RHF");
+  if (options.resident_scf && coeff_) throw logic_error("Unexpected reference in resident RHF");
+  return nocc_;
+}
+
+CudaFock::CudaFock(shared_ptr<const Geometry> geom, const RHFOptions& options, int occupied, int history, SpinOptions spin)
+    : geometry_(geom), verify_(options.verify), pipeline_(options.df.pipeline), verify_spin_(options.verify) {
+  auto cfg = options.df;
+  const bool integrals = options.integrals, overlap_df = options.host == HostDF::Overlap;
   // Include the still-unallocated host DF in the pipeline spill budget.
   const size_t n = geom->nbasis(), q = geom->naux();
   const size_t reserved = overlap_df ? sizeof(double) * q * (n*n + q) : 0;
   cfg.host_budget = thread_budget::available_extra_worker_bytes(reserved, 0);
   auto ao = flatten(geom->atoms()), aux = flatten(geom->aux_atoms());
   if (!geom->spherical() || !ao.n || !aux.n || ao.n != geom->nbasis() || aux.n != geom->naux())
-    throw runtime_error("CUDA DF-RHF requires spherical primary and fitting bases");
+    throw runtime_error("CUDA DF-HF requires spherical primary and fitting bases");
   Timer t;
   backend_ = make_df_backend(cfg, ao, aux);
   if (options.resident_scf) {
-    if (coeff_) throw logic_error("Unexpected reference in resident RHF");
-    resident_ = make_resident_scf(*backend_, n, n, nocc_, min(diis_size_, max_iter_),
-                                   cfg.setup_moduli, cfg.iteration_moduli);
+    resident_ = make_resident_scf(*backend_, n, n, occupied, history,
+                                   cfg.setup_moduli, cfg.iteration_moduli, spin);
   }
   const bool device_metric = options.metric_inverse != MetricInverse::CPU;
   auto df = geom->df();
@@ -135,7 +164,7 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
     if (!overlap_df || options.cas_active <= 0) return false;
     int closed = options.cas_closed;
     if (options.guess_electrons > 0) {
-      closed = nocc_ - options.guess_electrons/2;
+      closed = occupied - options.guess_electrons/2;
       // The actual MO rank is only available after RHF. Never plan a
       // device layout larger than even the unreduced AO space.
       if (closed <= 0 || options.cas_active > int(n) - closed) return false;
@@ -208,6 +237,8 @@ CudaRHF::CudaRHF(shared_ptr<const PTree> hf, shared_ptr<const Geometry> geom, sh
 }
 
 void CudaRHF::compute_resident(shared_ptr<const Matrix>* final_fock) {
+  auto* resident_ = provider_.resident();
+  auto* deferred_ = provider_.deferred();
   Timer timer;
   // AtomicDensities itself uses the BAGEL thread resource pool. Complete
   // it before the remaining workers start deferred three-center tasks.
@@ -252,7 +283,7 @@ void CudaRHF::compute_resident(shared_ptr<const Matrix>* final_fock) {
   throw runtime_error("Accelerated RHF did not converge");
 }
 
-CudaRHF::CoreMatrices CudaRHF::startup(const shared_ptr<const Geometry>& geom, const RHFOptions& options) {
+SCF_base::CoreMatrices startup(const shared_ptr<const Geometry>& geom, const RHFOptions& options) {
   if (!options.integrals) return {};
   Timer timer;
   if (!geom->spherical() || !geom->hcoreinfo()->standard() || geom->external() || geom->has_finite_nucleus() ||
@@ -282,7 +313,7 @@ CudaRHF::CoreMatrices CudaRHF::startup(const shared_ptr<const Geometry>& geom, c
 // Keep BAGEL's original eigensolver for the ill-conditioned fitting metric.
 extern "C" void dsyevd_(const char*, const char*, const int*, double*, const int*, double*, double*, const int*, int*,
                         const int*, int*);
-void CudaRHF::diagonalize_local(Matrix& a, VectorB& eig) {
+void CudaFock::diagonalize_local(Matrix& a, VectorB& eig) {
   if (!pipeline_) return a.diagonalize(eig);
   int n = a.ndim(), info = 0, lw = -1, li = -1, isize;
   double size;
@@ -296,7 +327,7 @@ void CudaRHF::diagonalize_local(Matrix& a, VectorB& eig) {
   if (info) throw runtime_error("CUDA RHF orbital DSYEVD failed");
 }
 
-shared_ptr<const Matrix> CudaRHF::fock(const Matrix& core, const Matrix& d, const MatView* occupied,
+shared_ptr<const Matrix> CudaFock::fock(const Matrix& core, const Matrix& d, const MatView* occupied,
                                        const Matrix* overlap, shared_ptr<const Matrix>& residual) {
   const int n = core.ndim();
   int k = occupied ? occupied->mdim() : 0;
@@ -332,7 +363,7 @@ shared_ptr<const Matrix> CudaRHF::fock(const Matrix& core, const Matrix& d, cons
   auto out = make_shared<Matrix>(core + *j - *x);
   out->fill_upper_conjg();
   if (verify_) {
-    auto df = geom_->df();
+    auto df = geometry_->df();
     auto half = df->compute_half_transform(occupied ? *occupied : guess->slice(0, k))->apply_J();
     auto refj = occupied ? df->compute_Jop(half, make_shared<Matrix>(*Matrix(*occupied).transpose() * 2.0), true)
                          : df->compute_Jop(d.copy());
@@ -344,6 +375,108 @@ shared_ptr<const Matrix> CudaRHF::fock(const Matrix& core, const Matrix& d, cons
   }
   return out;
 }
+
+OpenHFBackend::Focks CudaFock::spin_fock(const Matrix& core, const Matrix& d,
+                                         const MatView& alpha, const MatView& beta) {
+  const int n = core.ndim();
+  Matrix j(n, n), exchange(n, n);
+  // D = C_a C_a^T + C_b C_b^T. Reuse J[D] and the exchange workspace
+  // across spins without ever materializing a second copy of the DF basis.
+  backend_->jk(d.data(), alpha.data(), alpha.mdim(), 1., j.data(), exchange.data());
+  ++jk_calls_;
+  auto fa = make_shared<Matrix>(core + j - exchange);
+  fa->fill_upper_conjg();
+  auto fb = make_shared<Matrix>(n, n);
+  if (beta.mdim()) {
+    backend_->jk(nullptr, beta.data(), beta.mdim(), 1., nullptr, exchange.data());
+    ++jk_calls_;
+    *fb = core + j - exchange;
+  } else {
+    *fb = core + j;
+  }
+  fb->fill_upper_conjg();
+  if (verify_spin_) {
+    const auto h = core.copy(), density = d.copy();
+    compare("F_alpha", *fa, Fock<1>(geometry_, h, density, alpha));
+    if (beta.mdim()) compare("F_beta", *fb, Fock<1>(geometry_, h, density, beta));
+    verify_spin_ = false;
+  }
+  return {fa, fb};
+}
+
+template<class Solver>
+class CudaOpenHF final : public Solver {
+  const RHFOptions& options_;
+  shared_ptr<const Reference> reference_;
+
+  void export_reference(ResidentSCF& state, int m) {
+    Matrix natural(this->geom_->nbasis(), m);
+    vector<double> occ(m);
+    state.natural_orbitals(natural.data(), occ.data());
+    // Match UHF::natural_orbitals, which diagonalizes the negative density.
+    const int rank = count_if(occ.begin(), occ.end(), [](double x) { return x < -1.e-10; });
+    if (!rank || !all_of(occ.begin(), occ.end(), [](double x) { return isfinite(x); }))
+      throw runtime_error("Invalid open-shell natural occupations");
+    auto total = make_shared<RDM<1>>(rank), alpha = make_shared<RDM<1>>(rank), beta = make_shared<RDM<1>>(rank);
+    for (int i = 0; i < rank; ++i) total->element(i,i) = -occ[i];
+    state.download_rdms(rank, alpha->data(), beta->data());
+    auto rdms = make_shared<VecRDM<1>>();
+    rdms->emplace(0, total);
+    rdms->emplace(1, alpha);
+    rdms->emplace(2, beta);
+    reference_ = this->make_reference(make_shared<const Coeff>(std::move(natural)), rank, rdms);
+    cout << "  CUDA_OPEN_REFERENCE rank=" << rank << " natural=device rdm=device spin=device" << endl;
+  }
+
+ public:
+  CudaOpenHF(shared_ptr<const PTree> input, shared_ptr<const Geometry> geom, const RHFOptions& options)
+      : Solver(input, geom, nullptr, startup(geom, options)), options_(options) {
+    if (this->max_iter_ < 1 || this->diis_size_ < 1 ||
+        !(this->thresh_scf_ > 0 && isfinite(this->thresh_scf_)))
+      throw runtime_error("CUDA open-shell HF requires positive maxiter, diis_size and SCF threshold");
+    if (this->nocc_ <= 0 || this->nocc_ > (this->tildex_ ? this->tildex_->mdim() : geom->nbasis()) ||
+        this->noccB_ < 0 || this->noccB_ > this->nocc_)
+      throw runtime_error("Invalid occupied space for CUDA open-shell HF");
+    if (input->get_child_optional("nspin") && input->get<int>("nspin") != this->nocc_ - this->noccB_)
+      throw runtime_error("Use nopen to set the HF spin occupation difference, inconsistent nspin");
+  }
+  shared_ptr<const Reference> conv_to_ref() const override {
+    return reference_ ? reference_ : Solver::conv_to_ref();
+  }
+  void compute() override {
+    constexpr bool restricted = is_same<Solver, ROHF>::value;
+    const char* tag = restricted ? "ROHF" : "UHF";
+    CudaFock provider(this->geom_, options_, this->nocc_, min(this->diis_size_, this->max_iter_),
+                      {this->noccB_, restricted, this->diis_start_});
+    auto* state = provider.resident();
+    if (!state) return this->compute_impl(&provider);
+    Timer timer;
+    const auto n = this->geom_->nbasis();
+    const int m = state->initialize(AtomicDensities(this->geom_).data(), this->thresh_overlap_,
+                                    this->hcore_->data(), this->overlap_->data());
+    timer.tick_print("CUDA SCF startup");
+    cout << this->indent << "=== " << tag << " iteration (" << this->geom_->basisfile() << ") ===" << endl;
+    for (int iter = 0; iter < this->max_iter_; ++iter) {
+      const auto step = state->evaluate(this->geom_->nuclear_repulsion(), this->thresh_scf_);
+      this->energy_ = step.energy;
+      cout << this->indent << setw(5) << iter << setw(20) << fixed << setprecision(8) << step.energy << "   "
+           << setw(17) << step.residual << setw(15) << setprecision(2) << timer.tick() << endl;
+      if (step.converged || iter + 1 == this->max_iter_) {
+        Matrix ca(n, m), cb(n, m);
+        auto d = make_shared<Matrix>(n, n);
+        state->download(ca.data(), this->eig().data(), d->data());
+        const auto spin_overlap = state->download_spin(cb.data(), this->eigB().data());
+        this->coeff_ = make_shared<const Coeff>(std::move(ca));
+        this->coeffB_ = make_shared<const Coeff>(std::move(cb));
+        this->aodensity_ = d;
+        this->finish_scf(tag, &provider, step.residual, iter + 1, spin_overlap);
+        export_reference(*state, m);
+        return;
+      }
+      state->advance(0.);
+    }
+  }
+};
 
 }  // namespace
 
@@ -364,6 +497,15 @@ shared_ptr<const Reference> gpu::RHFJob::compute(shared_ptr<const PTree> input, 
                                                  shared_ptr<const Reference> ref,
                                                  shared_ptr<const Matrix>* final_fock,
                                                  shared_ptr<const Matrix>* overlap) const {
+  const auto method = to_lower(input->get<string>("title"));
+  if (method == "uhf" || method == "rohf") {
+    if (ref || final_fock || overlap) throw runtime_error("CUDA open-shell HF requires an atomic initial guess");
+    unique_ptr<UHF> solver;
+    if (method == "rohf") solver = make_unique<CudaOpenHF<ROHF>>(input, geom, *options_);
+    else solver = make_unique<CudaOpenHF<UHF>>(input, geom, *options_);
+    solver->compute();
+    return solver->conv_to_ref();
+  }
   CudaRHF solver(input, geom, ref, *options_);
   solver.compute(final_fock);
   if (overlap) *overlap = solver.ao_overlap();

@@ -237,9 +237,9 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     } else {
       if (!itree->get<bool>("df",true)) dodf = false;
 #ifdef BAGEL_CUDA
-      // RHF may run without a host tensor. Orbital projection and export
+      // HF may run without a host tensor. Orbital projection and export
       // need no DF data. CASSCF still goes through the normal DF check.
-      if (gpu_job && title == "hf") {
+      if (gpu_job && (title == "hf" || title == "uhf" || title == "rohf")) {
         cur_ref = gpu_job->compute(itree, cur_geom, cur_ref, request_fock ? &rhf_fock : nullptr,
                                    request_fock ? &rhf_overlap : nullptr);
         return;

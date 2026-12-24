@@ -24,21 +24,54 @@
 
 #include <src/scf/atomicdensities.h>
 #include <src/scf/hf/uhf.h>
+#include <src/scf/hf/rhf_backend.h>
 #include <src/scf/hf/fock.h>
 #include <src/prop/multipole.h>
 #include <src/util/math/diis.h>
+#include <sstream>
 
 using namespace std;
 using namespace bagel;
 
 BOOST_CLASS_EXPORT_IMPLEMENT(UHF)
 
-void UHF::initial_guess() {
+UHF::UHF(shared_ptr<const PTree> input, shared_ptr<const Geometry> geom,
+         shared_ptr<const Reference> ref, CoreMatrices core)
+  : SCF_base(input, geom, ref, false, core), eigB_(geom->nbasis()) {
+  cout << indent << "*** Open-shell HF ***" << endl << endl;
+  if (ref) {
+    coeff_ = ref->coeffA();
+    coeffB_ = ref->coeffB();
+  }
+}
+
+OpenHFBackend::Focks UHF::spin_fock(OpenHFBackend* backend, bool restricted) const {
+  // form_density_uhf stores 2 C_sigma C_sigma^T for the two residuals,
+  // and their half sum for the Coulomb potential.
+  const auto alpha = coeff_->slice(0, nocc_);
+  const auto beta = coeffB_->slice(0, noccB_);
+  OpenHFBackend::Focks focks;
+  if (backend) {
+    focks = backend->spin_fock(*hcore_, *aodensity_, alpha, beta);
+  } else {
+    focks.first = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, alpha);
+    if (noccB_) focks.second = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, beta);
+    else if (!restricted)
+      focks.second = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, alpha, false, false, 0.);
+  }
+  // With no beta electrons UHF still needs H + J for beta virtuals.
+  // Keep ROHF's zero operator for the closed-virtual symmetrization.
+  if (restricted && !noccB_) focks.second = make_shared<const Matrix>(geom_->nbasis(), geom_->nbasis());
+  return focks;
+}
+
+void UHF::initial_guess(OpenHFBackend* backend) {
   if (coeff_ == nullptr || coeffB_ == nullptr) {
     shared_ptr<const Matrix> fock = hcore_;
     if (geom_->spherical()) {
       auto aden = make_shared<const AtomicDensities>(geom_);
-      fock = make_shared<const Fock<1>>(geom_, hcore_, aden, vector<double>());
+      fock = backend ? backend->atomic_fock(*hcore_, *aden)
+                     : make_shared<const Fock<1>>(geom_, hcore_, aden, vector<double>());
     }
     Matrix intermediate = *tildex_ % *fock * *tildex_;
     intermediate.diagonalize(eig());
@@ -46,8 +79,7 @@ void UHF::initial_guess() {
     coeffB_ = make_shared<const Coeff>(*coeff_);
   } else {
     tie(aodensity_, aodensityA_, aodensityB_) = form_density_uhf();
-    auto fockA = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, coeff_->slice(0, nocc_));
-    auto fockB = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, coeffB_->slice(0, noccB_));
+    auto [fockA, fockB] = spin_fock(backend, false);
     Matrix intermediateA = *tildex_ % *fockA * *tildex_;
     Matrix intermediateB = *tildex_ % *fockB * *tildex_;
     intermediateA.diagonalize(eig());
@@ -58,9 +90,10 @@ void UHF::initial_guess() {
   tie(aodensity_, aodensityA_, aodensityB_) = form_density_uhf();
 }
 
-void UHF::compute() {
+void UHF::compute() { compute_impl(nullptr); }
 
-  initial_guess();
+void UHF::compute_impl(OpenHFBackend* backend) {
+  initial_guess(backend);
 
   cout << indent << "=== Nuclear Repulsion ===" << endl << indent << endl;
   cout << indent << fixed << setprecision(10) << setw(15) << geom_->nuclear_repulsion() << endl;
@@ -76,8 +109,7 @@ void UHF::compute() {
   Timer scftime;
   for (int iter = 0; iter != max_iter_; ++iter) {
 
-    shared_ptr<const Matrix> fockA = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, coeff_->slice(0, nocc_));
-    shared_ptr<const Matrix> fockB = make_shared<const Fock<1>>(geom_, hcore_, aodensity_, coeffB_->slice(0, noccB_));
+    auto [fockA, fockB] = spin_fock(backend, false);
 
     energy_ = 0.25*((*hcore_+*fockA) * *aodensityA_ + (*hcore_+*fockB) * *aodensityB_).trace() + geom_->nuclear_repulsion();
 
@@ -89,13 +121,8 @@ void UHF::compute() {
     cout << indent << setw(5) << iter << setw(20) << fixed << setprecision(8) << energy_ << "   "
                                       << setw(17) << error << setw(15) << setprecision(2) << scftime.tick() << endl;
 
-    if (error < thresh_scf_) {
-      cout << indent << endl << indent << "  * SCF iteration converged." << endl << endl;
-      break;
-    } else if (iter == max_iter_-1) {
-      cout << indent << endl << indent << "  * Max iteration reached in SCF." << endl << endl;
-      break;
-    }
+    if (error < thresh_scf_ || iter == max_iter_-1)
+      return finish_scf("UHF", backend, error, iter + 1);
 
     if (iter >= diis_start_) {
       fockA = diis.extrapolate({fockA, error_vector});
@@ -114,21 +141,31 @@ void UHF::compute() {
     tie(aodensity_, aodensityA_, aodensityB_) = form_density_uhf();
 
   }
-  // now computes S^2 to see the spin contamination
-  print_S2("UHF");
+}
 
-  // by default we compute dipoles
+
+void UHF::finish_scf(const char* tag, OpenHFBackend* backend, double residual, int iterations,
+                     optional<double> spin_overlap) {
+  const bool converged = residual < thresh_scf_ && isfinite(energy_);
+  cout << indent << endl << indent << (converged ? "  * SCF iteration converged."
+                                                 : "  * Max iteration reached in SCF.") << endl << endl;
+  const double S2exact = (nocc_-noccB_)*(nocc_-noccB_+2)*0.25;
+  if (!spin_overlap) spin_overlap = (*aodensityA_**overlap_**aodensityB_**overlap_).trace() * 0.25;
+  const double contam = noccB_ - *spin_overlap;
+  cout << "    * S^2 (" << tag << ") is " << setprecision(4) << fixed << S2exact + contam << endl << endl;
+  if (backend || idata_->get<bool>("report_scf", false)) {
+    ostringstream report;
+    report << setprecision(17) << "  " << tag << "_RESULT energy=" << energy_ << " residual=" << residual
+           << " iterations=" << iterations << " nalpha=" << nocc_ << " nbeta=" << noccB_
+           << " s2=" << S2exact + contam << " backend=" << (backend ? "cuda" : "cpu")
+           << " jk_calls=" << (backend ? backend->jk_calls() : 0) << " converged=" << converged;
+    cout << report.str() << endl;
+  }
+  if (backend && !converged) throw runtime_error(string("Accelerated ") + tag + " did not converge");
   if (!geom_->external() && multipole_print_) {
     Multipole mu(geom_, aodensity_, multipole_print_);
     scf_dipole_ = mu.compute();
   }
-}
-
-
-void UHF::print_S2(const string tag) const {
-  const double S2exact = (nocc_-noccB_)*(nocc_-noccB_+2)*0.25;
-  const double contam = noccB_ - (*aodensityA_**overlap_**aodensityB_**overlap_).trace() * 0.25;
-  cout << "    * S^2 (" << tag << ") is " << setprecision(4) << fixed << S2exact + contam << endl << endl;
 }
 
 
@@ -182,11 +219,14 @@ shared_ptr<const Matrix> UHF::compute_erdm1() const {
 
 
 shared_ptr<const Reference> UHF::conv_to_ref() const {
-  shared_ptr<Coeff> natorb;
-  int nocc;
-  shared_ptr<VecRDM<1>> rdm1;
-  tie(natorb, nocc, rdm1) = natural_orbitals();
-  auto out = make_shared<Reference>(geom_, natorb, 0, nocc, coeff_->mdim()-nocc, vector<double>{energy_}, rdm1);
+  auto [natorb, nocc, rdm1] = natural_orbitals();
+  return make_reference(natorb, nocc, rdm1);
+}
+
+
+shared_ptr<const Reference> UHF::make_reference(shared_ptr<const Coeff> natorb, int nocc,
+                                                 shared_ptr<const VecRDM<1>> rdm1) const {
+  auto out = make_shared<Reference>(geom_, hcore_, natorb, 0, nocc, coeff_->mdim()-nocc, vector<double>{energy_}, rdm1);
 
   // set alpha and beta coeffs
   out->set_coeff_AB(coeff_, coeffB_);

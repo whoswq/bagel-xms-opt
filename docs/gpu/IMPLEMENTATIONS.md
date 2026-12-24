@@ -22,6 +22,7 @@
 | --- | --- | --- | --- |
 | 密度拟合 | 支持 | 分子球谐基，积分、度量、白化及压缩 | [DF](rhf/DF.md) |
 | RHF | 支持 | 闭壳层，J/K 及可选驻留 SCF | [RHF](rhf/FLOW.md) |
+| ROHF、UHF | 支持 | 独立单点，三档驻留 SCF、共用 J、分自旋 K、GPU DIIS 和轨道更新 | [开壳层 HF](rhf/FLOW.md#开壳层-rohf-与-uhf) · [Li₃](../../examples/gpu/li3/rohf.json) |
 | AVAS | 支持 | 主机选轨，复用 RHF 数据 | [选轨](active_guess/FLOW.md) |
 | CASSCF | 支持 | 实数单重态二阶优化，[批处理或逐态 CI](casscf/CI.md)、密度和轨道作用 | [CASSCF](casscf/FLOW.md) |
 | XMS-CASPT2 | 需 SMITH | 实数 DF、逐态缓存及分块 RDM、分母、部分 SS-SR 求解、λ 源项正交化及顺序回变换、V2 密度与 CI 导数共享乘积、分行与跨目标 CSF 投影 | [CASPT2](caspt2/FLOW.md) |

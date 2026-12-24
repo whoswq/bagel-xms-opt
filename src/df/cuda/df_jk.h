@@ -20,6 +20,7 @@ struct Settings {
   size_t host_budget = 0;
   bool profile = false;
   bool pipeline = false;
+  bool open_shell = false;
   int setup_moduli = 0, iteration_moduli = 0;
   bool ozaki2() const { return setup_moduli != 0; }
 };
@@ -49,6 +50,7 @@ class DFBackend {
   virtual void prepare(const double* inverse_half, const double* raw, const double* reference) = 0;
   // D supplies the total Coulomb density. The exchange factor may include
   // fractional occupations during the superposition-of-atomic-densities guess.
+  // For the second spin, omit D and J together to compute only K in FP64.
   virtual void jk(const double* d, const double* c, int k, double exchange, double* j, double* x) = 0;
   // The pipeline assembles the Fock matrix on-device. S and the DIIS
   // residual are either both provided or both absent (initial guess).
@@ -56,6 +58,10 @@ class DFBackend {
   virtual void fock(const double* d, const double* c, int k, double exchange, const double* core,
                     const double* overlap, double* fock, double* residual,
                     MatrixLocation location = MatrixLocation::Host) = 0;
+  // Resident open-shell SCF. D is the total density. All pointers are on
+  // device, and the two Fock outputs must be distinct. CB may be null for NB=0.
+  virtual void spin_fock(const double* d, const double* ca, int na, const double* cb, int nb,
+                         const double* core, double* fa, double* fb) = 0;
   // Before whitening, reuse a complete prefetched triangle for the host
   // CASSCF tensor. Return false without writes for streamed or partial data.
   virtual bool has_raw_triangle() const = 0;

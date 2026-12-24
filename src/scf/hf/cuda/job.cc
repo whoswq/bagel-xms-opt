@@ -28,15 +28,19 @@ gpu::RHFJob::~RHFJob() = default;
 
 gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   if (mpi__->size() != 1 || blocks.size() < 2)
-    throw runtime_error("CUDA requires one rank and molecule + hf with optional active_guess and casscf");
+    throw runtime_error("CUDA requires one rank and molecule + hf, uhf or rohf");
   auto it = blocks.begin();
   auto mol = *it;
   auto hf = *(++it);
-  if (to_lower(mol->get<string>("title", "")) != "molecule" || to_lower(hf->get<string>("title", "")) != "hf" ||
+  const auto method = to_lower(hf->get<string>("title", ""));
+  const bool open_shell = method == "uhf" || method == "rohf";
+  if (to_lower(mol->get<string>("title", "")) != "molecule" || (!open_shell && method != "hf") ||
       mol->get<string>("df_basis", "").empty() || mol->get_child_optional("primitive_vectors") ||
       mol->get<bool>("cfmm", false) || mol->get<bool>("cartesian", false) || !hf->get<bool>("df", true) ||
       hf->get<bool>("restart", false) || hf->get<bool>("_gradient", false) || !option(opt, "fock", true))
-    throw runtime_error("CUDA requires a molecular spherical DF-RHF single point with a fitting basis and GPU Fock");
+    throw runtime_error("CUDA requires a molecular spherical DF-HF single point with a fitting basis and GPU Fock");
+  if (open_shell && (blocks.size() != 2 || !mol->get<string>("molden_file", "").empty()))
+    throw runtime_error("CUDA uhf/rohf supports a standalone single point with an atomic guess");
 
   shared_ptr<const PTree> guess, cas;
   bool adjacent=false;
@@ -78,13 +82,22 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   integrals = option(opt, "integrals", true);
   verify = option(opt, "verify", false);
   auto& cfg = df;
+  cfg.open_shell = open_shell;
   cfg.device = option(opt, "device", 0);
   cfg.fraction = option(opt, "memory_fraction", 0.8);
   cfg.storage = parse_storage(option(opt, "df_storage", string("auto")));
   cfg.pipeline = option(opt, "pipeline", false);
   const bool atomic = mol->get<string>("molden_file", "").empty();
   resident_scf = option(opt, "resident_scf", cfg.pipeline && atomic && resident_scf_available());
-  const ozaki::Policy precision(option(opt, "precision", string("fast")));
+  const auto mode = option(opt, "precision", string("fast"));
+  const ozaki::Policy precision(mode);
+  if (open_shell) {
+    if (!resident_scf && (cfg.pipeline || !precision.fp64))
+      cout << "GPU_FALLBACK stage=" << method << " reason=nonresident backend=cuda_fp64" << endl;
+    if (!resident_scf) cfg.pipeline = false;
+    cout << "  CUDA_OPEN_HF method=" << method << " precision=" << (resident_scf ? mode : "fp64")
+         << " scf=" << (resident_scf ? "device" : "host") << " jk=cuda" << endl;
+  }
   // The resident solver owns the precision transition and DIIS history.
   // Host-controlled and verification paths keep native arithmetic.
   if (resident_scf) {
@@ -103,7 +116,7 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   if (resident_scf && (!cfg.pipeline || !atomic))
     throw runtime_error("gpu.resident_scf requires the RHF pipeline and atomic guess");
 
-  if (!precision.fp64 && !resident_scf)
+  if (!open_shell && !precision.fp64 && !resident_scf)
     cout << "GPU_FALLBACK stage=rhf reason=nonresident backend=native" << endl;
   if (!integrals || verify) host = HostDF::Immediate;
   if (cas) {
@@ -148,6 +161,6 @@ shared_ptr<const Geometry> gpu::RHFJob::geometry(shared_ptr<const PTree> input) 
   const auto setup = options_->host == HostDF::Immediate ? Geometry::DFSetup::Build : Geometry::DFSetup::Defer;
   auto geom = make_shared<Geometry>(input, setup, budget);
   if (geom->magnetism() || !geom->spherical() || !geom->naux() || !geom->nbasis())
-    throw runtime_error("CUDA DF-RHF requires nonmagnetic spherical primary and fitting bases");
+    throw runtime_error("CUDA DF-HF requires nonmagnetic spherical primary and fitting bases");
   return geom;
 }

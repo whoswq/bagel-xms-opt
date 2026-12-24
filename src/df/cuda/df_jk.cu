@@ -100,7 +100,7 @@ class CudaDF final : public DFBackend {
     if (end == first) throw runtime_error("CUDA DF slab cannot hold one auxiliary shell");
     return end;
   }
-  void direct(int k, double scale) {
+  void direct(int k, double scale, bool coulomb) {
     // Keep every auxiliary row for each occupied slice. Whitening individual
     // raw auxiliary panels independently would omit off-block metric terms.
     size_t fixed = q * size_t(q) + 5 * n2 + (pairs + n2) * panel;
@@ -117,12 +117,13 @@ class CudaDF final : public DFBackend {
         int rows = stop - p;
         raw(p, rows, tmp.p);
         half_transform(slab.p, rows, coeff.p + size_t(i) * n, width, half.p + p, q);
-        if (!i)
+        if (coulomb && !i)
           check(cublasDgemv(blas.h, CUBLAS_OP_N, rows, n2, &one, slab.p, rows, density.p, 1, &zero, rho.p + p, 1));
       }
       apply_metric(half.p, white.p, n * width);
       exchange(white.p, q, width, scale);
     }
+    if (!coulomb) return;
     apply_metric(rho.p, work.p, 1);
     apply_metric(work.p, rho.p, 1);
     for (int p = 0, stop; p < q; p = stop) {
@@ -163,7 +164,8 @@ class CudaDF final : public DFBackend {
     cout_info();
   }
   void cout_info() {
-    std::cout << "  CUDA DF-RHF device=" << cfg.device << " n=" << n << " aux=" << q << " budget_bytes=" << budget * 8
+    std::cout << (cfg.open_shell ? "  CUDA DF-OpenHF" : "  CUDA DF-RHF")
+              << " device=" << cfg.device << " n=" << n << " aux=" << q << " budget_bytes=" << budget * 8
               << std::endl;
   }
   size_t budget_bytes() const override { return budget * sizeof(double); }
@@ -554,7 +556,8 @@ class CudaDF final : public DFBackend {
 #endif
   }
   void jk(const double* d, const double* c, int k, double scale, double* j, double* x) override {
-    if (cfg.pipeline || !j || !x) throw runtime_error("Invalid CUDA J/K output");
+    if (cfg.pipeline || !x || bool(d) != bool(j) || (!j && cfg.ozaki2()))
+      throw runtime_error("Invalid CUDA J/K output");
     contract(d, c, k, scale, {j, x}, {});
   }
   void fock(const double* d, const double* c, int k, double scale, const double* core, const double* overlap,
@@ -563,6 +566,12 @@ class CudaDF final : public DFBackend {
       throw runtime_error("Invalid CUDA pipeline Fock output");
     contract(d, c, k, scale, {}, {core, overlap, f, residual, location});
   }
+  void spin_fock(const double* d, const double* ca, int na, const double* cb, int nb,
+                 const double* core, double* fa, double* fb) override {
+    if (!cfg.pipeline || !d || !core || !fa || !fb || fa == fb || na < nb || nb < 0 || (nb && !cb))
+      throw runtime_error("Invalid CUDA open-shell pipeline Fock request");
+    contract(d, ca, na, 1., {}, {core, nullptr, fa, nullptr, MatrixLocation::Device, cb, nb, fb});
+  }
 
  private:
   struct JKMatrices { double *j, *x; };
@@ -570,27 +579,30 @@ class CudaDF final : public DFBackend {
     const double *core, *overlap;
     double *fock, *residual;
     MatrixLocation location;
+    const double* cb = nullptr;
+    int nb = 0;
+    double* fb = nullptr;
   };
   void contract(const double* d, const double* c, int k, double scale, JKMatrices jk, FockMatrices f) {
-    if (k <= 0 || k > n || !d || !c) throw runtime_error("Invalid CUDA RHF contraction");
+    if (k <= 0 || k > n || !c || (!d && cfg.pipeline)) throw runtime_error("Invalid CUDA HF contraction");
     auto t = Clock::now();
     const bool on_device = f.location == MatrixLocation::Device;
-    const bool reuse_half = cfg.ozaki2() && scale == 1.;
+    const bool reuse_half = !cfg.open_shell && cfg.ozaki2() && scale == 1.;
     if (!on_device) {
       coeff.upload(c, size_t(n) * k);
       if (reuse_half && !cfg.pipeline) density.resize(n2);
-      else density.upload(d, n2);
+      else if (d) density.upload(d, n2);
     }
     jmat.resize(n2);
     kmat.resize(n2);
     rho.resize(q);
-    check(cudaMemset(jmat.p, 0, n2 * 8));
+    if (d) check(cudaMemset(jmat.p, 0, n2 * 8));
     check(cudaMemset(kmat.p, 0, n2 * 8));
 #ifdef BAGEL_GEMMUL8
     if (cfg.pipeline) {
       if (on_device) {
         panel = pipe.build(blas.h, ops, c, k, scale, d, jmat.p, kmat.p, rho.p,
-                           f.core, f.fock, f.overlap, f.residual);
+                           f.core, f.fock, f.overlap, f.residual, f.cb, f.nb, f.fb);
       } else {
         // Cache immutable inputs. Fold the density before reusing it for F.
         if (!core_cache.p) core_cache.upload(f.core, n2);
@@ -603,7 +615,7 @@ class CudaDF final : public DFBackend {
     } else
 #endif
     if (cfg.storage == Storage::Direct)
-      direct(k, scale);
+      direct(k, scale, d != nullptr);
     else {
       const bool dense = cfg.storage == Storage::Dense, stream = !host.empty();
       // The dense path only needs space for the occupied half transform.
@@ -651,12 +663,13 @@ class CudaDF final : public DFBackend {
         check(cublasDgemmStridedBatched(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, rows, k, n, &one, b, ld, size_t(ld) * n,
                                         coeff.p, n, 0, &zero, half.p, rows, size_t(rows) * k, n));
         exchange(half.p, rows, k, scale);
+        if (!d) continue;
         check(cublasDgemv(blas.h, CUBLAS_OP_N, rows, n2, &one, b, ld, density.p, 1, &zero, rho.p, 1));
         check(cublasDgemv(blas.h, CUBLAS_OP_T, rows, n2, &one, b, ld, rho.p, 1, &one, jmat.p, 1));
       }
     }
     if (!cfg.pipeline) {
-      jmat.download(jk.j, n2);
+      if (jk.j) jmat.download(jk.j, n2);
       kmat.download(jk.x, n2);
       for (int col = 0; col < n; ++col)
         for (int row = 0; row < col; ++row) jk.x[row + col * n] = jk.x[col + row * n];
@@ -665,8 +678,11 @@ class CudaDF final : public DFBackend {
       if (on_device) check(cudaStreamSynchronize(nullptr));
       std::ostringstream msg;
       msg << "  CUDA_JK seconds=" << std::chrono::duration<double>(Clock::now() - t).count() << " rank=" << k
-          << " aux_tile=" << panel << " peak_df_bytes=" << traffic.peak << " h2d_total=" << traffic.h2d
+          << " coulomb=" << bool(d) << " aux_tile=" << panel << " peak_df_bytes=" << traffic.peak << " h2d_total=" << traffic.h2d
           << " d2h_total=" << traffic.d2h;
+      // Both spins use the same panel traversal. Count its elapsed time once.
+      if (f.nb)
+        msg << " shared=1\n  CUDA_JK rank=" << f.nb << " coulomb=0 aux_tile=" << panel << " shared=1";
       std::cout << msg.str() << std::endl;
     }
   }

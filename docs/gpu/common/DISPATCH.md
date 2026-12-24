@@ -10,7 +10,7 @@
 
 [精度](PRECISION.md)仅有 `fast`（默认）、`accurate` 和 `fp64`。全局启用 GPU 后，`casscf_opt.gpu`、`smith_opt` 和 `nevpt2_opt` 继承这一档。方法块显式填写的 `precision` 必须与全局一致。独立启用方法块时可在该块选择精度。程序拒绝手工指定模数或切换策略。
 
-1. `device` 是可见设备中的序号，默认 0。`memory_fraction` 是 (0,1] 内的比例，全局继承时缺省 0.95。兼容构建的原子初猜可用驻留流水线。积分来源、验证模式和 DF 存储方式先限制可选布局。
+1. `device` 是可见设备中的序号，默认 0。`memory_fraction` 是 (0,1] 内的比例，全局继承时缺省 0.95。兼容构建的 RHF 和[独立 ROHF 或 UHF](../rhf/FLOW.md#开壳层-rohf-与-uhf) 在原子初猜、设备积分、自动或压缩存储（含流式）下默认使用驻留流水线。积分来源、验证模式和 DF 存储方式先限制可选布局。
 2. `casscf_opt.gpu` 可逐项覆盖设备和资源设置。独立 CASSCF 和 `forces.method` 内的 CASSCF 或 CASPT2 共用此规则。显式关闭 `casscf_opt.enabled` 或 `casscf_opt.gpu.enabled` 可保留主机参考态。仅在方法块配置 GPU 也可从 CPU RHF 或归档起算。内部 `_gpu` 由程序创建。
 3. 解析导数的 `casscf_opt.gpu.response` 独立控制响应会话。全局启用时缺省请求响应。解析导数需保留[原始主机 AO 与配套度量](../rhf/DF.md)，不能把 RHF 谱白化积分与原始度量混用。
 4. CASPT2 将外层 `smith_opt` 与 `smith.smith_opt` 按键合并，内层优先。[parse_config](../../../src/smith/smith_opt_config.h) 提供能量、顺序和批量 λ 共用的选项。全局启用时，缺省请求 V2、DF、RDM、子空间及残差。关闭 `gpu_subspace` 时不再自动请求残差。仅选择 `gpu_df` 可从主机上传。显式关闭 `smith_opt.enabled` 可保留原始主机实现。

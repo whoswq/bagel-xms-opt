@@ -38,7 +38,7 @@ template <typename MatType = Matrix, typename OvlType = Overlap, typename HcType
           class Enable = typename std::enable_if<((std::is_same<MatType, Matrix>::value && std::is_same<OvlType, Overlap>::value && std::is_same<HcType, Hcore>::value)
                       || (std::is_same<MatType, ZMatrix>::value && std::is_same<OvlType, ZOverlap>::value && std::is_same<HcType, ZHcore>::value))>::type>
 class SCF_base_ : public Method {
-  protected:
+  public:
     // Supply both matrices together, or leave both empty for the standard CPU integrals.
     struct CoreMatrices {
       std::shared_ptr<const OvlType> overlap;
@@ -46,6 +46,8 @@ class SCF_base_ : public Method {
       // Resident SCF builds its orthogonalizer directly in device scratch.
       bool defer_orthog = false;
     };
+
+  protected:
     SCF_base_(std::shared_ptr<const PTree>, std::shared_ptr<const Geometry>,
               std::shared_ptr<const Reference>, bool need_schwarz, CoreMatrices);
 

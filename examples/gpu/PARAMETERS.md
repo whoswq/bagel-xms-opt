@@ -59,6 +59,12 @@
 
 [平行 DPP 二聚体](dpp16/input.json)的[模型](../../tools/gpu/research/casscf/guga/dpp16/dpp.xyz)由 DF-RHF/cc-pVDZ 优化的单体恢复平面及反演对称、沿法向平移而成，间距 4.5 Å。未优化二聚体几何。目标为 C、O 面外 p 轨道。标准能量任务采用普通 CUDA 版 `BAGEL`，使用 `fast` 和 DF 复用。CASSCF 与 SMITH 在同一进程执行。保留 `cas16-16.bgcsf` 表名，没有该表时程序按维数预检。常规图超出容量后才尝试[压缩 GUGA](../../docs/gpu/casscf/CI.md#压缩-guga-与容量拒绝)，仍放不下就停止。无需预生成 16 轨道全表。仅限单独点名的 GPU 能量任务，无 CPU 计时。旧[独立驱动](../../tools/gpu/research/casscf/guga/dpp16/full.sh)保留作历史复现。
 
+## 独立开壳层样例
+
+[中性 Li₃](li3/rohf.json) 使用非等边三角形测试构型，坐标单位为 Å，未优化几何。9 个电子，`charge=0`、`nopen=1`，α、β 占据数分别为 5、4。默认 ROHF，可用[独立对照脚本](../../docs/gpu/DEVELOPMENT.md#li3-开壳层单点)选择 UHF。两者均使用 `thresh=1e-11`、`maxiter=100`，默认 `fast`。另外两档为 `accurate` 和 `fp64`，均沿用 RHF 的[驻留迭代和精度切换规则](../../docs/gpu/rhf/FLOW.md)。该样例独立于常规八例。
+
+轨道基为 [aug-cc-pVTZ](../../src/basis/aug-cc-pvtz.json)，共 138 个球谐 AO。仓库的 [aug-cc-pVTZ-JKFIT](../../src/basis/aug-cc-pvtz-jkfit.json) 无 Li 条目，因此显式选用 [TZVPP-JKFIT](../../src/basis/tzvpp-jkfit.json) 的 153 个辅助函数拟合 J 和 K。CPU 与 GPU 使用相同的拟合基，能量对照只检验实现一致性，无法估计密度拟合相对四中心积分的误差。
+
 ## 求解参数
 
 | 项目 | 输入设置 |

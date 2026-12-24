@@ -1,0 +1,30 @@
+{
+  "bagel": [
+    {
+      "title": "molecule",
+      "basis": "aug-cc-pvtz",
+      "df_basis": "tzvpp-jkfit",
+      "angstrom": true,
+      "geometry": [
+        {"atom": "Li", "xyz": [-1.50, 0.00, 0.00]},
+        {"atom": "Li", "xyz": [ 1.50, 0.00, 0.00]},
+        {"atom": "Li", "xyz": [ 0.10, 2.35, 0.00]}
+      ],
+      "gpu": {
+        "enabled": true,
+        "device": 0,
+        "precision": "fast",
+        "profile": true
+      }
+    },
+    {
+      "title": "rohf",
+      "df": true,
+      "charge": 0,
+      "nopen": 1,
+      "thresh": 1e-11,
+      "maxiter": 100,
+      "report_scf": true
+    }
+  ]
+}

@@ -99,7 +99,7 @@ __global__ void assemble(int n, const int* map, const double* core, const double
   if (ij < n * n) {
     int i = ij % n, l = ij / n;
     int lower = min(i, l) * n + max(i, l);
-    out[ij] = (core[lower] + j[map[ij]]) - k[lower];
+    out[ij] = (core[lower] + j[map[ij]]) - (k ? k[lower] : 0.);
   }
 }
 struct Stream {
@@ -168,6 +168,7 @@ struct Pipeline {
   bool native_whitening = false, native_exchange = false, full_gram = false;
   int integral_cols = 0;
   int n = 0, q = 0, stride = 0, active = 0, resident = 0, width = 0, cached = 0, rank = 0;
+  int beta_rank = 0;
   size_t code_bytes = 0;
   int pitch = 0;
   Buffer<int16_t> exponents;
@@ -465,16 +466,17 @@ struct Pipeline {
   // Device pointers only. F may alias D after fold. If no external error
   // buffer is supplied, the host adapter reads the residual from dense.
   int build(cublasHandle_t h, Ops& ops, const double* c, int occ, double scale, const double* d, double* j, double* k,
-            double* rho, const double* hcore, double* f, const double* s, double* error) {
+            double* rho, const double* hcore, double* f, const double* s, double* error,
+            const double* cb = nullptr, int nb = 0, double* fb = nullptr) {
     const size_t nn = size_t(n) * n;
     const double one = 1., zero = 0.;
-    auto transform = [&](int rows, void* work, void* cache, bool reuse) {
+    auto transform = [&](int rows, const double* coeff, int count, void* work, void* cache, bool reuse) {
       int m = rows * n;
-      return gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, m, occ, n, &one, dense.p, n, c, n, &zero, ops.tmp.p,
+      return gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, m, count, n, &one, dense.p, n, coeff, n, &zero, ops.tmp.p,
                                    m, ops.h, ops.fast, work, cache, nullptr, true, false, reuse, false);
     };
     // exchange_precision invalidates rank and scales when the modulus count changes.
-    const bool warm = rank == occ && (has_error == (s != nullptr));
+    const bool warm = rank == occ && beta_rank == nb && (has_error == (s != nullptr));
     has_error = s != nullptr;
     if (!warm) {
       codes.clear();
@@ -502,19 +504,29 @@ struct Pipeline {
           } while (resident < q && resident % width);
           continue;
         }
-        auto sizes = transform(width, nullptr, nullptr, false);
+        auto sizes = transform(width, c, occ, nullptr, nullptr, false);
+        // A is always the same DF slab. Check both workspace requests before
+        // sharing its encoding. The two occupied factors are never cached.
+        bool shared_layout = true;
+        if (nb && nb != occ) {
+          const auto other = transform(width, cb, nb, nullptr, nullptr, false);
+          shared_layout = other.at(1) == sizes.at(1);
+          sizes.at(0) = std::max(sizes.at(0), other.at(0));
+        }
         // Cache only complete, fixed-shape A panels. Never reuse the B
         // encoding, which changes with each occupied subspace.
-        code_bytes = (size_t(sizes.at(1)) + 255) & ~size_t(255);
+        code_bytes = shared_layout ? (size_t(sizes.at(1)) + 255) & ~size_t(255) : 0;
 #ifdef BAGEL_GEMMUL8_PACKED
-        pitch = packed_half ? encoding_stride(n, n * width, ops.h, size_t(sizes.at(1))) : 0;
+        pitch = packed_half && shared_layout ? encoding_stride(n, n * width, ops.h, size_t(sizes.at(1))) : 0;
 #endif
-        int rows = std::min(65536, width * occ);
-        size_t gram = size_t(gemmul8::syrk<double>(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, rows, &scale, half.p,
-                                                   width * occ, &zero, k, n, ops.k, ops.fast, nullptr)
-                                 .at(0));
+        auto gram_bytes = [&](int count) {
+          return size_t(gemmul8::syrk<double>(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n,
+              std::min(65536, width * count), &scale, half.p, width * count, &zero, k, n, ops.k, ops.fast, nullptr).at(0));
+        };
+        size_t gram = gram_bytes(occ);
+        if (nb && nb != occ) gram = std::max(gram, gram_bytes(nb));
         scratch = std::max(size_t(sizes.at(0)) + (pitch ? 256 : 0), gram);
-        if (!code_bytes || !scratch) throw runtime_error("Invalid pipeline workspace query");
+        if ((shared_layout && !code_bytes) || !scratch) throw runtime_error("Invalid pipeline workspace query");
         const size_t buffers = 2 * elements + (pitch ? 1 : width) * nn + stride;
         if (traffic.live + scratch + sizeof(double) * buffers <= ops.limit) {
           // A small, single-panel Gram matrix can reuse the GEMM module
@@ -522,9 +534,12 @@ struct Pipeline {
           // triangular reconstruction module for a few output tiles. Keep
           // the requested moduli, K order and original workspace bound.
           if (width == q && n <= 128 && width * occ <= 65536 && ops.fast) {
-            const auto full = gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows,
-                &scale, half.p, rows, half.p, rows, &zero, k, n, ops.k, ops.fast, nullptr).at(0);
-            full_gram = full > 0 && full <= scratch;
+            auto fits = [&](int rows) {
+              const auto full = gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows,
+                  &scale, half.p, rows, half.p, rows, &zero, k, n, ops.k, ops.fast, nullptr).at(0);
+              return full > 0 && full <= scratch;
+            };
+            full_gram = fits(width * occ) && (!nb || nb == occ || fits(width * nb));
           }
           break;
         }
@@ -539,10 +554,11 @@ struct Pipeline {
       half.resize(elements);
       folded.resize(stride);
       ops.work.resize(scratch);
-      cached = !native_exchange && scale == 1.
+      cached = !native_exchange && code_bytes && scale == 1.
                  ? int(std::min<size_t>(q / width, (ops.limit - traffic.live) / code_bytes)) : 0;
       codes.resize(size_t(cached) * code_bytes);
       rank = occ;
+      beta_rank = nb;
       if (profile)
         std::cout << "  CUDA_CODEC rank=" << rank << " cached_aux=" << cached * width << " code_bytes=" << codes.count
                   << " encoded_ld=" << pitch << " full_gram=" << full_gram << std::endl;
@@ -593,43 +609,54 @@ struct Pipeline {
       check(cublasDgemv(jblas.h, CUBLAS_OP_T, active, rows, &one, a, stride, folded.p, 1, &zero, rho + p, 1));
       check(cublasDgemv(jblas.h, CUBLAS_OP_N, active, rows, &one, a, stride, rho + p, 1, step ? &one : &zero, j, 1));
       if (slot) slot->projected.record(coulomb.s);
-      void* cache = p / width < cached ? codes.p + size_t(p / width) * code_bytes : nullptr;
-      bool reuse = cache && warm;
-      auto scratch = ops.work.p;
+      void* saved = p / width < cached ? codes.p + size_t(p / width) * code_bytes : nullptr;
+      const bool transient = pitch && !saved;
+      auto exchange = [&](const double* coeff, int count, double* out, bool second) {
+        void* cache = saved;
+        bool reuse = cache && (warm || second);
+        auto scratch = ops.work.p;
 #ifdef BAGEL_GEMMUL8_PACKED
-      if (!reuse && pitch) {
-        if (!cache) {
-          cache = scratch;
-          // Use the A part of the caller workspace for a non-resident slab.
-          scratch += code_bytes;
+        if (!reuse && pitch) {
+          if (!cache) {
+            // Gram may overwrite the transient prefix. Re-encode it from
+            // the same slab with the saved row exponents for the second spin.
+            cache = scratch;
+            scratch += code_bytes;
+          }
+          encode(a, stride, map.p, n, n * rows, pitch, ops.h, cache, exponents.p + size_t(p) * n, scaled || second);
+          check(cudaGetLastError());
+          reuse = true;
         }
-        encode(a, stride, map.p, n, n * rows, pitch, ops.h, cache, exponents.p + size_t(p) * n, scaled);
-        check(cudaGetLastError());
-        reuse = true;
-      }
 #endif
-      if (!reuse) inflate<<<dim3((n + 31) / 32, (n + 31) / 32, rows), dim3(32, 8)>>>(a, stride, map.p, n, dense.p);
-      if (slot) slot->consumed.record();
-      if (native_exchange) {
-        check(cublasDgemm(h, CUBLAS_OP_T, CUBLAS_OP_N, n*rows, occ, n, &one, dense.p, n,
-                          c, n, &zero, ops.tmp.p, n*rows));
-      } else {
-        transform(rows, scratch, cache, reuse);
-      }
-      transpose_blocks<<<dim3((n + 31) / 32, (rows + 31) / 32, occ), dim3(32, 8)>>>(ops.tmp.p, half.p, n, rows, rows);
-      check(cudaGetLastError());
-      if (native_exchange)
-        check(cublasDsyrk(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, rows*occ, &scale, half.p, rows*occ,
-                          step ? &one : &zero, k, n));
-      else if (full_gram)
-        gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows*occ, &scale, half.p, rows*occ,
-                              half.p, rows*occ, &zero, k, n, ops.k, ops.fast, ops.work.p);
-      else
-        ops.gram(h, n, rows * occ, half.p, k, scale, step != 0);
+        if (!reuse && !second)
+          inflate<<<dim3((n + 31) / 32, (n + 31) / 32, rows), dim3(32, 8)>>>(a, stride, map.p, n, dense.p);
+        if (slot && second == (nb && transient)) slot->consumed.record();
+        if (native_exchange) {
+          check(cublasDgemm(h, CUBLAS_OP_T, CUBLAS_OP_N, n*rows, count, n, &one, dense.p, n,
+                            coeff, n, &zero, ops.tmp.p, n*rows));
+        } else {
+          transform(rows, coeff, count, scratch, cache, reuse);
+        }
+        transpose_blocks<<<dim3((n + 31) / 32, (rows + 31) / 32, count), dim3(32, 8)>>>(ops.tmp.p, half.p, n, rows, rows);
+        check(cudaGetLastError());
+        if (native_exchange)
+          check(cublasDsyrk(h, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T, n, rows*count, &scale, half.p, rows*count,
+                            step ? &one : &zero, out, n));
+        else if (full_gram)
+          gemmul8::gemm<double>(h, CUBLAS_OP_T, CUBLAS_OP_N, n, n, rows*count, &scale, half.p, rows*count,
+                                half.p, rows*count, &zero, out, n, ops.k, ops.fast, ops.work.p);
+        else
+          ops.gram(h, n, rows * count, half.p, out, scale, step != 0);
+      };
+      exchange(c, occ, k, false);
+      // F_alpha is not needed until assembly. Borrow its lower triangle
+      // for K_beta, then consume it before writing either half of F_alpha.
+      if (nb) exchange(cb, nb, f, true);
     }
     scaled = pitch != 0;
     finish.record(coulomb.s);
     finish.wait();
+    if (fb) assemble<<<(nn + 255) / 256, 256>>>(n, map.p, hcore, j, nb ? f : nullptr, fb);
     assemble<<<(nn + 255) / 256, 256>>>(n, map.p, hcore, j, k, f);
     if (s) {
       // R = FDS - SDF = 2 [(FC)(SC)^T - ((FC)(SC)^T)^T].

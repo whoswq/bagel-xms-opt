@@ -8,13 +8,13 @@
 | `accurate` | 20 模 | 18 模 | 18 模 |
 | `fp64` | 原生 FP64 | 原生 FP64 | 原生 FP64 |
 
-表中数字表示 [Ozaki II](../../../src/util/cuda/ozaki.h) 乘积所用的模数个数。`fast` 和 `accurate` 的驻留 RHF 都用 [20 模谱修正和白化](../rhf/DF.md)，CASSCF 的准备和移交微扰也使用 20 模。[K2ext](../caspt2/FLOW.md)、[Z 方程的只读预收缩](../caspt2/RESPONSE.md)和 [SC-NEVPT2](../nevpt2/FLOW.md) 的适用乘积均请求 20 模。Z 方程的方向作用、累加和真残差检查保留 FP64。只有 `fast` 允许预条件器使用 FP32 倒数初值和自适应校正。
+表中数字表示 [Ozaki II](../../../src/util/cuda/ozaki.h) 乘积所用的模数个数。`fast` 和 `accurate` 的驻留 RHF、ROHF、UHF 都用 [20 模谱修正和白化](../rhf/DF.md)，CASSCF 的准备和移交微扰也使用 20 模。[K2ext](../caspt2/FLOW.md)、[Z 方程的只读预收缩](../caspt2/RESPONSE.md)和 [SC-NEVPT2](../nevpt2/FLOW.md) 的适用乘积均请求 20 模。Z 方程的方向作用、累加和真残差检查保留 FP64。只有 `fast` 允许预条件器使用 FP32 倒数初值和自适应校正。
 
 ## 快速档的切换条件
 
 以下各处 $\tau$ 表示对应求解器自己的收敛阈值。切换只提高计算精度。
 
-- [驻留 RHF](../rhf/FLOW.md) 的残差 RMS 降至 $\max(100\tau,\sqrt{\epsilon_{\mathrm{FP64}}})$ 或以下时清空 DIIS 历史，在同一密度重算 Fock 和残差。出现非有限值也触发复核。
+- [驻留 RHF、ROHF、UHF](../rhf/FLOW.md) 的残差 RMS 降至 $\max(100\tau,\sqrt{\epsilon_{\mathrm{FP64}}})$ 或以下时清空 DIIS 历史，在同一密度重算 Fock 和残差。出现非有限值也触发复核。
 - [二阶 CASSCF](../../../src/multi/casscf/cassecond.cc) 在上一宏步的轨道梯度 RMS 不超过 $20\tau$ 时切换。若 14 模阶段直接达到收敛条件，则切至 18 模，在同一组轨道上重建积分、重解 FCI 并复核轨道梯度。
 - [驻留 T 和 λ 方程](../../../src/smith/caspt2/resident_solver.h) 的残差不超过 $32\tau$ 时切换。若此前实际采用过 14 模乘积，则从当前解重启，重新计算算子作用和残差，再判断收敛。
 

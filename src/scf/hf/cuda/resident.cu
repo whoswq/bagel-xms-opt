@@ -48,8 +48,8 @@ struct MappedHistory {
       cudaFreeHost(host);
     }
   }
-  void allocate(DFBackend& df, size_t columns, size_t nn) {
-    const size_t bytes = 2 * columns * nn * sizeof(double);
+  void allocate(DFBackend& df, size_t columns, size_t nn, int matrices) {
+    const size_t bytes = matrices * columns * nn * sizeof(double);
     int id, supported;
     check(cudaGetDevice(&id));
     check(cudaDeviceGetAttribute(&supported, cudaDevAttrCanMapHostMemory, id));
@@ -121,8 +121,16 @@ __global__ void constrain(double* a, double* rhs, int count, double* gram, int d
   rhs[i] = i == count ? -1. : 0.;
 }
 
-__global__ void summarize(const double* dots, double nuclear, int nn, double threshold, SCFStep* result) {
-  result->energy = 0.5 * dots[0] + nuclear;
+__global__ void average_cv(int m, int na, int nb, double* a, double* b) {
+  const int i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= nb * (m - na)) return;
+  const int closed = i % nb, virt = na + i / nb;
+  const int lower = virt + m * closed, upper = closed + m * virt;
+  a[lower] = b[lower] = a[upper] = b[upper] = 0.5 * (a[lower] + b[lower]);
+}
+
+__global__ void summarize(const double* dots, double nuclear, int nn, double threshold, SCFStep* result, bool spin) {
+  result->energy = (spin ? 0.25 * (dots[0] + dots[2]) : 0.5 * dots[0]) + nuclear;
   result->residual = sqrt(dots[1] / nn);
   result->converged = result->residual < threshold;
 }
@@ -132,12 +140,19 @@ class State final : public ResidentSCF {
   const int n;
   int m;
   const int occ, depth, nn;
+  const SpinOptions spin;
+  const bool open;
+  int advances = 0;
+  size_t spin_contractions = 0;
   int count = 0, slot = 0;
   const double one = 1., two = 2., zero = 0., minus = -1.;
   Blas blas;
   Solver solver;
   Buffer<> c, d, h, s, temp, rotation, eig, work, dots;
   Buffer<> focks, errors, system, weights, gram;
+  // Only open shells allocate these. The two Fock rings share one residual,
+  // one Pulay system and a common set of extrapolation weights.
+  Buffer<> cb, da, db, basis, rotation_b, eig_b, focks_b;
   MappedHistory mapped;
   int resident = 0;
   size_t mapped_reads = 0, mapped_writes = 0;
@@ -180,8 +195,10 @@ class State final : public ResidentSCF {
     // the SCF BLAS handle. Each overwritten entry has no readers left.
     check(cudaMemcpyAsync(dst, focks.p + current_offset(), bytes, cudaMemcpyDeviceToHost));
     check(cudaMemcpyAsync(dst + mapped.elements, errors.p + current_offset(), bytes, cudaMemcpyDeviceToHost));
-    device_traffic().d2h += 2 * bytes;
-    mapped_writes += 2 * bytes;
+    if (open)
+      check(cudaMemcpyAsync(dst + 2*mapped.elements, focks_b.p + current_offset(), bytes, cudaMemcpyDeviceToHost));
+    device_traffic().d2h += (open ? 3 : 2) * bytes;
+    mapped_writes += (open ? 3 : 2) * bytes;
   }
 
   void check_info(const char* operation) {
@@ -190,9 +207,10 @@ class State final : public ResidentSCF {
     if (status) throw runtime_error(std::string(operation) + " failed, info=" + std::to_string(status));
   }
 
-  void diagonalize(int dim) {
+  void diagonalize(int dim, bool beta = false) {
     solver_check(cusolverDnDsyevd(solver.handle, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-                                  dim, rotation.p, dim, eig.p, work.p, int(work.count), info.p));
+                                  dim, beta ? rotation_b.p : rotation.p, dim, beta ? eig_b.p : eig.p,
+                                  work.p, int(work.count), info.p));
     check_info("SCF symmetric eigensolve");
   }
 
@@ -264,9 +282,19 @@ class State final : public ResidentSCF {
               << " orbital_moduli=" << (ozaki_orbitals ? moduli : 0) << std::endl;
   }
 
+  void project(const double* orbitals, const double* f, double* out) {
+    product(CUBLAS_OP_T, m, n, n, orbitals, n, f, n, temp.p);
+    product(CUBLAS_OP_N, m, m, n, temp.p, m, orbitals, n, out);
+  }
+
+  void density(const double* orbitals, int occupied, double* out) {
+    if (!occupied) check(cudaMemsetAsync(out, 0, size_t(nn)*sizeof(double)));
+    else check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, n, n, occupied, &two, orbitals, n,
+                           orbitals, n, &zero, out, n));
+  }
+
   void rotate(const double* f, double shift) {
-    product(CUBLAS_OP_T, m, n, n, c.p, n, f, n, temp.p);
-    product(CUBLAS_OP_N, m, m, n, temp.p, m, c.p, n, rotation.p);
+    project(c.p, f, rotation.p);
     if (shift != 0. && m > occ) {
       shift_virtual<<<(m-occ+127)/128, 128>>>(rotation.p, m, occ, shift);
       check(cudaGetLastError());
@@ -274,12 +302,46 @@ class State final : public ResidentSCF {
     diagonalize(m);
     product(CUBLAS_OP_N, n, m, m, c.p, n, rotation.p, m, temp.p);
     std::swap(c.p, temp.p); // Both buffers always have nn elements.
-    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, n, n, occ, &two, c.p, n, c.p, n, &zero, d.p, n));
+    density(c.p, occ, open ? da.p : d.p);
+  }
+
+  void combine_density() {
+    const double half = .5;
+    check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, &half, da.p, n, &half, db.p, n, d.p, n));
+  }
+
+  // Same projected -D as UHF::natural_orbitals. Form the metric products
+  // in FP64, even in the fast phase, before separating occupation blocks.
+  void natural_basis() {
+    check(cublasDgemm(blas.h, CUBLAS_OP_T, CUBLAS_OP_N, m, n, n, &one, c.p, n, s.p, n, &zero, temp.p, m));
+    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, m, n, n, &one, temp.p, m, d.p, n, &zero, rotation_b.p, m));
+    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, m, m, n, &minus, rotation_b.p, m, temp.p, m,
+                      &zero, rotation.p, m));
+    diagonalize(m);
+    product(CUBLAS_OP_N, n, m, m, c.p, n, rotation.p, m, basis.p);
+  }
+
+  void rotate_spin(const double* fa, const double* fb) {
+    if (spin.restricted) natural_basis();
+    project(basis.p, fa, rotation.p);
+    project(basis.p, fb, rotation_b.p);
+    if (spin.restricted && spin.beta && m > occ) {
+      average_cv<<<(spin.beta*(m-occ)+255)/256, 256>>>(m, occ, spin.beta, rotation.p, rotation_b.p);
+      check(cudaGetLastError());
+    }
+    diagonalize(m);
+    diagonalize(m, true);
+    product(CUBLAS_OP_N, n, m, m, basis.p, n, rotation.p, m, c.p);
+    product(CUBLAS_OP_N, n, m, m, basis.p, n, rotation_b.p, m, cb.p);
+    density(c.p, occ, da.p);
+    density(cb.p, spin.beta, db.p);
+    combine_density();
   }
 
  public:
-  State(DFBackend& backend, int nao, int nmo, int occupied, int history, int setup, int iteration)
+  State(DFBackend& backend, int nao, int nmo, int occupied, int history, int setup, int iteration, SpinOptions spins)
       : df(backend), n(nao), m(nmo), occ(occupied), depth(history), nn(n*n),
+        spin(spins), open(spin.beta >= 0),
         orbital_moduli(setup), iteration_moduli(iteration) {
     auto& traffic = device_traffic();
     const size_t before = traffic.live;
@@ -289,13 +351,17 @@ class State final : public ResidentSCF {
     const size_t allowance = df.scf_headroom() ? MemoryBudget{free, total}.available(1., df.scf_headroom()) : 0;
     const size_t budget = before + allowance;
     const size_t ld = size_t(depth) + 1;
-    const size_t fixed = (size_t(nn)*6 + ld*ld + n + ld + 2) * sizeof(double)
+    const size_t fixed = (size_t(nn)*(open ? 11 : 6) + ld*ld + n + ld + 2 + (open ? n+1 : 0)) * sizeof(double)
                        + (ld+1)*sizeof(int) + sizeof(SCFStep);
     if (fixed > allowance) throw runtime_error("Insufficient device budget for resident SCF");
     for (auto* buf : {&c, &d, &h, &s, &temp, &rotation}) buf->resize(nn);
+    if (open) {
+      for (auto* buf : {&cb, &da, &db, &basis, &rotation_b}) buf->resize(nn);
+      eig_b.resize(n);
+    }
     eig.resize(n);
     info.resize(1);
-    dots.resize(2);
+    dots.resize(open ? 3 : 2);
     result.resize(1);
     system.resize(ld * ld);
     pivots.resize(ld);
@@ -316,7 +382,7 @@ class State final : public ResidentSCF {
     // Reserve the solver before placing history columns. DF has already
     // withheld its minimum working set, including the metric and panels.
     const size_t room = (budget - traffic.live)/sizeof(double) - required;
-    const size_t pair = 2*size_t(nn), grid = size_t(depth)*depth;
+    const size_t pair = (open ? 3 : 2)*size_t(nn), grid = size_t(depth)*depth;
     const bool spill = room / pair < size_t(depth);
     if (depth > 1 && grid <= room && room - grid >= (spill ? pair : pair*depth))
       gram.resize(grid);
@@ -324,8 +390,9 @@ class State final : public ResidentSCF {
     const size_t slots = std::min(size_t(depth), (room - gram.count)/pair);
     resident = int(slots) - int(spill);
     focks.resize(slots * nn);
+    if (open) focks_b.resize(slots * nn);
     errors.resize(slots * nn);
-    if (spill) mapped.allocate(df, depth-resident, nn);
+    if (spill) mapped.allocate(df, depth-resident, nn, open ? 3 : 2);
 #ifdef BAGEL_GEMMUL8
     // The three square products reuse the solver workspace sequentially.
     // Preserve the native path on strong FP64 devices, for small or rank-
@@ -346,7 +413,7 @@ class State final : public ResidentSCF {
     work.resize(required);
     std::cout << "  CUDA_RESIDENT_SCF n=" << n << " m=" << m << " nocc=" << occ << " history=" << depth
               << " state_bytes=" << traffic.live - before << " orbital_moduli=" << (ozaki_orbitals ? orbital_moduli : 0)
-              << " resident_history=" << resident << " mapped_bytes=" << 2*mapped.elements*sizeof(double)
+              << " resident_history=" << resident << " mapped_bytes=" << (open ? 3 : 2)*mapped.elements*sizeof(double)
               << " incremental_diis=" << int(gram.p != nullptr) << std::endl;
   }
 
@@ -362,7 +429,15 @@ class State final : public ResidentSCF {
     info.download(&k, 1);
     if (k) df.fock(d.p, c.p, k, 0.5, h.p, nullptr, focks.p, nullptr, MatrixLocation::Device);
     orthogonalize(overlap_threshold);
+    if (open && !spin.restricted)
+      check(cudaMemcpyAsync(basis.p, c.p, size_t(n)*m*sizeof(double), cudaMemcpyDeviceToDevice));
     rotate(k ? focks.p : h.p, 0.);
+    if (open) {
+      check(cudaMemcpyAsync(cb.p, c.p, size_t(n)*m*sizeof(double), cudaMemcpyDeviceToDevice));
+      check(cudaMemcpyAsync(eig_b.p, eig.p, size_t(m)*sizeof(double), cudaMemcpyDeviceToDevice));
+      density(cb.p, spin.beta, db.p);
+      combine_density();
+    }
     set_precision(iteration_moduli);
     initial_h2d = device_traffic().h2d;
     initial_d2h = device_traffic().d2h;
@@ -370,16 +445,33 @@ class State final : public ResidentSCF {
   }
 
  private:
+  void spin_residual(double* fa, double* fb, double* r) {
+    df.spin_fock(d.p, c.p, occ, cb.p, spin.beta, h.p, fa, fb);
+    spin_contractions += spin.beta ? 2 : 1;
+    if (spin.restricted && !spin.beta)
+      check(cudaMemsetAsync(fb, 0, size_t(nn) * sizeof(double)));
+    // Accumulate both F D terms in FP64 before multiplying by S. The
+    // occupied-factor reassociation can destabilize the joint DIIS solve.
+    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &one, fa, n, da.p, n, &zero, temp.p, n));
+    if (spin.beta)
+      check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &one, fb, n, db.p, n, &one, temp.p, n));
+    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &one, temp.p, n, s.p, n, &zero, rotation.p, n));
+    check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, n, n, &one, rotation.p, n, &minus, rotation.p, n, r, n));
+    check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, &one, h.p, n, &one, fb, n, rotation_b.p, n));
+  }
+
   SCFStep evaluate_density(double nuclear, double threshold) {
     auto f = focks.p + current_offset();
     auto r = errors.p + current_offset();
-    df.fock(d.p, c.p, occ, 1., h.p, s.p, f, r, MatrixLocation::Device);
+    if (open) spin_residual(f, focks_b.p + current_offset(), r);
+    else df.fock(d.p, c.p, occ, 1., h.p, s.p, f, r, MatrixLocation::Device);
     check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, &one, h.p, n, &one, f, n, temp.p, n));
     check(cublasSetPointerMode(blas.h, CUBLAS_POINTER_MODE_DEVICE));
-    check(cublasDdot(blas.h, nn, d.p, 1, temp.p, 1, dots.p));
+    check(cublasDdot(blas.h, nn, open ? da.p : d.p, 1, temp.p, 1, dots.p));
+    if (open) check(cublasDdot(blas.h, nn, db.p, 1, rotation_b.p, 1, dots.p+2));
     check(cublasDdot(blas.h, nn, r, 1, r, 1, dots.p+1));
     check(cublasSetPointerMode(blas.h, CUBLAS_POINTER_MODE_HOST));
-    summarize<<<1, 1>>>(dots.p, nuclear, nn, threshold, result.p);
+    summarize<<<1, 1>>>(dots.p, nuclear, nn, threshold, result.p, open);
     check(cudaGetLastError());
     SCFStep step;
     result.download(&step, 1);
@@ -409,6 +501,10 @@ class State final : public ResidentSCF {
   }
 
   void advance(double shift) override {
+    if (open && advances++ < spin.diis_start) {
+      rotate_spin(focks.p, focks_b.p);
+      return;
+    }
     count = std::min(count + 1, depth);
     if (gram.p)
       visit_history(errors.p, mapped.elements, [&](int first, int cols, const double* base) {
@@ -416,7 +512,8 @@ class State final : public ResidentSCF {
                           &zero, gram.p + slot*depth + first, 1));
       });
     if (count == 1) {
-      rotate(focks.p, shift);
+      if (open) rotate_spin(focks.p, focks_b.p);
+      else rotate(focks.p, shift);
     } else {
       // History columns form a ring. The same permutation of F and R
       // leaves the Pulay constraint and extrapolation unchanged.
@@ -430,12 +527,22 @@ class State final : public ResidentSCF {
       check_info("DIIS factorization");
       solver_check(cusolverDnDgetrs(solver.handle, CUBLAS_OP_N, ld, 1, system.p, ld, pivots.p, weights.p, ld, info.p));
       check_info("DIIS solve");
-      // No more use for the old density. rotate() replaces it with 2 C C^T.
-      visit_history(focks.p, 0, [&](int first, int cols, const double* base) {
-        check(cublasDgemv(blas.h, CUBLAS_OP_N, nn, cols, &one, base, nn, weights.p + first, 1,
-                          first ? &one : &zero, d.p, 1));
-      });
-      rotate(d.p, shift);
+      // Reuse old density buffers. ROHF still needs the total density for
+      // its natural orbitals, but both spin densities are dead here.
+      auto extrapolate = [&](const double* ring, size_t offset, double* dst) {
+        visit_history(ring, offset, [&](int first, int cols, const double* base) {
+          check(cublasDgemv(blas.h, CUBLAS_OP_N, nn, cols, &one, base, nn, weights.p + first, 1,
+                            first ? &one : &zero, dst, 1));
+        });
+      };
+      if (open) {
+        extrapolate(focks.p, 0, da.p);
+        extrapolate(focks_b.p, 2*mapped.elements, db.p);
+        rotate_spin(da.p, db.p);
+      } else {
+        extrapolate(focks.p, 0, d.p);
+        rotate(d.p, shift);
+      }
     }
     save_history();
     slot = (slot + 1) % depth;
@@ -444,6 +551,49 @@ class State final : public ResidentSCF {
   void download_fock(double* fock) override {
     check(cudaMemcpy(fock, focks.p + current_offset(), nn*sizeof(double), cudaMemcpyDeviceToHost));
     device_traffic().d2h += nn*sizeof(double);
+  }
+
+  size_t spin_calls() const override { return spin_contractions; }
+
+  double download_spin(double* beta, double* eigenvalues) override {
+    if (!open) throw runtime_error("Spin download requires an open-shell SCF");
+    cb.download(beta, size_t(n)*m);
+    eig_b.download(eigenvalues, m);
+    if (!spin.beta) return 0.;
+    // Tr(Da S Db S)/4 = ||Ca_occ^T S Cb_occ||_F^2.
+    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, spin.beta, n, &one, s.p, n, cb.p, n,
+                      &zero, temp.p, n));
+    check(cublasDgemm(blas.h, CUBLAS_OP_T, CUBLAS_OP_N, occ, spin.beta, n, &one, c.p, n, temp.p, n,
+                      &zero, rotation.p, occ));
+    double overlap;
+    check(cublasDdot(blas.h, occ*spin.beta, rotation.p, 1, rotation.p, 1, &overlap));
+    if (!std::isfinite(overlap)) throw runtime_error("Nonfinite spin overlap");
+    return overlap;
+  }
+
+  void natural_orbitals(double* natural, double* negative_occupations) override {
+    natural_basis();
+    basis.download(natural, size_t(n)*m);
+    eig.download(negative_occupations, m);
+  }
+
+  void download_rdms(int occupied, double* alpha, double* beta) override {
+    if (!open || occupied < 1 || occupied > m) throw runtime_error("Invalid natural orbital rank");
+    // P_sigma = (N^T S C_sigma,occ) (N^T S C_sigma,occ)^T for retained N.
+    check(cublasDgemm(blas.h, CUBLAS_OP_T, CUBLAS_OP_N, occupied, n, n, &one, basis.p, n, s.p, n,
+                      &zero, temp.p, occupied));
+    auto project_spin = [&](const double* coeff, int k, double* out) {
+      const size_t size = size_t(occupied)*occupied;
+      if (k) {
+        check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, occupied, k, n, &one, temp.p, occupied,
+                          coeff, n, &zero, rotation.p, occupied));
+        check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, occupied, occupied, k, &one, rotation.p, occupied,
+                          rotation.p, occupied, &zero, rotation_b.p, occupied));
+      } else check(cudaMemsetAsync(rotation_b.p, 0, size*sizeof(double)));
+      rotation_b.download(out, size);
+    };
+    project_spin(c.p, occ, alpha);
+    project_spin(cb.p, spin.beta, beta);
   }
 
   void download(double* coefficients, double* eigenvalues, double* density) override {
@@ -476,12 +626,13 @@ bool resident_scf_available() {
 }
 
 std::unique_ptr<ResidentSCF> make_resident_scf(DFBackend& df, int n, int m, int occ, int history,
-                                               int setup_moduli, int iteration_moduli) {
+                                               int setup_moduli, int iteration_moduli, SpinOptions spin) {
 #ifdef BAGEL_RESIDENT_SCF
   // The Pulay system and AO matrices both use signed 32-bit offsets.
-  if (n <= 0 || n > 46340 || m > n || occ <= 0 || occ > m || history < 1 || history >= 46340)
-    throw runtime_error("Invalid resident RHF dimensions");
-  return std::unique_ptr<ResidentSCF>(new State(df, n, m, occ, history, setup_moduli, iteration_moduli));
+  if (n <= 0 || n > 46340 || m > n || occ <= 0 || occ > m || history < 1 || history >= 46340 ||
+      spin.beta < -1 || spin.beta > occ)
+    throw runtime_error("Invalid resident HF dimensions");
+  return std::unique_ptr<ResidentSCF>(new State(df, n, m, occ, history, setup_moduli, iteration_moduli, spin));
 #else
   throw runtime_error("gpu.resident_scf needs a GEMMul8 build with cuSOLVER headers and library");
 #endif

@@ -3,6 +3,7 @@
 | 任务 | 入口 |
 | --- | --- |
 | 选择 RHF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |
+| 计算开壳层单点能 | [ROHF 与 UHF](rhf/FLOW.md#开壳层-rohf-与-uhf) · [Li₃ 双重态对照](DEVELOPMENT.md#li3-开壳层单点) · [UHF 三档结果](BENCHMARK.md#li3-的-df-uhf-单点) |
 | 查阅已确认的性能、工作量和精度 | [标准结果](BENCHMARK.md) |
 | 核对 fast 纯能量测量与容量边界 | [待确认的 XMS 测量](BENCHMARK.md#xms-caspt2-纯能量2026-12-24) · [压缩图启用和拒绝条件](casscf/CI.md#压缩-guga-与容量拒绝) |
 | 选择体系和计算条件 | [参数与输入](../../examples/gpu/PARAMETERS.md) · [机器可读清单](../../examples/gpu/suite.json) |

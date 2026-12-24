@@ -66,6 +66,23 @@ python3 -m tools.gpu.bench run --cases dz14 --method xms-caspt2 --tasks energy g
 
 方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。CASSCF 和 XMS-CASPT2 可分别请求 `gradient`、`nac` 或联合求解。`--no-reuse-df` 可用于单独核对相邻阶段的积分交接。
 
+### Li3 开壳层单点
+
+用[独立脚本](../../tools/gpu/check_li3.py)从[同一输入](../../examples/gpu/li3/rohf.json)对照普通 CPU 和单卡 DF 单点。沿用上文的两个可执行文件和设备锁，默认四线程。每项各启动一个 CPU 和一个 GPU 进程，输出目录须为新目录。
+
+```bash
+mkdir -p .local/benchmarks
+out=$(mktemp -d .local/benchmarks/li3.XXXXXXXX)
+for method in rohf uhf; do
+  for precision in fast accurate fp64; do
+    python3 -B -m tools.gpu.check_li3 --method "$method" --precision "$precision" --output "$out/$method-$precision"
+  done
+  python3 -B -m tools.gpu.check_li3 --method "$method" --verify --output "$out/$method-check"
+done
+```
+
+`report.json` 分列进程状态、收敛、占据数、实际调用、能量差、⟨S²⟩ 差和墙钟。三档常规任务核对 `scf=device`、RHF 精度阶段、传输量和收敛后参考态。在 Li₃ 上初猜后每次密度求值有两条 `CUDA_JK`，α 构建 J 和 K，β 只构建 K。快速档切换时同一轮会多求值一次。单独的 `--verify` 走主机控制的 FP64 对照路径，核对积分、初猜和两套自旋 Fock，计时与驻留路径分开。⟨S²⟩ 用于判断自旋污染，不作能量精度判据。
+
 ### 七条流程的回归
 
 [工作流核查](../../tools/gpu/bench/workflows.py)针对指定的常规体系，逐项执行[七条流程](IMPLEMENTATIONS.md#七条计算流程)和三档精度。每例共 21 次独立进程，沿用同一份输入参数和单卡锁。先按上文生成匹配的 CSF 表，设置 `BAGEL_GPU_BINARY`。下例沿用环氧乙烷的表。准备输入和运行须指定不同的新目录。
@@ -195,7 +212,7 @@ CPU FP64、GPU FP64、补偿计算和 Ozaki II 都是有限精度实现。线程
 
 | 对象 | $D$ 的定义 | $T$ | 主动排查 |
 | --- | --- | --- | --- |
-| RHF、CASSCF 及每个最终态 | 两个实现逐项绝对差 | $10^{-9}$ | $10^{-6}$ |
+| RHF、ROHF、UHF、CASSCF 及每个最终态 | 两个实现逐项绝对差 | $10^{-9}$ | $10^{-6}$ |
 | 所有两两能隙 | 两端分别由未舍入态能量构造，再取差的绝对值 | $10^{-9}$ | $10^{-6}$ |
 | 梯度、导数耦合 | 每个原子的三维差向量欧氏范数 | $10^{-8}s$ | $10^{-5}s$ |
 | 算子、矩阵、张量 | 完整数学对象的差的 Frobenius 范数 | $10^{-11}s$ | $10^{-8}s$ |
