@@ -64,15 +64,14 @@ replace(old,r'''        if (!packed_df.device || device_csf || !fci_exact_this_i
         if (!std::is_sorted(worker_energy.begin(),worker_energy.end()))
           throw runtime_error("Unordered CI roots");
         fci_->read_external_rdm12_av(name+"/sa");''')
-replace('    Matrix u_nat(nact_, nact_);', '''    const auto ci_orbitals=coeff_;
-    Matrix u_nat(nact_, nact_);''')
 replace('      energy_ = fci_->energy();\n      last_fci_rdm_sec', '''      energy_=worker_energy;
       last_fci_rdm_sec''')
 replace('        coeff_ = tr_prev_coeff;', r'''        std::printf("GUGA_REJECT iter=%d energy=%.15f delta=%.12g\n",iter,energy_av(),dE);
         std::fflush(stdout);
         parent_ci=last_accepted;
         coeff_ = tr_prev_coeff;''')
-replace('      tr_prev_coeff = make_shared<Coeff>(*coeff_);','      tr_prev_coeff = make_shared<Coeff>(*ci_orbitals);')
+replace('      tr_prev_coeff = make_shared<Coeff>(tiled_ci ? *ci_orbitals : *coeff_);',
+        '      tr_prev_coeff = make_shared<Coeff>(*ci_orbitals);')
 needle='    print_iteration(iter, energy_, gradient, timer.tick());\n    if (gradient < thresh_)'
 replace(needle,r'''    if (!std::isfinite(gradient)) throw runtime_error("Nonfinite orbital gradient");
     last_accepted=parent_ci=iter;

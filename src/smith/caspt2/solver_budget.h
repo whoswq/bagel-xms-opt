@@ -6,6 +6,21 @@
 
 namespace bagel { namespace SMITH { namespace CASPT2 {
 
+// Single-rank SS-SR energy, shared external source. Size the dense MO
+// integrals, both T representations, compact sources, cached actions and
+// transition densities. Use full sector ranks before metric truncation.
+// This is a planning estimate, not a bound on solver or allocator scratch.
+inline std::size_t energy_host_bytes(std::size_t nc,std::size_t na,std::size_t nv,std::size_t roots) {
+  const long double c=nc,a=na,v=nv,s=roots,cv=c*v,aa=a*a,ca=c+a,av=a+v;
+  const long double other=aa*(v+c)*(v+c)+a*cv*(v+c)+aa*a*(v+c);
+  const long double integrals=ca*ca*av*av;
+  const long double vectors=(2*s+1)*cv*cv+4*s*other;
+  const long double densities=s*s*(1+aa+aa*aa+aa*aa*aa)+s*aa*aa*aa;
+  const long double bytes=sizeof(double)*(integrals+vectors+densities);
+  const auto max=std::numeric_limits<std::size_t>::max();
+  return bytes>=max ? max : static_cast<std::size_t>(bytes);
+}
+
 // Before any state builds its basis, charge all of its long-lived sectors
 // and the largest of the sequential scratch allocations. The retained row
 // count is known, but the factor ranks are not yet available on every team.

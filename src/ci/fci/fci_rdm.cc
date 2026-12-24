@@ -43,6 +43,7 @@
 #include <src/ci/fci/ci_deriv_pairs.h>
 #include <src/ci/fci/rdm4_vjp.h>
 #include <src/ci/fci/native_csf/native_context.h>
+#include <src/ci/fci/native_csf/canonical_rdm.h>
 #include <src/util/prim_op.h>
 #include <src/util/math/algo.h>
 #include <src/wfn/rdm.h>
@@ -1642,6 +1643,30 @@ shared_ptr<Matrix> FCI::compute_xms_fock_matrix_csf(shared_ptr<const Matrix> foc
   return fmn;
 }
 
+native_csf::CanonicalGrams::CanonicalGrams(size_t orbitals, const vector<uint8_t>& need4, size_t width)
+  : n(orbitals), p(n*n), nk(need4.size()), panel_3(nk), adj(p), panel_4f(nk, -1) {
+  if (!n || !nk || width>p)
+    throw invalid_argument("invalid canonical RDM dimensions");
+  for (size_t s = 0; s < nk; ++s) {
+    panel_3[s] = n_panels++;
+    if (need4[s]) panel_4f[s] = static_cast<int>(n_panels++);
+  }
+  for (size_t idx = 0; idx < p; ++idx)
+    adj[idx] = (idx % n) * n + (idx / n);
+
+  // For a column group ending at c1, every sorted (a,b,c) has
+  // a <= b <= c < c1. Store only this prefix of the bra triangle.
+  bw = width ? width : min<size_t>(p, n_panels <= 6 ? 10 : 5);
+  if (n_panels > size_t(numeric_limits<int>::max()) / bw)
+    throw length_error("canonical RDM panel column count exceeds BLAS integer range");
+  blocks.resize((p + bw - 1) / bw);
+  for (size_t g = 0; g < blocks.size(); ++g) {
+    const size_t c0 = g * bw;
+    const size_t c1 = min(p, c0+bw);
+    blocks[g].resize((c1*(c1+1)/2) * n_panels * (c1-c0));
+  }
+}
+
 vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>>
 FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
                                 const vector<uint8_t>& need_rdm4f,
@@ -1652,8 +1677,7 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
                                 const size_t determinant_rows,
                                 size_t* local_ebra_slabs) const {
   if (local_ebra_slabs) *local_ebra_slabs = 0;
-  vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>> result;
-  if (kets.empty()) return result;
+  if (kets.empty()) return {};
   if (bra < 0 || bra >= cache.nstates)
     throw out_of_range("rdm34f_bra_batch_canonical: invalid bra state");
   if (cache.df_all.empty()) throw invalid_argument("rdm34f_bra_batch_canonical: missing singles");
@@ -1672,39 +1696,19 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
   if (half > blas_limit || rows > blas_limit)
     throw length_error("rdm34f_bra_batch_canonical: dimension exceeds BLAS integer range");
 
-  vector<size_t> panel_3(nk, 0);
-  vector<int> panel_4f(nk, -1);
-  size_t n_panels = 0;
   for (size_t s = 0; s < nk; ++s) {
     if (kets[s] < 0 || kets[s] >= cache.nstates)
       throw out_of_range("rdm34f_bra_batch_canonical: invalid ket state");
-    panel_3[s] = n_panels++;
     if (need_rdm4f[s] && size_t(2*kets[s]+2)>cache.df_all.size()/rows/p)
       throw invalid_argument("rdm34f_bra_batch_canonical: missing Fock panel");
-    if (need_rdm4f[s])
-      panel_4f[s] = static_cast<int>(n_panels++);
   }
 
-  // Adjoint pair involution: adj[i + n*j] = j + n*i (maps E_{ij}^dagger <-> E_{ji}).
-  vector<size_t> adj(p);
-  for (size_t idx = 0; idx < p; ++idx)
-    adj[idx] = (idx % n) * n + (idx / n);
-
-  // Block cbar in [0, p) into G contiguous panels so every (abar <= bbar < c1) is a
-  // contiguous prefix [0, c1*(c1+1)/2) of hi-outer E_bra -> exact ~2.60-2.78x FLOP cut!
-  const size_t bw = (p <= 4) ? p : ((n_panels <= 6) ? std::min<size_t>(p, 10) : std::min<size_t>(p, 5));
-  const size_t G = (p + bw - 1) / bw;
-  if (n_panels > blas_limit / std::max<size_t>(1, bw))
-    throw length_error("rdm34f_bra_batch_canonical: panel column count exceeds BLAS integer range");
-
-  vector<vector<double>> gram_g(G);
-  for (size_t g = 0; g < G; ++g) {
-    const size_t c0 = g * bw;
-    const size_t c1 = std::min<size_t>(p, c0 + bw);
-    const size_t dc = c1 - c0;
-    const size_t nrows_g = c1 * (c1 + 1) / 2;
-    gram_g[g].resize(nrows_g * n_panels * dc);
-  }
+  native_csf::CanonicalGrams grams(n, need_rdm4f);
+  const auto& panel_3 = grams.panel_3;
+  const auto& panel_4f = grams.panel_4f;
+  const auto& adj = grams.adj;
+  auto& gram_g = grams.blocks;
+  const size_t bw = grams.bw, G = gram_g.size(), n_panels = grams.n_panels;
 
   const double* dbra = cache.d_ptr(bra);
   vector<double> dbra_T;
@@ -1845,9 +1849,22 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
                 int(stats.streamed), int(stats.sliced_csr));
   }
 
+  return grams.unpack(rdm2, fock, on_device);
+}
+
+vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>>
+native_csf::CanonicalGrams::unpack(const vector<shared_ptr<const RDM<2>>>& rdm2,
+                                   const shared_ptr<const Matrix>& fock, bool on_device) {
+  if (rdm2.size()!=nk || !fock || fock->ndim()!=n || fock->mdim()!=n)
+    throw invalid_argument("canonical RDM input dimension mismatch");
+  for (const auto& pair : rdm2)
+    if (!pair || pair->size()!=p*p) throw invalid_argument("invalid canonical 2-RDM");
+  const int norb_ = static_cast<int>(n);
+  auto& gram_g = blocks;
+  const size_t G = blocks.size();
   // Exact normal-ordered canonical unpack: apply normal-order corrections BEFORE 6-way scatter!
   // Verified to <= 9.99e-16 against direct 8-operator fermionic 4-RDM on both diag & offdiag pairs.
-  result.resize(nk);
+  vector<tuple<shared_ptr<RDM<3>>, shared_ptr<RDM<3>>>> result(nk);
   const size_t p2 = p * p;
   const size_t n3 = n * n * n;
   const size_t n5 = n3 * p;

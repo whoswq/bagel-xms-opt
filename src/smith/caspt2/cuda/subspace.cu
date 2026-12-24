@@ -105,6 +105,13 @@ __global__ void reduce(int blocks, const double* in, double* out) {
 }
 } // namespace
 
+MemoryBudget Caspt2Space::memory() noexcept {
+  size_t free,total;
+  if (cudaSetDevice(Caspt2Device::current())!=cudaSuccess ||
+      cudaMemGetInfo(&free,&total)!=cudaSuccess) return {};
+  return {free,total};
+}
+
 struct Caspt2Space::Storage {
   size_t n, bytes;
   int cap, blocks;

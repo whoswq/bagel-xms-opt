@@ -4,7 +4,7 @@
 
 ## 体系
 
-常规集合为以下前八项。最后两项仅在明确点名单例时单独运行，均支持 GPU CASSCF 能量。`dz14` 另支持[完整 XMS 联合任务的容量验证](../../docs/gpu/DEVELOPMENT.md#最小任务和标准集)。均为闭壳层 RHF 和等权单重态平均，`nspin=0`。SA𝑛 中每个态的权重为 1/𝑛。辅助基组一律为同名轨道基组加 `-jkfit`。AO 采用球谐函数。下表双占数为 CASSCF 非活性轨道数，冻核数为后续冻结原子内层时从双占空间中扣除的轨道数。单独 CASSCF 不扣除该列。
+常规集合为以下前八项。最后两项仅在明确点名单例时单独运行，均可经同一 GPU 程序请求 CASSCF 或 XMS-CASPT2 能量。`dz14` 另支持[完整 XMS 联合任务的容量验证](../../docs/gpu/DEVELOPMENT.md#最小任务和标准集)。均为闭壳层 RHF 和等权单重态平均，`nspin=0`。SA𝑛 中每个态的权重为 1/𝑛。辅助基组一律为同名轨道基组加 `-jkfit`。AO 采用球谐函数。下表双占数为 CASSCF 非活性轨道数，冻核数为后续冻结原子内层时从双占空间中扣除的轨道数。单独 CASSCF 不扣除该列。
 
 | 体系 | 原子 | 电子 | 电荷 | 基组 | AO / 辅助函数 | 双占 / 冻核 | 态数与 CAS | 单重态 CSF |
 |---|---:|---:|---:|---|---:|---:|---|---:|
@@ -53,11 +53,11 @@
 
 ### dz14
 
-[三态反式二苯乙烯](dz14/input.json)沿用 [dz](#dz) 的 Å 坐标与 π 目标。使用常规 CUDA 版 `BAGEL` 和约 12.8 GiB 的 CSF 表。程序[根据可用显存选择 CI 工作区](../../docs/gpu/casscf/CI.md#显存预算与逐态工作区)。仅在明确点名时单独运行。可测 GPU CASSCF 能量，或按[容量验证流程](../../docs/gpu/DEVELOPMENT.md)合算 GPU XMS-CASPT2 能量、梯度和导数耦合。无 CPU 计时。
+[三态反式二苯乙烯](dz14/input.json)沿用 [dz](#dz) 的 Å 坐标与 π 目标。使用常规 CUDA 版 `BAGEL` 和约 12.8 GiB 的 CSF 表。程序[根据可用显存选择 CI 工作区](../../docs/gpu/casscf/CI.md#显存预算与逐态工作区)。仅在明确点名时单独运行。可测 GPU CASSCF 或 XMS-CASPT2 能量，或按[容量验证流程](../../docs/gpu/DEVELOPMENT.md)合算 GPU XMS-CASPT2 能量、梯度和导数耦合。无 CPU 计时。
 
 ### dpp16
 
-[平行 DPP 二聚体](dpp16/input.json)的[模型](../../tools/gpu/research/casscf/guga/dpp16/dpp.xyz)由 DF-RHF/cc-pVDZ 优化的单体恢复平面及反演对称、沿法向平移而成，间距 4.5 Å。未优化二聚体几何。目标为 C、O 面外 p 轨道。专用 [GUGA 驱动](../../tools/gpu/research/casscf/guga/dpp16/full.sh)由 `--cuda-build` 指定的构建生成，采用四个主机线程、48 GB 作业上限、常驻进程和两次试探精度切换。输入中 CSF 文件名为占位符，不生成 16 轨道全表。无 CPU 计时。
+[平行 DPP 二聚体](dpp16/input.json)的[模型](../../tools/gpu/research/casscf/guga/dpp16/dpp.xyz)由 DF-RHF/cc-pVDZ 优化的单体恢复平面及反演对称、沿法向平移而成，间距 4.5 Å。未优化二聚体几何。目标为 C、O 面外 p 轨道。标准能量任务采用普通 CUDA 版 `BAGEL`，使用 `fast` 和 DF 复用。CASSCF 与 SMITH 在同一进程执行。保留 `cas16-16.bgcsf` 表名，没有该表时程序按维数预检。常规图超出容量后才尝试[压缩 GUGA](../../docs/gpu/casscf/CI.md#压缩-guga-与容量拒绝)，仍放不下就停止。无需预生成 16 轨道全表。仅限单独点名的 GPU 能量任务，无 CPU 计时。旧[独立驱动](../../tools/gpu/research/casscf/guga/dpp16/full.sh)保留作历史复现。
 
 ## 求解参数
 

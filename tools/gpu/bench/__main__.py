@@ -41,7 +41,7 @@ def main(argv=None):
             p.add_argument('--cpu-binary', type=Path, default=os.getenv('BAGEL_CPU_BINARY'))
             p.add_argument('--wide-probe', type=Path,
                            help='optional legacy per-root diagnostic for dz14 (default: regular GPU binary)')
-            p.add_argument('--cuda-build', type=Path)
+            p.add_argument('--cuda-build', type=Path, help='Use src/BAGEL from this GPU build directory')
     for name in ('audit', 'report'):
         p = commands.add_parser(name)
         p.add_argument('--runs', type=Path, default=LOCAL/'runs')

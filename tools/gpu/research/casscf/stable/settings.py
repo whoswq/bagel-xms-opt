@@ -23,6 +23,7 @@ class Profile(NamedTuple):
     threads: int
     repeats: int
     reference_threads: int | None = None  # Otherwise all CPU runs participate in acceptance.
+    guga: bool = False  # Standalone historical singlet probe.
     wide_ci: bool = False  # GPU probe with the per-root CI workspace.
     gpu_only: bool = False  # Compare GPU repeats against their first valid sample.
 
@@ -31,7 +32,7 @@ class Profile(NamedTuple):
 HISTORICAL_CASES = DEFAULT
 CASES, OPT_IN_CASES = {}, {}
 for name, case in SUITE['cases'].items():
-    group = OPT_IN_CASES if case['driver'] == 'guga' else CASES
+    group = OPT_IN_CASES if case['legacy'].get('guga') else CASES
     group[name] = Profile(case['label'], **case['legacy'],
                           gpu_only=not case['cpu'])
 DPP16 = HERE.parent / 'guga' / 'dpp16'

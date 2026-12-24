@@ -140,7 +140,10 @@
     },
     "dpp16": {
       "label": "未取代 DPP 平行二聚体",
-      "driver": "guga",
+      "driver": "bagel",
+      "auto_table": true,
+      "capacity_method": "xms-caspt2",
+      "capacity_energy_only": true,
       "default": false,
       "cpu": false,
       "ao": 320,
@@ -149,6 +152,7 @@
       "csf": 34763300,
       "frozen": 20,
       "legacy": {
+        "guga": true,
         "threads": 4,
         "repeats": 1
       }

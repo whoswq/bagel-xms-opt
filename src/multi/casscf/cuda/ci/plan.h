@@ -11,6 +11,14 @@ namespace bagel { namespace gpu { namespace plan {
 constexpr int streamed_subspace=20;
 enum class CiRoute { host, batched, streamed };
 
+// Shared by the metadata preflight and the actual allocation. At
+// allocation the exact symmetric row count replaces the header estimate.
+inline size_t batched_bytes(int n,size_t rows,size_t ndet,int states,size_t symmetric,
+                            size_t links,size_t compress,size_t expand) {
+  return (size_t(128)<<20)+rows+rows*states*(n*n*64+2048)
+      +ndet*states*16+24*symmetric+16*(links+compress+expand);
+}
+
 inline size_t streamed_bytes(int n,int rows,int ndet,int roots,size_t links,
                              size_t compress,size_t expand) {
   if (n<2 || n>14 || roots<1 || roots>3 || rows<roots || rows>(1<<22) ||

@@ -40,7 +40,8 @@ def select(names, method, tasks, backend):
         if not case['default']:
             reference = method == 'casscf' and set(tasks) == {'energy'}
             capacity = (case.get('capacity_method') == method and backend == 'gpu'
-                        and set(tasks) == set(TASKS))
+                        and (set(tasks) == {'energy'} or (set(tasks) == set(TASKS)
+                             and not case.get('capacity_energy_only'))))
             if len(names) != 1 or not (reference or capacity):
                 raise ValueError(f'Run {name} separately using its supported GPU tasks')
         if not case['cpu'] and backend == 'cpu':

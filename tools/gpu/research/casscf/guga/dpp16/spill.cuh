@@ -3,7 +3,7 @@
 // the GPU. Cold columns are immutable until restart. Retain a resident prefix
 // and two additional blocks (incoming trials and host transfer staging).
 #pragma once
-#include <sys/resource.h>
+#include "../../../../../../src/multi/casscf/cuda/ci/tiled/storage.cuh"
 #include <fstream>
 #include <memory>
 #include <cstdlib>
@@ -11,24 +11,6 @@
 
 namespace cold {
 using namespace bagel::gpu;
-
-struct Storage {
-  double* ptr=nullptr;
-  bool pinned=false;
-  Storage(size_t count,bool try_pin) {
-    if (!count) return;
-    struct rlimit lim{};
-    if (try_pin && getrlimit(RLIMIT_MEMLOCK,&lim)==0 && count*sizeof(double)<lim.rlim_cur) {
-      const auto rc=cudaMallocHost(&ptr,count*sizeof(double));
-      if (rc==cudaSuccess) pinned=true;
-      else if (rc==cudaErrorMemoryAllocation) cudaGetLastError();
-      else check(rc);
-    }
-    if (!pinned) ptr=new double[count];
-  }
-  Storage(const Storage&)=delete;
-  ~Storage() { if (pinned) cudaFreeHost(ptr); else delete[] ptr; }
-};
 
 template<class Apply>
 void solve(ci_dav::State& d,cublasHandle_t blas,int n,int roots,int capacity,int resident,

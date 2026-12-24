@@ -244,7 +244,7 @@ struct ShortRange {
           for (double e : energy_) line << " " << e;
           cerr << line.str() << endl;
         }''')
-    marker = '    eval_fock_and_grad();\n\n    // check gradient and break if converged (with strict exact-final FCI verification)\n    print_iteration(iter, energy_, gradient, timer.tick());'
+    marker = '    // check gradient and break if converged (with strict exact-final FCI verification)\n    print_iteration(iter, energy_, gradient, timer.tick());'
     return '#include <iomanip>\n' + replace_once(source, marker, marker + r'''
     {
       ostringstream line;

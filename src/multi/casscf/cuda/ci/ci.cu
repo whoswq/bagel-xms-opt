@@ -846,9 +846,8 @@ std::unique_ptr<CasCI> make_cas_ci(int n,int rows,int ndet,int states,double fra
   size_t free=0,total=0;
   check(cudaMemGetInfo(&free,&total));
   // The implicit diagonal caches one structural flag per CSF row.
-  const size_t est=(size_t(128)<<20)+size_t(rows)*sizeof(unsigned char)+size_t(rows)*states*(n*n*64+2048)
-      +size_t(ndet)*states*16+size_t(24)*offsets[size_t(rows)*n*(n+1)/2]
-      +16*(ex.nnz+compress.nnz+expand.nnz);
+  const size_t est=plan::batched_bytes(n,rows,ndet,states,offsets[size_t(rows)*n*(n+1)/2],
+                                       ex.nnz,compress.nnz,expand.nnz);
   const size_t available=MemoryBudget{free,total}.remaining(fraction,device_traffic().live);
   const size_t streamed=plan::streamed_bytes(n,rows,ndet,states,ex.nnz,compress.nnz,expand.nnz);
   const auto route=plan::ci_route(available,est,streamed);
@@ -873,3 +872,7 @@ std::unique_ptr<CasCI> make_cas_ci(int n,int rows,int ndet,int states,double fra
 }
 
 } }
+
+// Include outside bagel::gpu. The template graph also serves SMITH's
+// higher-density kernels, without linking any Davidson code into SMITH.
+#include "table_free.cuh"

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import time
 
-from .cases import CASES, DPP, LOCAL, select
+from .cases import CASES, LOCAL, select
 from .environment import describe, settings, executable, provenance
 from .prepare import PRECISION_SCHEMA, prepare, write
 
@@ -31,14 +31,10 @@ def driver_for(args, name):
 
 def binary(args, name, mode):
     driver = driver_for(args, name)
-    if driver == 'guga':
-        if not args.cuda_build or not (args.cuda_build/'src/Makefile').is_file():
-            raise ValueError('dpp16 requires --cuda-build with a configured CUDA build')
-        if args.threads != 4:
-            raise ValueError('Use the four-thread GUGA driver')
-        return DPP / 'full.sh'
     if driver == 'wide':
         exe = args.wide_probe
+    elif mode == 'gpu' and getattr(args, 'cuda_build', None):
+        exe = args.cuda_build / 'src/BAGEL'
     else:
         exe = args.cpu_binary if mode == 'cpu' else args.gpu_binary
     if not exe:
@@ -111,8 +107,6 @@ def run(args, root):
     env_dir = root/'environment'
     env_dir.mkdir()
     builds = list(binaries.values())
-    if args.cuda_build:
-        builds.append(args.cuda_build.resolve()/'src/BAGEL')
     system = describe(device, builds)
     write(env_dir/'system.json', system)
     lock = args.lock or Path(os.environ.get('BAGEL_WORK', LOCAL)) / f'.gpu{args.device}.lock'
@@ -132,28 +126,20 @@ def run(args, root):
         write(folder/'input.json', spec)
         exe = binaries[name, mode]
         env = settings(args.threads, args.device if gpu else '')
-        guga = row['driver'] == 'guga'
-        if guga:
-            env.update(GUGA_PERSIST='1', GUGA_TRIAL_FP32='1', GUGA_TRIAL_PASSES='2',
-                       GUGA_REUSE_TAIL='1', GUGA_SAVE_EVERY='10', GUGA_TRANSFER_PCT='45')
-            cpus = ','.join(map(str, sorted(os.sched_getaffinity(0))[:args.threads]))
-            cmd = ['bash', str(exe), str(args.cuda_build.resolve()), 'driver', str(lock.resolve()),
-                   cpus, '48000000000']
-        else:
-            cmd = [str(exe), 'input.json']
+        cmd = [str(exe), 'input.json']
         meta = dict(command=cmd, files=executable(exe), settings={k: v for k,v in env.items()
-                    if k.startswith(('OMP_', 'MKL_', 'KMP_', 'GUGA_', 'CUDA_VISIBLE_DEVICES',
+                    if k.startswith(('OMP_', 'MKL_', 'KMP_', 'CUDA_VISIBLE_DEVICES',
                                      'I_MPI_', 'OPENBLAS_'))})
-        if not guga and args.method != 'rhf':
+        if args.method != 'rhf':
             block = spec['bagel'][3]
             if block['title'] == 'forces':
                 block = block['method'][0]
-            meta['table'] = provenance(block['csf_table'])
+            if not CASES[name].get('auto_table') or Path(block['csf_table']).is_absolute():
+                meta['table'] = provenance(block['csf_table'])
         write(folder/'metadata.json', meta)
         print(folder, flush=True)
         try:
-            # The GUGA script acquires its own GPU lock after building the isolated driver.
-            with (lock.open('a') if gpu and not guga else nullcontext()) as stream:
+            with (lock.open('a') if gpu else nullcontext()) as stream:
                 if stream:
                     fcntl.flock(stream, fcntl.LOCK_EX)
                 if meta['files'] != system['builds'][str(exe)]['files']:

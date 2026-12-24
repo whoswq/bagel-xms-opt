@@ -53,7 +53,7 @@ def _rhf(scope, iteration):
 def _products(scope, setup, iteration):
     for tag, keys in (('CUDA_RESIDENT_SCF', ('orbital_moduli',)), ('CUDA_METRIC', ('moduli',)),
                       ('CUDA_SPECTRAL', ('correction_moduli', 'whitening_moduli')),
-                      ('CASPT2_GPU_K2EXT_PLAN', ('moduli',)), ('NEVPT2_GEMM', ('moduli',)),
+                      ('CASPT2_GPU_K2EXT_PLAN', ('moduli',)), ('CASPT2_TABLE_FREE_RDM', ('moduli',)), ('NEVPT2_GEMM', ('moduli',)),
                       ('CAS_RESPONSE_Z_PAIRS', ('moduli', 'requested'))):
         for row in scope.get(tag, []):
             if (any(row.get(k, 0) not in (0, setup) for k in keys) or
@@ -90,6 +90,9 @@ def _products(scope, setup, iteration):
 
 
 def _casscf(scope, iteration):
+    if any(iteration != 14 or r.get('moduli') != iteration or r.get('selected') not in ('fp64', 'ozaki')
+           for r in scope.get('CUDA_CI_TILED_PRODUCT', [])):
+        yield 'Inconsistent tiled CI product'
     cas = scope.get('cas_precision')
     phases = scope.get('CUDA_CAS_PHASE', [])
     usage = scope.get('CUDA_CAS_USAGE', [])

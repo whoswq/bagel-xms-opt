@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <src/util/cuda/resources.h>
 #include <cstddef>
 #include <memory>
 #include <vector>
@@ -11,6 +12,8 @@ class Caspt2Space {
   struct Storage;
   std::unique_ptr<Storage> data_;
 public:
+  // Pure energy has no gradient session to own a phase budget.
+  static MemoryBudget memory() noexcept;
   Caspt2Space(std::size_t rows, int capacity, std::size_t budget);
   ~Caspt2Space();
   std::size_t bytes() const;

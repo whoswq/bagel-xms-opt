@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host-only tests for the numerical planner, no molecule or CUDA required.
 #include <src/multi/casscf/cuda/plan.h>
-#include <src/multi/casscf/cuda/ci/plan.h>
+#include <src/multi/casscf/cuda/ci/capacity.h>
 #include <src/multi/casscf/cuda/ci/precondition.h>
 #include <cassert>
 #include <climits>
@@ -84,6 +84,36 @@ static void check_resident_layout() {
 }
 
 static void check_ci_memory() {
+  const auto tiny=ci_capacity(6,3,"");
+  assert(tiny.rows==175 && tiny.route(tiny.host,tiny.device)==CapacityRoute::standard);
+  const auto mid=ci_capacity(14,3,"");
+  assert(mid.rows==2760615 && mid.ordinary_indices);
+  assert(mid.route(mid.host,mid.device)==CapacityRoute::standard);
+  assert(mid.route(mid.host-1,mid.device)==CapacityRoute::compressed);
+  assert(mid.route(mid.host,mid.device-1)==CapacityRoute::compressed);
+  assert(mid.route(mid.compressed_host,mid.compressed_device)==CapacityRoute::compressed);
+  assert(mid.route(mid.compressed_host-1,mid.device)==CapacityRoute::reject);
+  assert(mid.route(mid.host,mid.compressed_device-1)==CapacityRoute::reject);
+  const auto large=ci_capacity(16,5,"");
+  assert(large.rows==34763300 && !large.ordinary_indices);
+  constexpr size_t GiB=size_t(1)<<30;
+  assert(large.route(100*GiB,22*GiB)==CapacityRoute::compressed);
+  assert(large.route(100*GiB,10*GiB)==CapacityRoute::reject);
+  assert(large.route(GiB,22*GiB)==CapacityRoute::reject);
+  assert(large.route(SIZE_MAX,SIZE_MAX)==CapacityRoute::reject); // invalid index width
+  const auto xms=ci_capacity(16,5,"",24*GiB);
+  assert(xms.route(10*GiB,22*GiB)==CapacityRoute::reject);
+  assert(xms.route(40*GiB,22*GiB)==CapacityRoute::compressed);
+  assert(xms.rdm_device>6*GiB && xms.rdm_device<7*GiB);
+  assert(ci_capacity(16,5,"",24*GiB,5*GiB).route(40*GiB,22*GiB)==CapacityRoute::reject);
+  assert(ci_capacity(16,5,"",SIZE_MAX).compressed_host==SIZE_MAX);
+  assert(ci_capacity(16,5,"",24*GiB,0,true).route(10*GiB,22*GiB)==CapacityRoute::compressed);
+  {
+    EnergyScope scope(EnergyConsumer::xms);
+    { EnergyScope inner(EnergyConsumer::final); assert(EnergyScope::current()==EnergyConsumer::final); }
+    assert(EnergyScope::current()==EnergyConsumer::xms);
+  }
+  assert(EnergyScope::current()==EnergyConsumer::other);
   const size_t compact=streamed_bytes(12,200000,900000,3,10000000,2000000,2000000);
   assert(compact>0);
   const size_t full=compact*2;

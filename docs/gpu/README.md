@@ -4,6 +4,7 @@
 | --- | --- |
 | 选择 RHF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |
 | 查阅已确认的性能、工作量和精度 | [标准结果](BENCHMARK.md) |
+| 核对 fast 纯能量测量与容量边界 | [待确认的 XMS 测量](BENCHMARK.md#xms-caspt2-纯能量2026-12-24) · [压缩图启用和拒绝条件](casscf/CI.md#压缩-guga-与容量拒绝) |
 | 选择体系和计算条件 | [参数与输入](../../examples/gpu/PARAMETERS.md) · [机器可读清单](../../examples/gpu/suite.json) |
 | 编译、运行、复现、比较数值 | [开发规范](DEVELOPMENT.md) |
 | 核对实现范围和技术取舍 | [实现概览](IMPLEMENTATIONS.md) · [技术决策](DECISION.md) |

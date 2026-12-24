@@ -2,7 +2,7 @@
 
 ## 七条计算流程
 
-从仓库根目录运行 `python3 -m tools.gpu.bench prepare --backend gpu --cases fulvene --method casscf --tasks energy gradient` 生成输入。换成 `run` 会实际计算。多参考任务需要匹配的 CSF 表，XMS 需要启用 SMITH。三档由 `--precision` 选择，默认 `fast`，另有 `accurate` 和原生双精度 `fp64`。常规任务均从分子和 RHF 开始，多参考任务接着执行 AVAS。
+从仓库根目录运行 `python3 -m tools.gpu.bench prepare --backend gpu --cases fulvene --method casscf --tasks energy gradient` 生成输入。换成 `run` 会实际计算。常规多参考任务需要匹配的 CSF 表，XMS 需要启用 SMITH。能量计算在容量受限时可使用[无全表的压缩 GUGA](casscf/CI.md#压缩-guga-与容量拒绝)。三档由 `--precision` 选择，默认 `fast`，另有 `accurate` 和原生双精度 `fp64`。常规任务均从分子和 RHF 开始，多参考任务接着执行 AVAS。
 
 | 任务 | `--method` | `--tasks` | RHF 和选轨之后的步骤 |
 | --- | --- | --- | --- |
@@ -29,4 +29,4 @@
 | SC-NEVPT2 | 支持 | 逐态投影、Gram 及五个外部扇区 | [NEVPT2](nevpt2/FLOW.md) |
 | MRCI | 需 SMITH | 可加速前置参考态，MRCI 仍在主机 | [MRCI](mrci/FLOW.md) |
 
-[精度配置](common/PRECISION.md)统一使用 `fast`、`accurate` 或 `fp64`。实际后端以本次日志为准。研究驱动的覆盖范围随[标准输入](../../examples/gpu/PARAMETERS.md)说明。
+[精度配置](common/PRECISION.md)统一使用 `fast`、`accurate` 或 `fp64`。实际后端以本次日志为准。[两个大空间算例](../../examples/gpu/PARAMETERS.md#dz14)都使用同一个可执行程序。压缩参考只支持单进程快速档能量，无法交给解析导数、归档或动力学。

@@ -32,6 +32,10 @@
 #include <src/smith/smith_opt_config.h>
 #include <src/wfn/zcoeff.h>
 #include <src/ci/fci/projected.h>
+#ifdef BAGEL_CUDA
+#include <src/ci/fci/native_csf/table_free.h>
+#include <src/util/namd/namd_session.h>
+#endif
 #include <src/ci/zfci/zharrison.h>
 
 using namespace std;
@@ -84,6 +88,28 @@ SMITH_Info<DataType>::SMITH_Info(shared_ptr<const Reference> o, const shared_ptr
   if (!orthogonal_basis_ && shift_imag_)
     throw runtime_error("Imaginary shift is only applicable when orthogonal basis is used.");
 
+  // Reject consumers of determinant coordinates before extracting any
+  // states. The table-free reference only lives across adjacent energies.
+  bool table_free = false;
+#ifdef BAGEL_CUDA
+  table_free = is_same<DataType,double>::value && nact() && native_csf::table_free_roots(ref_->ciwfn());
+  if (table_free) {
+    const auto& cfg = smith_opt::active_config();
+    if (method_!="caspt2" || !do_ms_ || !do_xms_ || !sssr_ || !orthogonal_basis_ || !shift_imag_ ||
+        ref_->nstate()<2 || ref_->nstate()!=ciwfn()->nstates() || !ref_->rdm1_av() ||
+        idata->get<string>("ci_basis","")!="csf" || mpi__->size()!=1 || mpi__->world_size()!=1 ||
+        !cfg.enabled || !cfg.gpu_rdm || !cfg.gpu_residual || !cfg.rdm_bra_batch ||
+        cfg.iteration_moduli!=gpu::ozaki::Policy("fast").iteration ||
+        cfg.sssr_offdiag_rdm4!="f" || cfg.sssr_offdiag_rdm4f!="diag_only" || cfg.gpu_verify)
+      throw invalid_argument("Table-free CSF requires single-rank fast GPU SS-SR XMS-CASPT2 energy with diagonal RDM4F");
+    if (idata->get<bool>("_grad",false) || idata->get<bool>("extract_civectors",false) ||
+        idata->get<bool>("extract_average_rdms",false) || idata->get<bool>("restart",false) ||
+        !idata->get<string>("external_rdm","").empty() || !idata->get<string>("save_ref","").empty() ||
+        idata->get_child_optional("aniso") || !std::isnan(ref_->geom()->cap()[0]) || namd::active_context())
+      throw invalid_argument("Table-free XMS energy cannot extract, archive or differentiate CI states");
+  }
+#endif
+
   // check nact() because ciwfn() is nullptr with zero active orbitals
   if (nact() && ciwfn()->nstates() > 1)
     ss << "    * " << (sssr_ ? "SS-SR" : "MS-MR") << " internal contraction is used" << endl;
@@ -127,7 +153,7 @@ SMITH_Info<DataType>::SMITH_Info(shared_ptr<const Reference> o, const shared_ptr
   // save inputs for pseudospin module
   aniso_data_ = idata->get_child_optional("aniso");
   external_rdm_ = idata->get<string>("external_rdm", "");
-  if (nact() && external_rdm_.empty() && !ciwfn()->civectors())
+  if (nact() && external_rdm_.empty() && !ciwfn()->civectors() && !table_free)
     throw runtime_error("CI vectors are missing. Most likely you ran CASSCF with external RDMs and forgot to specify external_rdm in the smith input block.");
 
   save_ref_file_ = idata->get<string>("save_ref", "");

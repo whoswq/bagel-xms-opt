@@ -21,7 +21,7 @@ int main() {
   for (int i=0;i<2;++i) {
     bool failed=false;
     try { plan(n,5,105,105,i ? 0 : device,i ? GiB : GiB-1); }
-    catch (const std::runtime_error&) { failed=true; }
+    catch (const bagel::gpu::CapacityError&) { failed=true; }
     assert(failed);
   }
 

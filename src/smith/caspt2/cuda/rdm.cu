@@ -345,3 +345,5 @@ Caspt2GramStats caspt2_gram(int n, size_t rows, int bw, const GramCsf& csf,
 }
 
 } }
+
+#include <src/smith/caspt2/cuda/table_free_rdm.cuh>

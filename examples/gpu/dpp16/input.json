@@ -239,9 +239,9 @@
         "pipeline": true,
         "resident_scf": true,
         "precision": "fast",
-        "reuse_cas_df": false,
+        "reuse_cas_df": true,
         "memory_fraction": 0.95,
-        "csf": false
+        "csf": true
       }
     },
     {

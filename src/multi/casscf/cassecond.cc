@@ -40,6 +40,11 @@
 #include <src/multi/casscf/cuda/ci/ci.h>
 #include <src/multi/casscf/cuda/ci/plan.h>
 #include <src/multi/casscf/cuda/ci/trust_region.h>
+#ifdef BAGEL_CUDA
+#include <src/multi/casscf/table_free_fci.h>
+#include <src/smith/caspt2/solver_budget.h>
+#include <src/util/cuda/resources.h>
+#endif
 #include <src/ci/fci/csf_sigma.h>
 #include <future>
 #include <src/casopt/profile.h>
@@ -92,6 +97,7 @@ void CASSecond::compute() {
   casopt::PackedWhitenedDF packed_df;
   casopt::CasMicroScratch micro_scratch;
   bool on_device = false;
+  bool tiled_ci = false;
   if (casopt_cfg.enabled && casopt_cfg.df_store == "packed_whitened" && single_rank_df) {
     const int q_df = static_cast<int>(geom_->df()->naux());
     const int n_df = static_cast<int>(geom_->df()->nindex1());
@@ -136,6 +142,7 @@ void CASSecond::compute() {
   std::future<void> csf_setup;
   gpu::CasGpuOptions options;
   bool device_csf = false;
+  shared_ptr<TableFreeFCI> tiled_fci;
   if (auto gpu_opt = idata_->get_child_optional("_gpu")) {
     options = gpu::CasGpuOptions::parse(*gpu_opt);
 #ifndef BAGEL_HAS_GEMMUL8
@@ -155,7 +162,12 @@ void CASSecond::compute() {
     // Overlap reading and indexing the immutable singlet excitation table
     // with device calibration. Keep one worker within the existing budget.
     // The FCI constructor below remains authoritative for all dimensions.
-    if (device_csf && thread_budget::worker_threads()>1 && nact_<=32) {
+    // Defer any table read which might compete with the orbital workspace.
+    // Small tables retain the parallel setup path below.
+    const bool plan_ci = device_csf && nact_>=4 && nact_<=16 && nact_%2==0 &&
+        nstate_>=1 && nstate_<=16 && idata_->get<int>("nspin",0)==0 &&
+        geom_->nele()-idata_->get<int>("charge",0)-2*nclosed_==nact_;
+    if (!plan_ci && device_csf && thread_budget::worker_threads()>1 && nact_<=32) {
       const int n=nact_;
       const int occ=(geom_->nele()-idata_->get<int>("charge",0))/2-nclosed_;
       if (occ>0 && occ<=n) {
@@ -184,11 +196,60 @@ void CASSecond::compute() {
           {&packed_df.L_tri,spill_bytes}, options.precision=="fast");
       packed_df.ready = true;
     } catch (const gpu::CasDFCapacity& error) {
+      // A host DF fallback must not materialize a graph which cannot fit.
+      if (plan_ci) {
+        const auto plan=gpu::plan::ci_capacity(nact_,nstate_,idata_->get<string>("csf_table"));
+        const size_t room=cold::available(false);
+        if (!plan.ordinary_indices || plan.host>room ||
+            (casopt_cfg.memory_mib_set && plan.host>(size_t(casopt_cfg.memory_mib)<<20)))
+          throw gpu::CapacityError("Insufficient capacity for host CI after GPU DF allocation failed");
+      }
       if (df->block().empty()) throw;
       cout << "  GPU_FALLBACK stage=casscf backend=cpu reason=memory " << error.what() << endl;
       packed_df.release();
       if (csf_setup.valid()) csf_setup.get();
       if (!fci_) initialize_fci();
+    }
+    if (plan_ci && packed_df.device) {
+      const auto& request=gpu::plan::EnergyScope::request();
+      size_t xms_bytes=0;
+      if (request.consumer==gpu::plan::EnergyConsumer::xms) {
+        if (request.frozen<0 || request.frozen>nclosed_ ||
+            request.frozen_virtual<0 || request.frozen_virtual>nvirt_)
+          throw invalid_argument("Invalid frozen orbital counts in adjacent XMS energy");
+        xms_bytes=SMITH::CASPT2::energy_host_bytes(nclosed_-request.frozen,nact_,
+            nvirt_-request.frozen_virtual,nstate_);
+      }
+      const auto plan=gpu::plan::ci_capacity(nact_,nstate_,idata_->get<string>("csf_table"),
+                                             xms_bytes,request.device_limit,!request.ram);
+      size_t host=cold::available(false);
+      if (casopt_cfg.memory_mib_set)
+        host=min(host,size_t(casopt_cfg.memory_mib)<<20);
+      const size_t device=gpu::ci_available_bytes(options.fraction);
+      const auto route=plan.route(host,device);
+      tiled_ci=route==gpu::plan::CapacityRoute::compressed;
+      std::printf("  CUDA_CI_CAPACITY route=%s rows=%zu indexed=%d host=%zu device=%zu "
+                  "standard_host=%zu standard_device=%zu tiled_host_min=%zu tiled_device_min=%zu xms_host=%zu rdm_min=%zu rdm_limit=%zu ram=%d\n",
+                  tiled_ci ? "compressed" : route==gpu::plan::CapacityRoute::standard ? "standard" : "reject",
+                  plan.rows,int(plan.ordinary_indices),host,device,plan.host,plan.device,
+                  plan.compressed_host,plan.compressed_device,xms_bytes,plan.rdm_device,plan.rdm_limit,int(request.ram));
+      std::fflush(stdout);
+      if (route==gpu::plan::CapacityRoute::reject)
+        throw gpu::CapacityError("Insufficient capacity for standard or compressed GUGA CI and requested energy stages");
+      if (tiled_ci) {
+        if (gpu::plan::EnergyScope::current()==gpu::plan::EnergyConsumer::other ||
+            mpi__->size()!=1 || fci_ || !fci_algorithm_->is_knowles() || options.precision!="fast" ||
+            max_iter_<=0 || use_bfgs || canonical_ || restart_cas_ || do_hyperfine_ ||
+            idata_->get<bool>("restart",false) || idata_->get<bool>("dipoles",false) ||
+            (casopt_cfg.optimizer_model!="orbital_ah" && casopt_cfg.optimizer_model!="auto") ||
+            casopt_cfg.adaptive_fci_thresh || idata_->get<bool>("only_ints",false) ||
+            idata_->get_child_optional("davidson_subspace") || idata_->get_child_optional("nguess") ||
+            idata_->get<bool>("casscf_opt.orbital_extrapolation",false) || namd::active_context())
+          throw gpu::CapacityError("Insufficient capacity for standard CI and incompatible tiled energy request");
+        device_csf=false;
+        std::printf("  CUDA_CI_ROUTE selected=tiled available=%zu required_min=%zu\n",
+                    device,plan.compressed_device);
+      }
     }
     casopt_prof.setup_total += casopt::now_sec() - start;
   }
@@ -199,7 +260,13 @@ void CASSecond::compute() {
   if (packed_df.device && !fci_) {
     const double start = casopt::now_sec();
     muffle_->mute();
-    initialize_fci();
+    if (tiled_ci) {
+      auto input=make_shared<PTree>(*idata_);
+      input->erase("active");
+      tiled_fci=make_shared<TableFreeFCI>(input,geom_,ref_,nclosed_,nact_,options.fraction,
+          casopt_cfg.memory_mib_set ? size_t(casopt_cfg.memory_mib)<<20 : 0);
+      fci_=tiled_fci;
+    } else initialize_fci();
     muffle_->unmute();
     if (casopt_cfg.profile) casopt_prof.fci_transform += casopt::now_sec() - start;
   }
@@ -354,11 +421,14 @@ void CASSecond::compute() {
     if (do_prof) ++casopt_prof.n_macro;
 #ifdef BAGEL_CUDA
     // Switch before rebuilding any pair data for the next accepted point.
-    if (packed_df.device && iter && prev_grad_valid && prev_grad_rms<=20.*thresh_)
+    if (packed_df.device && iter && prev_grad_valid && prev_grad_rms<=20.*thresh_) {
       packed_df.device->begin_correction();
+      if (tiled_fci) tiled_fci->begin_correction();
+    }
 #endif
     const casopt::MacroTimer macro_timer{do_prof ? &casopt_prof : nullptr, t_macro_wall0};
 
+    const auto ci_orbitals=coeff_;
     Matrix u_nat(nact_, nact_);
     u_nat.unit();
     // first perform CASCI to obtain RDMs
@@ -574,6 +644,10 @@ void CASSecond::compute() {
     };
 
     eval_fock_and_grad();
+#ifdef BAGEL_CUDA
+    // A rejected macro step never overwrites the accepted root columns.
+    if (tiled_fci) tiled_fci->accept();
+#endif
 
     // check gradient and break if converged (with strict exact-final FCI verification)
     print_iteration(iter, energy_, gradient, timer.tick());
@@ -584,8 +658,10 @@ void CASSecond::compute() {
 #ifdef BAGEL_CUDA
       // A single large drop can cross the threshold without a previous
       // endgame step. Recompute the same orbitals before accepting them.
-      if (external_rdm_.empty() && packed_df.device && packed_df.device->begin_correction())
+      if (external_rdm_.empty() && packed_df.device && packed_df.device->begin_correction()) {
         rebuild = true;
+        if (tiled_fci) tiled_fci->begin_correction();
+      }
 #endif
       if (rebuild) {
         // Inline exact-final verification: re-solve FCI at strict base_fci_thresh on current coeff_
@@ -601,6 +677,7 @@ void CASSecond::compute() {
         fci_exact_this_iter = true;
         fci_->set_thresh(base_fci_thresh);
         const double tx0 = do_prof ? casopt::now_sec() : 0.0;
+        if (tiled_ci) coeff_=ci_orbitals;
         fci_->update(coeff_);
         const double tx1 = casopt::now_sec();
         if (do_prof) casopt_prof.fci_transform += tx1 - tx0;
@@ -612,6 +689,9 @@ void CASSecond::compute() {
           casopt_prof.fci_audit_sigmas += fci_->last_fci_audit_sigma_calls();
         }
         fci_->compute_rdm12();
+#ifdef BAGEL_CUDA
+        if (tiled_fci) tiled_fci->accept();
+#endif
         if (do_prof) casopt_prof.rdm += casopt::now_sec() - rdm_start;
         u_nat = run_trans_natorb();
         energy_ = fci_->energy();
@@ -627,6 +707,12 @@ void CASSecond::compute() {
         }
         converged = true;
         final_orbital_rms=gradient;
+#ifdef BAGEL_CUDA
+        if (tiled_fci) {
+          coeff_=ci_orbitals;
+          tiled_fci->finish();
+        }
+#endif
         if (!print_ci_all_iters && fci_ && external_rdm_.empty()) fci_->print_ci();
         muffle_->unmute();
         cout << endl << "    * Second-order optimization converged. *   " << endl << endl;
@@ -858,7 +944,8 @@ void CASSecond::compute() {
       basin_locked = true;
       tr_radius = min(casopt_cfg.trust_radius, max(0.25, 1.5 * prev_ah_step_norm));
     }
-    const bool try_coupled_schur = fci_exact_this_iter &&
+    // The automatic Schur candidate needs determinant coefficients and CSR.
+    const bool try_coupled_schur = !tiled_ci && fci_exact_this_iter &&
         (want_relaxed_ah || (want_auto_opt && basin_locked && !auto_schur_disabled));
     // Only skip CsfRelaxedCISchur at the very end when 1 orbital step is already about to finish
     // (avoid blocking linear-creep tails like 0.57x/macro at 5e-9..1e-10 where 1 quadratic Schur step
@@ -1293,7 +1380,7 @@ void CASSecond::compute() {
     prev_ah_lambda = final_lambda;
     adapt_ctrl.record(grad_norm);
     if (final_use_tr_ah) {
-      tr_prev_coeff = make_shared<Coeff>(*coeff_);
+      tr_prev_coeff = make_shared<Coeff>(tiled_ci ? *ci_orbitals : *coeff_);
       tr_prev_ci_guess = fci_->next_guess();
       tr_prev_energies = energy_;
       tr_prev_energy = energy_av();
@@ -1310,6 +1397,13 @@ void CASSecond::compute() {
         coeff_ = make_shared<Coeff>(casopt::apply_orbital_rotation(*coeff_, *sol, nclosed_, nact_, nvirt_));
     } else
       coeff_ = make_shared<Coeff>(*coeff_ * casopt::rotfile_exp_matrix(*sol));
+    if (tiled_ci) {
+      // Undo only the within-active natural rotation. This transports
+      // the old root guess without a full determinant representation.
+      auto next=make_shared<Coeff>(*coeff_);
+      next->copy_block(0,nclosed_,coeff_->ndim(),nact_,coeff_->slice(nclosed_,nocc_) ^ u_nat);
+      coeff_=next;
+    }
     if (do_prof) casopt_prof.orbital_update += casopt::now_sec() - tupd0;
 
     const double macro_wall_sec = casopt::now_sec() - t_macro_wall0;
@@ -1344,7 +1438,7 @@ void CASSecond::compute() {
   }
   if (fci_) fci_->set_thresh(base_fci_thresh);
   if (max_iter_ > 0 && !converged) {
-    if (external_rdm_.empty() && !conv_ignore_) {
+    if (tiled_ci || (external_rdm_.empty() && !conv_ignore_)) {
       throw runtime_error("Max iteration reached during the second-order optimization.");
     } else {
       if (!print_ci_all_iters && fci_ && external_rdm_.empty()) fci_->print_ci();
@@ -1383,7 +1477,7 @@ void CASSecond::compute() {
 
   // this is not needed for energy, but for consistency we want to have this...
   // update construct Jop from scratch
-  if (nact_ && external_rdm_.empty()) {
+  if (nact_ && external_rdm_.empty() && !tiled_ci) {
     fci_->update(coeff_);
     // A3 exact post-semicanonical Givens CI transport verification:
     // verifies orthonormality + 1 exact H'*C audit + ordering + energy invariance,

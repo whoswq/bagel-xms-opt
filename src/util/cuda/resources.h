@@ -7,6 +7,12 @@
 
 namespace bagel { namespace gpu {
 
+// A capacity rejection after exhausting the supported layouts must be
+// visible to batch schedulers even when there is no benchmark wrapper.
+struct CapacityError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
 // Snapshot in bytes. Refresh after releasing a workspace or allocating a
 // library handle. The driver has already excluded existing allocations.
 struct MemoryBudget {

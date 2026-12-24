@@ -25,9 +25,12 @@
 #include <bagel_config.h>
 
 #include <src/ci/fci/native_csf/native_context.h>
+#include <src/ci/fci/native_csf/table_free.h>
 #include <src/smith/smith.h>
 #ifdef BAGEL_CUDA
 #include <src/smith/caspt2/cuda/device.h>
+#include <src/smith/caspt2/solver_budget.h>
+#include <src/util/cuda/resources.h>
 #endif
 
 #ifdef COMPILE_SMITH
@@ -76,18 +79,20 @@ Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared
   // make a smith_info class
   native_csf::Context context;
   const bool native=native_csf::requested(idata_);
+  const bool table_free=native && native_csf::table_free_roots(ref_->ciwfn());
   if (native) {
-    if (mpi__->size()!=1 || !ref_->nact() || !ref_->ciwfn() ||
+    if (mpi__->size()!=1 || !ref_->nact() || !ref_->ciwfn() || !ref_->ciwfn()->det() ||
         ref_->ciwfn()->det()->nelea()!=ref_->ciwfn()->det()->neleb())
       throw invalid_argument("ci_basis=csf requires a spatial singlet reference on one MPI rank");
-    context.table_path=idata_->get<string>("csf_table");
+    if (!table_free) context.table_path=idata_->get<string>("csf_table");
   }
   native_csf::TargetScope scope(native ? &context : native_csf::current());
-  if (native) {
+  if (native && !table_free) {
     const auto det=ref_->ciwfn()->det();
     auto table=csf_rdm4::load(context.table_path.c_str(),det->norb(),det->nelea(),det->neleb(),det->size());
     vector<double> compact;
     const auto roots=ref_->ciwfn()->civectors();
+    if (!roots) throw invalid_argument("ci_basis=csf requires CI vectors");
     for (int s=0;s<roots->ij();++s)
       if (!(table->project(roots->data(s)->data(),compact)<=1.e-8))
         throw invalid_argument("the CI reference contains a state outside the singlet CSF space");
@@ -98,6 +103,24 @@ Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared
     throw runtime_error("CASPT2 nuclear gradients are not implemented for SS-CASPT2 with multiple reference states");
 
   {
+#ifdef BAGEL_CUDA
+    // The excitation graph is not the only capacity constraint. Recheck
+    // live headroom at the handoff, before allocating V2 and starting T.
+    if (method=="caspt2" && info->do_xms() && info->sssr() && !info->grad() &&
+        info->orthogonal_basis() && opt_cfg_.gpu_residual && smith_opt::local_rma_active(opt_cfg_) &&
+        r->nclosed()>info->ncore() && info->nvirt()>0 && r->nact()>0) {
+      const size_t need=SMITH::CASPT2::energy_host_bytes(
+          r->nclosed()-info->ncore(),r->nact(),info->nvirt(),r->nstate());
+      const auto mem=thread_budget::query_memory_snapshot();
+      // An explicit file-backed scratch directory has its own residency
+      // controller. Do not charge file-backed mappings as resident RAM.
+      const bool ram=!opt_cfg_.rma_scratch_enabled || opt_cfg_.rma_scratch_dir=="/dev/shm";
+      const bool reject=ram && mem.job_limit_bytes && need>mem.available_bytes;
+      cout << "CASPT2_ENERGY_CAPACITY host=" << mem.available_bytes << " estimated=" << need
+           << " table_free=" << table_free << " ram=" << ram << " reject=" << reject << endl;
+      if (reject) throw gpu::CapacityError("Insufficient host memory for SS-SR XMS energy tensors");
+    }
+#endif
     // print memory requirements
     const size_t nact = r->nact();
     const size_t nstate = r->nstate();
@@ -155,7 +178,8 @@ void Smith::compute() {
     if (mpi__->size()!=1 || !ref_->nact() || !ref_->ciwfn() ||
         ref_->ciwfn()->det()->nelea()!=ref_->ciwfn()->det()->neleb())
       throw invalid_argument("ci_basis=csf requires a spatial singlet reference on one MPI rank");
-    context.table_path=idata_->get<string>("csf_table");
+    if (!native_csf::table_free_roots(ref_->ciwfn()))
+      context.table_path=idata_->get<string>("csf_table");
   }
   native_csf::TargetScope scope(native ? &context : native_csf::current());
   algo_->solve();

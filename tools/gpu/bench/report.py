@@ -8,6 +8,7 @@ from statistics import median
 
 from .accuracy import compare, LEVELS
 from .archive import archived_input
+from .cases import CASES, base
 from .methods import casscf
 from .precision import dispatch_errors, precision_errors
 from .prepare import ADAPTERS, PRECISION_SCHEMA, job
@@ -34,7 +35,14 @@ def audit_input(spec, plan, row, metadata):
         mode = 'fp64' if mode == 'fp64' else 'fast'
     expected = job(row['case'], plan['method'], plan['tasks'], row['backend'],
                    precision=mode, reuse_df=plan['reuse_df'])
-    if plan['method'] != 'rhf' and row['driver'] != 'guga':
+    if row['driver'] == 'guga':
+        require(plan['method'] == 'casscf' and plan['tasks'] == ['energy'], 'Unexpected legacy GUGA task')
+        require(CASES[row['case']]['legacy'].get('guga'), 'Unexpected historical GUGA input')
+        expected = base(row['case'])
+        expected['bagel'][0]['gpu'].update(csf=False, reuse_cas_df=False)
+    elif plan['method'] != 'rhf' and 'table' not in metadata:
+        require(CASES[row['case']].get('auto_table'), 'Missing CSF table metadata')
+    elif plan['method'] != 'rhf':
         for block in expected['bagel']:
             if block['title'] == 'forces':
                 block = block['method'][0]

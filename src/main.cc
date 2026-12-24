@@ -26,6 +26,7 @@
 #include <string>
 #include <src/bagel.h>
 #include <src/global.h>
+#include <src/util/cuda/resources.h>
 #include <src/util/exception.h>
 #include <src/util/parallel/mpi_interface.h>
 #include <src/util/parallel/resources.h>
@@ -57,6 +58,8 @@ int main(int argc, char** argv) {
       cout << "  ERROR: EXCEPTION RAISED:  " << e.what() << endl;
     if (resources__)
       resources__->proc()->cout_off();
+    if (dynamic_cast<const gpu::CapacityError*>(&e))
+      return 1;
   } catch (...) {
     throw;
   }

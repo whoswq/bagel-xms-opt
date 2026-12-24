@@ -29,6 +29,7 @@
 #include <src/util/cuda/options.h>
 #ifdef BAGEL_CUDA
 #include <src/scf/hf/cuda/job.h>
+#include <src/multi/casscf/cuda/ci/capacity.h>
 #include <future>
 #endif
 #include <src/pt2/mp2/mp2grad.h>
@@ -449,12 +450,35 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     const string title = to_lower(itree->get<string>("title", ""));
     if (title.empty()) throw runtime_error("title is missing in one of the input blocks");
 
-    auto next = it;
-    request_fock = title == "hf" && ++next != keys->end() &&
+    auto next = std::next(it);
+    request_fock = title == "hf" && next != keys->end() &&
                    to_lower((*next)->get<string>("title","")) == "active_guess";
-    if (title == "casscf" && ++next != keys->end() && casopt::accepts_packed(**next) &&
+    if (title == "casscf" && next != keys->end() && casopt::accepts_packed(**next) &&
         mpi__->size()==1)
       handoff.reset(new casopt::PT2Handoff());
+#ifdef BAGEL_CUDA
+    using gpu::plan::EnergyConsumer;
+    gpu::plan::EnergyRequest request;
+    if (title=="casscf" && itree->get<string>("saveref","").empty()) {
+      if (next==keys->end()) request.consumer=EnergyConsumer::final;
+      else if (std::next(next)==keys->end() && to_lower((*next)->get<string>("title",""))=="smith" &&
+               to_lower((*next)->get<string>("method",""))=="caspt2" &&
+               (*next)->get<bool>("xms",true) && (*next)->get<bool>("sssr",true) &&
+               (*next)->get<bool>("ms",true) && (*next)->get<bool>("shift_imag",false) &&
+               (*next)->get<string>("ci_basis","")=="csf" &&
+               (*next)->get<bool>("smith_opt.gpu_rdm",false) &&
+               (*next)->get<bool>("smith_opt.gpu_residual",false) && !(*next)->get<bool>("_grad",false)) {
+        const auto pt2=*next;
+        request.consumer=EnergyConsumer::xms;
+        request.frozen=pt2->get<int>("ncore",pt2->get<bool>("frozen",true) && geom ? geom->num_count_ncore_only()/2 : 0);
+        request.frozen_virtual=pt2->get<int>("nfrozenvirt",0);
+        request.ram=!pt2->get<bool>("smith_opt.rma_scratch.enabled",true) ||
+                    pt2->get<string>("smith_opt.rma_scratch.dir","/dev/shm")=="/dev/shm";
+        request.device_limit=size_t(std::max(0,pt2->get<int>("smith_opt.gpu_device_mib",0)))<<20;
+      }
+    }
+    gpu::plan::EnergyScope energy_scope(request);
+#endif
     if (title == "namd_session") {
       namd::run_persistent_namd_session(itree, geom, ref, dispatch_method_block);
     } else if (title == "namd_self_test") {

@@ -44,7 +44,10 @@
 #include <src/smith/smith_opt_config.h>
 #include <src/smith/caspt2/direct_rdm4.h>
 #ifdef BAGEL_CUDA
+#include <src/ci/fci/native_csf/canonical_rdm.h>
+#include <src/ci/fci/native_csf/table_free.h>
 #include <src/smith/caspt2/cuda/rdm.h>
+#include <src/smith/caspt2/cuda/table_free_rdm.h>
 #include <src/smith/caspt2/cuda/device.h>
 #include <src/util/math/cas_response.h>
 #endif
@@ -138,13 +141,19 @@ SpinFreeMethod<DataType>::SpinFreeMethod(shared_ptr<const SMITH_Info<DataType>> 
   else
     eref_->element(0, 0) = info_->ref()->energy(0);
 
-  if (nstates > 1 && info_->do_xms()) {
+  // The table-free generator owns a single device graph through both
+  // the Fock projection and density construction in feed_rdm_denom().
+  bool deferred_xms = false;
+#ifdef BAGEL_CUDA
+  deferred_xms = is_same<DataType,double>::value && native_csf::table_free_roots(info_->ref()->ciwfn());
+#endif
+  if (nstates > 1 && info_->do_xms() && !deferred_xms) {
     rotate_xms();
     eref_->print("Reference energies in XMS basis");
   }
 
   // Reference properties if requested
-  reference_prop();
+  if (!deferred_xms) reference_prop();
 
   // rdms.
   if (info_->ciwfn()) {
@@ -158,6 +167,28 @@ SpinFreeMethod<DataType>::SpinFreeMethod(shared_ptr<const SMITH_Info<DataType>> 
   mpi__->barrier();
 }
 
+
+namespace {
+
+void diagonalize_xms(Matrix& fmn) {
+  fmn.print("State-averaged Fock matrix over basis states");
+  VectorB eig(fmn.ndim());
+  fmn.diagonalize(eig);
+  fmn.print("Extended multi-state CASPT2 (XMS-CASPT2) rotation matrix");
+}
+
+void install_xms_reference(shared_ptr<const SMITH_Info<double>>& info, shared_ptr<const CIWfn> ci,
+                           shared_ptr<Matrix>& eref, shared_ptr<Matrix>& xmsmat, Matrix&& rotation) {
+  auto ref = make_shared<Reference>(info->geom(), make_shared<Coeff>(*info->coeff()), info->nclosed(),
+                                    info->nact(), info->nvirt() + info->nfrozenvirt(), info->ref()->energy(),
+                                    info->ref()->rdm1(), info->ref()->rdm2(), info->ref()->rdm1_av(),
+                                    info->ref()->rdm2_av(), std::move(ci));
+  info = make_shared<SMITH_Info<double>>(ref, info);
+  eref = make_shared<Matrix>(rotation % (*eref) * rotation);
+  xmsmat = make_shared<Matrix>(std::move(rotation));
+}
+
+} // namespace
 
 template<>
 void SpinFreeMethod<double>::rotate_xms() {
@@ -185,29 +216,13 @@ void SpinFreeMethod<double>::rotate_xms() {
     }
   }
 
-  fmn.print("State-averaged Fock matrix over basis states");
-
-  // diagonalize fmn
-  VectorB eig(nstates);
-  fmn.diagonalize(eig);
-
-  fmn.print("Extended multi-state CASPT2 (XMS-CASPT2) rotation matrix");
+  diagonalize_xms(fmn);
 
   // construct Reference
   shared_ptr<const CIWfn> new_ciwfn = rotate_ciwfn(info_->ciwfn(), fmn);
   // print rotated CI vectors
   new_ciwfn->civectors()->print();
-  auto new_ref = make_shared<Reference>(info_->geom(), make_shared<Coeff>(*info_->coeff()), info_->nclosed(), info_->nact(),
-                                        info_->nvirt() + info_->nfrozenvirt(),
-                                        info_->ref()->energy(), info_->ref()->rdm1(), info_->ref()->rdm2(),
-                                        info_->ref()->rdm1_av(), info_->ref()->rdm2_av(), new_ciwfn);
-
-  // construct SMITH_info
-  info_ = make_shared<SMITH_Info<double>>(new_ref, info_);
-
-  // update eref_
-  eref_ = make_shared<Matrix>(fmn % (*eref_) *fmn);
-  xmsmat_ = make_shared<Matrix>(move(fmn));
+  install_xms_reference(info_, new_ciwfn, eref_, xmsmat_, std::move(fmn));
 }
 
 
@@ -326,6 +341,69 @@ int rdm_bra_width(int nstates, size_t ndet, int nact) {
   }
   return width;
 }
+
+// Assign each unordered pair once and balance ket counts across bras.
+vector<vector<int>> rdm_bra_partners(int states, bool include_diagonal) {
+  vector<vector<int>> partners(states);
+  for (int u = 0; u < states; ++u) {
+    if (include_diagonal) partners[u].push_back(u);
+    for (int v = u + 1; v < states; ++v) {
+      const bool forward = 2*(v-u) <= states;
+      partners[forward ? u : v].push_back(forward ? v : u);
+    }
+  }
+  return partners;
+}
+
+#ifdef BAGEL_CUDA
+// Only the reference-state index is rotated. MOFock changes the inactive
+// and virtual blocks, leaving the active orbital basis of the CSFs intact.
+unique_ptr<gpu::TableFreeRdm> prepare_table_free_xms(
+    shared_ptr<const SMITH_Info<double>>& info, const native_csf::TableFreeRoots& roots,
+    const Matrix& fock, shared_ptr<Matrix>& eref, shared_ptr<Matrix>& xmsmat) {
+  const int ns = info->ciwfn()->nstates();
+  if (!roots || ns < 2 || roots->empty() || roots->size()%ns ||
+      roots->size()/ns > size_t(numeric_limits<int>::max()))
+    throw invalid_argument("invalid table-free XMS root dimensions");
+  const int rows = static_cast<int>(roots->size()/ns);
+  const auto& cfg = smith_opt::active_config();
+  const size_t limit = smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
+  auto engine = make_unique<gpu::TableFreeRdm>(info->nact(), 2*info->ciwfn()->det()->nelea(),
+                                              ns, rows, roots->data(), limit);
+  Matrix rotation(ns, ns);
+  engine->fock_projection(fock.data(), rotation.data());
+  diagonalize_xms(rotation);
+  auto rotated = make_shared<vector<double>>(roots->size());
+  dgemm_("N", "N", rows, ns, ns, 1.0, roots->data(), rows, rotation.data(), ns, 0.0, rotated->data(), rows);
+  engine->update(rotated->data());
+  auto ci = native_csf::with_table_free_roots(info->ciwfn(), std::move(rotated));
+  install_xms_reference(info, std::move(ci), eref, xmsmat, std::move(rotation));
+  eref->print("Reference energies in XMS basis");
+  return engine;
+}
+
+vector<RealTransitionRDM> table_free_rdm_batch(gpu::TableFreeRdm& engine, int bra, const vector<int>& kets,
+                                               const shared_ptr<const Matrix>& fock, size_t& slabs) {
+  const int n = static_cast<int>(fock->ndim());
+  vector<RealTransitionRDM> out(kets.size());
+  vector<shared_ptr<const RDM<2>>> rdm2(kets.size());
+  vector<uint8_t> need4(kets.size());
+  for (size_t i = 0; i < kets.size(); ++i) {
+    auto one = make_shared<RDM<1>>(n);
+    auto two = make_shared<RDM<2>>(n);
+    engine.lower(bra, kets[i], one->data(), two->data());
+    out[i].one = std::move(one);
+    out[i].two = rdm2[i] = std::move(two);
+    need4[i] = kets[i] == bra;
+  }
+  native_csf::CanonicalGrams grams(n, need4, n);
+  slabs += engine.higher(bra, kets, need4, fock->data(), n, grams.blocks);
+  auto higher = grams.unpack(rdm2, fock, true);
+  for (size_t i = 0; i < kets.size(); ++i)
+    tie(out[i].three, out[i].four_f) = std::move(higher[i]);
+  return out;
+}
+#endif
 
 }
 
@@ -487,6 +565,38 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
   const bool batch = batch_enabled && eligible;
   size_t bra_groups = 0, batches = 0, local_slabs = 0, global_slabs = 0;
   int width = 0;
+#ifdef BAGEL_CUDA
+  const auto roots = native_csf::table_free_roots(info_->ciwfn());
+  if (roots) {
+    if (!batch || info_->rdm4_eval() || smith_opt::active_config().sssr_offdiag_rdm4f!="diag_only")
+      throw invalid_argument("incompatible table-free XMS density request");
+    auto engine = prepare_table_free_xms(info_, roots, *fockact_, eref_, xmsmat_);
+    cache_s = phase.tick();
+    auto partners = rdm_bra_partners(nstates, true);
+    const int cap = smith_opt::active_config().rdm_bra_max_kets;
+    for (int bra = 0; bra < nstates; ++bra) {
+      ++bra_groups;
+      auto& ks = partners[bra];
+      const auto diag = find(ks.begin(), ks.end(), bra);
+      rotate(ks.begin(), diag, diag+1);
+      for (size_t first = 0; first < ks.size();) {
+        const size_t count = min(ks.size()-first, cap>0 ? size_t(cap) : ks.size());
+        const vector<int> kets(ks.begin()+first, ks.begin()+first+count);
+        width = max(width, static_cast<int>(count));
+        ++batches;
+        auto result = table_free_rdm_batch(*engine, bra, kets, fockact_, local_slabs);
+        build_s += phase.tick();
+        for (size_t i = 0; i < count; ++i) {
+          store_pair(bra, kets[i], result[i]);
+          result[i] = RealTransitionRDM{};
+        }
+        append_s += phase.tick();
+        first += count;
+      }
+    }
+    global_slabs = local_slabs;
+  } else
+#endif
   if (batch) {
     width = rdm_bra_width(nstates, info_->ciwfn()->det()->size(), nact);
     const auto& opt_cfg = smith_opt::active_config();
@@ -543,20 +653,9 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
       // Near-regular tournament orientation of K_N (5:4 on SA8, exact 3:3 on SA5):
       // every unordered pair {u, v} (0 <= u <= v < nstates) appears exactly once,
       // eliminating the 8:1 triangular straggler and unlocking 1-wave 8x2 / 8x3 / 8x4 teams.
-      vector<vector<int>> bra_kets(static_cast<size_t>(nstates));
-      for (int u = 0; u < nstates; ++u) {
-        if (build_full_diagonal) {
-          full_diag_states.push_back(u);
-        } else {
-          bra_kets[static_cast<size_t>(u)].push_back(u);
-        }
-        for (int v = u + 1; v < nstates; ++v) {
-          const int d = v - u;
-          const int owner = (2 * d <= nstates) ? u : v;
-          const int partner = (owner == u) ? v : u;
-          bra_kets[static_cast<size_t>(owner)].push_back(partner);
-        }
-      }
+      auto bra_kets = rdm_bra_partners(nstates, !build_full_diagonal);
+      if (build_full_diagonal)
+        for (int u = 0; u < nstates; ++u) full_diag_states.push_back(u);
       for (int b = 0; b < nstates; ++b) {
         auto& ks = bra_kets[static_cast<size_t>(b)];
         if (ks.empty()) continue;

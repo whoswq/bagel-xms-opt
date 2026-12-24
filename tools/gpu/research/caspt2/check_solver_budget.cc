@@ -12,6 +12,11 @@ int main() {
     if (!ok) throw std::runtime_error("invalid device phase plan");
   };
   const size_t gib=size_t(1)<<30;
+  using bagel::SMITH::CASPT2::energy_host_bytes;
+  check(energy_host_bytes(57,10,685,3)>110*gib);
+  check(energy_host_bytes(42,16,242,5)<32*gib);
+  check(energy_host_bytes(27,14,201,3)<8*gib);
+  check(energy_host_bytes(54,12,380,3)<48*gib);
   const auto pool=bagel::gpu::MemoryBudget{23*gib,24*gib};
   const auto room=pool.remaining(.8,gib);
   check(room==size_t(.8*24*gib)-gib);
@@ -28,6 +33,7 @@ int main() {
   check(plan(10,1,false).teams==3 && plan(10,1,false).share==1);
   check(plan(10,7*gib,false).share==7*gib/3);
   const size_t max=std::numeric_limits<size_t>::max();
+  check(energy_host_bytes(max,16,max,5)==max);
   check(plan_solver_budget(max,32,max,16,max,3,room,true).worker==max);
   check(plan_solver_budget(1,2,1,1,1,1,room,true).share==0);
   std::cout<<"T worker="<<t.worker<<" teams="<<t.teams

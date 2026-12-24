@@ -157,10 +157,17 @@ double response_fock_bound(bool enabled, const shared_ptr<const dagopt::DiagFock
 // state reuse that budget sequentially, with their own (often larger) cap.
 size_t limit_resident_teams(thread_budget::StateSchedule& schedule, size_t rows, int capacity,
                             int states, size_t worker_bytes, size_t host_budget,
-                            size_t nc, size_t na, size_t nv, cas_response::Phase phase) {
+                            size_t nc, size_t na, size_t nv, cas_response::Phase phase, bool energy_only=false) {
   const auto& cfg = smith_opt::active_config();
   const size_t limit=smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
-  const auto pool=cas_response::phase_budget(phase,limit);
+  cas_response::PhaseBudget pool{};
+  if (energy_only) {
+    const auto device=gpu::Caspt2Space::memory();
+    if (!device.free) return 0;
+    pool={device.available(.8,limit),device.available(1.-.2*.2,limit)};
+  } else {
+    pool=cas_response::phase_budget(phase,limit);
+  }
   const size_t room=pool.available;
   const int planned=schedule.outer_teams;
   const auto plan=bagel::SMITH::CASPT2::plan_solver_budget(rows,capacity,nc,na,nv,planned,room,
@@ -1480,10 +1487,18 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
 
 #ifdef BAGEL_CUDA
   const bool resident_gradient = resident_response_enabled(*info_);
-  const size_t pt2_share=resident_gradient && orth_res_global_ok && use_aibj_schur ?
+  // Standalone XMS has no Z workspace. Plan all concurrent T states
+  // against one live snapshot, with the same guarded retry as response T.
+  const bool energy_only = !t_orthogonal_ && !info_->grad() && info_->do_xms() &&
+      opt_cfg.gpu_subspace && gpu::Caspt2Device::residual() && !opt_cfg.gpu_verify &&
+      !opt_cfg.gpu_device_mib && !opt_cfg.state_teams && !opt_cfg.state_inner_threads &&
+      !check_orth_residual && !check_aibj_schur && !::bagel::namd::active_context() &&
+      orth_res_global_ok && use_aibj_schur && eff_ortho_elems>=(1u<<20);
+  const size_t pt2_share=(resident_gradient || energy_only) && orth_res_global_ok && use_aibj_schur ?
       limit_resident_teams(pt2_sched,eff_ortho_elems,eff_subspace,nstates_,worker_bytes,state_budget_bytes,
           closed_.size(),active_.size(),virt_.size(),
-          t_orthogonal_ ? cas_response::Phase::Lambda : cas_response::Phase::T) : 0;
+          t_orthogonal_ ? cas_response::Phase::Lambda : cas_response::Phase::T,energy_only) : 0;
+  const bool adaptive_resident=resident_gradient || (energy_only && pt2_share);
 #endif
 
   int effective_max_recycle = 0;
@@ -1519,7 +1534,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
   std::vector<StateKrylovCache> saved_krylov(capture_energy_krylov ? nstates_ : 0);
   double v2_offdiag = 0.;
 #ifdef BAGEL_CUDA
-  v2_offdiag=response_fock_bound(resident_gradient && use_aibj_schur,diag_fock_schur);
+  v2_offdiag=response_fock_bound(adaptive_resident && use_aibj_schur,diag_fock_schur);
 #endif
 
   if (use_aibj_schur) {
@@ -1912,7 +1927,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
               t[i] && !t[i]->at(i) && !save_state_krylov;
           resident_done = run.run(a1_ctx,*dv_all,*source->data(i),eff_subspace,info_->maxiter(),1.,
                                   pow(full_ortho_size,0.25),conv_thresh,device_teams,pt2_share,log_out,b_d.get(),
-                                  save_state_krylov, -1, resident_gradient,1.,expand_lambda ? &expand : nullptr);
+                                  save_state_krylov, -1, adaptive_resident,1.,expand_lambda ? &expand : nullptr);
         }
 #endif
         if (!resident_done) {

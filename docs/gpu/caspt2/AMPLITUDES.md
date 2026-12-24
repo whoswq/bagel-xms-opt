@@ -11,6 +11,12 @@
 
 [主机向量运算](../../../src/smith/caspt2/solver_vectors.h)供 T、顺序 λ 和批量 λ 共用，按固定的面板次序归约点积和范数。[冗余基 Schur 实现](../../../src/smith/caspt2/host_schur.h)独立计算外部双激发的消元和回代，供非 A1 求解和显式算子核验使用。三种求解流程的调度、收敛记录和回退仍由 [CASPT2.cc](../../../src/smith/caspt2/CASPT2.cc) 负责。
 
+## 独立能量的 T 显存预算
+
+独立 XMS 任务没有 Z 工作区。对适合常驻的较大 A1 Schur 残差，[子空间](../../../src/smith/caspt2/cuda/subspace.cu)读取本卡实时空闲量，按[同一个单态用量模型](../../../src/smith/caspt2/solver_budget.h)限制并发。独占设备时，基和残差先后使用可用量的八成，总额度受两次分配的合计限制。初次分配放不下时，沿用响应求解的子空间重试与临时借用空闲列，保留原始右端用于回退。显式设备上限、指定线程组、核验模式与非绝热动力学会话保留原调度。
+
+只有生成队列对同一 Fock 矩阵的最大值与 Frobenius 范数检查均已通过时，才复用已测的非对角上界。对角元仍需与轨道谱一致。记录 `CASPT2_V2_DIAG`、`CASPT2_GPU_BUDGET` 和 `CASPT2_RESIZE`，按各态 `CASPT2_GPU_RESIDUAL` 与 `CASPT2_STATE` 确认设备执行。比较时间时分开报告 SMITH 全段与包含源项和 T 求解的 `CASPT2 energy evaluation`。
+
 ## 驻留求解的输入和输出
 
 [阶段预算](../common/MEMORY.md#xms-联合导数的显存预算)在 T、顺序 λ 和批量 λ 的态并发调度之前确定每组上限。源项变换与求解依次使用该额度。各自还要检查当前可用显存、分母及布局。

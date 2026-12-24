@@ -47,7 +47,16 @@ python3 -m tools.gpu.bench audit --runs .local/benchmarks/runs
 python3 -m tools.gpu.bench report --runs .local/benchmarks/runs
 ```
 
-常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。两项均支持 GPU CASSCF 能量。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`dpp16` 仍只测能量，使用 GUGA 的 `--cuda-build`。
+常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。两项均支持 GPU CASSCF 和 XMS-CASPT2 能量。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`--cuda-build` 指向构建目录时直接取其中的 `src/BAGEL`，不再编译独立驱动。
+
+单独点名某一大空间算例的 XMS 能量时，选用下面对应的一条命令。构建需启用 CUDA、cuSOLVER 与 SMITH。前者可复用现有表，后者允许只给出表名。记录 `CUDA_CI_CAPACITY`、`CUDA_CI_ROUTE`、`CASPT2_ENERGY_CAPACITY` 与各态求解日志。预算拒绝的样本无能量、无可比计时。独立程序的历史耗时不能替代主程序计时。
+
+```sh
+python3 -m tools.gpu.bench run --cases dz14 --method xms-caspt2 --tasks energy --backend gpu --threads 4 --repeat 1 --precision fast --tables "$tables"
+python3 -m tools.gpu.bench run --cases dpp16 --method xms-caspt2 --tasks energy --backend gpu --threads 4 --repeat 1 --precision fast --tables "$tables"
+```
+
+[主机选路](../../tools/gpu/research/casscf/checks/check_plan.cc)和[振幅预算](../../tools/gpu/research/caspt2/check_solver_budget.cc)可单独用 `c++ -std=c++17 -O2 -I.` 编译。单卡独立检查使用生产构建生成的 CUDA 对象和相同的 GEMMul8 链接选项。运行 [CI 自检](../../tools/gpu/research/casscf/checks/check_table_free_ci.cc)验证热启动、校正和拒绝条件。[密度对照](../../tools/gpu/research/caspt2/check_table_free_rdm.cc)以小表验证所有分量，用 `cas10-10.bgcsf --mixed` 抽查宽面板和不齐尾块。
 
 单独点名 `dz14` 完整 XMS 容量验证时，可用同一张表与标准输入运行下列命令。只接受 GPU 联合任务，保留三态能量、指定态梯度和态对耦合。核对各阶段的主存、设备峰值、文件暂存、收敛和回退。单次完成仅证明该配置的容量。
 

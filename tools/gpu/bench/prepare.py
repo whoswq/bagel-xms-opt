@@ -33,10 +33,9 @@ def job(name, method, tasks, backend, *, tables=None, precision='fast', reuse_df
     blocks = spec['bagel']
     mol, hf, guess, cas = blocks
     gpu = backend == 'gpu'
-    if CASES[name]['driver'] == 'guga':
+    if CASES[name].get('auto_table'):
         if precision != 'fast' or not reuse_df:
-            raise ValueError('GUGA driver supports its recorded precision and DF options only')
-        return spec
+            raise ValueError('Tiled GUGA energy requires fast and DF reuse')
     if not gpu:
         del mol['gpu']
         hf['compensated_df'] = True
@@ -46,8 +45,9 @@ def job(name, method, tasks, backend, *, tables=None, precision='fast', reuse_df
         return dict(bagel=blocks[:2])
     if tables:
         table = (Path(tables) / cas['csf_table']).resolve()
-        check_table(table, guess)
-        cas['csf_table'] = str(table)
+        if table.exists() or not CASES[name].get('auto_table'):
+            check_table(table, guess)
+            cas['csf_table'] = str(table)
     derivatives = [t for t in ('gradient', 'nac') if t in tasks]
     if derivatives:
         cfg = SUITE['derivatives']
