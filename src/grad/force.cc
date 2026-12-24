@@ -52,6 +52,7 @@ shared_ptr<GradFile> Force::compute() {
   auto input = idata_->get_child("method");
 
   shared_ptr<const Reference> ref = ref_;
+  if (input->size() == 0) throw invalid_argument("force requires a method");
   auto m = input->begin();
   for ( ; m != --input->end(); ++m) {
     const string title = to_lower((*m)->get<string>("title", ""));
@@ -74,17 +75,20 @@ shared_ptr<GradFile> Force::compute() {
   shared_ptr<GradFile> out;
 
   const string method = to_lower(cinput->get<string>("title", ""));
+  const bool multireference = method == "casscf" || method == "caspt2";
   vector<double> energyvec;
 
 #ifdef BAGEL_CUDA
   unique_ptr<cas_response::Session> response;
 #endif
-  if (!numerical_ && (method == "casscf" || method == "caspt2") &&
+  if (!numerical_ && multireference &&
       gpu::cas_option(*cinput, "casscf_opt.gpu.response", false)) {
     const auto node = cinput->get_child("casscf_opt")->get_child("gpu");
     cas_response::Options opt;
     opt.device = gpu::cas_option(*node, "device", 0);
     opt.fraction = gpu::cas_option(*node, "response_fraction", opt.fraction);
+    opt.automatic_z = method == "caspt2" && !node->get_child_optional("response_fraction");
+    opt.automatic_streamed_ci = !node->get_child_optional("response_fraction");
     opt.min_flops = gpu::cas_option(*node, "response_min_flops", opt.min_flops);
     opt.verify = gpu::cas_option(*node, "response_verify", false);
     const gpu::ozaki::Policy policy(gpu::cas_option(*node, "precision", string("fast")));
@@ -127,33 +131,28 @@ shared_ptr<GradFile> Force::compute() {
     return make_shared<GradEval<CASPT2Grad>>(cinput, geom_, ref_);
   };
 
-  if (jobtitle == "forces") {
+  const bool list = jobtitle == "forces";
+  if (multireference && (list || !numerical_)) {
+    // A single force/nacme and a list share the same reference, target
+    // ordering and export rules. Keep sequential targets streaming on fallback.
+    vector<pair<string, shared_ptr<const GradInfo>>> jobs;
+    if (list) {
+      auto joblist = idata_->get_child("grads");
+      if (joblist->size() == 0) throw invalid_argument("forces requires at least one target");
+      jobs.reserve(joblist->size());
+      for (const auto& job : *joblist)
+        jobs.emplace_back(to_lower(job->get<string>("title", "force")), make_shared<const GradInfo>(job));
+    } else {
+      jobs.emplace_back(jobtitle, make_shared<const GradInfo>(idata_));
+    }
 
-    // list of gradients (and NACMEs) to be evaluated. maxziter, nacmtype, target, target2 can be specified
-    auto joblist = idata_->get_child("grads");
-
-    if (method == "casscf") {
-
-      auto force = make_shared<GradEval<CASSCF>>(cinput, geom_, ref_);
+    auto evaluate = [&](const auto& force) {
       energyvec = force->energyvec();
       ref = force->ref();
-      if (compute_dipole)
-        force->compute_dipole();
-      for (auto& m : *joblist) {
-        const string mtitle= to_lower(m->get<string>("title", "force"));
-        auto gradinfo = make_shared<const GradInfo>(m);
-        out = force->compute(mtitle, gradinfo);
-
-        if (export_grad)
-          force_export(mtitle, gradinfo, energyvec, out, export_single);
-      }
-
-    } else if (method == "caspt2") {
-
-      auto force = make_caspt2();
-      energyvec = force->energyvec();
-      ref = force->ref();
-      if (idata_->get<bool>("response_diagnostics", false)) {
+      // Reject a malformed list before writing a partial set of derivatives.
+      for (const auto& job : jobs)
+        job.second->validate_targets(job.first, energyvec.size());
+      if (list && method == "caspt2" && idata_->get<bool>("response_diagnostics", false)) {
         ostringstream record;
         record << setprecision(17) << "CAS_REFERENCE";
         for (double e : ref->energy()) record << ' ' << e;
@@ -161,33 +160,30 @@ shared_ptr<GradFile> Force::compute() {
       }
       if (compute_dipole)
         force->compute_dipole();
-      vector<pair<string, shared_ptr<const GradInfo>>> jobs;
-      jobs.reserve(joblist->size());
-      for (auto& jm : *joblist) {
-        const string mtitle = to_lower(jm->get<string>("title", "force"));
-        jobs.emplace_back(mtitle, make_shared<const GradInfo>(jm));
+
+      const bool batch = method == "caspt2" && jobs.size() > 1 && mpi__->size() == 1 &&
+                         !geom_->hcoreinfo()->dkh() && !geom_->has_finite_nucleus();
+      vector<shared_ptr<GradFile>> results;
+      if (batch) {
+        results = force->compute_batch(jobs);
+        if (results.size() != jobs.size())
+          throw logic_error("CASPT2 derivative target count mismatch");
       }
-      if (jobs.size() > 1 && mpi__->size() == 1 && !geom_->hcoreinfo()->dkh() && !geom_->has_finite_nucleus()) {
-        vector<shared_ptr<GradFile>> outs = force->compute_batch(jobs);
-        for (size_t idx = 0; idx < jobs.size(); ++idx) {
-          out = outs[idx];
-          if (export_grad)
-            force_export(jobs[idx].first, jobs[idx].second, energyvec, out, export_single);
-        }
-      } else {
-        for (size_t idx = 0; idx < jobs.size(); ++idx) {
-          out = force->compute(jobs[idx].first, jobs[idx].second);
-          if (export_grad)
-            force_export(jobs[idx].first, jobs[idx].second, energyvec, out, export_single);
-        }
+      for (size_t idx = 0; idx < jobs.size(); ++idx) {
+        const auto& job = jobs[idx];
+        out = batch ? results[idx] : force->compute(job.first, job.second);
+        if (export_grad)
+          force_export(job.first, job.second, energyvec, out, export_single);
       }
+      if (!list) force_dipole_ = force->dipole();
+    };
 
-    } else {
-
-      throw runtime_error("multiple force calculations can be only done with CASSCF and CASPT2");
-
-    }
-
+    if (method == "casscf")
+      evaluate(make_shared<GradEval<CASSCF>>(cinput, geom_, ref_));
+    else
+      evaluate(make_caspt2());
+  } else if (list) {
+    throw runtime_error("multiple force calculations can be only done with CASSCF and CASPT2");
   } else if (!numerical_) {
 
     auto gradinfo = make_shared<const GradInfo>(idata_);
@@ -237,26 +233,6 @@ shared_ptr<GradFile> Force::compute() {
       out = force->compute(jobtitle, gradinfo);
       ref = force->ref();
       energyvec = force->energyvec();
-      force_dipole_ = force->dipole();
-
-    } else if (method == "casscf") {
-
-      auto force = make_shared<GradEval<CASSCF>>(cinput, geom_, ref_);
-      energyvec = force->energyvec();
-      ref = force->ref();
-      if (compute_dipole)
-        force->compute_dipole();
-      out = force->compute(jobtitle, gradinfo);
-      force_dipole_ = force->dipole();
-
-    } else if (method == "caspt2") {
-
-      auto force = make_caspt2();
-      energyvec = force->energyvec();
-      ref = force->ref();
-      if (compute_dipole)
-        force->compute_dipole();
-      out = force->compute(jobtitle, gradinfo);
       force_dipole_ = force->dipole();
 
     } else {

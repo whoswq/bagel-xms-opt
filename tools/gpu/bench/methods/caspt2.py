@@ -1,4 +1,5 @@
 """SS-SR XMS with a standalone SMITH step or a nested analytic response."""
+from collections import Counter, defaultdict
 import re
 
 from ..timings import records, ordered, require
@@ -13,6 +14,34 @@ def attach(blocks, cas, cfg, backend, reuse_df):
     else:
         blocks.append(dict(title='smith', ci_basis=cas['ci_basis'], csf_table=cas['csf_table'],
                            smith_opt=options, **cfg['smith']))
+
+
+def _solve_routes(rows, residuals, subspaces):
+    """gpu_steps can also count a device subspace inside a host residual solve."""
+    def completed(records):
+        return Counter((r['state'], r['steps']) for r in records
+                       if r.get('phase') != 'lambda' and r['reason'] == 'none' and not r.get('failed'))
+
+    full, partial = completed(residuals), completed(subspaces)
+    routes = defaultdict(list)
+    for row in rows:
+        steps = row.get('gpu_steps')
+        key = row['state'], steps
+        if steps == 0:
+            route = 'host'
+        elif steps == row['iters'] and full[key]:
+            route = 'gpu'
+        elif steps and (partial[key] or steps < row['iters']):
+            route = 'mixed'
+        else:
+            route = 'unreported'
+        routes[route].append(row['state'])
+        # Repeated derivative targets may have identical state/iteration
+        # labels. Never use the same successful record for two solves.
+        for counts in (full, partial):
+            if counts[key]:
+                counts[key] -= 1
+    return routes
 
 
 def parse(text, result, cas, blocks):
@@ -36,14 +65,20 @@ def parse(text, result, cas, blocks):
                 and 0 < row['iters'] <= smith['maxiter'])
 
     # Sequential adjoints issue unlabelled residual rows after the spectrum.
-    residuals = records(text.partition('CASPT2_ENERGY_FULLPREC')[0], 'CASPT2_GPU_RESIDUAL')
-    active = {(r['state'], r['steps']) for r in residuals
-              if r.get('phase') != 'lambda' and r['reason'] == 'none'}
-    result['coverage']['gpu_amplitude_states'] = [r['state'] for r in states
-        if r.get('gpu_steps') == r['iters'] and (r['state'], r['iters']) in active]
+    # Split the already parsed counters there. Labelled batch attempts have
+    # separate acceptance records and cannot certify a sequential retry.
+    scope, resources = result['coverage'], result['resources']
+    before = Counter(re.findall(r'^[ \t]*(CASPT2_GPU_RESIDUAL|CASPT2_GPU_SUBSPACE)[ \t]+',
+                                text.partition('CASPT2_ENERGY_FULLPREC')[0], re.M))
+    residuals = resources.get('CASPT2_GPU_RESIDUAL', [])
+    subspaces = resources.get('CASPT2_GPU_SUBSPACE', [])
+    nr, ns = before['CASPT2_GPU_RESIDUAL'], before['CASPT2_GPU_SUBSPACE']
+    routes = _solve_routes(states, residuals[:nr], subspaces[:ns])
+    for key in ('gpu', 'host', 'mixed', 'unreported'):
+        scope[key + '_amplitude_states'] = routes[key]
     for tag in ('FOCK', 'K2EXT', 'RDM'):
-        data = records(text, 'CASPT2_GPU_' + tag)
-        result['coverage'][tag.lower()] = sorted({d['backend'] for d in data}) if data else ['cpu']
+        data = (resources if tag == 'RDM' else scope).get('CASPT2_GPU_' + tag, [])
+        scope[tag.lower()] = sorted({d['backend'] for d in data}) if data else ['cpu']
     require(all(converged(row, 'T') for row in states), 'amplitude residuals')
     result['energies']['xms'] = [r['E'] for r in ordered(text, 'CASPT2_ENERGY_FULLPREC', roots)]
     if blocks[-1]['title'] != 'forces':
@@ -82,9 +117,8 @@ def parse(text, result, cas, blocks):
                     and 0 <= r['source_rms_bound'] <= smith['thresh'] for r in skipped), 'lambda skips')
         result['work'].update(lambda_states=solved, lambda_skips=skipped,
                               lambda_iterations=sum(r['iters'] for r in solved))
-        gpu = sum(r.get('gpu_steps', 0) == r['iters'] for r in solved)
-        result['coverage'].update(gpu_lambda_steps=sum(r.get('gpu_steps', 0) for r in solved),
-                                  gpu_lambda_rhs=gpu, skipped_lambda_rhs=len(skipped),
-                                  host_lambda_rhs=sum(not r.get('gpu_steps', 0) for r in solved),
-                                  mixed_lambda_rhs=sum(0 < r.get('gpu_steps', 0) < r['iters'] for r in solved))
+        routes = _solve_routes(solved, residuals[nr:], subspaces[ns:])
+        scope.update(gpu_lambda_steps=sum(r.get('gpu_steps', 0) for r in solved), skipped_lambda_rhs=len(skipped))
+        for key in ('gpu', 'host', 'mixed', 'unreported'):
+            scope[key + '_lambda_rhs'] = len(routes[key])
     result['work']['lambda_batch'] = batch

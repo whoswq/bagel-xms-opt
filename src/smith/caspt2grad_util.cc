@@ -43,47 +43,13 @@
 #include <src/grad/cpcasscf.h>
 #include <src/scf/hf/fock.h>
 #include <src/smith/caspt2grad.h>
+#include <src/smith/caspt2/gradient_cache.h>
 #include <src/util/f77.h>
 #include <src/util/parallel/resources.h>
 
 using namespace std;
 using namespace bagel;
 using namespace bagel::SMITH;
-
-namespace bagel {
-namespace caspt2grad_cache {
-
-struct TargetCache {
-  std::mutex mu;
-  std::weak_ptr<const Matrix> coeff_key;
-  std::weak_ptr<const Reference> ref_key;
-  std::weak_ptr<const Geometry> geom_key;
-
-  // Cached reference-only Yrs quantities (single rank)
-  std::shared_ptr<const DFFullDist> full;         // halfj->compute_second_transform(coeff_)
-  std::shared_ptr<const DFFullDist> fullo;        // halfj->compute_second_transform(ocmat)
-  std::shared_ptr<const Matrix> hmo;              // coeff_^T * hcore * coeff_
-  std::shared_ptr<const Matrix> fock_d0sa_mo;     // coeff_^T * Fock(D0SA) * coeff_
-  std::shared_ptr<const Matrix> rdm1_occ;         // ref_->rdm1_mat()
-
-  // Cached reference-only GradInt / Effective-density quantities (single rank)
-  std::shared_ptr<const DFFullDist> qij;          // halfjj->compute_second_transform(ocoeff)
-  std::shared_ptr<const DFFullDist> qijd2;        // qij->apply_2rdm(rdm2_av, rdm1_av) or closed
-  std::shared_ptr<const Matrix> d0mo;             // d0occ^T * ocoeff
-  std::shared_ptr<const VectorB> cd0;             // df->compute_cd(d0ao)
-
-  // Per-target handoff from Y5 -> Effective densities
-  const DFFullDist* last_fullks_ptr = nullptr;
-  std::shared_ptr<const DFHalfDist> last_dfback;
-
-  // Shared Z-CASSCF context across targets (lifetime bound to halfj_)
-  std::shared_ptr<CPCASSCFSharedContext> z_ctx;
-};
-
-std::shared_ptr<TargetCache> find(const DFHalfDist* halfj_key);
-
-}  // namespace caspt2grad_cache
-}  // namespace bagel
 
 namespace {
 
@@ -108,11 +74,6 @@ struct LocalMKLGuardUtil {
   LocalMKLGuardUtil(const LocalMKLGuardUtil&) = delete;
   LocalMKLGuardUtil& operator=(const LocalMKLGuardUtil&) = delete;
 };
-
-template<typename T>
-bool weak_same_owner_util(const std::weak_ptr<T>& a, const std::shared_ptr<T>& b) {
-  return !a.expired() && !a.owner_before(b) && !b.owner_before(a);
-}
 
 struct ContractD1Timing {
   double t_2e = 0.0;
@@ -982,39 +943,13 @@ tuple<shared_ptr<Matrix>, shared_ptr<const DFFullDist>>
 
   // Reference-only Yrs cache scoped to halfj lifetime on single rank
   shared_ptr<caspt2grad_cache::TargetCache> tcache = (mpi__->size() == 1 && halfj) ? caspt2grad_cache::find(halfj.get()) : nullptr;
-  shared_ptr<const DFFullDist> full, fullo;
-  shared_ptr<const Matrix> hmo, fock_d0sa_mo, rdm1_occ;
-  bool cache_hit = false;
-
-  if (tcache) {
-    lock_guard<mutex> lk(tcache->mu);
-    const bool same_ref = weak_same_owner_util(tcache->coeff_key, coeff_)
-                       && weak_same_owner_util(tcache->ref_key, ref_)
-                       && weak_same_owner_util(tcache->geom_key, geom_);
-    if (!same_ref) {
-      tcache->coeff_key = coeff_;
-      tcache->ref_key = ref_;
-      tcache->geom_key = geom_;
-      tcache->full.reset();
-      tcache->fullo.reset();
-      tcache->hmo.reset();
-      tcache->fock_d0sa_mo.reset();
-      tcache->rdm1_occ.reset();
-      tcache->qij.reset();
-      tcache->qijd2.reset();
-      tcache->d0mo.reset();
-      tcache->cd0.reset();
-      tcache->last_fullks_ptr = nullptr;
-      tcache->last_dfback.reset();
-    } else {
-      full = tcache->full;
-      fullo = tcache->fullo;
-      hmo = tcache->hmo;
-      fock_d0sa_mo = tcache->fock_d0sa_mo;
-      rdm1_occ = tcache->rdm1_occ;
-      cache_hit = static_cast<bool>(full && fullo && hmo && fock_d0sa_mo);
-    }
-  }
+  auto cached = tcache ? tcache->lookup(coeff_, ref_, geom_) : caspt2grad_cache::YReference{};
+  const bool cache_hit = cached.ready();
+  auto& full = cached.full;
+  auto& fullo = cached.fullo;
+  auto& hmo = cached.hmo;
+  auto& fock_d0sa_mo = cached.fock_d0sa_mo;
+  auto& rdm1_occ = cached.rdm1_occ;
 
   if (!full)
     full = halfj->compute_second_transform(coeff_);
@@ -1056,14 +991,8 @@ tuple<shared_ptr<Matrix>, shared_ptr<const DFFullDist>>
       fock_d0sa_mo = make_shared<Matrix>(*coeff_ % fock * *coeff_);
     }
   }
-  if (tcache && !cache_hit) {
-    lock_guard<mutex> lk(tcache->mu);
-    tcache->full = full;
-    tcache->fullo = fullo;
-    tcache->hmo = hmo;
-    tcache->fock_d0sa_mo = fock_d0sa_mo;
-    tcache->rdm1_occ = rdm1_occ;
-  }
+  if (tcache && !cache_hit)
+    tcache->store(cached);
   const double t_setup = prof ? ynow() : 0.0;
 
   // Y_rs = 2[Y1 + Y2 + Y3(ri) + Y4 + Y5(ri)]
@@ -1137,11 +1066,7 @@ tuple<shared_ptr<Matrix>, shared_ptr<const DFFullDist>>
   {
     // 2 Y5 = 2 Y5_ri = 2 Ybar (Gyorffy)
     shared_ptr<const DFHalfDist> dfback = apply_J_and_back_transform_fast_util(fullks, coeff_);
-    if (tcache) {
-      lock_guard<mutex> lk(tcache->mu);
-      tcache->last_fullks_ptr = fullks.get();
-      tcache->last_dfback = dfback;
-    }
+    if (tcache) tcache->handoff(fullks, dfback);
     auto y5ri_ao = contract_df_with_half_sigma(*ref_->geom()->df(), dfback, 1.0);
     out->add_block(2.0, 0, 0, nmobasis, nocc, *coeff_ % *y5ri_ao);
   }

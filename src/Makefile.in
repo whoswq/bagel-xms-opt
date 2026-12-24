@@ -440,22 +440,27 @@ cuda_ci = casopt/projected_rfo.h $(cas_cuda)/plan.h $(cas_cuda)/ci/ci.h $(cas_cu
   $(cas_cuda)/ci/davidson.cuh $(cas_cuda)/ci/precondition.h $(cas_cuda)/ci/denominator.h $(cas_cuda)/ci/denominator.cuh \
   $(cas_cuda)/ci/paths.h $(cas_cuda)/ci/graph_base.cuh $(cas_cuda)/ci/wide.cuh \
   $(cas_cuda)/ci/blocks.h $(cas_cuda)/ci/blocks.cuh $(cas_cuda)/ci/history.cuh \
-  $(cas_cuda)/ci/gram.cuh $(cas_cuda)/ci/matrix.cuh $(cas_cuda)/ci/schur.h $(cas_cuda)/ci/schur.cuh \
+  $(cas_cuda)/ci/gram.cuh $(cas_cuda)/ci/gram_kernels.cuh $(cas_cuda)/ci/matrix.cuh $(cas_cuda)/ci/schur.h $(cas_cuda)/ci/schur.cuh \
   $(cas_cuda)/ci/sigma.cuh $(cas_cuda)/ci/spin.h $(cas_cuda)/ci/spin.cuh $(cas_cuda)/ci/spmm.cuh \
   $(cas_cuda)/ci/trust_region.h $(cas_cuda)/ci/trust_region.cuh
+
+cuda_response_headers = grad/cas_shells.h grad/cas_shells.cuh grad/y_density.h grad/y_density.cuh \
+  grad/z_ci.h grad/z_ci.cuh grad/ci_projection.h grad/ci_projection.cuh \
+  grad/z_gram.cuh grad/z_operator.cuh grad/z_orbital.cuh util/math/cas_response.h
 
 @BAGEL_CUDA_TRUE@cuda_objects = cuda_integrals.o cuda_df_gradient.o cuda_df.o cuda_scf.o cuda_backend.o cuda_ci.o cuda_nevpt2.o cuda_nevpt2_gram.o \
 @BAGEL_CUDA_TRUE@  cuda_caspt2.o cuda_caspt2_residual.o cuda_caspt2_denominator.o cuda_caspt2_k2ext.o cuda_caspt2_fock.o cuda_caspt2_rdm.o cuda_caspt2_deci.o cuda_response.o
 
 @BAGEL_CUDA_TRUE@cuda_compile = $(NVCC) -O3 -Xcompiler=-fPIC -I$(top_srcdir) -I. $(NVCCFLAGS)
 @BAGEL_CUDA_TRUE@CLEANFILES = $(cuda_objects) libbagel_cuda.a rys_tables.inc rys_tables.inc.tmp
-EXTRA_DIST = integral/cuda/df_gradient.cu integral/cuda/df_gradient.h grad/cas_response.cu grad/cas_shells.h grad/y_density.h grad/z_ci.h grad/z_ci.cuh grad/ci_projection.h grad/ci_projection.cuh grad/z_operator.cuh util/math/cas_response.h $(cuda_ozaki_route) \
+EXTRA_DIST = integral/cuda/df_gradient.cu integral/cuda/df_gradient.h grad/cas_response.cu $(cuda_response_headers) $(cuda_ozaki_route) \
   smith/caspt2/cuda/fock.cu smith/caspt2/cuda/fock.h \
   smith/caspt2/cuda/k2ext.cu smith/caspt2/cuda/k2ext.h \
   smith/caspt2/cuda/denominator.cu smith/caspt2/cuda/denominator.h \
   smith/caspt2/cuda/residual.cu smith/caspt2/cuda/residual.h smith/caspt2/cuda/device.h \
   smith/caspt2/cuda/schur.cuh smith/caspt2/cuda/pairs.cuh smith/caspt2/cuda/triples.cuh \
-  smith/caspt2/resident_layout.h smith/caspt2/resident_solver.h smith/caspt2/ci_projection.h \
+  smith/caspt2/gradient_cache.h smith/caspt2/host_schur.h smith/caspt2/solver_vectors.h smith/caspt2/solver_recycling.h \
+  smith/caspt2/resident_layout.h smith/caspt2/resident_solver.h smith/caspt2/solver_budget.h smith/caspt2/ci_projection.h \
   smith/caspt2/cuda/contract_plan.h smith/caspt2/gradient_df.h \
   smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/subspace.h \
   smith/caspt2/deci_schedule.h smith/caspt2/deci_join.h smith/caspt2/density_pairs.h \
@@ -978,7 +983,7 @@ uninstall-am: uninstall-binPROGRAMS uninstall-includeHEADERS \
 @BAGEL_CUDA_TRUE@libbagel_cuda.a: $(cuda_objects)
 @BAGEL_CUDA_TRUE@	$(AR) rcs $@ $^
 
-@BAGEL_CUDA_TRUE@cuda_response.o: $(srcdir)/grad/cas_response.cu grad/cas_shells.h grad/y_density.h grad/z_ci.h grad/z_ci.cuh grad/ci_projection.h grad/ci_projection.cuh grad/z_operator.cuh util/math/cas_response.h \
+@BAGEL_CUDA_TRUE@cuda_response.o: $(srcdir)/grad/cas_response.cu $(cas_cuda)/plan.h $(cas_cuda)/ci/plan.h $(cas_cuda)/ci/gram_kernels.cuh $(cuda_response_headers) \
 @BAGEL_CUDA_TRUE@  integral/cuda/df_gradient.h integral/cuda/basis.h util/cuda/runtime.cuh util/cuda/resources.h $(cuda_ozaki_route) $(cuda_csf)
 @BAGEL_CUDA_TRUE@	$(cuda_compile) --default-stream per-thread -c $< -o $@
 @BAGEL_CUDA_TRUE@cuda_df_gradient.o: $(srcdir)/integral/cuda/df_gradient.cu integral/cuda/df_gradient.h $(cuda_common) $(cuda_basis) integral/cuda/rys.cuh rys_tables.inc
@@ -993,6 +998,7 @@ uninstall-am: uninstall-binPROGRAMS uninstall-includeHEADERS \
 @BAGEL_CUDA_TRUE@cuda_caspt2.o: $(srcdir)/smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/device.h smith/caspt2/cuda/subspace.h util/cuda/runtime.cuh util/cuda/resources.h
 @BAGEL_CUDA_TRUE@	$(cuda_compile) --default-stream per-thread -c $< -o $@
 @BAGEL_CUDA_TRUE@cuda_caspt2_residual.o: $(srcdir)/smith/caspt2/cuda/residual.cu smith/caspt2/cuda/residual.h smith/caspt2/cuda/subspace.h \
+@BAGEL_CUDA_TRUE@  smith/caspt2/cuda/device.h util/cuda/device_rates.h \
 @BAGEL_CUDA_TRUE@  smith/caspt2/cuda/schur.cuh smith/caspt2/cuda/pairs.cuh smith/caspt2/cuda/triples.cuh util/cuda/runtime.cuh util/cuda/resources.h $(cuda_ozaki_route)
 @BAGEL_CUDA_TRUE@	$(cuda_compile) --default-stream per-thread -c $< -o $@
 @BAGEL_CUDA_TRUE@cuda_caspt2_denominator.o: $(srcdir)/smith/caspt2/cuda/denominator.cu smith/caspt2/cuda/denominator.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh util/cuda/resources.h

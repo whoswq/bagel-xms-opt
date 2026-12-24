@@ -19,6 +19,19 @@ struct CiPair {
   int i,j,sign;
 };
 
+// A verified single-root generator graph without the reference solver's
+// Davidson basis, determinant maps or integration workspace. Device pointers
+// are owned by the caller and used on the per-thread default stream.
+struct CasGenerators {
+  virtual ~CasGenerators() = default;
+  virtual size_t bytes() const = 0;
+  virtual void ordered(const double* c,double* out) const = 0;
+  virtual void project(const double* c,double* out) const = 0;
+  // w has q packed columns followed by the one-body action.
+  virtual void reduce(const double* w,double* scratch,double* out) const = 0;
+};
+std::unique_ptr<CasGenerators> make_cas_generators(int n,int rows,int roots,CiCsr ex);
+
 // Scoped to a single real singlet CASSCF solve. Host matrices at the
 // interface have the same column order as Table, Dvec and MOFile.
 struct CasCI {

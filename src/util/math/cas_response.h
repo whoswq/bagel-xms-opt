@@ -20,6 +20,28 @@ struct Options {
   bool verify = false;
   bool ozaki2 = false;
   int moduli = 18;
+  bool automatic_z = false;
+  bool automatic_streamed_ci = false;
+};
+
+// Scoped to the orbital registrations. Release these before returning the
+// temporary Z budget to the rest of the response session.
+class ZWorkspace {
+  std::size_t saved_ = 0;
+#ifdef BAGEL_CUDA
+  void borrow(std::size_t need);
+#endif
+ public:
+  ZWorkspace() = default;
+#ifdef BAGEL_CUDA
+  void prepare(std::size_t aux, std::size_t basis, std::size_t occ);
+  void prepare_streamed(std::size_t resident, std::size_t scratch);
+  ~ZWorkspace();
+#else
+  void prepare(std::size_t, std::size_t, std::size_t) {}
+#endif
+  ZWorkspace(const ZWorkspace&) = delete;
+  ZWorkspace& operator=(const ZWorkspace&) = delete;
 };
 
 // Separate the adjoint and energy uses of the shared residual operator.
@@ -45,6 +67,14 @@ bool enabled() noexcept;
 bool fits(std::size_t words) noexcept;
 bool in_session() noexcept;
 bool verify_enabled() noexcept;
+// Called by the session owner, between synchronous solves. Return bytes
+// available to the next stage, excluding still-registered operands.
+enum class Phase { T, Lambda, LambdaBatch, Z };
+struct PhaseBudget {
+  std::size_t available;  // parallel pool, or Z allowance
+  std::size_t single;     // combined limit for sequential basis + residual
+};
+PhaseBudget phase_budget(Phase phase, std::size_t limit=0) noexcept;
 // Evaluate the unpreconditioned Z residual independently, even after a
 // failed CUDA operation has switched the rest of the session to the CPU.
 class HostCheck {

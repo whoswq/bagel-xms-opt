@@ -1,20 +1,33 @@
-"""Prepare and measure a single, geometry-started multireference job definition."""
+"""Prepare and audit geometry-started RHF and multireference calculations."""
 import argparse
 import os
 from pathlib import Path
 
-from .cases import CASES, METHODS, TASKS, LOCAL, base
+from .cases import CASES, DEFAULT, METHODS, TASKS, LOCAL, base
 from .prepare import PRECISIONS, prepare
 from .report import report
 from .run import run, destination
+from .workflows import workflows
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list')
-    for name in ('prepare', 'run'):
+    for name in ('prepare', 'run', 'workflows'):
         p = commands.add_parser(name)
+        p.add_argument('--tables', type=Path, help='BGCSF01 directory. Optional for input inspection')
+        if name in ('run', 'workflows'):
+            p.add_argument('--threads', type=int, default=4)
+            p.add_argument('--device', default='0')
+            p.add_argument('--lock', type=Path)
+            p.add_argument('--gpu-binary', type=Path, default=os.getenv('BAGEL_GPU_BINARY'))
+        if name == 'workflows':
+            p.add_argument('action', choices=('prepare', 'run', 'audit'))
+            p.add_argument('--root', type=Path, required=True, help='One directory for all 21 plans')
+            p.add_argument('--cases', nargs='+', choices=DEFAULT, required=True)
+            p.set_defaults(backend='gpu', no_reuse_df=False, repeat=1, wide_probe=None, cuda_build=None)
+            continue
         p.add_argument('--cases', nargs='+', choices=CASES, help='default: eight paired systems')
         p.add_argument('--method', choices=METHODS, default='casscf')
         p.add_argument('--tasks', nargs='+', choices=TASKS, default=['energy'])
@@ -22,15 +35,10 @@ def main(argv=None):
         p.add_argument('--precision', choices=PRECISIONS, default='fast',
                        help='GPU profile (default fast). Use accurate for comparisons or fp64 for native arithmetic.')
         p.add_argument('--no-reuse-df', action='store_true')
-        p.add_argument('--tables', type=Path, help='BGCSF01 directory. Optional for input inspection')
         p.add_argument('--output', type=Path, help='fresh directory under .local/benchmarks by default')
         if name == 'run':
-            p.add_argument('--threads', type=int, default=4)
-            p.add_argument('--device', default='0')
             p.add_argument('--repeat', type=int, default=1)
-            p.add_argument('--lock', type=Path)
             p.add_argument('--cpu-binary', type=Path, default=os.getenv('BAGEL_CPU_BINARY'))
-            p.add_argument('--gpu-binary', type=Path, default=os.getenv('BAGEL_GPU_BINARY'))
             p.add_argument('--wide-probe', type=Path,
                            help='optional legacy per-root diagnostic for dz14 (default: regular GPU binary)')
             p.add_argument('--cuda-build', type=Path)
@@ -40,6 +48,8 @@ def main(argv=None):
         p.add_argument('--gpu-reference', type=Path, help='Single matching accurate run directory')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'workflows':
+            return workflows(args)
         if args.command == 'list':
             for name, info in CASES.items():
                 mol, _, guess, cas = base(name)['bagel']

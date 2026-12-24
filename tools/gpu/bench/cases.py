@@ -37,8 +37,12 @@ def select(names, method, tasks, backend):
     jobs = []
     for name in names:
         case = CASES[name]
-        if not case['default'] and (len(names) != 1 or method != 'casscf' or set(tasks) != {'energy'}):
-            raise ValueError(f'Run {name} separately, CASSCF energy only')
+        if not case['default']:
+            reference = method == 'casscf' and set(tasks) == {'energy'}
+            capacity = (case.get('capacity_method') == method and backend == 'gpu'
+                        and set(tasks) == set(TASKS))
+            if len(names) != 1 or not (reference or capacity):
+                raise ValueError(f'Run {name} separately using its supported GPU tasks')
         if not case['cpu'] and backend == 'cpu':
             raise ValueError(f'{name} is GPU only')
         for mode in ('cpu', 'gpu'):

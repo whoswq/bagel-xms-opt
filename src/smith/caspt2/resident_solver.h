@@ -5,11 +5,12 @@
 #include <src/smith/caspt2/resident_layout.h>
 #include <src/smith/caspt2/subspace_products.h>
 #include <climits>
+#include <functional>
 #include <iomanip>
 
 namespace bagel { namespace SMITH { namespace CASPT2 {
 
-// A state is committed only after convergence and both final downloads.
+// A state is committed only after convergence and all required downloads.
 // On failure the ordinary solver still owns its original, untouched RHS.
 class ResidentSolver {
   using Context = OrthogonalResidualContext;
@@ -100,30 +101,143 @@ class ResidentSolver {
   }
 
  public:
+  // Write sectors 0..6 only. The caller supplies the omitted external
+  // sector from the shifted T solution (or leaves it absent for Schur).
+  // On any error the original sparse source is intact for a host rebuild.
+  static bool lambda_source(Orthogonal_Basis& basis,int state,const IndexRange& active,
+                            const std::shared_ptr<const MultiTensor>& src,int teams,size_t share,std::ostream& log) {
+    const auto& cfg=::bagel::smith_opt::active_config();
+    if (mpi__->size()!=1 || !src || !src->at(state)) return false;
+    const auto raw=src->at(state);
+    const size_t words=raw->size_alloc();
+    if (!cfg.gpu_verify && words<(1u<<26)) return false;
+    for (size_t s=0;s<src->nref();++s)
+      if (s!=size_t(state) && src->at(s)) return false;
+    const double start=now();
+    Audit audit;
+    std::string reason="none";
+    size_t bytes=0;
+    try {
+      basis.ensure_state_data(state);
+      const auto plan=ResidentLayout::lambda_plan(basis,state,active,*raw,basis.closed(),basis.virt());
+      const size_t budget=::bagel::smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
+      const size_t limit=share ? share : (budget ? std::max<size_t>(1,budget/std::max(1,teams)) : 0);
+      gpu::a1::LambdaSource trial(plan,raw->storage_window().local_data(),words,limit);
+      bytes=trial.bytes();
+      auto& dst=*basis.data(state);
+      if (cfg.gpu_verify) {
+        cas_response::HostCheck host_check;
+        basis.transform_to_orthogonal(src,state);
+        const size_t chunk=std::min<size_t>(words,1u<<20);
+        std::unique_ptr<double[]> check(new double[chunk]);
+        size_t off=0;
+        for (int s=0;s<7;++s) {
+          const auto& w=dst.at(s)->storage_window();
+          const double* ref=w.local_data();
+          for (size_t j=0;j<w.localsize();j+=chunk) {
+            const size_t n=std::min(chunk,w.localsize()-j);
+            trial.read(off+j,n,check.get());
+            audit.compare(ref+j,check.get(),n);
+          }
+          off+=w.localsize();
+        }
+        if (audit.failed) throw std::runtime_error("source_verification");
+      }
+      size_t off=0;
+      for (int s=0;s<7;++s) {
+        auto& w=dst.at(s)->storage_window();
+        RMAWindow<double>::visit_local({&w},{&w},
+            [&](size_t n,const std::vector<const double*>&,const std::vector<double*>& out) {
+          trial.read(off,n,out[0]);
+        });
+        off+=w.localsize();
+      }
+      for (size_t s=0;s<dst.nref();++s) dst.fac(s)=0.;
+    } catch (const std::exception& e) {
+      reason=e.what();
+      for (char& c:reason) if (std::isspace(static_cast<unsigned char>(c))) c='_';
+      if (reason=="nonfinite") ++audit.failed;
+    }
+    std::ostringstream report;
+    report << "CASPT2_GPU_LAMBDA_SOURCE state=" << state << " elements=" << words
+           << " bytes=" << bytes << " seconds=" << now()-start << " reason=" << reason;
+    audit.report(report);
+    log << report.str();
+    return reason=="none";
+  }
+
   struct Iteration { double error, seconds; };
   std::vector<Iteration> iterations;
   std::shared_ptr<MultiTensor> amplitude, sigma, action;
   std::shared_ptr<Tensor> recovered;
+  struct Expansion {
+    Orthogonal_Basis& basis;
+    const IndexRange& active;
+    std::function<std::shared_ptr<Tensor>()> allocate;
+  };
+  std::shared_ptr<Tensor> redundant;
+  bool has_summary=false;
+  gpu::a1::Residual::Summary summary{};
+  double print_summary(int iter,double error,double elapsed,std::ostream& out) const {
+    // Mirror Orthogonal_Basis::print_convergence, starting with aibj.
+    double total=summary[7];
+    out << std::setw(8) << iter << std::setprecision(5) << std::setw(10) << total;
+    for (int s=0;s<7;++s) {
+      total+=summary[s];
+      out << std::setw(10) << summary[s];
+    }
+    out << std::setw(13) << std::setprecision(7) << total << std::setw(11) << error
+        << std::setw(7) << std::setprecision(2) << elapsed << std::endl;
+    return total;
+  }
+  void check_summary(double ref,int state,std::ostream& log) const {
+    Audit audit;
+    double value=summary[7];
+    for (int s=0;s<7;++s) value+=summary[s];
+    audit.compare(&ref,&value,1);
+    std::ostringstream report;
+    report << "CASPT2_GPU_RESIDENT_AUDIT state=" << state << " phase=lambda_summary";
+    audit.report(report);
+    log << report.str();
+  }
+  double expansion_seconds=0.;
+  void check_expansion(const Tensor& ref,int state,std::ostream& log) const {
+    Audit audit;
+    const auto& w=ref.storage_window();
+    const auto& trial=redundant->storage_window();
+    if (w.localsize()!=trial.localsize() || ref.indexrange()!=redundant->indexrange())
+      throw std::runtime_error("lambda_final_layout");
+    const auto* src=w.local_data();
+    const auto* dst=trial.local_data();
+    constexpr size_t chunk=1u<<20;
+    for (size_t k=0;k<w.localsize();k+=chunk)
+      audit.compare(src+k,dst+k,std::min(chunk,w.localsize()-k));
+    std::ostringstream report;
+    report << "CASPT2_GPU_RESIDENT_AUDIT state=" << state << " phase=lambda_final";
+    audit.report(report);
+    log << report.str();
+  }
   double init=0., exec=0., project=0., small=0., combine=0., finish=0.;
 
   bool run(Context& a, const DenominatorView& dv, const MultiTensor& source, int cap, int maxiter,
-           double rhs_scale, double divisor, double threshold, int teams, std::ostream& log,
+           double rhs_scale, double divisor, double threshold, int teams, size_t share, std::ostream& log,
            const Tensor* bd=nullptr, bool save_action=false, int lambda_target=-1,
-           bool adaptive_capacity=false, double external_scale=1.) {
+           bool adaptive_capacity=false, double external_scale=1., const Expansion* expand=nullptr) {
     // Verification and fallback must never compare two device applications.
     cas_response::HostCheck host_check;
     const auto& cfg=::bagel::smith_opt::active_config();
     const bool audit=cfg.gpu_verify;
     const size_t budget=::bagel::smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
-    const size_t limit=budget ? std::max<size_t>(1,budget/teams) : 0;
+    const size_t limit=share ? share : (budget ? std::max<size_t>(1,budget/teams) : 0);
     const auto state=a.istate_;
     size_t bytes=0, basis_bytes=0, rows=0;
     int width=0;
+    bool flat_exchange=false, joint_forward=false, device_layout=false;
     Audit op, sub, boundary;
     gpu::ozaki::Stats products, corrected;
     bool correction=false;
     int fp32_steps=0;
-    bool on_device=false;
+    bool on_device=false, borrowed_schur=false;
     std::string reason="none";
     try {
       const double t0=now();
@@ -141,7 +255,7 @@ class ResidentSolver {
           residual.reset(new gpu::a1::Residual(dims,factors(a),rows,limit,*basis,cfg.caspt2_iter_profile));
           break;
         } catch (const std::runtime_error& e) {
-          if (!adaptive_capacity || limit || teams!=1 || cap<=4 || std::string(e.what())!="budget") throw;
+          if (!adaptive_capacity || budget || teams!=1 || cap<=4 || std::string(e.what())!="budget") throw;
           basis.reset();
           const int smaller=std::max(4,cap*4/5);
           log << "CASPT2_RESIZE state=" << state << " cap=" << cap << " retry_cap=" << smaller << '\n';
@@ -153,7 +267,15 @@ class ResidentSolver {
       basis_bytes=space.bytes();
       std::shared_ptr<MultiTensor> host_rhs;
       if (bd) {
-        on_device=graph.prepare_schur(aibj_tiles(a,*bd),bd->storage_window().local_data(),external_scale);
+        const auto tiles=aibj_tiles(a,*bd);
+        const double* external=bd->storage_window().local_data();
+        on_device=graph.prepare_schur(tiles,external,external_scale);
+        // The automatic phase allowance also sets limit. Only an explicit
+        // user cap disables borrowing the already charged basis tail.
+        if (!on_device && adaptive_capacity && !budget && teams==1) {
+          borrowed_schur=graph.borrow_schur(tiles,external,external_scale);
+          on_device=borrowed_schur;
+        }
         // The batched caller owns the shared host correction. Return its
         // unmodified RHS to that path when the scaled extension cannot fit.
         if (lambda_target>=0 && (!on_device || audit)) throw std::runtime_error("schur_extension");
@@ -165,9 +287,30 @@ class ResidentSolver {
       }
       bytes=graph.bytes();
       width=graph.panel_width();
-      std::unique_ptr<double[]> buf(new double[rows]);
-      layout.pack(on_device || !bd ? source : *host_rhs,buf.get());
-      double norm=graph.start(buf.get(),1.e-15*std::sqrt(double(source.size())));
+      flat_exchange=graph.flat_exchange();
+      joint_forward=graph.joint_forward();
+      gpu::a1::Layout transfers;
+      device_layout=(audit || rows>=(1u<<23)) && layout.device_plan(transfers);
+      std::unique_ptr<double[]> buf;
+      if (!device_layout || audit) buf.reset(new double[rows]);
+      const auto& input=on_device || !bd ? source : *host_rhs;
+      const bool summarize=expand && on_device && !save_action && lambda_target<0 &&
+          (audit || rows>=(1u<<26)) && graph.prepare_summary();
+      const double min_norm=1.e-15*std::sqrt(double(source.size()));
+      double norm;
+      if (device_layout) {
+        norm=layout.start(graph,transfers,input,min_norm);
+        if (audit && !on_device) {
+          std::unique_ptr<double[]> ref(new double[rows]);
+          layout.pack(input,ref.get());
+          graph.read_gradient(buf.get());
+          boundary.compare(ref.get(),buf.get(),rows);
+          if (boundary.failed) throw std::runtime_error("pack_verification");
+        }
+      } else {
+        layout.pack(input,buf.get());
+        norm=graph.start(buf.get(),min_norm);
+      }
       if (on_device && audit) {
         auto actual=source.clone();
         graph.read_gradient(buf.get());
@@ -302,13 +445,26 @@ class ResidentSolver {
         }
         iterations.push_back({err,now()-t1});
         if (err<threshold) {
+          auto download=[&](MultiTensor& dst, bool image) {
+            if (device_layout) layout.read(graph,transfers,dst,image);
+            if (!device_layout || audit) {
+              space.read(0,rows,image ? nullptr : buf.get(),image ? buf.get() : nullptr,nullptr);
+              if (device_layout) {
+                auto ref=rhs.clone();
+                layout.unpack(buf.get(),*ref);
+                boundary.compare(*ref,dst);
+                if (boundary.failed) throw std::runtime_error("unpack_verification");
+              } else {
+                layout.unpack(buf.get(),dst);
+              }
+            }
+          };
           auto x=rhs.clone();
           // finish() adds the Schur right hand side in place. Lambda recycling
           // needs the original (x, A*x) pair, before this becomes the residual.
           if (save_action) {
             action=rhs.clone();
-            space.read(0,rows,nullptr,buf.get(),nullptr);
-            layout.unpack(buf.get(),*action);
+            download(*action,true);
           }
           std::shared_ptr<Tensor> out;
           if (on_device) {
@@ -319,17 +475,41 @@ class ResidentSolver {
               if (n!=bd->storage_window().localsize()) throw std::runtime_error("recovery_layout");
               graph.finish(dst[0]);
             });
+            if (summarize) {
+              summary=graph.summary();
+              has_summary=true;
+            }
+            if (expand && graph.can_expand() && (audit || rows>=(1u<<26))) {
+              const double t=now();
+              try {
+                auto result=expand->allocate();
+                auto& ob=expand->basis;
+                const auto plan=ResidentLayout::lambda_plan(ob,state,expand->active,*result,
+                                                            ob.closed(),ob.virt(),true);
+                const gpu::a1::Residual::RetainedY y={&a.Y_xx_,&a.Y_x_,&a.Y_h_,&a.Y_hh_,
+                                                     &a.Y_xh_,&a.Y_xxh_,&a.Y_xhh_};
+                auto& window=result->storage_window();
+                RMAWindow<double>::visit_local({&window},{&window},
+                    [&](size_t n,const std::vector<const double*>&,const std::vector<double*>& dst) {
+                  if (!graph.redundant(plan,y,dst[0],n)) throw std::runtime_error("layout");
+                });
+                redundant=std::move(result);
+              } catch (const std::exception& e) {
+                log << "CASPT2_GPU_RESIDENT_AUDIT state=" << state << " phase=lambda_final"
+                    << " checked=0 failed=" << (std::string(e.what())=="nonfinite")
+                    << " reason=" << e.what() << '\n';
+              }
+              expansion_seconds=now()-t;
+            }
           } else if (lambda_target<0) {
             graph.finish(nullptr);
           }
-          space.read(0,rows,buf.get(),nullptr,nullptr);
-          layout.unpack(buf.get(),*x);
+          download(*x,false);
           // The batched adjoint consumes only the solution and the residual
           // norm. Its optional host check independently recomputes A*x+b.
-          if (lambda_target<0) {
+          if (lambda_target<0 && (!has_summary || audit)) {
             sigma=rhs.clone();
-            space.read(0,rows,nullptr,buf.get(),nullptr);
-            layout.unpack(buf.get(),*sigma);
+            download(*sigma,true);
           }
           if (on_device && audit) {
             auto ref=bd->clone();
@@ -347,13 +527,20 @@ class ResidentSolver {
       if (!amplitude) throw std::runtime_error("not_converged");
     } catch (const std::exception& e) {
       action.reset();
+      sigma.reset();
+      has_summary=false;
+      redundant.reset();
       reason=e.what();
       for (char& ch:reason) if (std::isspace(static_cast<unsigned char>(ch))) ch='_';
       if (reason=="nonfinite") ++op.failed;
     }
     std::ostringstream report;
     report << "CASPT2_GPU_RESIDUAL state=" << state << " steps=" << iterations.size()
-           << " bytes=" << bytes << " reason=" << reason << " rows=" << rows << " panel=" << width;
+           << " bytes=" << bytes << " reason=" << reason << " rows=" << rows << " panel=" << width
+           << " airs_flat=" << flat_exchange << " schur_joint=" << joint_forward << " device_layout=" << device_layout
+           << " schur_borrow=" << borrowed_schur << " lambda_final=" << bool(redundant)
+           << " lambda_summary=" << has_summary << " sigma_saved_rows=" << (has_summary && !audit ? rows : 0)
+           << " expansion_s=" << expansion_seconds;
     if (lambda_target>=0) report << " phase=lambda target=" << lambda_target;
     op.report(report);
     if (cfg.iteration_moduli)
@@ -364,8 +551,9 @@ class ResidentSolver {
              << " correction_int8=" << corrected.ozaki_calls << " correction_fp64=" << corrected.fp64_calls
              << " probes=" << products.ozaki_probes << " rejected=" << products.ozaki_rejected
              << " error=" << products.ozaki_error << " ratio=" << products.ozaki_ratio << '\n';
-    if (on_device) {
-      report << "CASPT2_GPU_SCHUR state=" << state;
+    if (on_device || boundary.checked) {
+      report << (on_device ? "CASPT2_GPU_SCHUR" : "CASPT2_GPU_RESIDENT_AUDIT")
+             << " state=" << state << " device_layout=" << device_layout;
       boundary.report(report);
     }
     if (amplitude) {

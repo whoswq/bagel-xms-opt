@@ -4,7 +4,7 @@
 
 ## 体系
 
-常规集合为以下前八项。最后两项只接受显式、单独指定的 GPU CASSCF 能量任务。均为闭壳层 RHF 和等权单重态平均，`nspin=0`。SA𝑛 中每个态的权重为 1/𝑛。辅助基组一律为同名轨道基组加 `-jkfit`。AO 采用球谐函数。下表双占数为 CASSCF 非活性轨道数，冻核数为后续冻结原子内层时从双占空间中扣除的轨道数。单独 CASSCF 不扣除该列。
+常规集合为以下前八项。最后两项仅在明确点名单例时单独运行，均支持 GPU CASSCF 能量。`dz14` 另支持[完整 XMS 联合任务的容量验证](../../docs/gpu/DEVELOPMENT.md#最小任务和标准集)。均为闭壳层 RHF 和等权单重态平均，`nspin=0`。SA𝑛 中每个态的权重为 1/𝑛。辅助基组一律为同名轨道基组加 `-jkfit`。AO 采用球谐函数。下表双占数为 CASSCF 非活性轨道数，冻核数为后续冻结原子内层时从双占空间中扣除的轨道数。单独 CASSCF 不扣除该列。
 
 | 体系 | 原子 | 电子 | 电荷 | 基组 | AO / 辅助函数 | 双占 / 冻核 | 态数与 CAS | 单重态 CSF |
 |---|---:|---:|---:|---|---:|---:|---|---:|
@@ -53,7 +53,7 @@
 
 ### dz14
 
-[三态反式二苯乙烯](dz14/input.json)沿用 [dz](#dz) 的 Å 坐标与 π 目标。使用常规 CUDA 版 `BAGEL` 和约 12.8 GiB 的 CSF 表。程序[根据可用显存选择 CI 工作区](../../docs/gpu/casscf/CI.md#显存预算与逐态工作区)。仅在明确点名时单独测 GPU CASSCF 能量，无 CPU 计时。
+[三态反式二苯乙烯](dz14/input.json)沿用 [dz](#dz) 的 Å 坐标与 π 目标。使用常规 CUDA 版 `BAGEL` 和约 12.8 GiB 的 CSF 表。程序[根据可用显存选择 CI 工作区](../../docs/gpu/casscf/CI.md#显存预算与逐态工作区)。仅在明确点名时单独运行。可测 GPU CASSCF 能量，或按[容量验证流程](../../docs/gpu/DEVELOPMENT.md)合算 GPU XMS-CASPT2 能量、梯度和导数耦合。无 CPU 计时。
 
 ### dpp16
 
@@ -75,6 +75,8 @@
 | MRCI | 能量任务输出 +Q 和 +Qrot。冻结核、求解门限和最大迭代数沿用 SMITH 缺省值。MRCI 求解器仍在 CPU 执行 |
 
 ## 构建与运行环境
+
+[七条计算流程](../../docs/gpu/IMPLEMENTATIONS.md#七条计算流程)给出方法、任务参数和输出文件。[三档回归](../../docs/gpu/DEVELOPMENT.md#七条流程的回归)按所选常规体系生成或运行整组任务。
 
 - `prepare` 无须可执行文件。未指定 `--tables` 时保留表名。运行时读取 `--tables` 或 `.local/benchmarks/tables` 下的 BGCSF01 表，检查电子数与轨道数后写入完整路径。
 - 常规 CPU 输入移除分子 GPU 块并启用 `compensated_df`。单卡模板指定设备 0、显存比例 0.95、驻留 SCF 和 DF 复用。`--no-reuse-df` 关闭相邻阶段的 DF 交接。

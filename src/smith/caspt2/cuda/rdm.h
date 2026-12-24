@@ -9,6 +9,7 @@ namespace bagel { namespace gpu {
 struct Caspt2GramStats {
   std::size_t tile, bytes, h2d, d2h;
   bool resident = false, reused = false;
+  bool streamed = false, sliced_csr = false;
 };
 
 // One scoped set of immutable CSF inputs for all bra jobs of this state

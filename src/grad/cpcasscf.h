@@ -124,6 +124,11 @@ class ZResponseDensity {
 };
 
 class CPCASSCF {
+  private:
+    struct SequentialInputs;
+    std::tuple<std::shared_ptr<const Matrix>, std::shared_ptr<const Dvec>, std::shared_ptr<const Matrix>, std::shared_ptr<const Matrix>>
+      solve_one(double thresh, int maxiter, std::shared_ptr<const Matrix> den, bool project_all, SequentialInputs& inputs);
+
   protected:
     std::shared_ptr<const PairFile<Matrix, Dvec>> grad_;
     std::shared_ptr<const Dvec> civector_;

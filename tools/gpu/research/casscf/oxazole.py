@@ -31,14 +31,14 @@ def efn_input(device):
 
 def force_probe():
     source = (ROOT / 'src/grad/force.cc').read_text()
-    # Only instrument the batch branch. Leave optional response diagnostics intact.
-    jobs = '      vector<pair<string, shared_ptr<const GradInfo>>> jobs;'
-    before, after = source.split(jobs)
-    marker = ('      auto force = make_caspt2();\n'
+    # make_caspt2() runs before the shared evaluator enters its body.
+    # Start before dispatch and split the timers once the energies are copied.
+    marker = ('    auto evaluate = [&](const auto& force) {\n'
               '      energyvec = force->energyvec();')
-    source = replace_once(before, marker, '      const double start_e = casopt::now_sec();\n' +
-                          marker + '\n      const double end_e = casopt::now_sec();') + jobs + after
-    marker = '        vector<shared_ptr<GradFile>> outs = force->compute_batch(jobs);'
+    source = replace_once(source, marker, '    const double start_e = casopt::now_sec();\n' +
+                          marker + '\n      const double end_e = casopt::now_sec();')
+    # Export only complete batch results, before the normal per-target loop.
+    marker = '          throw logic_error("CASPT2 derivative target count mismatch");'
     source = replace_once(source, marker, marker + r'''
         const double end_fn = casopt::now_sec();
         ostringstream probe;
@@ -47,7 +47,7 @@ def force_probe():
         for (double e:energyvec) probe << " " << e;
         for (size_t j=0;j<jobs.size();++j) {
           probe << "\nEFN_VECTOR " << jobs[j].first;
-          for (size_t i=0;i<outs[j]->size();++i) probe << " " << outs[j]->data()[i];
+          for (size_t i=0;i<results[j]->size();++i) probe << " " << results[j]->data()[i];
         }
         cerr << probe.str() << endl;''')
     return '#include <src/casopt/profile.h>\n' + source

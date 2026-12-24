@@ -45,9 +45,6 @@
 #ifdef _OPENMP
 #include <omp.h>
 #endif
-#ifdef HAVE_MKL_H
-#include "mkl_service.h"
-#endif
 #include <src/smith/caspt2/CASPT2.h>
 #include <src/smith/caspt2/gradient_df.h>
 #include <src/smith/caspt2/residual_gamma.h>
@@ -62,8 +59,11 @@
 #include <src/smith/caspt2/denominator_view.h>
 #include <src/smith/caspt2/orthogonal_residual.h>
 #include <src/smith/caspt2/subspace_products.h>
+#include <src/smith/caspt2/host_schur.h>
+#include <src/smith/caspt2/solver_recycling.h>
 #ifdef BAGEL_CUDA
 #include <src/smith/caspt2/resident_solver.h>
+#include <src/smith/caspt2/solver_budget.h>
 #endif
 #include <src/util/namd/namd_session.h>
 #if defined(__has_include)
@@ -155,14 +155,24 @@ double response_fock_bound(bool enabled, const shared_ptr<const dagopt::DiagFock
 
 // Each concurrent state owns one basis. The lambda targets within a
 // state reuse that budget sequentially, with their own (often larger) cap.
-void limit_resident_teams(thread_budget::StateSchedule& schedule, size_t rows, int capacity,
-                          int states, size_t worker_bytes, size_t host_budget) {
+size_t limit_resident_teams(thread_budget::StateSchedule& schedule, size_t rows, int capacity,
+                            int states, size_t worker_bytes, size_t host_budget,
+                            size_t nc, size_t na, size_t nv, cas_response::Phase phase) {
   const auto& cfg = smith_opt::active_config();
-  if (cfg.state_teams || cfg.state_inner_threads || cfg.gpu_device_mib) return;
-  const int teams = gpu::Caspt2Space::team_limit(rows, capacity, schedule.outer_teams);
-  if (teams < schedule.outer_teams)
+  const size_t limit=smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
+  const auto pool=cas_response::phase_budget(phase,limit);
+  const size_t room=pool.available;
+  const int planned=schedule.outer_teams;
+  const auto plan=bagel::SMITH::CASPT2::plan_solver_budget(rows,capacity,nc,na,nv,planned,room,
+      !cfg.state_teams && !cfg.state_inner_threads);
+  if (plan.teams < planned)
     schedule = thread_budget::choose_state_schedule(
-        states, thread_budget::total_threads(), worker_bytes, host_budget, teams);
+        states, thread_budget::total_threads(), worker_bytes, host_budget, plan.teams);
+  const size_t share=schedule.outer_teams==1 ? std::max<size_t>(1,pool.single) : plan.share;
+  std::printf("CASPT2_GPU_BUDGET phase=%s worker=%zu planned=%d teams=%d share=%zu available=%zu\n",
+              phase==cas_response::Phase::T ? "T" : phase==cas_response::Phase::Lambda ? "lambda" : "lambda_batch",
+              plan.worker,planned,schedule.outer_teams,share,room);
+  return share;
 }
 #endif
 
@@ -262,260 +272,6 @@ double build_external_source(const Tensor_<double>& v2, const IndexRange& closed
         });
       });
   return std::accumulate(partial.begin(), partial.end(), 0.);
-}
-
-struct OperatorFingerprint {
-  int nstates = 0;
-  bool sssr = false;
-  bool shift_imag = false;
-  double shift = 0.0;
-  std::vector<double> e0all;
-  OperatorFingerprint() = default;
-  OperatorFingerprint(const int ns, const bool sr, const bool si, const double sh, std::vector<double> e0)
-      : nstates(ns), sssr(sr), shift_imag(si), shift(sh), e0all(std::move(e0)) {}
-  bool matches(const OperatorFingerprint& o) const {
-    return nstates == o.nstates && sssr == o.sssr && shift_imag == o.shift_imag &&
-           shift == o.shift && e0all == o.e0all;
-  }
-};
-
-struct RecycledBasisPair {
-  std::shared_ptr<MultiTensor_<double>> u;
-  std::shared_ptr<MultiTensor_<double>> w;  // w = A_l * u, W^T W = I
-};
-
-struct StateKrylovCache {
-  bool schur_mode = false;
-  double max_cond = 1.0;
-  std::vector<RecycledBasisPair> pairs;
-};
-
-struct ProjectedDiagEntry {
-  std::weak_ptr<Orthogonal_Basis> owner;
-  std::vector<std::shared_ptr<MultiTensor_<double>>> diag_projected;
-  std::vector<uint8_t> state_conv;
-  OperatorFingerprint fp;
-  std::vector<StateKrylovCache> krylov_recycle;
-};
-
-std::mutex& projected_diag_mutex() {
-  static std::mutex m;
-  return m;
-}
-
-std::map<const Orthogonal_Basis*, ProjectedDiagEntry>& projected_diag_store() {
-  static std::map<const Orthogonal_Basis*, ProjectedDiagEntry> store;
-  return store;
-}
-
-void store_projected_diag(const std::shared_ptr<Orthogonal_Basis>& owner,
-                          std::vector<std::shared_ptr<MultiTensor_<double>>> diag,
-                          std::vector<uint8_t> state_conv,
-                          OperatorFingerprint fp = OperatorFingerprint{},
-                          std::vector<StateKrylovCache> krylov_recycle = {}) {
-  std::lock_guard<std::mutex> lock(projected_diag_mutex());
-  auto& store = projected_diag_store();
-  for (auto it = store.begin(); it != store.end(); ) {
-    if (it->second.owner.expired()) it = store.erase(it);
-    else ++it;
-  }
-  store[owner.get()] = ProjectedDiagEntry{
-      owner, std::move(diag), std::move(state_conv), std::move(fp), std::move(krylov_recycle)};
-}
-
-std::vector<std::shared_ptr<MultiTensor_<double>>> lookup_projected_diag(const Orthogonal_Basis* owner) {
-  std::lock_guard<std::mutex> lock(projected_diag_mutex());
-  auto& store = projected_diag_store();
-  auto it = store.find(owner);
-  if (it == store.end() || it->second.owner.expired()) return {};
-  return it->second.diag_projected;
-}
-
-bool is_state_converged(const Orthogonal_Basis* owner, int istate) {
-  std::lock_guard<std::mutex> lock(projected_diag_mutex());
-  auto& store = projected_diag_store();
-  auto it = store.find(owner);
-  if (it == store.end() || it->second.owner.expired()) return false;
-  return istate >= 0 && static_cast<size_t>(istate) < it->second.state_conv.size()
-      && (it->second.state_conv[istate] != 0);
-}
-
-void erase_projected_diag(const Orthogonal_Basis* owner) {
-  std::lock_guard<std::mutex> lock(projected_diag_mutex());
-  auto& store = projected_diag_store();
-  for (auto it = store.begin(); it != store.end(); ) {
-    if (it->first == owner || it->second.owner.expired()) it = store.erase(it);
-    else ++it;
-  }
-}
-
-bool checkout_krylov_state(const Orthogonal_Basis* owner,
-                           const OperatorFingerprint& fp,
-                           const int istate,
-                           const bool schur_mode,
-                           StateKrylovCache& out) {
-  std::lock_guard<std::mutex> lock(projected_diag_mutex());
-  auto& store = projected_diag_store();
-  auto it = store.find(owner);
-  if (it == store.end() || it->second.owner.expired()) return false;
-  if (!it->second.fp.matches(fp)) return false;
-  if (istate < 0 || static_cast<size_t>(istate) >= it->second.krylov_recycle.size()) return false;
-  auto& slot = it->second.krylov_recycle[static_cast<size_t>(istate)];
-  if (!slot.pairs.empty() && slot.schur_mode != schur_mode) return false;
-  out = std::move(slot);
-  slot = StateKrylovCache{};
-  slot.schur_mode = schur_mode;
-  out.schur_mode = schur_mode;
-  return true;
-}
-
-void restore_krylov_state(const Orthogonal_Basis* owner,
-                          const OperatorFingerprint& fp,
-                          const int istate,
-                          StateKrylovCache&& cache) {
-  std::lock_guard<std::mutex> lock(projected_diag_mutex());
-  auto& store = projected_diag_store();
-  auto it = store.find(owner);
-  if (it == store.end() || it->second.owner.expired()) return;
-  if (!it->second.fp.matches(fp)) return;
-  if (istate < 0 || static_cast<size_t>(istate) >= it->second.krylov_recycle.size()) return;
-  it->second.krylov_recycle[static_cast<size_t>(istate)] = std::move(cache);
-}
-
-struct ScopedKrylovRestore {
-  const Orthogonal_Basis* owner = nullptr;
-  const OperatorFingerprint* fp = nullptr;
-  int istate = -1;
-  bool active = false;
-  StateKrylovCache cache;
-
-  void engage(const Orthogonal_Basis* o, const OperatorFingerprint* f, const int st, const bool schur_mode) {
-    owner = o;
-    fp = f;
-    istate = st;
-    active = checkout_krylov_state(owner, *fp, istate, schur_mode, cache);
-  }
-  ~ScopedKrylovRestore() {
-    if (active && owner && fp)
-      restore_krylov_state(owner, *fp, istate, std::move(cache));
-  }
-};
-
-class RecyclingCASPT2LinearRM : public bagel::SMITH::CASPT2::CASPT2LinearRM {
- public:
-  using bagel::SMITH::CASPT2::CASPT2LinearRM::CASPT2LinearRM;
-  const MultiTensor_<double>* front_c_ptr() const {
-    return c_.empty() ? nullptr : c_.front().get();
-  }
-  const MultiTensor_<double>* front_sigma_ptr() const {
-    return sigma_.empty() ? nullptr : sigma_.front().get();
-  }
-  std::shared_ptr<MultiTensor_<double>> take_front_sigma() {
-    if (!sigma_.empty() && sigma_.front().use_count() == 1) {
-      auto out = std::const_pointer_cast<MultiTensor_<double>>(std::move(sigma_.front()));
-      sigma_.pop_front();
-      return out;
-    }
-    return sigma_.empty() ? nullptr : sigma_.front()->copy();
-  }
-};
-
-double mt_dot_parallel(const MultiTensor_<double>& a, const MultiTensor_<double>& b) {
-  const int nth = ::bagel::thread_budget::worker_threads();
-  constexpr size_t panel_rows = 4096;
-  double sum = 0.0;
-  const size_t nsec = std::min(a.nref(), b.nref());
-  for (size_t s = 0; s < nsec; ++s) {
-    sum += a.fac(s) * b.fac(s);
-    if (!a.at(s) || !b.at(s)) continue;
-    RMAWindow<double>::visit_local(
-        {&a.at(s)->storage_window(), &b.at(s)->storage_window()}, {},
-        [&](size_t n, const std::vector<const double*>& in, const std::vector<double*>&) {
-          if (!n) return;
-          const double* pa = in[0];
-          const double* pb = in[1];
-          const size_t panels = 1 + (n - 1) / panel_rows;
-          std::vector<double> partial(panels, 0.0);
-#ifdef _OPENMP
-          #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(panels >= 8 && nth > 1)
-#endif
-          for (size_t k = 0; k < panels; ++k) {
-            const size_t beg = k * panel_rows;
-            const size_t len = std::min<size_t>(panel_rows, n - beg);
-            double loc = 0.0;
-#ifdef _OPENMP
-            #pragma omp simd reduction(+:loc)
-#endif
-            for (size_t j = 0; j < len; ++j)
-              loc += pa[beg + j] * pb[beg + j];
-            partial[k] = loc;
-          }
-          for (size_t k = 0; k < panels; ++k) sum += partial[k];
-        });
-  }
-  return sum;
-}
-
-double mt_norm_parallel(const MultiTensor_<double>& a) {
-  return ::bagel::SMITH::CASPT2::parallel_norm_multitensor(a);
-}
-
-void mt_axpy_parallel(const double alpha, const MultiTensor_<double>& x, MultiTensor_<double>& y) {
-  if (alpha == 0.0) return;
-  const int nth = ::bagel::thread_budget::worker_threads();
-  const size_t nsec = std::min(x.nref(), y.nref());
-  for (size_t s = 0; s < nsec; ++s) {
-    y.fac(s) += alpha * x.fac(s);
-    if (!x.at(s) || !y.at(s)) continue;
-    auto& ywin = y.at(s)->storage_window();
-    RMAWindow<double>::visit_local(
-        {&x.at(s)->storage_window()}, {&ywin},
-        [nth, alpha](size_t n, const std::vector<const double*>& in, const std::vector<double*>& out) {
-          const double* px = in[0];
-          double* py = out[0];
-#ifdef _OPENMP
-          #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(n >= 16384 && nth > 1)
-#endif
-          for (size_t j = 0; j < n; ++j)
-            py[j] += alpha * px[j];
-        });
-  }
-}
-
-void mt_scale_parallel(const double alpha, MultiTensor_<double>& x) {
-  const int nth = ::bagel::thread_budget::worker_threads();
-  for (size_t s = 0; s < x.nref(); ++s) {
-    x.fac(s) *= alpha;
-    if (!x.at(s)) continue;
-    auto& xwin = x.at(s)->storage_window();
-    RMAWindow<double>::visit_local(
-        {&xwin}, {&xwin},
-        [nth, alpha](size_t n, const std::vector<const double*>&, const std::vector<double*>& out) {
-          double* px = out[0];
-#ifdef _OPENMP
-          #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(n >= 16384 && nth > 1)
-#endif
-          for (size_t j = 0; j < n; ++j)
-            px[j] *= alpha;
-        });
-  }
-}
-
-void tensor_axpy_parallel(const double alpha, const Tensor_<double>& src, Tensor_<double>& dst) {
-  if (alpha == 0.0) return;
-  const int nth = ::bagel::thread_budget::worker_threads();
-  auto& dwin = dst.storage_window();
-  RMAWindow<double>::visit_local(
-      {&src.storage_window()}, {&dwin},
-      [nth, alpha](size_t n, const std::vector<const double*>& in, const std::vector<double*>& out) {
-        const double* ps = in[0];
-        double* pd = out[0];
-#ifdef _OPENMP
-        #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(n >= 16384 && nth > 1)
-#endif
-        for (size_t j = 0; j < n; ++j)
-          pd[j] += alpha * ps[j];
-      });
 }
 
 template <class Fn>
@@ -648,1174 +404,6 @@ double fast_dot_product_transpose(const Tensor_<double>& r,
   return total;
 }
 
-bool mt_same_layout(const MultiTensor_<double>& a, const MultiTensor_<double>& b) {
-  if (a.nref() != b.nref()) return false;
-  for (size_t s = 0; s < a.nref(); ++s) {
-    const auto xa = a.at(s), xb = b.at(s);
-    if (static_cast<bool>(xa) != static_cast<bool>(xb)) return false;
-    if (xa && !xa->same_storage_layout(*xb)) return false;
-  }
-  return true;
-}
-
-void mt_project_rhs(const std::vector<RecycledBasisPair>& pairs,
-                    const MultiTensor_<double>& g,
-                    std::vector<double>& y_out,
-                    double& g_norm2_out) {
-  const size_t m = pairs.size();
-  y_out.assign(m, 0.0);
-  g_norm2_out = 0.0;
-  const int nth = ::bagel::thread_budget::worker_threads();
-  constexpr size_t panel_rows = 4096;
-  for (size_t s = 0; s < g.nref(); ++s) {
-    const double gf = g.fac(s);
-    g_norm2_out += gf * gf;
-    for (size_t k = 0; k < m; ++k)
-      y_out[k] -= pairs[k].w->fac(s) * gf;
-    if (!g.at(s)) continue;
-    std::vector<const RMAWindow<double>*> inputs;
-    inputs.reserve(m + 1);
-    for (size_t k = 0; k < m; ++k)
-      inputs.push_back(&pairs[k].w->at(s)->storage_window());
-    inputs.push_back(&g.at(s)->storage_window());
-    RMAWindow<double>::visit_local(
-        inputs, {},
-        [&](size_t n, const std::vector<const double*>& view, const std::vector<double*>&) {
-          if (!n) return;
-          const size_t cols = m + 1;
-          const size_t panels = 1 + (n - 1) / panel_rows;
-          std::vector<double> partial(panels * cols, 0.0);
-          const double* gv = view[m];
-#ifdef _OPENMP
-          #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(panels >= 4 && nth > 1)
-#endif
-          for (size_t p = 0; p < panels; ++p) {
-            const size_t beg = p * panel_rows;
-            const size_t len = std::min<size_t>(panel_rows, n - beg);
-            double* outp = partial.data() + p * cols;
-            const double* gp = gv + beg;
-            double g2 = 0.0;
-#ifdef _OPENMP
-            #pragma omp simd reduction(+:g2)
-#endif
-            for (size_t j = 0; j < len; ++j)
-              g2 += gp[j] * gp[j];
-            outp[m] = g2;
-            for (size_t k = 0; k < m; ++k) {
-              const double* wp = view[k] + beg;
-              double d = 0.0;
-#ifdef _OPENMP
-              #pragma omp simd reduction(+:d)
-#endif
-              for (size_t j = 0; j < len; ++j)
-                d += wp[j] * gp[j];
-              outp[k] = d;
-            }
-          }
-          for (size_t p = 0; p < panels; ++p) {
-            const double* outp = partial.data() + p * cols;
-            for (size_t k = 0; k < m; ++k)
-              y_out[k] -= outp[k];
-            g_norm2_out += outp[m];
-          }
-        });
-  }
-}
-
-double mt_linear_combine_uw_and_add_rhs(const std::vector<RecycledBasisPair>& pairs,
-                                        const std::vector<double>& y,
-                                        const MultiTensor_<double>& rhs,
-                                        MultiTensor_<double>& x_out,
-                                        MultiTensor_<double>& r_out) {
-  const size_t m = pairs.size();
-  if (m == 0) return mt_norm_parallel(rhs);
-  const int nth = ::bagel::thread_budget::worker_threads();
-  constexpr size_t panel_rows = 4096;
-  double r_norm2 = 0.0;
-  for (size_t sec = 0; sec < x_out.nref(); ++sec) {
-    double fx = 0.0, fs = 0.0;
-    for (size_t k = 0; k < m; ++k) {
-      fx += y[k] * pairs[k].u->fac(sec);
-      fs += y[k] * pairs[k].w->fac(sec);
-    }
-    x_out.fac(sec) = fx;
-    const double fr = rhs.fac(sec) + fs;
-    r_out.fac(sec) = fr;
-    r_norm2 += fr * fr;
-    if (!x_out.at(sec)) continue;
-    std::vector<const RMAWindow<double>*> inputs;
-    inputs.reserve(2 * m + 1);
-    for (size_t k = 0; k < m; ++k) {
-      inputs.push_back(&pairs[k].u->at(sec)->storage_window());
-      inputs.push_back(&pairs[k].w->at(sec)->storage_window());
-    }
-    inputs.push_back(&rhs.at(sec)->storage_window());
-    std::vector<RMAWindow<double>*> outputs = {
-        &x_out.at(sec)->storage_window(),
-        &r_out.at(sec)->storage_window()
-    };
-    RMAWindow<double>::visit_local(
-        inputs, outputs,
-        [&](size_t n, const std::vector<const double*>& view, const std::vector<double*>& write) {
-          if (!n) return;
-          const size_t panels = 1 + (n - 1) / panel_rows;
-          std::vector<double> partial(panels, 0.0);
-          double* xp = write[0];
-          double* rp = write[1];
-          const double* gv = view[2 * m];
-#ifdef _OPENMP
-          #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(panels >= 4 && nth > 1)
-#endif
-          for (size_t p = 0; p < panels; ++p) {
-            const size_t beg = p * panel_rows;
-            const size_t len = std::min<size_t>(panel_rows, n - beg);
-            const double y0 = y[0];
-            const double* u0 = view[0] + beg;
-            const double* w0 = view[1] + beg;
-            const double* gp = gv + beg;
-            double* xo = xp + beg;
-            double* ro = rp + beg;
-#ifdef _OPENMP
-            #pragma omp simd
-#endif
-            for (size_t j = 0; j < len; ++j) {
-              xo[j] = y0 * u0[j];
-              ro[j] = gp[j] + y0 * w0[j];
-            }
-            for (size_t k = 1; k < m; ++k) {
-              const double yk = y[k];
-              const double* uk = view[2 * k] + beg;
-              const double* wk = view[2 * k + 1] + beg;
-#ifdef _OPENMP
-              #pragma omp simd
-#endif
-              for (size_t j = 0; j < len; ++j) {
-                xo[j] += yk * uk[j];
-                ro[j] += yk * wk[j];
-              }
-            }
-            double loc = 0.0;
-#ifdef _OPENMP
-            #pragma omp simd reduction(+:loc)
-#endif
-            for (size_t j = 0; j < len; ++j)
-              loc += ro[j] * ro[j];
-            partial[p] = loc;
-          }
-          for (size_t p = 0; p < panels; ++p)
-            r_norm2 += partial[p];
-        });
-  }
-  return std::sqrt(r_norm2);
-}
-
-bool append_orthonormal_pair_move_w(StateKrylovCache& cache,
-                                    const MultiTensor_<double>& u_src,
-                                    std::shared_ptr<MultiTensor_<double>> w_owned,
-                                    const int max_vecs) {
-  if (max_vecs <= 0 || static_cast<int>(cache.pairs.size()) >= max_vecs || !w_owned) return false;
-  if (!mt_same_layout(u_src, *w_owned)) return false;
-  if (!cache.pairs.empty() && !mt_same_layout(*cache.pairs[0].u, u_src)) return false;
-  const double w_orig_norm = mt_norm_parallel(*w_owned);
-  const double u_orig_norm = mt_norm_parallel(u_src);
-  if (!std::isfinite(w_orig_norm) || !std::isfinite(u_orig_norm) ||
-      w_orig_norm <= 1.0e-14 || u_orig_norm <= 1.0e-14)
-    return false;
-
-  auto u = u_src.copy();
-  auto w = std::move(w_owned);
-  double wn = w_orig_norm;
-  if (!cache.pairs.empty()) {
-    // Two-pass Modified Gram-Schmidt in W-space preserving w = A * u identically.
-    for (int pass = 0; pass < 2; ++pass) {
-      for (const auto& p : cache.pairs) {
-        const double alpha = mt_dot_parallel(*p.w, *w);
-        if (alpha != 0.0) {
-          mt_axpy_parallel(-alpha, *p.w, *w);
-          mt_axpy_parallel(-alpha, *p.u, *u);
-        }
-      }
-    }
-    wn = mt_norm_parallel(*w);
-    const double un = mt_norm_parallel(*u);
-    // Keep condition number bounded <= 1e4 so ||A*x0 - W*y|| <= ~1e-11 * ||g||.
-    if (!std::isfinite(wn) || !std::isfinite(un) ||
-        wn <= 1.0e-4 * w_orig_norm || wn <= 1.0e-14 || un <= 1.0e-14)
-      return false;
-    cache.max_cond = std::max(cache.max_cond, w_orig_norm / wn);
-  }
-  const double inv_wn = 1.0 / wn;
-  mt_scale_parallel(inv_wn, *u);
-  mt_scale_parallel(inv_wn, *w);
-  cache.pairs.push_back(RecycledBasisPair{std::move(u), std::move(w)});
-  return true;
-}
-
-void mt_copy_parallel(const MultiTensor_<double>& src, MultiTensor_<double>& dst) {
-  const int nth = ::bagel::thread_budget::worker_threads();
-  const size_t nsec = std::min(src.nref(), dst.nref());
-  for (size_t s = 0; s < nsec; ++s) {
-    dst.fac(s) = src.fac(s);
-    if (!src.at(s) || !dst.at(s)) continue;
-    auto& dwin = dst.at(s)->storage_window();
-    RMAWindow<double>::visit_local(
-        {&src.at(s)->storage_window()}, {&dwin},
-        [nth](size_t n, const std::vector<const double*>& in, const std::vector<double*>& out) {
-          const double* ps = in[0];
-          double* pd = out[0];
-#ifdef _OPENMP
-          #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(n >= 16384 && nth > 1)
-#endif
-          for (size_t j = 0; j < n; ++j)
-            pd[j] = ps[j];
-        });
-  }
-}
-
-void mt_dots_parallel(const std::vector<std::shared_ptr<MultiTensor_<double>>>& basis,
-                      const size_t beg,
-                      const size_t count,
-                      const MultiTensor_<double>& v,
-                      std::vector<double>& dots_out) {
-  dots_out.assign(count, 0.0);
-  if (count == 0) return;
-  const int nth = ::bagel::thread_budget::worker_threads();
-  constexpr size_t panel_rows = 4096;
-  constexpr size_t max_chunk = 16;
-  for (size_t c_off = 0; c_off < count; c_off += max_chunk) {
-    const size_t m = std::min<size_t>(max_chunk, count - c_off);
-    for (size_t s = 0; s < v.nref(); ++s) {
-      const double vf = v.fac(s);
-      for (size_t k = 0; k < m; ++k)
-        dots_out[c_off + k] += basis[beg + c_off + k]->fac(s) * vf;
-      if (!v.at(s)) continue;
-      bool all_present = true;
-      for (size_t k = 0; k < m; ++k) {
-        if (!basis[beg + c_off + k]->at(s)) { all_present = false; break; }
-      }
-      if (!all_present) continue;
-      std::vector<const RMAWindow<double>*> inputs;
-      inputs.reserve(m + 1);
-      for (size_t k = 0; k < m; ++k)
-        inputs.push_back(&basis[beg + c_off + k]->at(s)->storage_window());
-      inputs.push_back(&v.at(s)->storage_window());
-      RMAWindow<double>::visit_local(
-          inputs, {},
-          [&](size_t n, const std::vector<const double*>& view, const std::vector<double*>&) {
-            if (!n) return;
-            const size_t panels = 1 + (n - 1) / panel_rows;
-            std::vector<double> partial(panels * m, 0.0);
-            const double* vv = view[m];
-#ifdef _OPENMP
-            #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(panels >= 4 && nth > 1)
-#endif
-            for (size_t p = 0; p < panels; ++p) {
-              const size_t pbeg = p * panel_rows;
-              const size_t len = std::min<size_t>(panel_rows, n - pbeg);
-              double* outp = partial.data() + p * m;
-              const double* vp = vv + pbeg;
-              for (size_t k = 0; k < m; ++k) {
-                const double* bp = view[k] + pbeg;
-                double d = 0.0;
-#ifdef _OPENMP
-                #pragma omp simd reduction(+:d)
-#endif
-                for (size_t j = 0; j < len; ++j)
-                  d += bp[j] * vp[j];
-                outp[k] = d;
-              }
-            }
-            for (size_t p = 0; p < panels; ++p) {
-              const double* outp = partial.data() + p * m;
-              for (size_t k = 0; k < m; ++k)
-                dots_out[c_off + k] += outp[k];
-            }
-          });
-    }
-  }
-}
-
-void mt_axpy_combo_parallel(const std::vector<std::shared_ptr<MultiTensor_<double>>>& basis,
-                            const std::vector<double>& coeffs,
-                            MultiTensor_<double>& dst,
-                            const double sign = 1.0) {
-  const size_t count = std::min(basis.size(), coeffs.size());
-  if (count == 0) return;
-  const int nth = ::bagel::thread_budget::worker_threads();
-  constexpr size_t panel_rows = 4096;
-  constexpr size_t max_chunk = 16;
-  for (size_t c_off = 0; c_off < count; c_off += max_chunk) {
-    const size_t m = std::min<size_t>(max_chunk, count - c_off);
-    bool any_nz = false;
-    for (size_t k = 0; k < m; ++k) {
-      if (coeffs[c_off + k] != 0.0) { any_nz = true; break; }
-    }
-    if (!any_nz) continue;
-    for (size_t s = 0; s < dst.nref(); ++s) {
-      double fsum = 0.0;
-      for (size_t k = 0; k < m; ++k)
-        fsum += (sign * coeffs[c_off + k]) * basis[c_off + k]->fac(s);
-      dst.fac(s) += fsum;
-      if (!dst.at(s)) continue;
-      bool all_present = true;
-      for (size_t k = 0; k < m; ++k) {
-        if (!basis[c_off + k]->at(s)) { all_present = false; break; }
-      }
-      if (!all_present) continue;
-      std::vector<const RMAWindow<double>*> inputs;
-      inputs.reserve(m);
-      for (size_t k = 0; k < m; ++k)
-        inputs.push_back(&basis[c_off + k]->at(s)->storage_window());
-      std::vector<RMAWindow<double>*> outputs = {&dst.at(s)->storage_window()};
-      RMAWindow<double>::visit_local(
-          inputs, outputs,
-          [&](size_t n, const std::vector<const double*>& view, const std::vector<double*>& write) {
-            if (!n) return;
-            const size_t panels = 1 + (n - 1) / panel_rows;
-            double* dp = write[0];
-#ifdef _OPENMP
-            #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(panels >= 4 && nth > 1)
-#endif
-            for (size_t p = 0; p < panels; ++p) {
-              const size_t pbeg = p * panel_rows;
-              const size_t len = std::min<size_t>(panel_rows, n - pbeg);
-              double* dout = dp + pbeg;
-              for (size_t k = 0; k < m; ++k) {
-                const double ck = sign * coeffs[c_off + k];
-                if (ck == 0.0) continue;
-                const double* bk = view[k] + pbeg;
-#ifdef _OPENMP
-                #pragma omp simd
-#endif
-                for (size_t j = 0; j < len; ++j)
-                  dout[j] += ck * bk[j];
-              }
-            }
-          });
-    }
-  }
-}
-
-double mt_combine_r_from_r0(const MultiTensor_<double>& r0,
-                            const std::vector<std::shared_ptr<MultiTensor_<double>>>& sigma,
-                            const std::vector<double>& alpha,
-                            MultiTensor_<double>& r_out) {
-  const size_t count = std::min(sigma.size(), alpha.size());
-  if (count == 0) {
-    mt_copy_parallel(r0, r_out);
-    return mt_norm_parallel(r_out);
-  }
-  const int nth = ::bagel::thread_budget::worker_threads();
-  constexpr size_t panel_rows = 4096;
-  constexpr size_t max_chunk = 16;
-  double r_norm2 = 0.0;
-  for (size_t c_off = 0; c_off < count; c_off += max_chunk) {
-    const size_t m = std::min<size_t>(max_chunk, count - c_off);
-    const bool is_first = (c_off == 0);
-    const bool is_last = (c_off + m == count);
-    for (size_t s = 0; s < r_out.nref(); ++s) {
-      double fr = is_first ? r0.fac(s) : r_out.fac(s);
-      for (size_t k = 0; k < m; ++k)
-        fr += alpha[c_off + k] * sigma[c_off + k]->fac(s);
-      r_out.fac(s) = fr;
-      if (is_last) r_norm2 += fr * fr;
-      if (!r_out.at(s) || !r0.at(s)) continue;
-      bool all_present = true;
-      for (size_t k = 0; k < m; ++k) {
-        if (!sigma[c_off + k]->at(s)) { all_present = false; break; }
-      }
-      if (!all_present) continue;
-      std::vector<const RMAWindow<double>*> inputs;
-      inputs.reserve(m + (is_first ? 1 : 0));
-      for (size_t k = 0; k < m; ++k)
-        inputs.push_back(&sigma[c_off + k]->at(s)->storage_window());
-      if (is_first)
-        inputs.push_back(&r0.at(s)->storage_window());
-      std::vector<RMAWindow<double>*> outputs = {&r_out.at(s)->storage_window()};
-      RMAWindow<double>::visit_local(
-          inputs, outputs,
-          [&](size_t n, const std::vector<const double*>& view, const std::vector<double*>& write) {
-            if (!n) return;
-            const size_t panels = 1 + (n - 1) / panel_rows;
-            std::vector<double> partial(is_last ? panels : 0, 0.0);
-            double* rp = write[0];
-            const double* r0p = is_first ? view[m] : nullptr;
-#ifdef _OPENMP
-            #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(panels >= 4 && nth > 1)
-#endif
-            for (size_t p = 0; p < panels; ++p) {
-              const size_t pbeg = p * panel_rows;
-              const size_t len = std::min<size_t>(panel_rows, n - pbeg);
-              double* ro = rp + pbeg;
-              if (is_first) {
-                const double* r0b = r0p + pbeg;
-                const double a0 = alpha[0];
-                const double* s0 = view[0] + pbeg;
-#ifdef _OPENMP
-                #pragma omp simd
-#endif
-                for (size_t j = 0; j < len; ++j)
-                  ro[j] = r0b[j] + a0 * s0[j];
-                for (size_t k = 1; k < m; ++k) {
-                  const double ak = alpha[k];
-                  if (ak == 0.0) continue;
-                  const double* sk = view[k] + pbeg;
-#ifdef _OPENMP
-                  #pragma omp simd
-#endif
-                  for (size_t j = 0; j < len; ++j)
-                    ro[j] += ak * sk[j];
-                }
-              } else {
-                for (size_t k = 0; k < m; ++k) {
-                  const double ak = alpha[c_off + k];
-                  if (ak == 0.0) continue;
-                  const double* sk = view[k] + pbeg;
-#ifdef _OPENMP
-                  #pragma omp simd
-#endif
-                  for (size_t j = 0; j < len; ++j)
-                    ro[j] += ak * sk[j];
-                }
-              }
-              if (is_last) {
-                double loc = 0.0;
-#ifdef _OPENMP
-                #pragma omp simd reduction(+:loc)
-#endif
-                for (size_t j = 0; j < len; ++j)
-                  loc += ro[j] * ro[j];
-                partial[p] = loc;
-              }
-            }
-            if (is_last) {
-              for (size_t p = 0; p < panels; ++p)
-                r_norm2 += partial[p];
-            }
-          });
-    }
-  }
-  return std::sqrt(r_norm2);
-}
-
-double mt_max_abs_diff(const MultiTensor_<double>& a,
-                       const MultiTensor_<double>& b,
-                       double& max_ref_out,
-                       const int max_sectors = -1) {
-  max_ref_out = 0.0;
-  double max_diff = 0.0;
-  size_t nsec = std::min(a.nref(), b.nref());
-  if (max_sectors >= 0)
-    nsec = std::min<size_t>(nsec, static_cast<size_t>(max_sectors));
-  for (size_t s = 0; s < nsec; ++s) {
-    max_diff = std::max(max_diff, std::abs(a.fac(s) - b.fac(s)));
-    max_ref_out = std::max(max_ref_out, std::abs(b.fac(s)));
-    const auto ta = a.at(s);
-    const auto tb = b.at(s);
-    if (static_cast<bool>(ta) != static_cast<bool>(tb))
-      throw std::runtime_error("mt_max_abs_diff: sector presence mismatch");
-    if (!ta) continue;
-    const size_t n = ta->storage_window().localsize();
-    if (n != tb->storage_window().localsize())
-      throw std::runtime_error("mt_max_abs_diff: sector size mismatch");
-    const double* pa = ta->storage_window().local_data();
-    const double* pb = tb->storage_window().local_data();
-    for (size_t j = 0; j < n; ++j) {
-      const double d = std::abs(pa[j] - pb[j]);
-      if (d > max_diff) max_diff = d;
-      const double rv = std::abs(pb[j]);
-      if (rv > max_ref_out) max_ref_out = rv;
-    }
-  }
-  return max_diff;
-}
-
-double apply_dview_update_mt(const ::bagel::SMITH::CASPT2::DenominatorView& dview,
-                             const int istate,
-                             const double shift2,
-                             const MultiTensor_<double>& rhs,
-                             MultiTensor_<double>& amp) {
-  const int nth = ::bagel::thread_budget::worker_threads();
-  constexpr size_t panel = 4096;
-  double sum2 = 0.0;
-  for (size_t s = 0; s < amp.nref(); ++s)
-    amp.fac(s) = 0.0;
-  for (int iext = Excitations::arbs; iext < Excitations::total; ++iext) {
-    const auto rtensor = rhs.at(iext);
-    const auto dst = amp.at(iext);
-    if (!rtensor || !dst) continue;
-    RMAWindow<double>::visit_local(
-        {&rtensor->storage_window()}, {&dst->storage_window()},
-        [&](size_t n, const std::vector<const double*>& in, const std::vector<double*>& outp) {
-          if (!n) return;
-          const double* rp = in[0];
-          double* op = outp[0];
-          const size_t np = 1 + (n - 1) / panel;
-          std::vector<double> partial(np, 0.0);
-#ifdef _OPENMP
-          #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(np >= 2 && nth > 1)
-#endif
-          for (size_t p = 0; p < np; ++p) {
-            const size_t beg = p * panel;
-            const size_t len = std::min<size_t>(panel, n - beg);
-            double d_panel[panel];
-            dview.fill_panel(istate, iext, beg, len, d_panel);
-            double loc = 0.0;
-#ifdef _OPENMP
-            #pragma omp simd reduction(+:loc)
-#endif
-            for (size_t j = 0; j < len; ++j) {
-              const double dv = d_panel[j];
-              const double val = rp[beg + j] * (-(1.0 / (dv * dv + shift2)));
-              op[beg + j] = val;
-              loc += val * val;
-            }
-            partial[p] = loc;
-          }
-          for (size_t p = 0; p < np; ++p) sum2 += partial[p];
-        });
-  }
-  return std::sqrt(sum2);
-}
-
-struct SchurScopedMklLocalThreads {
-#ifdef HAVE_MKL_H
-  int prev = 0;
-  explicit SchurScopedMklLocalThreads(const int n) noexcept : prev(mkl_set_num_threads_local(n)) {}
-  ~SchurScopedMklLocalThreads() noexcept { mkl_set_num_threads_local(prev); }
-#else
-  explicit SchurScopedMklLocalThreads(const int) noexcept {}
-  ~SchurScopedMklLocalThreads() noexcept {}
-#endif
-  SchurScopedMklLocalThreads(const SchurScopedMklLocalThreads&) = delete;
-  SchurScopedMklLocalThreads& operator=(const SchurScopedMklLocalThreads&) = delete;
-};
-
-struct SchurDenseMat2 {
-  std::vector<double> data;
-  size_t d0 = 0, d1 = 0;
-  size_t off0 = 0, off1 = 0;
-  inline double operator()(size_t i0, size_t i1) const { return data[i0 + d0 * i1]; }
-  inline double& operator()(size_t i0, size_t i1) { return data[i0 + d0 * i1]; }
-};
-
-inline SchurDenseMat2 unpack_schur_mat2(const Tensor_<double>& t,
-                                        const IndexRange& r0,
-                                        const IndexRange& r1) {
-  SchurDenseMat2 m;
-  m.d0 = static_cast<size_t>(r0.size());
-  m.d1 = static_cast<size_t>(r1.size());
-  m.off0 = r0.front().offset();
-  m.off1 = r1.front().offset();
-  m.data.assign(m.d0 * m.d1, 0.0);
-  std::vector<double> buf;
-  for (const auto& i1 : r1) {
-    const size_t n1 = i1.size();
-    const size_t base1 = i1.offset() - m.off1;
-    for (const auto& i0 : r0) {
-      const size_t n0 = i0.size();
-      const size_t base0 = i0.offset() - m.off0;
-      if (buf.size() < n0 * n1) buf.resize(n0 * n1);
-      t.storage_window().rma_get(buf.data(), generate_hash_key(i0, i1));
-      for (size_t j1 = 0; j1 < n1; ++j1)
-        std::copy_n(buf.data() + j1 * n0, n0, m.data.data() + base0 + m.d0 * (base1 + j1));
-    }
-  }
-  return m;
-}
-
-inline void extract_schur_submat2(const SchurDenseMat2& m,
-                                  const Index& i0,
-                                  const Index& i1,
-                                  double* dst) {
-  const size_t n0 = i0.size(), n1 = i1.size();
-  const size_t b0 = i0.offset() - m.off0, b1 = i1.offset() - m.off1;
-  for (size_t j1 = 0; j1 < n1; ++j1)
-    std::copy_n(m.data.data() + b0 + m.d0 * (b1 + j1), n0, dst + j1 * n0);
-}
-
-inline size_t locate_block_off4(const Tensor_<double>& t,
-                                const Index& i0, const Index& i1,
-                                const Index& i2, const Index& i3) {
-  size_t rank = 0, off = 0, bsz = 0;
-  std::tie(rank, off, bsz) = t.storage_window().locate(generate_hash_key(i0, i1, i2, i3));
-  (void)rank;
-  (void)bsz;
-  return off;
-}
-
-// Exact Schur-complement helper for the closed-virt-closed-virt (aibj) sector.
-// Because CASPT2_residualq has no aibj->aibj coupling when f1 is canonical in closed/virt,
-// A_DD(c3,a4,c1,a2) = D*(D + e0loc) + shift^2 is strictly diagonal, and applying S_D^{-1}
-// (2/12, 1/12) to I180 cancels every exchange term analytically, collapsing u_D = S_D^{-1} w_D
-// to the exact symmetric sum u_D(p,q) = H(p,q) + H(q,p)^T with zero operand packing.
-class AibjSchurContext {
-  struct PairCA {
-    Index c;
-    Index a;
-    size_t nc = 0, na = 0, mp = 0;
-    size_t bc = 0, ba = 0;
-    std::vector<double> delta;    // eig[a] - eig[c], length mp = nc * na
-    std::vector<double> neg_q_f;  // -0.25 * f1(c, a), length mp = nc * na
-  };
-
-  IndexRange closed_;
-  IndexRange active_;
-  IndexRange virt_;
-  double e0loc_ = 0.0;
-  double shift2_ = 0.0;
-  SchurDenseMat2 g38_;
-  SchurDenseMat2 m181_;  // (nv, nx): -sum_{x0} Gamma16(x0, x1) * f1(x0, a)
-  SchurDenseMat2 m199_;  // (nc, nx): -2 * sum_{x0} Gamma38(x1, x0) * f1(c, x0)
-  std::vector<PairCA> ca_pairs_;
-  std::vector<std::pair<size_t, size_t>> sym_pairs_;  // (p, q) with p <= q
-
-  void build_m187(const Tensor_<double>& t_red, const double* t_base, SchurDenseMat2& m187) const {
-    m187.d0 = static_cast<size_t>(virt_.size());
-    m187.d1 = static_cast<size_t>(closed_.size());
-    m187.off0 = virt_.front().offset();
-    m187.off1 = closed_.front().offset();
-    m187.data.assign(m187.d0 * m187.d1, 0.0);
-
-    const int nth = ::bagel::thread_budget::worker_threads();
-    const size_t nca = ca_pairs_.size();
-    ::bagel::thread_budget::ParallelExceptionSlot exc;
-#ifdef _OPENMP
-    #pragma omp parallel num_threads(nth) proc_bind(close) if(nca >= 2 && nth > 1)
-#endif
-    {
-#ifdef _OPENMP
-      #pragma omp for schedule(dynamic, 1)
-#endif
-      for (size_t idx = 0; idx < nca; ++idx) {
-        if (exc.has_exception()) continue;
-        exc.run([&]() {
-          const Index& c1 = ca_pairs_[idx].c;
-          const Index& a4 = ca_pairs_[idx].a;
-          const size_t nc1 = c1.size(), na4 = a4.size();
-          const size_t bc1 = ca_pairs_[idx].bc, ba4 = ca_pairs_[idx].ba;
-          for (const auto& x0 : active_) {
-            const size_t nx0 = x0.size();
-            const size_t bx0 = x0.offset() - g38_.off1;
-            for (const auto& x1 : active_) {
-              const size_t nx1 = x1.size();
-              const size_t bx1 = x1.offset() - g38_.off0;
-              const double* p0 = t_base + locate_block_off4(t_red, x1, a4, c1, x0);
-              const double* p1 = t_base + locate_block_off4(t_red, c1, a4, x1, x0);
-              for (size_t jx0 = 0; jx0 < nx0; ++jx0) {
-                for (size_t jc1 = 0; jc1 < nc1; ++jc1) {
-                  for (size_t ja4 = 0; ja4 < na4; ++ja4) {
-                    double acc = 0.0;
-                    const double* p0_line = p0 + nx1 * (ja4 + na4 * (jc1 + nc1 * jx0));
-                    const size_t p1_base = jc1 + nc1 * (ja4 + na4 * nx1 * jx0);
-                    const size_t p1_step = nc1 * na4;
-                    for (size_t jx1 = 0; jx1 < nx1; ++jx1) {
-                      const double g = g38_(bx1 + jx1, bx0 + jx0);
-                      acc += g * (p0_line[jx1] - 2.0 * p1[p1_base + jx1 * p1_step]);
-                    }
-                    m187(ba4 + ja4, bc1 + jc1) += acc;
-                  }
-                }
-              }
-            }
-          }
-        });
-      }
-    }
-    exc.rethrow_if_any();
-  }
-
-  void compute_H_block(const PairCA& P,
-                       const PairCA& Q,
-                       const Tensor_<double>& t_red,
-                       const double* t_base,
-                       const SchurDenseMat2& m187,
-                       double* H_out,
-                       std::vector<double>& mblk_buf) const {
-    const size_t n3 = P.nc, n4 = P.na, n1 = Q.nc, n2 = Q.na;
-    const size_t mp = P.mp;
-    // Part A: H_A(c3,a4; c1,a2) = (-0.25 * f1(c3,a4)) * m187(a2,c1)
-    for (size_t j2 = 0; j2 < n2; ++j2) {
-      for (size_t j1 = 0; j1 < n1; ++j1) {
-        const double mv = m187(Q.ba + j2, Q.bc + j1);
-        double* dst = H_out + mp * (j1 + n1 * j2);
-        const double* fp = P.neg_q_f.data();
-#ifdef _OPENMP
-        #pragma omp simd
-#endif
-        for (size_t rp = 0; rp < mp; ++rp)
-          dst[rp] = fp[rp] * mv;
-      }
-    }
-    // Part B & C: direct zero-pack contractions over active index x1
-    const int mdim_b = static_cast<int>(mp * n1);
-    const int ndim_c = static_cast<int>(n4 * Q.mp);
-    for (const auto& x1 : active_) {
-      const size_t nx = x1.size();
-      // Part B: -0.25 * sum_{x1} t2(c3,a4,c1,x1) * m181(a2,x1)
-      {
-        const size_t msz = n2 * nx;
-        if (mblk_buf.size() < msz) mblk_buf.resize(msz);
-        extract_schur_submat2(m181_, Q.a, x1, mblk_buf.data());
-        const double* tp = t_base + locate_block_off4(t_red, P.c, P.a, Q.c, x1);
-        dgemm_("N", "T", mdim_b, static_cast<int>(n2), static_cast<int>(nx),
-               -0.25, tp, mdim_b, mblk_buf.data(), static_cast<int>(n2),
-               1.0, H_out, mdim_b);
-      }
-      // Part C: +0.125 * sum_{x1} m199(c3,x1) * t2(x1,a4,c1,a2)
-      {
-        const size_t msz = n3 * nx;
-        if (mblk_buf.size() < msz) mblk_buf.resize(msz);
-        extract_schur_submat2(m199_, P.c, x1, mblk_buf.data());
-        const double* tp = t_base + locate_block_off4(t_red, x1, P.a, Q.c, Q.a);
-        dgemm_("N", "N", static_cast<int>(n3), ndim_c, static_cast<int>(nx),
-               0.125, mblk_buf.data(), static_cast<int>(n3), tp, static_cast<int>(nx),
-               1.0, H_out, static_cast<int>(n3));
-      }
-    }
-  }
-
- public:
-  void init(const Tensor_<double>& f1,
-            const Tensor_<double>& g16_ten,
-            const Tensor_<double>& g38_ten,
-            const IndexRange& closed,
-            const IndexRange& active,
-            const IndexRange& virt,
-            const double* eig,
-            const double e0loc,
-            const double shift2) {
-    closed_ = closed;
-    active_ = active;
-    virt_ = virt;
-    e0loc_ = e0loc;
-    shift2_ = shift2;
-
-    const SchurDenseMat2 f_ca = unpack_schur_mat2(f1, closed_, virt_);
-    const SchurDenseMat2 f_xa = unpack_schur_mat2(f1, active_, virt_);
-    const SchurDenseMat2 f_cx = unpack_schur_mat2(f1, closed_, active_);
-    const SchurDenseMat2 g16 = unpack_schur_mat2(g16_ten, active_, active_);
-    g38_ = unpack_schur_mat2(g38_ten, active_, active_);
-
-    const size_t nc = static_cast<size_t>(closed_.size());
-    const size_t nx = static_cast<size_t>(active_.size());
-    const size_t nv = static_cast<size_t>(virt_.size());
-
-    // m181(a, x1) = -sum_{x0} f1(x0, a) * Gamma16(x0, x1)
-    m181_.d0 = nv;
-    m181_.d1 = nx;
-    m181_.off0 = virt_.front().offset();
-    m181_.off1 = active_.front().offset();
-    m181_.data.assign(nv * nx, 0.0);
-    dgemm_("T", "N", static_cast<int>(nv), static_cast<int>(nx), static_cast<int>(nx),
-           -1.0, f_xa.data.data(), static_cast<int>(nx), g16.data.data(), static_cast<int>(nx),
-           0.0, m181_.data.data(), static_cast<int>(nv));
-
-    // m199(c, x1) = -2 * sum_{x0} f1(c, x0) * Gamma38(x1, x0)
-    m199_.d0 = nc;
-    m199_.d1 = nx;
-    m199_.off0 = closed_.front().offset();
-    m199_.off1 = active_.front().offset();
-    m199_.data.assign(nc * nx, 0.0);
-    dgemm_("N", "T", static_cast<int>(nc), static_cast<int>(nx), static_cast<int>(nx),
-           -2.0, f_cx.data.data(), static_cast<int>(nc), g38_.data.data(), static_cast<int>(nx),
-           0.0, m199_.data.data(), static_cast<int>(nc));
-
-    ca_pairs_.clear();
-    ca_pairs_.reserve(static_cast<size_t>(closed_.nblock()) * static_cast<size_t>(virt_.nblock()));
-    for (const auto& a : virt_) {
-      for (const auto& c : closed_) {
-        PairCA p;
-        p.c = c;
-        p.a = a;
-        p.nc = c.size();
-        p.na = a.size();
-        p.mp = p.nc * p.na;
-        p.bc = c.offset() - f_ca.off0;
-        p.ba = a.offset() - f_ca.off1;
-        p.delta.resize(p.mp);
-        p.neg_q_f.resize(p.mp);
-        for (size_t ja = 0; ja < p.na; ++ja) {
-          const double ea = eig[a.offset() + ja];
-          for (size_t jc = 0; jc < p.nc; ++jc) {
-            const size_t rp = jc + p.nc * ja;
-            p.delta[rp] = ea - eig[c.offset() + jc];
-            p.neg_q_f[rp] = -0.25 * f_ca(p.bc + jc, p.ba + ja);
-          }
-        }
-        ca_pairs_.push_back(std::move(p));
-      }
-    }
-
-    const size_t np = ca_pairs_.size();
-    sym_pairs_.clear();
-    sym_pairs_.reserve(np * (np + 1) / 2);
-    for (size_t q = 0; q < np; ++q)
-      for (size_t p = 0; p <= q; ++p)
-        sym_pairs_.emplace_back(p, q);
-  }
-
-  // Write t_D = D * (-A_DD^{-1} * b_D) into t_red(aibj) (and x_D = -A_DD^{-1} * b_D into amp_aibj if non-null).
-  void write_xd_from_bd(Tensor_<double>& t_red,
-                        const Tensor_<double>& b_d,
-                        Tensor_<double>* amp_aibj = nullptr) const {
-    const int nth = ::bagel::thread_budget::worker_threads();
-    const size_t np = ca_pairs_.size();
-    const size_t ntot = np * np;
-    const double* b_base = b_d.storage_window().local_data();
-    auto run_body = [&](double* t_base, double* a_base) {
-      ::bagel::thread_budget::ParallelExceptionSlot exc;
-#ifdef _OPENMP
-      #pragma omp parallel num_threads(nth) proc_bind(close) if(ntot >= 2 && nth > 1)
-#endif
-      {
-#ifdef _OPENMP
-        #pragma omp for schedule(dynamic, 1)
-#endif
-        for (size_t idx = 0; idx < ntot; ++idx) {
-          if (exc.has_exception()) continue;
-          exc.run([&]() {
-            const size_t p = idx % np;
-            const size_t q = idx / np;
-            const PairCA& P = ca_pairs_[p];
-            const PairCA& Q = ca_pairs_[q];
-            const size_t mp = P.mp, mq = Q.mp;
-            const double* bp = b_base + locate_block_off4(b_d, P.c, P.a, Q.c, Q.a);
-            double* tp = t_base + locate_block_off4(t_red, P.c, P.a, Q.c, Q.a);
-            double* ap = a_base ? (a_base + locate_block_off4(*amp_aibj, P.c, P.a, Q.c, Q.a)) : nullptr;
-            const double* dp = P.delta.data();
-            const double e0l = e0loc_;
-            const double s2 = shift2_;
-            for (size_t cq = 0; cq < mq; ++cq) {
-              const double dq = Q.delta[cq];
-              const double* bcol = bp + mp * cq;
-              double* tcol = tp + mp * cq;
-              if (ap) {
-                double* acol = ap + mp * cq;
-#ifdef _OPENMP
-                #pragma omp simd
-#endif
-                for (size_t rp = 0; rp < mp; ++rp) {
-                  const double D = dp[rp] + dq;
-                  const double x = -bcol[rp] / (D * (D + e0l) + s2);
-                  acol[rp] = x;
-                  tcol[rp] = D * x;
-                }
-              } else {
-#ifdef _OPENMP
-                #pragma omp simd
-#endif
-                for (size_t rp = 0; rp < mp; ++rp) {
-                  const double D = dp[rp] + dq;
-                  tcol[rp] = -(D / (D * (D + e0l) + s2)) * bcol[rp];
-                }
-              }
-            }
-          });
-        }
-      }
-      exc.rethrow_if_any();
-    };
-    auto& twin = t_red.storage_window();
-    RMAWindow<double>::visit_local(
-        {&twin}, {&twin},
-        [&](size_t, const std::vector<const double*>&, const std::vector<double*>& tout) {
-          if (amp_aibj) {
-            auto& awin = amp_aibj->storage_window();
-            RMAWindow<double>::visit_local(
-                {&awin}, {&awin},
-                [&](size_t, const std::vector<const double*>&, const std::vector<double*>& aout) {
-                  run_body(tout[0], aout[0]);
-                });
-          } else {
-            run_body(tout[0], nullptr);
-          }
-        });
-  }
-
-  // Fused exact A_DR evaluation + S_D^{-1} + (-A_DD^{-1}) + D-scaling:
-  // - Iteration mode (b_d == nullptr, amp_aibj == nullptr): overwrites t_red(aibj) = -(D / A_DD) * u_D(t_R).
-  // - Recovery mode (b_d != nullptr, amp_aibj != nullptr): overwrites amp_aibj = -(b_D + u_D(t_R)) / A_DD
-  //   and t_red(aibj) = D * amp_aibj.
-  void eval_aibj_adr_fused(Tensor_<double>& t_red,
-                           const Tensor_<double>* b_d = nullptr,
-                           Tensor_<double>* amp_aibj = nullptr) const {
-    const bool recovery = (b_d != nullptr && amp_aibj != nullptr);
-    const int nth = ::bagel::thread_budget::worker_threads();
-    const size_t npairs = sym_pairs_.size();
-    const bool run_omp = (npairs >= 2 && nth > 1);
-    const double* b_base = recovery ? b_d->storage_window().local_data() : nullptr;
-
-    auto run_body = [&](double* t_base, double* a_base) {
-      SchurDenseMat2 m187;
-      build_m187(t_red, t_base, m187);
-
-      ::bagel::thread_budget::ParallelExceptionSlot exc;
-      const double e0l = e0loc_;
-      const double s2 = shift2_;
-      constexpr size_t tile = 32;
-#ifdef _OPENMP
-      #pragma omp parallel num_threads(nth) proc_bind(close) if(run_omp)
-#endif
-      {
-        SchurScopedMklLocalThreads mkl_guard(run_omp ? 1 : nth);
-        std::vector<double> hpq_buf, hqp_buf, mblk_buf;
-#ifdef _OPENMP
-        #pragma omp for schedule(dynamic, 1)
-#endif
-        for (size_t idx = 0; idx < npairs; ++idx) {
-          if (exc.has_exception()) continue;
-          exc.run([&]() {
-            const size_t p = sym_pairs_[idx].first;
-            const size_t q = sym_pairs_[idx].second;
-            const PairCA& P = ca_pairs_[p];
-            const PairCA& Q = ca_pairs_[q];
-            const size_t mp = P.mp, mq = Q.mp;
-            const size_t sz = mp * mq;
-            if (hpq_buf.size() < sz) hpq_buf.resize(sz);
-            compute_H_block(P, Q, t_red, t_base, m187, hpq_buf.data(), mblk_buf);
-
-            double* t_pq = t_base + locate_block_off4(t_red, P.c, P.a, Q.c, Q.a);
-            const double* b_pq = recovery ? (b_base + locate_block_off4(*b_d, P.c, P.a, Q.c, Q.a)) : nullptr;
-            double* a_pq = recovery ? (a_base + locate_block_off4(*amp_aibj, P.c, P.a, Q.c, Q.a)) : nullptr;
-            const double* dp = P.delta.data();
-            const double* dq_arr = Q.delta.data();
-
-            if (p < q) {
-              if (hqp_buf.size() < sz) hqp_buf.resize(sz);
-              compute_H_block(Q, P, t_red, t_base, m187, hqp_buf.data(), mblk_buf);
-              double* t_qp = t_base + locate_block_off4(t_red, Q.c, Q.a, P.c, P.a);
-              const double* b_qp = recovery ? (b_base + locate_block_off4(*b_d, Q.c, Q.a, P.c, P.a)) : nullptr;
-              double* a_qp = recovery ? (a_base + locate_block_off4(*amp_aibj, Q.c, Q.a, P.c, P.a)) : nullptr;
-              const double* hpq = hpq_buf.data();
-              const double* hqp = hqp_buf.data();
-
-              for (size_t cq0 = 0; cq0 < mq; cq0 += tile) {
-                const size_t cq_end = std::min(mq, cq0 + tile);
-                for (size_t rp0 = 0; rp0 < mp; rp0 += tile) {
-                  const size_t rp_end = std::min(mp, rp0 + tile);
-                  for (size_t cq = cq0; cq < cq_end; ++cq) {
-                    const double dq = dq_arr[cq];
-                    const double* hpq_col = hpq + mp * cq;
-                    double* tpq_col = t_pq + mp * cq;
-                    if (!recovery) {
-                      for (size_t rp = rp0; rp < rp_end; ++rp) {
-                        const double u = hpq_col[rp] + hqp[cq + mq * rp];
-                        const double D = dp[rp] + dq;
-                        const double tv = -(D / (D * (D + e0l) + s2)) * u;
-                        tpq_col[rp] = tv;
-                        t_qp[cq + mq * rp] = tv;
-                      }
-                    } else {
-                      const double* bpq_col = b_pq + mp * cq;
-                      double* apq_col = a_pq + mp * cq;
-                      for (size_t rp = rp0; rp < rp_end; ++rp) {
-                        const double u = hpq_col[rp] + hqp[cq + mq * rp];
-                        const double D = dp[rp] + dq;
-                        const double inv_add = -1.0 / (D * (D + e0l) + s2);
-                        const double x_pq = (bpq_col[rp] + u) * inv_add;
-                        apq_col[rp] = x_pq;
-                        tpq_col[rp] = D * x_pq;
-                        const double x_qp = (b_qp[cq + mq * rp] + u) * inv_add;
-                        a_qp[cq + mq * rp] = x_qp;
-                        t_qp[cq + mq * rp] = D * x_qp;
-                      }
-                    }
-                  }
-                }
-              }
-            } else {
-              const double* hpp = hpq_buf.data();
-              for (size_t cq0 = 0; cq0 < mp; cq0 += tile) {
-                const size_t cq_end = std::min(mp, cq0 + tile);
-                for (size_t rp0 = 0; rp0 <= cq0; rp0 += tile) {
-                  const size_t rp_end = std::min(mp, rp0 + tile);
-                  for (size_t cq = cq0; cq < cq_end; ++cq) {
-                    const double dq = dp[cq];
-                    const double* h_col = hpp + mp * cq;
-                    double* t_col = t_pq + mp * cq;
-                    const size_t rp_lim = (rp0 == cq0) ? cq : rp_end;
-                    if (!recovery) {
-                      for (size_t rp = rp0; rp < rp_lim; ++rp) {
-                        const double u = h_col[rp] + hpp[cq + mp * rp];
-                        const double D = dp[rp] + dq;
-                        const double tv = -(D / (D * (D + e0l) + s2)) * u;
-                        t_col[rp] = tv;
-                        t_pq[cq + mp * rp] = tv;
-                      }
-                      if (rp0 == cq0) {
-                        const double u = 2.0 * h_col[cq];
-                        const double D = dq + dq;
-                        t_col[cq] = -(D / (D * (D + e0l) + s2)) * u;
-                      }
-                    } else {
-                      const double* b_col = b_pq + mp * cq;
-                      double* a_col = a_pq + mp * cq;
-                      for (size_t rp = rp0; rp < rp_lim; ++rp) {
-                        const double u = h_col[rp] + hpp[cq + mp * rp];
-                        const double D = dp[rp] + dq;
-                        const double inv_add = -1.0 / (D * (D + e0l) + s2);
-                        const double x_pq = (b_col[rp] + u) * inv_add;
-                        a_col[rp] = x_pq;
-                        t_col[rp] = D * x_pq;
-                        const double x_qp = (b_pq[cq + mp * rp] + u) * inv_add;
-                        a_pq[cq + mp * rp] = x_qp;
-                        t_pq[cq + mp * rp] = D * x_qp;
-                      }
-                      if (rp0 == cq0) {
-                        const double u = 2.0 * h_col[cq];
-                        const double D = dq + dq;
-                        const double x_cc = -(b_col[cq] + u) / (D * (D + e0l) + s2);
-                        a_col[cq] = x_cc;
-                        t_col[cq] = D * x_cc;
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          });
-        }
-      }
-      exc.rethrow_if_any();
-    };
-
-    auto& twin = t_red.storage_window();
-    RMAWindow<double>::visit_local(
-        {&twin}, {&twin},
-        [&](size_t, const std::vector<const double*>&, const std::vector<double*>& tout) {
-          if (recovery) {
-            auto& awin = amp_aibj->storage_window();
-            RMAWindow<double>::visit_local(
-                {&awin}, {&awin},
-                [&](size_t, const std::vector<const double*>&, const std::vector<double*>& aout) {
-                  run_body(tout[0], aout[0]);
-                });
-          } else {
-            run_body(tout[0], nullptr);
-          }
-        });
-  }
-
-  // Exact operator audit for aibj_schur == "check": compares u_D = H_pq + H_qp^T directly against
-  // S_D^{-1} w_ref = (2/12)*w_ref(c3,a4,c1,a2) + (1/12)*w_ref(c3,a2,c1,a4) produced by full make_residualq.
-  void check_adr_against_w_ref(const Tensor_<double>& t_red, const Tensor_<double>& w_ref) const {
-    const int nth = ::bagel::thread_budget::worker_threads();
-    const size_t npairs = sym_pairs_.size();
-    const bool run_omp = (npairs >= 2 && nth > 1);
-    std::vector<double> max_err_v(npairs, 0.0);
-    std::vector<double> max_ref_v(npairs, 0.0);
-
-    const double* t_base = t_red.storage_window().local_data();
-    const double* w_base = w_ref.storage_window().local_data();
-    SchurDenseMat2 m187;
-    build_m187(t_red, t_base, m187);
-
-    ::bagel::thread_budget::ParallelExceptionSlot exc;
-#ifdef _OPENMP
-    #pragma omp parallel num_threads(nth) proc_bind(close) if(run_omp)
-#endif
-    {
-      SchurScopedMklLocalThreads mkl_guard(run_omp ? 1 : nth);
-      std::vector<double> hpq_buf, hqp_buf, mblk_buf;
-#ifdef _OPENMP
-      #pragma omp for schedule(dynamic, 1)
-#endif
-      for (size_t idx = 0; idx < npairs; ++idx) {
-        if (exc.has_exception()) continue;
-        exc.run([&]() {
-          const size_t p = sym_pairs_[idx].first;
-          const size_t q = sym_pairs_[idx].second;
-          const PairCA& P = ca_pairs_[p];
-          const PairCA& Q = ca_pairs_[q];
-          const size_t mp = P.mp, mq = Q.mp;
-          const size_t sz = mp * mq;
-          if (hpq_buf.size() < sz) hpq_buf.resize(sz);
-          compute_H_block(P, Q, t_red, t_base, m187, hpq_buf.data(), mblk_buf);
-          if (p < q) {
-            if (hqp_buf.size() < sz) hqp_buf.resize(sz);
-            compute_H_block(Q, P, t_red, t_base, m187, hqp_buf.data(), mblk_buf);
-          }
-
-          const double* w0 = w_base + locate_block_off4(w_ref, P.c, P.a, Q.c, Q.a);
-          const double* w1 = w_base + locate_block_off4(w_ref, P.c, Q.a, Q.c, P.a);
-          const double* w0_qp = (p < q) ? (w_base + locate_block_off4(w_ref, Q.c, Q.a, P.c, P.a)) : nullptr;
-          const double* w1_qp = (p < q) ? (w_base + locate_block_off4(w_ref, Q.c, P.a, P.c, Q.a)) : nullptr;
-          double loc_err = 0.0, loc_ref = 0.0;
-          constexpr double c0 = 2.0 / 12.0;
-          constexpr double c1 = 1.0 / 12.0;
-          for (size_t j2 = 0; j2 < Q.na; ++j2) {
-            for (size_t j1 = 0; j1 < Q.nc; ++j1) {
-              const size_t cq = j1 + Q.nc * j2;
-              for (size_t j4 = 0; j4 < P.na; ++j4) {
-                for (size_t j3 = 0; j3 < P.nc; ++j3) {
-                  const size_t rp = j3 + P.nc * j4;
-                  const double u_got = hpq_buf[rp + mp * cq]
-                      + (p < q ? hqp_buf[cq + mq * rp] : hpq_buf[cq + mp * rp]);
-                  const size_t o0 = j3 + P.nc * (j4 + P.na * (j1 + Q.nc * j2));
-                  const size_t o1 = j3 + P.nc * (j2 + Q.na * (j1 + Q.nc * j4));
-                  const double u_ref = c0 * w0[o0] + c1 * w1[o1];
-                  loc_ref = std::max(loc_ref, std::abs(u_ref));
-                  loc_err = std::max(loc_err, std::abs(u_got - u_ref));
-                  if (p < q) {
-                    const size_t o0q = j1 + Q.nc * (j2 + Q.na * (j3 + P.nc * j4));
-                    const size_t o1q = j1 + Q.nc * (j4 + P.na * (j3 + P.nc * j2));
-                    const double u_ref_q = c0 * w0_qp[o0q] + c1 * w1_qp[o1q];
-                    loc_ref = std::max(loc_ref, std::abs(u_ref_q));
-                    loc_err = std::max(loc_err, std::abs(u_got - u_ref_q));
-                  }
-                }
-              }
-            }
-          }
-          max_err_v[idx] = loc_err;
-          max_ref_v[idx] = loc_ref;
-        });
-      }
-    }
-    exc.rethrow_if_any();
-
-    double max_err = 0.0, max_ref = 0.0;
-    for (size_t idx = 0; idx < npairs; ++idx) {
-      max_err = std::max(max_err, max_err_v[idx]);
-      max_ref = std::max(max_ref, max_ref_v[idx]);
-    }
-    const double tol = 1.0e-11 * std::max(1.0, max_ref);
-    if (!std::isfinite(max_err) || max_err > tol) {
-      std::ostringstream oss;
-      oss << "aibj_schur check failed (A_DR operator mismatch): max_err=" << max_err
-          << " max_ref=" << max_ref << " tol=" << tol;
-      throw std::runtime_error(oss.str());
-    }
-  }
-};
-
-struct PendingLambdaDiag {
-  const Orthogonal_Basis* owner = nullptr;
-  int nstates = 0;
-  std::vector<std::shared_ptr<MultiTensor_<double>>> diag;
-  std::vector<double> weights;
-  bool active = false;
-};
-
-std::mutex& pending_lambda_diag_mutex() {
-  static std::mutex m;
-  return m;
-}
-
-PendingLambdaDiag& pending_lambda_diag() {
-  static PendingLambdaDiag p;
-  return p;
-}
-
-void clear_pending_lambda_diag() {
-  std::lock_guard<std::mutex> lock(pending_lambda_diag_mutex());
-  pending_lambda_diag() = PendingLambdaDiag{};
-}
-
-struct ScopedPendingLambdaDiag {
-  ~ScopedPendingLambdaDiag() { clear_pending_lambda_diag(); }
-};
 }
 
 namespace bagel {
@@ -2892,8 +1480,10 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
 
 #ifdef BAGEL_CUDA
   const bool resident_gradient = resident_response_enabled(*info_);
-  if (resident_gradient && orth_res_global_ok && use_aibj_schur)
-    limit_resident_teams(pt2_sched, eff_ortho_elems, eff_subspace, nstates_, worker_bytes, state_budget_bytes);
+  const size_t pt2_share=resident_gradient && orth_res_global_ok && use_aibj_schur ?
+      limit_resident_teams(pt2_sched,eff_ortho_elems,eff_subspace,nstates_,worker_bytes,state_budget_bytes,
+          closed_.size(),active_.size(),virt_.size(),
+          t_orthogonal_ ? cas_response::Phase::Lambda : cas_response::Phase::T) : 0;
 #endif
 
   int effective_max_recycle = 0;
@@ -3054,7 +1644,15 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     }
     if (common_aibj || (use_ws && !source->data(i)))
       source->attach_state_data(i, ws.acquire_for_state(*source, i, /*zero_it=*/false, /*omit_aibj=*/bool(common_aibj)));
-    source->transform_to_orthogonal(s[i], i);
+    bool gpu_lambda_source=false;
+#ifdef BAGEL_CUDA
+    if (resident_gradient && info_->sssr() && use_aibj_schur && !common_aibj &&
+        lambda_diag.active && lambda_diag.diag[i] && !lambda_diag.diag[i]->at(Excitations::aibj) &&
+        t_orthogonal_ && t_orthogonal_->data(i) && t_orthogonal_->data(i)->at(Excitations::aibj))
+      gpu_lambda_source=bagel::SMITH::CASPT2::ResidentSolver::lambda_source(
+          *source,i,obj.active_,s[i],pt2_sched.outer_teams,pt2_share,log_out);
+#endif
+    if (!gpu_lambda_source) source->transform_to_orthogonal(s[i], i);
     if (common_aibj) {
       source->data(i)->at(Excitations::aibj) = common_aibj;
     } else if (i == 0 && opt_cfg.gpu_verify && save_projected_diag && share_external_source(*info_, nstates_) &&
@@ -3083,7 +1681,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
           source->data(i)->at(Excitations::aibj)) {
         tensor_axpy_parallel(-shift2 * lambda_diag.weights[i],
                              *t_orthogonal_->data(i)->at(Excitations::aibj),
-                             *source->data(i)->at(Excitations::aibj));
+                             *source->data(i)->at(Excitations::aibj),gpu_lambda_source);
       }
       lambda_diag.diag[i].reset();
     }
@@ -3093,6 +1691,13 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     // Only scan the other seven sectors when it could be a zero source.
     constexpr double zero_tol = 1.0e-15;
     const bool zero_source = [&]() {
+      // A single orthogonal sector bounds the complete lambda norm from
+      // below. If the bound is inconclusive, retain the full source test.
+      if (gpu_lambda_source && lambda_diag.active) {
+        const double sector_norm=source->data(i)->at(Excitations::rist)->norm();
+        const double bound=std::sqrt(std::pow(sector_norm,2))/std::sqrt(full_ortho_size);
+        if (std::isfinite(bound) && bound>=zero_tol) return false;
+      }
       if (!common_aibj)
         return (lambda_diag.active ? source->data(i)->rms() : s[i]->rms()) < zero_tol;
       const double denom = std::sqrt(s[i]->size() + common_aibj->size_alloc());
@@ -3283,7 +1888,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     // same device pass as T. A vanishing Schur RHS still takes the host
     // zero-step path when Residual::start rejects it.
     const bool defer_resident = try_resident &&
-        ((krylov_guard.active && !krylov_guard.cache.pairs.empty()) || ::bagel::namd::active_context());
+        (krylov_guard.has_basis() || ::bagel::namd::active_context());
 #endif
     if (state_use_schur) {
       b_d = std::move(source->data(i)->at(Excitations::aibj));
@@ -3300,9 +1905,14 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
 #ifdef BAGEL_CUDA
         if (try_resident && !defer_resident) {
           resident_begin = iprof ? now_sec() : 0.;
+          const bagel::SMITH::CASPT2::ResidentSolver::Expansion expand{
+              *source,obj.active_,[&]() { return obj.init_amplitude(); }};
+          const bool expand_lambda = t_orthogonal_ && resident_gradient && mem_opt &&
+              info_->sssr() && info_->shift_imag() && info_->shift()!=0. &&
+              t[i] && !t[i]->at(i) && !save_state_krylov;
           resident_done = run.run(a1_ctx,*dv_all,*source->data(i),eff_subspace,info_->maxiter(),1.,
-                                  pow(full_ortho_size,0.25),conv_thresh,device_teams,log_out,b_d.get(),
-                                  save_state_krylov, -1, resident_gradient);
+                                  pow(full_ortho_size,0.25),conv_thresh,device_teams,pt2_share,log_out,b_d.get(),
+                                  save_state_krylov, -1, resident_gradient,1.,expand_lambda ? &expand : nullptr);
         }
 #endif
         if (!resident_done) {
@@ -3523,7 +2133,21 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
           amplitude->data(i)->at(Excitations::aibj) = std::move(amp_aibj);
         }
         source->data(i)->at(Excitations::aibj) = std::move(b_d);
-        t[i] = amplitude->scale_and_transform_to_redundant_reuse(i, 1.0, std::move(t[i]));
+#ifdef BAGEL_CUDA
+        if (resident_done && run.redundant && !opt_cfg.gpu_verify) {
+          t[i] = make_shared<MultiTensor>(nstates_);
+          t[i]->at(i) = std::move(run.redundant);
+        } else
+#endif
+        {
+          t[i] = amplitude->scale_and_transform_to_redundant_reuse(i, 1.0, std::move(t[i]));
+#ifdef BAGEL_CUDA
+          if (resident_done && run.redundant) {
+            run.check_expansion(*t[i]->at(i),i,log_out);
+            run.redundant.reset();
+          }
+#endif
+        }
       } else {
         t[i] = amplitude->scale_and_transform_to_redundant_reuse(i, 1.0, std::move(t[i]));
         auto amp_aibj = b_d->clone();
@@ -3540,7 +2164,18 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
       if (run_v2_verify)
         verify_full_v2_residual(/*is_schur_end=*/true);
 
-      energy_out = amplitude->print_convergence(source, residual, i, iter_num, error, pending_seconds + stimer.tick(), &log_out);
+      const double elapsed=pending_seconds+stimer.tick();
+#ifdef BAGEL_CUDA
+      if (resident_done && run.has_summary && !opt_cfg.gpu_verify) {
+        energy_out=run.print_summary(iter_num,error,elapsed,log_out);
+      } else
+#endif
+      {
+        energy_out=amplitude->print_convergence(source,residual,i,iter_num,error,elapsed,&log_out);
+#ifdef BAGEL_CUDA
+        if (resident_done && run.has_summary) run.check_summary(energy_out,i,log_out);
+#endif
+      }
       const double tf2 = iter_profile ? now_sec() : 0.0;
       if (conv && save_projected_diag) {
         shared_ptr<MultiTensor_<double>> d;
@@ -3571,62 +2206,37 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     double rhs_scale = 1.0;
     bool seeded_krylov = false;
     bool zero_iter_done = false;
-    if (t_orthogonal_ && krylov_guard.active && !krylov_guard.cache.pairs.empty() &&
+    if (t_orthogonal_ && krylov_guard.has_basis() &&
         fuse_upd_all && fused_rm && opt_cfg.subspace_batch &&
-        !opt_cfg.smith_iter_energy && info_->maxiter() > 0 && static_cast<bool>(dv_all) &&
-        mt_same_layout(*krylov_guard.cache.pairs[0].w, *rhs_mt)) {
-      std::vector<double> y;
-      double g_norm2 = 0.0;
-      mt_project_rhs(krylov_guard.cache.pairs, *rhs_mt, y, g_norm2);
-      double proj_norm2 = 0.0;
-      for (double v : y) proj_norm2 += v * v;
-      // Require >= 13.4% residual norm reduction (||r0|| <= 0.866 * ||g||) before engaging warm-start.
-      if (g_norm2 > 0.0 && proj_norm2 >= 0.25 * g_norm2) {
-        auto x0 = use_ws ? ws.acquire_matching(*rhs_mt, /*zero_it=*/false) : rhs_mt->clone();
-        auto r0 = use_ws ? ws.acquire_matching(*rhs_mt, /*zero_it=*/false) : rhs_mt->clone();
-        const double r0_norm = mt_linear_combine_uw_and_add_rhs(krylov_guard.cache.pairs, y, *rhs_mt, *x0, *r0);
-        const double full_scale = std::pow(full_ortho_size, 0.25);
-        const double init_err = r0_norm / full_scale;
-        const double g_norm = std::sqrt(g_norm2);
-        const double safe_tol = 0.05 * conv_thresh * full_scale;
-        const bool safe_zero_iter = std::isfinite(r0_norm) &&
-            (init_err < 0.25 * conv_thresh) &&
-            (krylov_guard.cache.max_cond < 1.0e4) &&
-            (krylov_guard.cache.max_cond * 1.0e-13 * g_norm < safe_tol);
-        const bool safe_shift = std::isfinite(r0_norm) && (r0_norm > 1.0e-30) &&
-            (krylov_guard.cache.max_cond * 1.0e-14 * g_norm < safe_tol);
-        if (safe_zero_iter) {
-          error = init_err;
-          conv = true;
-          zero_iter_done = true;
-          state_conv[i] = 1;
-          ++prof.pt_recycle_seeded;
-          ++prof.pt_recycle_zero_iter;
-          amplitude->attach_state_data(i, std::move(x0));
-          residual->attach_state_data(i, std::move(r0));
-          if (state_use_schur) {
-            finalize_schur_end(0);
-          } else {
-            energy_out = amplitude->print_convergence(source, residual, i, 0, error, stimer.tick(), &log_out);
-            t[i] = fuse_red_b05
-                ? amplitude->scale_and_transform_to_redundant_reuse(i, 1.0, std::move(t[i]))
-                : (fused_rm ? amplitude->transform_to_redundant_reuse(i, std::move(t[i]))
-                            : amplitude->transform_to_redundant(i));
-          }
-        } else if (safe_shift) {
-          mt_scale_parallel(1.0 / r0_norm, *r0);
-          rhs_scale = r0_norm;
-          x0_shift = std::move(x0);
-          r0_shift = std::move(r0);
-          solver_rhs = r0_shift;
-          seeded_krylov = true;
-          ++prof.pt_recycle_seeded;
+        !opt_cfg.smith_iter_energy && info_->maxiter() > 0 && static_cast<bool>(dv_all)) {
+      auto seed = project_krylov_seed(krylov_guard.cache, *rhs_mt, std::pow(full_ortho_size, 0.25),
+                                     conv_thresh, use_ws ? &ws : nullptr);
+      if (seed.kind == KrylovSeed::Kind::converged) {
+        error = seed.error;
+        conv = true;
+        zero_iter_done = true;
+        state_conv[i] = 1;
+        ++prof.pt_recycle_seeded;
+        ++prof.pt_recycle_zero_iter;
+        amplitude->attach_state_data(i, std::move(seed.x));
+        residual->attach_state_data(i, std::move(seed.residual));
+        if (state_use_schur) {
+          finalize_schur_end(0);
         } else {
-          if (use_ws) {
-            ws.release_multitensor(std::move(x0));
-            ws.release_multitensor(std::move(r0));
-          }
+          energy_out = amplitude->print_convergence(source, residual, i, 0, error, stimer.tick(), &log_out);
+          t[i] = fuse_red_b05
+              ? amplitude->scale_and_transform_to_redundant_reuse(i, 1.0, std::move(t[i]))
+              : (fused_rm ? amplitude->transform_to_redundant_reuse(i, std::move(t[i]))
+                          : amplitude->transform_to_redundant(i));
         }
+      } else if (seed.kind == KrylovSeed::Kind::correction) {
+        mt_scale_parallel(1.0 / seed.norm, *seed.residual);
+        rhs_scale = seed.norm;
+        x0_shift = std::move(seed.x);
+        r0_shift = std::move(seed.residual);
+        solver_rhs = r0_shift;
+        seeded_krylov = true;
+        ++prof.pt_recycle_seeded;
       }
     }
 
@@ -3769,7 +2379,7 @@ CASPT2::CASPT2::solve_linear_orthogonal(vector<shared_ptr<MultiTensor_<double>>>
     if (defer_resident && dview_b08 && !seeded_krylov) {
       resident_begin = iprof ? now_sec() : 0.;
       resident_done = run.run(a1_ctx,*dview_b08,*solver_rhs,eff_subspace,info_->maxiter(),
-                              rhs_scale,pow(full_ortho_size,0.25),conv_thresh,device_teams,log_out,
+                              rhs_scale,pow(full_ortho_size,0.25),conv_thresh,device_teams,pt2_share,log_out,
                               nullptr,false,-1,resident_gradient);
     }
     if (resident_done) {
@@ -4629,8 +3239,9 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
   const bool try_device_lambda = use_aibj_schur && resident_response_enabled(*info_);
   const double v2_offdiag=response_fock_bound(try_device_lambda,diag_fock_schur);
   const int lambda_capacity = std::min(32, max_block_sub);
-  if (try_device_lambda)
-    limit_resident_teams(batch_sched, eff_ortho_elems, lambda_capacity, nstates_, batch_worker_bytes, batch_budget_bytes);
+  const size_t batch_share=try_device_lambda ?
+      limit_resident_teams(batch_sched,eff_ortho_elems,lambda_capacity,nstates_,batch_worker_bytes,batch_budget_bytes,
+          closed_.size(),active_.size(),virt_.size(),cas_response::Phase::LambdaBatch) : 0;
 #else
   constexpr double v2_offdiag=0.;
 #endif
@@ -4837,7 +3448,13 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
           swap(obj.rdm3_, mixed3);
           obj.s.reset();
           src_ob->attach_state_data(l, std::move(r_mt));
-          src_ob->transform_to_orthogonal(s_red_mt, l);
+          bool gpu_lambda_source=false;
+#ifdef BAGEL_CUDA
+          if (try_device_lambda && state_use_schur && info_->sssr())
+            gpu_lambda_source=bagel::SMITH::CASPT2::ResidentSolver::lambda_source(
+                *src_ob,l,obj.active_,s_red_mt,batch_sched.outer_teams,batch_share,log_out);
+#endif
+          if (!gpu_lambda_source) src_ob->transform_to_orthogonal(s_red_mt, l);
           r_mt = src_ob->detach_state_data(l);
         }
         if (w_diag[a] != 0.0) {
@@ -4862,7 +3479,7 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
     bool device_boundary=false;
 #ifdef BAGEL_CUDA
     device_boundary=try_device_lambda && state_use_schur && !opt_cfg.gpu_verify &&
-        a1_ctx.max_ovlp_cond()<=1.e8 && !(krylov_guard.active && !krylov_guard.cache.pairs.empty()) &&
+        a1_ctx.max_ovlp_cond()<=1.e8 && !krylov_guard.has_basis() &&
         eff_ortho_elems>=(1u<<20);
 #endif
     // On fallback all remaining targets share ONE Schur correction, as
@@ -4911,45 +3528,21 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
         continue;
       }
       if (zero_rhs(a)) continue;
-      bool seeded = false;
-      if (krylov_guard.active && !krylov_guard.cache.pairs.empty() &&
-          mt_same_layout(*krylov_guard.cache.pairs[0].w, *rhs[a])) {
-        std::vector<double> y;
-        double g_norm2 = 0.0;
-        mt_project_rhs(krylov_guard.cache.pairs, *rhs[a], y, g_norm2);
-        double proj_norm2 = 0.0;
-        for (size_t j = 0; j < y.size(); ++j) proj_norm2 += y[j] * y[j];
-        if (g_norm2 > 0.0 && proj_norm2 >= 0.25 * g_norm2) {
-          auto x0_c = ws.acquire_matching(*rhs[a], /*zero_it=*/false);
-          auto r0_c = ws.acquire_matching(*rhs[a], /*zero_it=*/false);
-          const double r0_norm = mt_linear_combine_uw_and_add_rhs(
-              krylov_guard.cache.pairs, y, *rhs[a], *x0_c, *r0_c);
-          const double init_err = r0_norm / full_scale;
-          const double g_norm = std::sqrt(g_norm2);
-          const double safe_tol = 0.05 * conv_thresh * full_scale;
-          const bool safe_zero_iter = std::isfinite(r0_norm) &&
-              (init_err < 0.25 * conv_thresh) &&
-              (krylov_guard.cache.max_cond < 1.0e4) &&
-              (krylov_guard.cache.max_cond * 1.0e-13 * g_norm < safe_tol);
-          const bool safe_shift = std::isfinite(r0_norm) && (r0_norm > 1.0e-30) &&
-              (krylov_guard.cache.max_cond * 1.0e-14 * g_norm < safe_tol);
-          if (safe_zero_iter) {
-            x[a] = std::move(x0_c);
-            ws.release_multitensor(std::move(r0_c));
-            converged[a] = 1;
-            seeded = true;
-            ++state_zero_iters[l];
-          } else if (safe_shift) {
-            x[a] = std::move(x0_c);
-            r0[a] = std::move(r0_c);
-            seeded = true;
-          } else {
-            ws.release_multitensor(std::move(x0_c));
-            ws.release_multitensor(std::move(r0_c));
-          }
+      auto seed = krylov_guard.has_basis()
+          ? project_krylov_seed(krylov_guard.cache, *rhs[a], full_scale, conv_thresh, &ws)
+          : KrylovSeed{};
+      if (seed.kind == KrylovSeed::Kind::unavailable) {
+        r0[a] = rhs[a];
+      } else {
+        x[a] = std::move(seed.x);
+        if (seed.kind == KrylovSeed::Kind::converged) {
+          ws.release_multitensor(std::move(seed.residual));
+          converged[a] = 1;
+          ++state_zero_iters[l];
+        } else {
+          r0[a] = std::move(seed.residual);
         }
       }
-      if (!seeded) r0[a] = rhs[a];
     }
 
 #ifdef BAGEL_CUDA
@@ -4967,7 +3560,7 @@ void CASPT2::CASPT2::precompute_lambda_batch(const std::vector<std::pair<int, in
         if (shifted && r0[a]->rms() < 1.e-15) continue;
         auto solve = [&](bool boundary) {
           return run.run(a1_ctx, *dv_all, *r0[a], lambda_capacity, info_->maxiter(),
-                         1., full_scale, conv_thresh, batch_sched.outer_teams, log_out,
+                         1., full_scale, conv_thresh, batch_sched.outer_teams, batch_share, log_out,
                          boundary ? ref_d_ten : nullptr, false, static_cast<int>(active_targets[a]),
                          false, boundary ? w_diag[a]*ref_d_scale : 1.);
         };

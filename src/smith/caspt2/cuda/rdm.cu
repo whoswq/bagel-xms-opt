@@ -59,17 +59,14 @@ struct GramShape {
     return std::min({rows,(budget-fixed)/per_row,(target+127)/128*128});
   }
 
-  void contract(cublasHandle_t handle, size_t tile, CiCsr ops, const double* first_t,
-                const double* input, const int* ids, double* packed, double* b, double* out,
-                vector<vector<double>>& grams) const {
+  template<class Prepare>
+  void accumulate(cublasHandle_t handle, size_t tile, double* packed, double* b, double* out,
+                  vector<vector<double>>& grams, Prepare prepare) const {
     const double one=1.;
     for (size_t off=0; off<rows; off+=tile) {
       const int k=std::min(tile,rows-off);
       const double beta=off ? 1. : 0.;
-      csf_pairs<true><<<csf_prefix_grid(k,p),dim3(32,8)>>>(n,rows,off,k,ops,first_t,b);
-      check(cudaGetLastError());
-      pack_caspt2_rhs<<<dim3(1+(k-1)/256,cols),256>>>(n,bw,panels,rows,k,input+off,ids,packed);
-      check(cudaGetLastError());
+      prepare(off,k);
       size_t pos=0;
       for (int c=0; c<p; c+=bw) {
         const int end=std::min(p,c+bw), m=end*(end+1)/2, width=(end-c)*panels;
@@ -85,6 +82,17 @@ struct GramShape {
       device_traffic().d2h+=sizeof(double)*gram.size();
       for (double x:gram) if (!std::isfinite(x)) throw runtime_error("nonfinite");
     }
+  }
+
+  void contract(cublasHandle_t handle, size_t tile, CiCsr ops, const double* first_t,
+                const double* input, const int* ids, double* packed, double* b, double* out,
+                vector<vector<double>>& grams) const {
+    accumulate(handle,tile,packed,b,out,grams,[&](size_t off,int k) {
+      csf_pairs<true><<<csf_prefix_grid(k,p),dim3(32,8)>>>(n,rows,off,k,ops,first_t,b);
+      check(cudaGetLastError());
+      pack_caspt2_rhs<<<dim3(1+(k-1)/256,cols),256>>>(n,bw,panels,rows,k,input+off,ids,packed);
+      check(cudaGetLastError());
+    });
   }
 };
 
@@ -112,6 +120,96 @@ struct GramAllocation {
 void upload_gram(void* dst, const void* src, size_t bytes) {
   check(cudaMemcpy(dst,src,bytes,cudaMemcpyHostToDevice));
   device_traffic().h2d+=bytes;
+}
+
+// Keep only the transposed bra for random gathers. D/F columns on the
+// right are read sequentially and can be packed one row tile at a time.
+// When the excitation list is also too large, the tile must cover the
+// *largest* slice over all orbital pairs, not the mean number of links.
+Caspt2GramStats stream_gram(const GramShape& g, cublasHandle_t handle, size_t budget,
+                            const GramCsf& csf, const vector<const double*>& rhs,
+                            vector<vector<double>>& grams) {
+  const auto& ex=csf.excitation;
+  const size_t base=sizeof(double)*(g.singles+g.count);
+  const size_t row_bytes=sizeof(uint64_t);
+  const size_t edge_bytes=sizeof(uint32_t)+sizeof(double);
+  const size_t h2d=device_traffic().h2d, d2h=device_traffic().d2h;
+  if (base>=budget) throw runtime_error("budget");
+  if (ex.offsets[0] || ex.offsets[g.singles]!=ex.nnz)
+    throw runtime_error("invalid_csr");
+  size_t entries=ex.nnz, ptrs=g.singles+1;
+  size_t tile=entries<=budget/edge_bytes ?
+      g.choose_tile(budget,base+row_bytes*ptrs+edge_bytes*entries) : 0;
+  const bool sliced=!tile;
+  if (sliced) {
+    const size_t minimum=std::min(g.rows,size_t(g.p));
+    tile=g.choose_tile(budget,base);
+    while (tile) {
+      ptrs=tile*g.p+1;
+      entries=0;
+      for (size_t off=0; off<g.rows; off+=tile) {
+        const size_t k=std::min(tile,g.rows-off);
+        size_t count=0;
+        for (int c=0;c<g.p;++c) {
+          const auto* a=ex.offsets+c*g.rows+off;
+          count+=a[k]-a[0];
+        }
+        entries=std::max(entries,count);
+      }
+      const size_t need=base+tile*g.per_row+row_bytes*ptrs;
+      if (need<=budget && entries<=(budget-need)/edge_bytes) break;
+      tile=tile==minimum ? 0 : std::max(minimum,tile/2);
+    }
+    if (!tile) throw runtime_error("budget");
+  }
+  const size_t bytes=base+tile*g.per_row+row_bytes*ptrs+edge_bytes*entries;
+  Buffer<> first_t, packed(g.cols*tile), b(g.h*tile), out(g.count), values(entries);
+  Buffer<uint64_t> offsets(ptrs);
+  Buffer<uint32_t> columns(entries);
+  first_t.upload(csf.transposed,g.singles);
+  if (!sliced) {
+    offsets.upload(ex.offsets,ptrs);
+    columns.upload(ex.columns,entries);
+    values.upload(ex.values,entries);
+  }
+  vector<double> host(g.cols*tile), val(sliced ? entries : 0);
+  vector<uint64_t> ptr(sliced ? ptrs : 0);
+  vector<uint32_t> col(sliced ? entries : 0);
+  g.accumulate(handle,tile,packed.p,b.p,out.p,grams,[&](size_t off,int k) {
+    CiCsr ops{offsets.p,columns.p,values.p,entries};
+    if (sliced) {
+      size_t used=0;
+      for (int c=0;c<g.p;++c) {
+        const auto* a=ex.offsets+c*g.rows+off;
+        const size_t num=a[k]-a[0];
+        for (int i=0;i<k;++i) ptr[size_t(c)*k+i]=used+(a[i]-a[0]);
+        if (num) {
+          std::copy_n(ex.columns+a[0],num,col.data()+used);
+          std::copy_n(ex.values+a[0],num,val.data()+used);
+        }
+        used+=num;
+      }
+      ptr[size_t(k)*g.p]=used;
+      offsets.upload(ptr.data(),size_t(k)*g.p+1);
+      if (used) {
+        columns.upload(col.data(),used);
+        values.upload(val.data(),used);
+      }
+      ops.nnz=used;
+      csf_pairs<true,true><<<csf_prefix_grid(k,g.p),dim3(32,8)>>>(g.n,g.rows,off,k,ops,first_t.p,b.p);
+    } else {
+      csf_pairs<true><<<csf_prefix_grid(k,g.p),dim3(32,8)>>>(g.n,g.rows,off,k,ops,first_t.p,b.p);
+    }
+    check(cudaGetLastError());
+    for (int c=0;c<g.p;++c) {
+      const int c0=c/g.bw*g.bw, dc=std::min(g.bw,g.p-c0);
+      const size_t src=g.rows*(c%g.n*g.n+c/g.n)+off;
+      for (int j=0;j<g.panels;++j)
+        std::copy_n(rhs[j]+src,k,host.data()+size_t(k)*(c0*g.panels+j*dc+c-c0));
+    }
+    packed.upload(host.data(),size_t(k)*g.cols);
+  });
+  return {tile,bytes,device_traffic().h2d-h2d,device_traffic().d2h-d2h,false,false,true,sliced};
 }
 } // namespace
 
@@ -216,7 +314,8 @@ Caspt2GramStats caspt2_gram(int n, size_t rows, int bw, const GramCsf& csf,
                             vector<vector<double>>& grams) {
   const auto& ex=csf.excitation;
   const GramShape g(n,rows,bw,rhs.size(),ex,grams);
-  if (!csf.transposed) throw runtime_error("invalid_input");
+  if (!csf.transposed || std::find(rhs.begin(),rhs.end(),nullptr)!=rhs.end())
+    throw runtime_error("invalid_input");
   std::lock_guard<std::mutex> lock(gram_device);
   check(cudaSetDevice(Caspt2Device::current()));
   const size_t h2d=device_traffic().h2d, d2h=device_traffic().d2h;
@@ -225,11 +324,12 @@ Caspt2GramStats caspt2_gram(int n, size_t rows, int bw, const GramCsf& csf,
   size_t available,total;
   check(cudaMemGetInfo(&available,&total));
   const size_t budget=MemoryBudget{available,total}.available(0.8,limit);
-  if (ex.nnz>budget/(sizeof(uint32_t)+sizeof(double))) throw runtime_error("budget");
+  if (ex.nnz>budget/(sizeof(uint32_t)+sizeof(double)))
+    return stream_gram(g,blas.h,budget,csf,rhs,grams);
   const size_t fixed=sizeof(uint64_t)*(g.singles+1)+(sizeof(uint32_t)+sizeof(double))*ex.nnz
                     +sizeof(double)*(g.singles+rows*g.cols+g.count);
   const size_t tile=g.choose_tile(budget,fixed);
-  if (!tile) throw runtime_error("budget");
+  if (!tile) return stream_gram(g,blas.h,budget,csf,rhs,grams);
   Buffer<uint64_t> offsets;
   Buffer<uint32_t> columns;
   Buffer<> values,first_t,input(rows*g.cols),packed(tile*g.cols),b(tile*g.h),out(g.count);

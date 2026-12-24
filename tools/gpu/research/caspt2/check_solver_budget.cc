@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// c++ -O2 -std=c++17 -I. tools/gpu/research/caspt2/check_solver_budget.cc -o check_solver_budget
+#include <src/smith/caspt2/solver_budget.h>
+#include <src/util/cuda/resources.h>
+#include <iostream>
+#include <stdexcept>
+
+int main() {
+  using bagel::SMITH::CASPT2::plan_solver_budget;
+  using std::size_t;
+  auto check=[](bool ok) {
+    if (!ok) throw std::runtime_error("invalid device phase plan");
+  };
+  const size_t gib=size_t(1)<<30;
+  const auto pool=bagel::gpu::MemoryBudget{23*gib,24*gib};
+  const auto room=pool.remaining(.8,gib);
+  check(room==size_t(.8*24*gib)-gib);
+  check(pool.remaining(.8,gib,gib)==0);
+  check(pool.remaining(.8,gib,3*gib)==2*gib);
+  auto plan=[](int cap,size_t room,bool automatic=true) {
+    return plan_solver_budget(28137480,cap,27,14,201,3,room,automatic);
+  };
+  const auto t=plan(10,room),l=plan(16,room);
+  check(t.worker>6*gib && t.worker<7*gib && l.worker>8*gib && l.worker<9*gib);
+  check(t.teams==3 && l.teams==2 && t.share==room/3 && l.share==room/2);
+  check(plan(10,2*t.worker).teams==2 && plan(10,2*t.worker-1).teams==1);
+  check(plan(10,0).teams==1 && plan(10,0).share==0);
+  check(plan(10,1,false).teams==3 && plan(10,1,false).share==1);
+  check(plan(10,7*gib,false).share==7*gib/3);
+  const size_t max=std::numeric_limits<size_t>::max();
+  check(plan_solver_budget(max,32,max,16,max,3,room,true).worker==max);
+  check(plan_solver_budget(1,2,1,1,1,1,room,true).share==0);
+  std::cout<<"T worker="<<t.worker<<" teams="<<t.teams
+           <<" lambda worker="<<l.worker<<" teams="<<l.teams<<" available="<<room<<'\n';
+}

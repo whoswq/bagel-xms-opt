@@ -81,12 +81,6 @@ inline size_t hi_outer_col(size_t a, size_t b) {
   return b * (b + 1) / 2 + a;
 }
 
-inline void sort3(size_t& a, size_t& b, size_t& c) {
-  if (a > b) std::swap(a, b);
-  if (b > c) std::swap(b, c);
-  if (a > b) std::swap(a, b);
-}
-
 // ---------------------------------------------------------------------------
 // Exact A2 3-pair canonical normal-ordered direct4 (rdm4_vjp) helpers
 // Reusable by both standalone rdm4_vjp.inc and fused direct4 + CI_contr.
@@ -284,25 +278,29 @@ inline void subtract_rdm4_axis_product(
   const size_t limit = static_cast<size_t>(std::numeric_limits<int>::max());
   const size_t nu = static_cast<size_t>(n);
   const size_t panel = std::max<size_t>(1, std::min<size_t>(budget / (inner * nu), limit / inner));
+  // The packing loop below writes every row of both operands, including
+  // the final short panel. Avoid a serial clear and reuse the allocation.
+  const size_t words = inner * std::min(panel, groups) * nu;
+  std::unique_ptr<double[]> buffer(new double[2 * words]);
+  double* const left = buffer.get();
+  double* const right = left + words;
   for (size_t start = 0; start < groups; start += panel) {
     const size_t len = std::min<size_t>(panel, groups - start);
     const int rows = static_cast<int>(inner * len);
-    std::vector<double> left(static_cast<size_t>(rows) * nu);
-    std::vector<double> right(static_cast<size_t>(rows) * nu);
 #ifdef _OPENMP
     const int nth = ::bagel::thread_budget::worker_threads();
     #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if (nth > 1 && static_cast<size_t>(rows) * nu >= 32768)
 #endif
     for (int col = 0; col < n; ++col) {
-      double* const lcol = left.data() + static_cast<size_t>(col) * static_cast<size_t>(rows);
-      double* const rcol = right.data() + static_cast<size_t>(col) * static_cast<size_t>(rows);
+      double* const lcol = left + static_cast<size_t>(col) * static_cast<size_t>(rows);
+      double* const rcol = right + static_cast<size_t>(col) * static_cast<size_t>(rows);
       for (size_t g = 0; g < len; ++g) {
         const size_t source = inner * ((start + g) * nu + static_cast<size_t>(col));
         std::copy_n(lhs + source, inner, lcol + inner * g);
         std::copy_n(rhs + source, inner, rcol + inner * g);
       }
     }
-    blas_dgemm("T", "N", n, n, rows, -1.0, left.data(), rows, right.data(), rows, 1.0, out, n);
+    blas_dgemm("T", "N", n, n, rows, -1.0, left, rows, right, rows, 1.0, out, n);
   }
 }
 
@@ -502,6 +500,15 @@ bool pack_ci_density_canonical_hi_outer(
     double* const w3_c0 = w.three_col0.data() + three_slot * pairs;
     std::fill_n(w3_c0, pairs, 0.0);
 
+    // Each Fock term leaves one of b,c fixed at j and replaces the
+    // other by r. Since a <= j, the sorted triple is (r,a,j) for r < a
+    // and (a,min(j,r),max(j,r)) otherwise. Precompute both offsets
+    // in the original s and substitution order for all a in the row.
+    struct Replacement {
+      size_t r, start, tail;
+      double f;
+    };
+    std::vector<Replacement> terms(2 * n);
     for (size_t c = 0; c < p; ++c) {
       const size_t pc = c % n, qc = c / n;
       const double* const w4c = W4_can.data() + c_off[c];
@@ -509,6 +516,16 @@ bool pack_ci_density_canonical_hi_outer(
         const size_t pb = b % n, qb = b / n;
         const size_t rb = b * (b + 1) / 2;
         const bool b_hit = (qc == pb);
+        size_t count = 0;
+        auto append = [&](size_t j, size_t r, double f) {
+          if (f == 0.0) return;
+          const size_t y = std::min(j, r);
+          terms[count++] = {r, c_off[std::max(j, r)] + y * (y + 1) / 2, c_off[j] + r, f};
+        };
+        for (size_t s = 0; s < n; ++s) {
+          append(b, pc + n * s, fock.element(qc, s));
+          append(c, pb + n * s, fock.element(qb, s));
+        }
         for (size_t a = 0; a <= b; ++a) {
           const double val = w4c[rb + a];
           if (val == 0.0) continue;
@@ -516,23 +533,19 @@ bool pack_ci_density_canonical_hi_outer(
           const bool a_hit = (qc == pa);
           if (a_hit) w3_c0[hi_outer_col(pc + n * qa, b)] -= val;
           if (b_hit) w3_c0[hi_outer_col(a, pc + n * qb)] -= val;
-          for (size_t s = 0; s < n; ++s) {
-            const double fcs = fock.element(qc, s);
-            if (fcs != 0.0) {
-              size_t x = a, y = b, z = pc + n * s;
-              sort3(x, y, z);
-              W3_can[c_off[z] + y * (y + 1) / 2 + x] -= val * fcs;
-            }
-            const double fbs = fock.element(qb, s);
-            if (fbs != 0.0) {
-              const size_t b_new = pb + n * s;
-              size_t x = a, y = b_new, z = c;
-              sort3(x, y, z);
-              W3_can[c_off[z] + y * (y + 1) / 2 + x] -= val * fbs;
-              if (a_hit) w2_c0[hi_outer_col(pc + n * qa, b_new)] -= val * fbs;
+          const size_t ra = a * (a + 1) / 2;
+          for (size_t k = 0; k < count; ++k) {
+            const auto& t = terms[k];
+            const size_t dst = a > t.r ? t.tail + ra : t.start + a;
+            W3_can[dst] -= val * t.f;
+          }
+          if (a_hit || b_hit)
+            for (size_t s = 0; s < n; ++s) {
+              const double fbs = fock.element(qb, s);
+              if (fbs == 0.0) continue;
+              if (a_hit) w2_c0[hi_outer_col(pc + n * qa, pb + n * s)] -= val * fbs;
               if (b_hit) w2_c0[hi_outer_col(a, pc + n * s)] -= val * fbs;
             }
-          }
         }
       }
     }
@@ -576,7 +589,8 @@ bool pack_ci_density_canonical_hi_outer(
       const size_t pb = b % n, qb = b / n;
       const size_t rb = b * (b + 1) / 2;
       const bool b_hit = (qc == pb);
-      for (size_t a = 0; a <= b; ++a) {
+      // Without a b match, only a = qc (mod n) can contribute.
+      for (size_t a = b_hit ? 0 : qc; a <= b; a += b_hit ? 1 : n) {
         const double val = w3c[rb + a];
         if (val == 0.0) continue;
         const size_t pa = a % n, qa = a / n;

@@ -26,6 +26,7 @@
 #ifndef __SRC_GRAD_GRADINFO_H
 #define __SRC_GRAD_GRADINFO_H
 
+#include <stdexcept>
 #include <src/grad/nacmtype.h>
 
 namespace bagel {
@@ -64,6 +65,16 @@ class GradInfo {
 
     int target_state() const { return target_state_; }
     int target_state2() const { return target_state2_; }
+    void validate_targets(const std::string& title, int nstate) const {
+      if (target_state_ < 0 || target_state_ >= nstate)
+        throw std::invalid_argument(title + " target outside computed states");
+      // A force constructed from a state list can carry target2 = -1.
+      if (title == "force") return;
+      if (title != "nacme" && title != "dgrad")
+        throw std::invalid_argument("unknown derivative target " + title);
+      if (target_state2_ < 0 || target_state2_ >= nstate || target_state_ == target_state2_)
+        throw std::invalid_argument(title + " requires two distinct computed states");
+    }
     int maxziter() const { return maxziter_; }
     bool density_print() const { return density_print_; }
     bool cider_eval() const { return cider_eval_; }

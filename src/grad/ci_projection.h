@@ -26,12 +26,16 @@ class CIProjection {
               const std::vector<uint64_t>& offsets, const std::vector<uint32_t>& columns,
               const std::vector<double>& values, bool fast=false,
               std::shared_ptr<const CIProjectionInputs>* lease=nullptr,
-              const std::vector<double>* state_df=nullptr);
+              const std::vector<double>* state_df=nullptr, std::size_t row_limit=0);
   // The optional second panel contributes to RHS 0 only. Weights are
   // [zero, one, two0, interleaved two/direct blocks, three0, three blocks].
   // Result is [rows * states, optional n*n direct contraction].
   bool project(int states, int width, bool direct, const double* ket, const double* first,
                const double* second, const std::vector<double>& weights, std::vector<double>& result);
+  // With row_limit, generate the singles from ket. A non-null active
+  // Fock adds one diagonal contribution to the first right-hand side.
+  bool project_rows(int states, int width, bool direct, const double* ket, const double* fock,
+                    const std::vector<double>& weights, std::vector<double>& result);
   bool compare(const std::vector<double>& result, const std::vector<double>& reference);
 };
 #endif

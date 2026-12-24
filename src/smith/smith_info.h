@@ -114,7 +114,7 @@ class SMITH_Info {
     double shift() const {return shift_; }
     int maxiter() const { return maxiter_; }
     int maxtile() const { return maxtile_; }
-    int cimaxchunk() const { return cimaxchunk_; }
+    size_t cimaxchunk() const { return cimaxchunk_; }
     bool grad() const { return grad_; }
     bool do_ms() const { return do_ms_; }
     bool do_xms() const { return do_xms_; }

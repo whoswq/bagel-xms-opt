@@ -1512,6 +1512,22 @@ struct NativeZRefCache {
   vector<vector<double>> reference;
   vector<vector<double>> pairs;
   vector<double> hdiag;
+
+  void prepare_reference(size_t states) {
+    const size_t n=table->norb(),r=table->ncsf(),q=n*(n+1)/2;
+    // The batched CUDA kernel cannot index these shapes. A streamed graph
+    // needs only the coefficients, and the independent host check can use
+    // its existing single-root packed buffer for either C or Z.
+    const bool stream=cas_response::enabled() && n>=2 && n<=14 && states<=3 &&
+        r<=(1u<<22) && states*r>size_t(std::numeric_limits<int>::max())/(n*n+q+2);
+    reference.resize(states);
+    if (!stream) pairs.resize(states);
+    for (size_t s=0;s<states;++s) {
+      const double* c=refs->element_ptr(0,s);
+      reference[s].assign(c,c+r);
+      if (!stream) op->prepare(reference[s],pairs[s]);
+    }
+  }
 };
 
 const casopt::ZThcTerm1Cache*& active_zthc_term1() {
@@ -1869,6 +1885,7 @@ namespace {
 // operator. Register it within solve()/solve_batch(), never in the persistent
 // shared context, which can outlive the device session or be used on another thread.
 class ZDeviceInputs {
+  cas_response::ZWorkspace workspace_;
   vector<unique_ptr<cas_response::Immutable>> inputs_;
 
   template<class Array>
@@ -1884,6 +1901,7 @@ class ZDeviceInputs {
     if (!df) return;
     if (df->data2()) bind(*df->data2());
     if (!zc || !zc->ready) return;
+    workspace_.prepare(zc->naux, zc->nbasis, zc->nocca);
     bind(*df->block(0));
     bind(*zc->fulld_J->block(0));
     bind(*halfj.block(0));
@@ -1956,12 +1974,18 @@ shared_ptr<Matrix> fullz_device(const ZOrbitalCache& zc, const Reference& ref,
   const int rows = static_cast<int>(zc.naux * zc.nocca);
   if (!cas_response::eligible(rows, no, nb)) return nullptr;
 
-  // Cap additional host storage, including the temporary occupied and
-  // active blocks in the independent check and the split fallback.
+  // Only the independent check and the split path materialize full occupied
+  // blocks on the host. The fused path keeps both blocks on the device,
+  // returning one image and (optionally) active columns plus the closed trace.
   const size_t limit = min<size_t>(trial_workspace_budget(), 256ULL << 20) / sizeof(double);
   const size_t occupied = zc.naux * zc.nocca * zc.nocca;
-  if (occupied > limit / 6 || batch > (limit - 6 * occupied) / zc.nbasis / zc.nocca)
-    return nullptr;
+  const size_t image_words = zc.nbasis * zc.nocca;
+  const bool can_split = occupied <= limit / 6 && batch <= (limit - 6 * occupied) / image_words;
+  if (!can_split) {
+    const size_t slices = save_slices ? size_t(rows) * zc.nact + (zc.nclosed ? zc.naux : 0) : 0;
+    if (cas_response::verify_enabled() || slices > limit || image_words > limit - slices ||
+        batch > (limit - slices - image_words) / image_words) return nullptr;
+  }
   try {
     shared_ptr<DFBlock> fz;
     auto image = make_shared<Matrix>(nb, batch * zc.nocca);
@@ -1997,7 +2021,7 @@ shared_ptr<Matrix> fullz_device(const ZOrbitalCache& zc, const Reference& ref,
                                      zc.rdm1_natural, halfj, ocz + offset, zc.rdm1_av_vec.data(),
                                      zc.rdm2_av_vec.data(), image->data() + offset, active, trace, mixed, reference))
         continue;
-      if (!cas_response::enabled()) return nullptr;
+      if (!can_split || !cas_response::enabled()) return nullptr;
 #endif
       if (!fz) fz = zc.fulld->block(0)->clone();
       if (!cas_response::try_gemm('N', 'N', rows, no, nb, 1., halfj, rows,
@@ -2025,6 +2049,8 @@ shared_ptr<Matrix> fullz_device(const ZOrbitalCache& zc, const Reference& ref,
 // Per-solve mutable scratch buffers for ZOrbitalCache (never shared across solves).
 struct bagel::ZOrbitalWork {
   vector<double> P_slab;        // (naux * tmp01_bm * nocca) <= 24 MiB
+  weak_ptr<const Hcore> hcore_key;
+  shared_ptr<const Matrix> coeff_hcore; // C^T h for the single-direction action
   vector<double> fullz_buf_all; // (nth * nbasis * nocca)
   vector<double> fz_aa;
   vector<double> fz_tr;
@@ -2044,7 +2070,6 @@ struct bagel::ZOrbitalWork {
 
   void prepare(const ZOrbitalCache& zc) {
     if (!zc.ready) return;
-    P_slab.resize(zc.naux * zc.tmp01_bm * zc.nocca);
     const size_t nth = static_cast<size_t>(std::max(1, ::bagel::thread_budget::total_threads()));
     fullz_buf_all.resize(nth * zc.nbasis * zc.nocca);
     if (zc.nact > 0) {
@@ -2174,6 +2199,11 @@ class bagel::NativeZAction {
     vector<double> image;
   };
   vector<TeamScratch> team_scratch_;
+  const vector<double>& reference_pairs(int s,TeamScratch& sc) const {
+    if (!ref_cache_->pairs.empty()) return ref_cache_->pairs[s];
+    op_->prepare(ref_cache_->reference[s],sc.packed);
+    return sc.packed;
+  }
   vector<vector<double>> fused_work_;
   bool fused_pending_ = false;
   const size_t tile_ = csf_sigma_tile();
@@ -2196,6 +2226,11 @@ class bagel::NativeZAction {
   bool device_pending_ = false;
 #endif
   bool force_unfused_ = false;
+
+  bool split_host_batch(size_t batch) const {
+    const size_t pairs = size_t(n_) * (n_+1) / 2;
+    return batch * states_ * rows_ * pairs > (384ULL << 20) / sizeof(double);
+  }
 
   template <int L>
   void trial_lane_impl_(const vector<const Matrix*>& zs, const LaneMeta* meta,
@@ -2644,10 +2679,33 @@ public:
   // <C|...|Z> densities expected by CASPT2Grad, including normal ordering.
   tuple<shared_ptr<RDM<1>>,shared_ptr<RDM<2>>> final_rdms(const Matrix& z) {
     check_shape(z);
+    // The final density only uses ordered columns. Drop the two packed
+    // checking panels before allocating the second ordered projection.
+    if (ref_cache_->pairs.empty()) {
+      auto& sc=team_scratch_.front();
+      vector<double>().swap(sc.packed);
+      vector<double>().swap(sc.work);
+    }
     const int p=n_*n_;
     auto one=make_shared<RDM<1>>(n_);
     auto two=make_shared<RDM<2>>(n_);
     Matrix gram(p,p,true);
+    const auto assemble=[&]() {
+      for (int l=0;l<n_;++l) for (int k=0;k<n_;++k)
+        for (int j=0;j<n_;++j) for (int i=0;i<n_;++i)
+          two->element(i,j,k,l)=gram.element(j+i*n_,k+l*n_)-(j==k ? one->element(i,l) : 0.0);
+      return make_tuple(one,two);
+    };
+#ifdef BAGEL_CUDA
+    vector<double> candidate_one,candidate_gram;
+    const bool from_graph=device_ci_.ordered_rdms(z.data(),weights_,candidate_one,candidate_gram);
+    if (from_graph && !cas_response::verify_enabled()) {
+      std::copy(candidate_one.begin(),candidate_one.end(),one->data());
+      std::copy(candidate_gram.begin(),candidate_gram.end(),gram.data());
+      return assemble();
+    }
+    cas_response::HostCheck independent(from_graph);
+#endif
 
     int n_teams = 1, inner = 1;
     choose_teams(states_, rows_, 2ULL * static_cast<size_t>(rows_) * static_cast<size_t>(p) * sizeof(double),
@@ -2702,21 +2760,25 @@ public:
         cas_response::gemm("T", "N", p, p, rows_, weights_[s], sc.ordered_ref.data(), rows_, sc.ordered.data(), rows_, beta, gram.data(), p);
       }
     }
-    for (int l=0;l<n_;++l) for (int k=0;k<n_;++k)
-      for (int j=0;j<n_;++j) for (int i=0;i<n_;++i)
-        two->element(i,j,k,l)=gram.element(j+i*n_,k+l*n_)-(j==k ? one->element(i,l) : 0.0);
-    return make_tuple(one,two);
+#ifdef BAGEL_CUDA
+    if (from_graph) {
+      device_ci_.compare("z_ci_ordered",candidate_one.data(),one->data(),p);
+      device_ci_.compare("z_ci_ordered",candidate_gram.data(),gram.data(),gram.size());
+    }
+#endif
+    return assemble();
   }
 
   // <Z|E_ij(S_A)|C> supplies the orbital image. When h != nullptr and total fused work <= 192 MiB,
   // defer the sparse CSR reduction and fuse it linearly with finish_ci() so only ONE CSR reduction
   // pass executes per iteration instead of two (exact 50% reduction in sig_red).
-  tuple<shared_ptr<RDM<1>>,shared_ptr<RDM<2>>> trial(const Matrix& z, const MOFile* h, shared_ptr<Matrix>& sigma) {
+  tuple<shared_ptr<RDM<1>>,shared_ptr<RDM<2>>> trial(const Matrix& z, const MOFile* h, shared_ptr<Matrix>& sigma,
+                                                    double* checked_gram = nullptr) {
     check_shape(z);
     const size_t q_u = static_cast<size_t>(n_) * static_cast<size_t>(n_ + 1) / 2;
     const size_t total_work_bytes = static_cast<size_t>(states_) * static_cast<size_t>(rows_) * q_u * sizeof(double);
     if (!force_unfused_ && states_ >= 2 && rows_ > 0 && q_u > 0 &&
-        (!h || total_work_bytes <= 384ULL * 1024ULL * 1024ULL)) {
+        (!h || !split_host_batch(1) || cas_response::enabled())) {
       vector<const Matrix*> zs(1, &z);
       vector<shared_ptr<RDM<1>>> ones;
       vector<shared_ptr<RDM<2>>> twos;
@@ -2734,7 +2796,8 @@ public:
     const bool prof = zprof().enabled;
     const size_t rp_bytes = static_cast<size_t>(rows_) * static_cast<size_t>(p) * sizeof(double);
     const size_t rq_bytes = static_cast<size_t>(rows_) * static_cast<size_t>(q) * sizeof(double);
-    const bool use_fused = (!force_unfused_) && (h != nullptr) && (total_work_bytes <= 192ULL * 1024ULL * 1024ULL);
+    const bool use_fused = (!force_unfused_) && (h != nullptr) && !ref_cache_->pairs.empty() &&
+                           (total_work_bytes <= 192ULL * 1024ULL * 1024ULL);
     fused_pending_ = false;
     fused_batch_pending_ = false;
     const size_t per_team_bytes = rp_bytes + (h ? (use_fused ? rq_bytes : 2ULL * rq_bytes) : 0ULL);
@@ -2846,7 +2909,7 @@ public:
         const double t1 = prof ? znow() : 0.0;
         const double beta = s ? 1.0 : 0.0;
         cas_response::gemm("T", "N", p, q, rows_, weights_[s], sc.ordered.data(), rows_,
-               ref_cache_->pairs[s].data(), rows_, beta, gram.data(), p);
+               reference_pairs(s,sc).data(), rows_, beta, gram.data(), p);
         dgemv_("T", rows_, p, weights_[s], sc.ordered.data(), rows_,
                ref_cache_->reference[s].data(), 1, beta, gram.element_ptr(0, q), 1);
         const double t2 = prof ? znow() : 0.0;
@@ -2877,6 +2940,7 @@ public:
       }
     }
     if (use_fused) fused_pending_ = true;
+    if (checked_gram) std::copy_n(gram.data(), gram.size(), checked_gram);
     return response_rdms(gram,n_,true);
   }
 
@@ -2991,7 +3055,7 @@ public:
         } else {
           TeamScratch& sc = team_scratch_[0];
           csf_sigma::ApplyTiming at;
-          op_->apply_raw(ref_cache_->pairs[s], h1_ptr, h2_ptr, sc.work, sc.image.data(), tile_, prof ? &at : nullptr);
+          op_->apply_raw(reference_pairs(s,sc), h1_ptr, h2_ptr, sc.work, sc.image.data(), tile_, prof ? &at : nullptr);
           if (prof) {
             zprof().fin_gemm += at.gemm_seconds;
             zprof().fin_reduce += at.reduce_seconds;
@@ -3023,19 +3087,7 @@ public:
     const size_t p_u = static_cast<size_t>(n_) * static_cast<size_t>(n_);
     const size_t q_u = static_cast<size_t>(n_) * static_cast<size_t>(n_ + 1) / 2;
     const size_t total_roots = B * static_cast<size_t>(states_);
-    const size_t total_work_bytes = total_roots * static_cast<size_t>(rows_) * q_u * sizeof(double);
-    if (force_unfused_ || rows_ == 0 || q_u == 0 || (h && total_work_bytes > 384ULL * 1024ULL * 1024ULL)) {
-      // Unfused memory-safe fallback per target
-      const bool prev_force = force_unfused_;
-      force_unfused_ = true;
-      for (size_t b = 0; b < B; ++b) {
-        shared_ptr<Matrix> sig_b;
-        tie(ones[b], twos[b]) = trial(*zs[b], h, sig_b);
-        if (h) sigmas[b] = sig_b;
-      }
-      force_unfused_ = prev_force;
-      return;
-    }
+    const bool unfused = force_unfused_ || rows_ == 0 || q_u == 0;
 
     const bool prof = zprof().enabled;
     const double t0 = prof ? znow() : 0.0;
@@ -3054,19 +3106,50 @@ public:
 #ifdef BAGEL_CUDA
     device_pending_=false;
     vector<double> candidate;
-    if (h && cas_response::enabled() && B<=2) {
+    if (!unfused && (h || device_ci_.streamed()) && cas_response::enabled() && B<=2) {
       const auto& ex=table_->excitations();
       vector<const double*> trials;
       for (const auto* z : zs) trials.push_back(z->data());
       device_pending_=device_ci_.trial(n_,rows_,weights_,ex.offsets,ex.columns,ex.values,
-                    ref_cache_->pairs,ref_cache_->reference,trials,h->mo1e_ptr(),h->mo2e_ptr(),candidate);
+                    ref_cache_->pairs,ref_cache_->reference,trials,
+                    h ? h->mo1e_ptr() : nullptr,h ? h->mo2e_ptr() : nullptr,candidate);
       if (device_pending_ && !device_ci_.checking()) {
-        for (auto& sigma : sigmas) sigma=make_shared<Matrix>(rows_,states_,true);
+        if (h) {
+          for (auto& sigma : sigmas) sigma=make_shared<Matrix>(rows_,states_,true);
+        } else device_pending_=false;
         unpack(candidate);
         return;
       }
     }
 #endif
+    // The host lane limit does not apply to ZCI's independently budgeted
+    // device storage. Validate large batches one target at a time, retaining
+    // the original unfused sigma for finish_ci() and for any fallback.
+    if (unfused || ref_cache_->pairs.empty() || (h && split_host_batch(B))) {
+      const bool prev_force = force_unfused_;
+      force_unfused_ = true;
+#ifdef BAGEL_CUDA
+      cas_response::HostCheck reference(device_pending_);
+#endif
+      for (size_t b=0; b<B; ++b) {
+        shared_ptr<Matrix> sig_b;
+        double* raw = nullptr;
+#ifdef BAGEL_CUDA
+        if (device_pending_) raw = gram_all.data()+b*gsz;
+#endif
+        tie(ones[b],twos[b]) = trial(*zs[b],h,sig_b,raw);
+        if (h) sigmas[b] = sig_b;
+#ifdef BAGEL_CUDA
+        if (raw) device_pending_=device_ci_.compare("z_ci_trial",candidate.data()+b*gsz,raw,gsz);
+#endif
+      }
+      force_unfused_ = prev_force;
+#ifdef BAGEL_CUDA
+      fused_batch_pending_ = h && device_pending_;
+      if (!h) device_pending_=false;
+#endif
+      return;
+    }
     // Group roots state-first so distinct targets sharing state s sit in the same L-lane batch
     vector<LaneMeta> all_meta;
     all_meta.reserve(total_roots);
@@ -3171,6 +3254,22 @@ public:
         vector<shared_ptr<Matrix>> rebuilt;
         trial_batch(zs,fci.jop().get(),ones,twos,rebuilt);
         fused_batch_pending_=false;
+        if (split_host_batch(B))
+          for (size_t b=0;b<B;++b)
+            std::copy_n(rebuilt[b]->data(),sigmas[b]->size(),sigmas[b]->data());
+      }
+      if (split_host_batch(B)) {
+        cas_response::HostCheck reference;
+        for (size_t b=0;b<B;++b)
+          finish_ci(*zs[b],*htildes[b],fci,core_energy,lambda,*sigmas[b]);
+        if (done)
+          for (size_t b=0;b<B;++b) {
+            const size_t size=sigmas[b]->size();
+            if (!device_ci_.compare("z_ci_image",image.data()+b*size,sigmas[b]->data(),size)) break;
+          }
+        if (done && ref_cache_->pairs.empty() && device_ci_.streamed() && !device_ci_.checking())
+          team_scratch_.front()=TeamScratch{};
+        return;
       }
     }
 #endif
@@ -3840,8 +3939,25 @@ vector<shared_ptr<Matrix>> CPCASSCF::compute_gzcore_occ_batch(
 }
 
 
+// A sequential batch still has just one orbital Hessian. Keep registrations
+// on this thread, scoped to the batch (never in CPCASSCFSharedContext).
+// Keep owners alive until after the registrations are destroyed.
+struct CPCASSCF::SequentialInputs {
+  shared_ptr<const ZOrbitalCache> orbital;
+  shared_ptr<const Matrix> inverse;
+  shared_ptr<const DFDist> df;
+  unique_ptr<ZDeviceInputs> fixed;
+};
+
 tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>, shared_ptr<const Matrix>>
   CPCASSCF::solve(const double zthresh, const int zmaxiter, shared_ptr<const Matrix> additional_den, const bool project_all) {
+  SequentialInputs inputs;
+  return solve_one(zthresh, zmaxiter, std::move(additional_den), project_all, inputs);
+}
+
+tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>, shared_ptr<const Matrix>>
+  CPCASSCF::solve_one(double zthresh, int zmaxiter, shared_ptr<const Matrix> additional_den, bool project_all,
+                      SequentialInputs& inputs) {
   std::printf("CAS_RESPONSE_Z threshold=%.17g maxiter=%d\n", zthresh, zmaxiter);
 
   Timer profile_timer;
@@ -4073,7 +4189,14 @@ tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>
   ScopedMemberZOrbCache zorb_scope(active_zorb_cache_, active_zorb_work_,
                                    (zorb_cache && zorb_cache->ready) ? zorb_cache.get() : nullptr,
                                    (zorb_cache && zorb_cache->ready) ? &zorb_work : nullptr);
-  ZDeviceInputs z_inputs(*geom_, *coeff_, *cinv, *halfj_, active_zorb_cache_);
+  if (cas_response::enabled() && (!inputs.fixed || inputs.orbital != zorb_cache ||
+                                  inputs.inverse != cinv || inputs.df != geom_->df())) {
+    inputs.fixed.reset();
+    inputs.orbital = zorb_cache;
+    inputs.inverse = cinv;
+    inputs.df = geom_->df();
+    inputs.fixed.reset(new ZDeviceInputs(*geom_, *coeff_, *cinv, *halfj_, active_zorb_cache_));
+  }
 
   if (auto* ctx=native_csf::current()) {
     if (!ctx->source || !ctx->table) throw logic_error("native CSF response lacks a CI source");
@@ -4094,14 +4217,7 @@ tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>
       built->table = ctx->table;
       built->op = csf_sigma::cached_operator(ctx->table);
       built->refs = ctx->reference(*civector_);
-      const int rows = static_cast<int>(ctx->table->ncsf());
-      built->reference.resize(states);
-      built->pairs.resize(states);
-      for (int s = 0; s < states; ++s) {
-        const double* c = built->refs->element_ptr(0, s);
-        built->reference[s].assign(c, c + rows);
-        built->op->prepare(built->reference[s], built->pairs[s]);
-      }
+      built->prepare_reference(states);
       built->hdiag = native_csf::hamiltonian_diagonal(*ctx->table, *fci_->jop());
       native_cache = built;
       lock_guard<mutex> lk(shared_ctx_->mu);
@@ -5084,6 +5200,7 @@ vector<ZBatchResult> CPCASSCF::solve_batch(const vector<ZBatchTarget>& targets, 
     ScopedGradSwap& operator=(const ScopedGradSwap&) = delete;
   };
 
+  SequentialInputs sequential;
   auto run_seq_one = [&](const ZBatchTarget& t, const double use_thresh, const int use_maxiter,
                          const shared_ptr<CPCASSCFSharedContext>& use_ctx) -> ZBatchResult {
     native_csf::TargetScope nat_scope(t.native_ctx);
@@ -5093,7 +5210,12 @@ vector<ZBatchResult> CPCASSCF::solve_batch(const vector<ZBatchTarget>& targets, 
     ZBatchResult r;
     if (use_ctx.get() == shared_ctx_.get()) {
       ScopedGradSwap gswap(grad_, t.grad);
-      tie(r.zmat, r.zvec, r.xmat, r.smallz) = solve(use_thresh, use_maxiter, t.additional_den, t.project_all);
+      // A block solve already owns a separate set of orbital registrations.
+      // Only consecutive sequential targets share this lease.
+      if (batch_mode == "off")
+        tie(r.zmat, r.zvec, r.xmat, r.smallz) = solve_one(use_thresh, use_maxiter, t.additional_den, t.project_all, sequential);
+      else
+        tie(r.zmat, r.zvec, r.xmat, r.smallz) = solve(use_thresh, use_maxiter, t.additional_den, t.project_all);
     } else {
       CPCASSCF single(t.grad, civector_, halfj_, ref_, fci_native_, ncore_, imag_, coeff_, halfjj_, use_ctx);
       tie(r.zmat, r.zvec, r.xmat, r.smallz) = single.solve(use_thresh, use_maxiter, t.additional_den, t.project_all);
@@ -5397,14 +5519,7 @@ vector<ZBatchResult> CPCASSCF::solve_batch(const vector<ZBatchTarget>& targets, 
         built->table = ctx0->table;
         built->op = csf_sigma::cached_operator(ctx0->table);
         built->refs = ctx0->reference(*civector_);
-        const int rows = static_cast<int>(ctx0->table->ncsf());
-        built->reference.resize(static_cast<size_t>(states));
-        built->pairs.resize(static_cast<size_t>(states));
-        for (int s = 0; s < states; ++s) {
-          const double* c = built->refs->element_ptr(0, s);
-          built->reference[static_cast<size_t>(s)].assign(c, c + rows);
-          built->op->prepare(built->reference[static_cast<size_t>(s)], built->pairs[static_cast<size_t>(s)]);
-        }
+        built->prepare_reference(states);
         built->hdiag = native_csf::hamiltonian_diagonal(*ctx0->table, *fci_->jop());
         native_cache = built;
         lock_guard<mutex> lk(shared_ctx_->mu);
@@ -6115,7 +6230,6 @@ shared_ptr<Htilde> CPCASSCF::complete_orbital_sigma(const shared_ptr<const Matri
       const double* df_ptr = geom_->df()->block(0)->data();
       const double* ocz_ptr = ocz0.data();
       const int ocz_ld = ocz0.ndim();
-      double* P_slab = zw->P_slab.data();
       const int nth = std::max(1, ::bagel::thread_budget::worker_threads());
       bool do_par = (nth > 1 && (nbas >= 8 || nocc >= 4));
 #ifdef _OPENMP
@@ -6136,6 +6250,11 @@ shared_ptr<Htilde> CPCASSCF::complete_orbital_sigma(const shared_ptr<const Matri
       const bool device_term = ocz_ld == static_cast<int>(nbas) &&
           cas_response::orbital_df(static_cast<int>(naux), static_cast<int>(nbas),
                                    static_cast<int>(nocc), 1, fdj, df_ptr, ocz_ptr, buf.data());
+      if (!device_term) {
+        zw->coeff_hcore.reset();
+        zw->P_slab.resize(naux * bm * nocc);
+      }
+      double* P_slab = zw->P_slab.data();
       for (size_t m0 = 0; !device_term && m0 < nbas; m0 += bm) {
         const size_t cur_bm = std::min(bm, nbas - m0);
         const size_t K_slab = naux * cur_bm;
@@ -6478,8 +6597,20 @@ shared_ptr<Htilde> CPCASSCF::complete_orbital_sigma(const shared_ptr<const Matri
   }
   const double to2 = prof ? znow() : 0.0;
 
-  // one electron part...
-  auto htilde = make_shared<Matrix>(*coeff_ % *ref_->hcore() * *cz0);
+  // The single-direction path contracts (C^T h) (C Z) in this order.
+  // Reuse the first factor only while the host DF slab is unnecessary.
+  const auto hcore = ref_->hcore();
+  const size_t limit = min<size_t>(trial_workspace_budget(), 24ULL << 20) / sizeof(double);
+  shared_ptr<Matrix> htilde;
+  if (zc && zw && zc->ready && zw->P_slab.empty() && cas_response::enabled() && coeff_->size() <= limit) {
+    if (!zw->coeff_hcore || zw->hcore_key.lock() != hcore) {
+      zw->coeff_hcore = make_shared<Matrix>(*coeff_ % *hcore);
+      zw->hcore_key = hcore;
+    }
+    htilde = make_shared<Matrix>(*zw->coeff_hcore * *cz0);
+  } else {
+    htilde = make_shared<Matrix>(*coeff_ % *hcore * *cz0);
+  }
   htilde->symmetrize();
   htilde->scale(2.0);
   const Matrix cbuf(htilde->slice(0, nocca) * *ref_->rdm1_mat());

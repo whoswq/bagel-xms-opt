@@ -603,6 +603,16 @@ void Batch::submit(const std::vector<double>& eig, std::size_t cap, double mix) 
   peak=(input_words+scratch_words+eig.size()+result.size()+work)*sizeof(double)+tiles.size()*sizeof(Tile);
   MemoryBudget budget;
   check(cudaMemGetInfo(&budget.free,&budget.total));
+  // Two such batches cannot coexist even on an otherwise idle device.
+  // Competing state teams must not both plan against the same free bytes.
+  // Retain asynchronous submission for smaller graphs and recheck after
+  // the previous large batch has drained and released its arena.
+  if (!cap && peak>MemoryBudget{budget.total,budget.total}.available(.8)/2) {
+    guard.lock();
+    check(cudaMemGetInfo(&budget.free,&budget.total));
+    std::printf("CASPT2_GPU_SERIAL products=%zu planned_bytes=%zu free_bytes=%zu\n",
+                products.size(),peak,budget.free);
+  }
   auto& spill=job->spill;
   const size_t available=budget.available(.8,cap);
   if (peak>available) {
@@ -757,7 +767,7 @@ void Batch::submit(const std::vector<double>& eig, std::size_t cap, double mix) 
   pending_=std::move(job);
   if (spill.size) std::printf("CASPT2_GPU_DECI_OFFLOAD mapped=%zu offset=%zu device=%zu input=%zu\n",
       size_t(spill.size)*8,size_t(spill.start)*8,peak,upload_words*8);
-  if (cap) finish();
+  if (guard.owns_lock()) finish();
 }
 
 void Batch::finish() {

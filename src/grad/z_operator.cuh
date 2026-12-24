@@ -10,35 +10,65 @@
 namespace bagel { namespace cas_response {
 namespace {
 
+// Match the trial's contiguous index to the occupied-pair index of G.
+// A single read of the original directions replaces strided loads for
+// every (v,i). The caller borrows the output slot for the source.
+__global__ void transpose_z_trials(int n,int o,const double* src,double* dst) {
+  __shared__ double tile[32][33];
+  const int u=32*blockIdx.x, j=32*blockIdx.y;
+  const int x=threadIdx.x,y=threadIdx.y;
+  const size_t base=size_t(blockIdx.z)*n*o;
+  #pragma unroll
+  for (int k=0;k<32;k+=8)
+    if (u+x<n && j+y+k<o) tile[y+k][x]=src[base+u+x+n*(j+y+k)];
+  __syncthreads();
+  #pragma unroll
+  for (int k=0;k<32;k+=8)
+    if (u+y+k<n && j+x<o) dst[base+j+x+o*(u+y+k)]=tile[x][y+k];
+}
+
 // G[j,i,{u,v}] = sum_q F[q,j,i] D[q,u,v]. Only the AO pair is
-// symmetric. Each CTA owns one output, with a fixed reduction order.
+// symmetric. A block handles one (v,i) for one or two directions. Read
+// each matrix element once and retain the same reduction tree per RHS.
+template<int Width>
 __global__ void apply_z_pairs(int n, int o, const double* g, const double* z, double* out) {
   const int v = blockIdx.x % n, i = blockIdx.x / n;
-  z += size_t(blockIdx.y)*n*o;
-  double sum = 0.;
+  const size_t stride = size_t(n)*o;
+  z += size_t(blockIdx.y)*Width*stride;
+  out += size_t(blockIdx.y)*Width*stride + blockIdx.x;
+  double sum[Width] = {};
   for (int r = threadIdx.x; r < n*o; r += blockDim.x) {
-    const int u = r/o, j = r%o;
+    const int u = r/o, j = r-u*o;
     const size_t hi = max(u,v), pair = hi*(hi+1)/2 + min(u,v);
-    sum += g[j+o*(i+size_t(o)*pair)] * z[u+n*j];
+    const double weight = g[j+o*(i+size_t(o)*pair)];
+    #pragma unroll
+    for (int b=0; b<Width; ++b) sum[b] += weight * z[r+b*stride];
   }
-  __shared__ double sums[128];
+  __shared__ double sums[Width][128];
   const int t = threadIdx.x;
-  sums[t] = sum;
+  #pragma unroll
+  for (int b=0; b<Width; ++b) sums[b][t] = sum[b];
   __syncthreads();
   for (int k=64; k; k/=2) {
-    if (t < k) sums[t] += sums[t+k];
+    if (t < k) {
+      #pragma unroll
+      for (int b=0; b<Width; ++b) sums[b][t] += sums[b][t+k];
+    }
     __syncthreads();
   }
-  if (!t) out[blockIdx.x + size_t(blockIdx.y)*n*o] += 2.*sums[0];
+  if (!t) {
+    #pragma unroll
+    for (int b=0; b<Width; ++b) out[b*stride] += 2.*sums[b][0];
+  }
 }
 
 // Both registrations must outlive every use. No pointer-keyed cache
-// survives a Z solve, including the case of a reused host allocation.
+// survives the owning Z batch, including reuse of a host allocation.
 struct ZOperator {
   const Immutable *left=nullptr, *right=nullptr;
   gpu::Buffer<> matrix;
   int aux=0, basis=0, occ=0;
-  size_t calls=0;
+  unsigned checked_widths=0;
 
   bool matches(const Immutable* f, const Immutable* d, int e, int n, int o) const {
     return left==f && right==d && aux==e && basis==n && occ==o;

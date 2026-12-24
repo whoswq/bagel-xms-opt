@@ -143,10 +143,14 @@ class FCI : public FCI_base {
     std::vector<std::tuple<std::shared_ptr<RDM<3>>, std::shared_ptr<RDM<3>>>>
       rdm34f_bra_batch(int bra, const std::vector<int>& kets, std::shared_ptr<const Matrix> fock,
                        size_t determinant_rows = 0, size_t* local_ebra_slabs = nullptr) const;
-    // Precompute scoped NativeCSF ket intermediates C(s), D(s), F(s) for all states.
+    // An opt-in byte ceiling lets the canonical SS-SR caller keep just
+    // C(s) and generate D/F for a single job at a time.
     // Returns nullptr if NativeCSF is not active for this FCI instance.
     std::shared_ptr<const csf_rdm4::StateRdmCache>
-      build_csf_rdm_cache(std::shared_ptr<const Matrix> fock) const;
+      build_csf_rdm_cache(std::shared_ptr<const Matrix> fock, size_t cache_limit = SIZE_MAX) const;
+    static csf_rdm4::StateRdmCache
+      csf_rdm_window(const csf_rdm4::StateRdmCache& roots, const Matrix& fock,
+                     int bra, int transition, bool diagonal);
     // Thread-safe 1/2-RDM evaluation from a precomputed StateRdmCache (does not mutate rdm1_/rdm2_).
     std::tuple<std::shared_ptr<RDM<1>>, std::shared_ptr<RDM<2>>>
       rdm12_from_csf_cache(const csf_rdm4::StateRdmCache& cache, int bra, int ket) const;

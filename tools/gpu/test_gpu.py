@@ -141,8 +141,13 @@ int main() {
         self.assertEqual(opt['precision'], 'fast')
         self.assertFalse(REMOVED_OPTIONS.intersection(opt))
         self.assertEqual(cpu, gpu)
-        self.assertIn('EFN_SECONDS', force_probe())
-        self.assertIn('EFN_VECTOR', force_probe())
+        source = force_probe()
+        self.assertLess(source.index('const double start_e'), source.index('auto evaluate ='))
+        self.assertLess(source.index('energyvec = force->energyvec()'), source.index('const double end_e'))
+        self.assertLess(source.index('compute_batch(jobs)'), source.index('EFN_SECONDS'))
+        self.assertLess(source.index('results.size() != jobs.size()'), source.index('EFN_VECTOR'))
+        self.assertIn('results[j]->data()[i]', source)
+        self.assertEqual(source.count('EFN_VECTOR'), 1)
 
     def test_oxazole_energy(self):
         replay, prod = energy_fixture('gpu'), energy_fixture('prod')

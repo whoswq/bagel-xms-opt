@@ -2,6 +2,7 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 选择 RHF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |
 | 查阅已确认的性能、工作量和精度 | [标准结果](BENCHMARK.md) |
 | 选择体系和计算条件 | [参数与输入](../../examples/gpu/PARAMETERS.md) · [机器可读清单](../../examples/gpu/suite.json) |
 | 编译、运行、复现、比较数值 | [开发规范](DEVELOPMENT.md) |

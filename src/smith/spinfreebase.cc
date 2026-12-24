@@ -46,6 +46,7 @@
 #ifdef BAGEL_CUDA
 #include <src/smith/caspt2/cuda/rdm.h>
 #include <src/smith/caspt2/cuda/device.h>
+#include <src/util/math/cas_response.h>
 #endif
 #include <src/smith/rdm_bra_plan.h>
 #include <src/smith/smith_util.h>
@@ -490,12 +491,41 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
     width = rdm_bra_width(nstates, info_->ciwfn()->det()->size(), nact);
     const auto& opt_cfg = smith_opt::active_config();
     FCI_bare fci_bare(info_->ciwfn());
-    auto csf_cache = fci_bare.build_csf_rdm_cache(fockact_);
+    // Leave room for the table, transposes, output RDMs and SMITH.
+    size_t cache_limit=std::numeric_limits<size_t>::max();
+    if (opt_cfg.sssr_offdiag_rdm4f=="diag_only" && !build_full_diagonal &&
+        !opt_cfg.state_teams && !opt_cfg.state_inner_threads && opt_cfg.state_memory_auto &&
+        !opt_cfg.state_memory_mb_set && !opt_cfg.rdm_bra_max_kets &&
+        mpi__->size()==1 && mpi__->world_size()==1) {
+      const auto plan=thread_budget::query_residency_plan(
+          opt_cfg.rma_scratch_enabled ? opt_cfg.rma_scratch_dir : std::string(),
+          smith_opt::residency_limit_bytes(opt_cfg),true);
+      if (plan.hard_limit_bytes) cache_limit=plan.headroom_bytes/8;
+    }
+    auto csf_cache = fci_bare.build_csf_rdm_cache(fockact_,cache_limit);
     if (csf_cache) {
       cache_s=phase.tick();
+      const bool windowed=csf_cache->df_all.empty();
       const string& offdiag_rdm4f_mode = opt_cfg.sssr_offdiag_rdm4f;
       const bool diag_only_rdm4f = info_->sssr() && info_->method() == "caspt2" && offdiag_rdm4f_mode == "diag_only";
       const bool check_rdm4f = info_->sssr() && info_->method() == "caspt2" && offdiag_rdm4f_mode == "check";
+#ifdef BAGEL_CUDA
+      // The determinant estimate above charges a full excitation panel
+      // per ket. With cached CSFs these are immutable views. Give a large
+      // bra its diagonal and one transition in a single walk over E.
+      if (width==1 && diag_only_rdm4f && opt_cfg.gpu_rdm && !opt_cfg.rdm_bra_max_kets &&
+          opt_cfg.state_memory_auto && !opt_cfg.state_memory_mb_set &&
+          !opt_cfg.state_teams && !opt_cfg.state_inner_threads &&
+          mpi__->size()==1 && mpi__->world_size()==1) {
+        const size_t p=csf_cache->p, pairs=p*(p+1)/2;
+        const size_t extra=sizeof(double)*(pairs*p+2*p*p*p+p*p+p);
+        const size_t worker=(192ull<<20)+sizeof(double)*(csf_cache->rows*p+3*pairs*p);
+        if (csf_cache->rows>pairs && p<=size_t(numeric_limits<int>::max())/4 &&
+            extra<=smith_opt::state_memory_budget_bytes(opt_cfg,smith_opt::StateMemoryPhase::Denom,
+                                                       worker,csf_cache->bytes())/nstates)
+          width=2;
+      }
+#endif
       if (diag_only_rdm4f) {
         cout << "    * SS-SR: diagonal-only rdm4f + exact canonical 3-pair RDM34F" << endl << endl;
       } else if (check_rdm4f) {
@@ -528,13 +558,20 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
         }
       }
       for (int b = 0; b < nstates; ++b) {
-        const auto& ks = bra_kets[static_cast<size_t>(b)];
+        auto& ks = bra_kets[static_cast<size_t>(b)];
         if (ks.empty()) continue;
+        if (windowed) {
+          // The window holds one diagonal and at most one transition.
+          const auto diag=std::find(ks.begin(),ks.end(),b);
+          if (diag!=ks.end()) std::rotate(ks.begin(),diag,diag+1);
+        }
         ++bra_groups;
-        for (size_t k0 = 0; k0 < ks.size(); k0 += static_cast<size_t>(width)) {
-          const size_t k1 = min<size_t>(ks.size(), k0 + static_cast<size_t>(width));
+        for (size_t k0 = 0; k0 < ks.size();) {
+          const int count=windowed ? std::min(width,ks[k0]==b ? 2 : 1) : width;
+          const size_t k1 = min<size_t>(ks.size(), k0 + count);
           vector<int> chunk(ks.begin() + k0, ks.begin() + k1);
           jobs.push_back(BraBatchJob{b, std::move(chunk), jobs.size()});
+          k0=k1;
           ++batches;
         }
       }
@@ -580,7 +617,7 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
       const bool allow_local_par = smith_opt::can_parallel_local_states(opt_cfg, static_cast<int>(n_jobs));
 
       thread_budget::StateSchedule sched;
-      if (allow_local_par) {
+      if (allow_local_par && !windowed) {
         const int total_p = thread_budget::total_threads();
         const size_t budget_bytes = smith_opt::state_memory_budget_bytes(
             opt_cfg, smith_opt::StateMemoryPhase::Denom, worker_bytes, extra_reserved);
@@ -599,15 +636,30 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
         vector<RealTransitionRDM> out(nk);
         vector<shared_ptr<const RDM<2>>> rdm2_vec(nk);
         vector<uint8_t> need_4f(nk, 1);
+        csf_rdm4::StateRdmCache window;
+        vector<int> local_kets;
+        if (windowed) {
+          int other=jb.bra;
+          for (int k:jb.kets) {
+            if (k!=jb.bra) other=k;
+            local_kets.push_back(k!=jb.bra);
+          }
+          window=FCI::csf_rdm_window(*csf_cache,*fockact_,jb.bra,other,jb.kets.front()==jb.bra);
+          std::printf("CASPT2_RDM_WINDOW bra=%d transition=%d kets=%zu bytes=%zu\n",
+                      jb.bra,other,nk,window.bytes());
+        }
+        const auto& current=windowed ? window : *csf_cache;
+        const int bra=windowed ? 0 : jb.bra;
+        const auto& kets=windowed ? local_kets : jb.kets;
         for (size_t i = 0; i < nk; ++i) {
-          tie(out[i].one, out[i].two) = fci_bare.rdm12_from_csf_cache(*csf_cache, jb.bra, jb.kets[i]);
+          tie(out[i].one, out[i].two) = fci_bare.rdm12_from_csf_cache(current,bra,kets[i]);
           rdm2_vec[i] = out[i].two;
           if (diag_only_rdm4f && jb.bra != jb.kets[i])
             need_4f[i] = 0;
         }
         size_t slabs_here = 0;
         auto higher = fci_bare.rdm34f_bra_batch_canonical(
-            jb.bra, jb.kets, need_4f, rdm2_vec, fockact_, *csf_cache, slab_budget, 0, &slabs_here);
+            bra,kets,need_4f,rdm2_vec,fockact_,current,slab_budget,0,&slabs_here);
         if (check_rdm4f) {
           auto ref_higher = fci_bare.rdm34f_bra_batch_cached(
               jb.bra, jb.kets, rdm2_vec, fockact_, *csf_cache, slab_budget, 0, nullptr);
@@ -678,9 +730,22 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
         std::printf("NATIVE_CSF_RDM34F bra=%d kets=%zu rows=%zu\n",
                     jobs[j].bra, jobs[j].kets.size(), csf_cache->rows);
       }
-      // Retain bounded StateRdmCache for downstream direct4 / CI_contr reuse on gradient runs;
-      // release immediately on energy-only runs or huge (>512 MiB) active spaces.
-      if (info_->rdm4_eval() && csf_cache->bytes() <= 512ULL * 1024ULL * 1024ULL) {
+      // The device projection needs the original reference D/F panels.
+      // Only keep a larger cache when there is host room for the solver and
+      // the derivative graph. The projection checks its own device budget.
+      size_t keep=512ULL << 20;
+#ifdef BAGEL_CUDA
+      if (info_->rdm4_eval() && csf_cache->bytes()>keep && opt_cfg.gpu_subspace &&
+          opt_cfg.gpu_residual && !opt_cfg.state_teams && !opt_cfg.state_inner_threads &&
+          opt_cfg.state_memory_auto && !opt_cfg.state_memory_mb_set &&
+          cas_response::enabled()) {
+        const auto plan=thread_budget::query_residency_plan(
+            opt_cfg.rma_scratch_enabled ? opt_cfg.rma_scratch_dir : std::string(),
+            smith_opt::residency_limit_bytes(opt_cfg),true);
+        keep=std::max(keep,plan.headroom_bytes/32);
+      }
+#endif
+      if (!windowed && info_->rdm4_eval() && csf_cache->bytes()<=keep) {
         csf_rdm_cache_ = csf_cache;
       }
       csf_cache.reset();

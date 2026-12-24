@@ -1330,7 +1330,7 @@ ProjectedFCI::caspt2_diagonal_4f(int bra, const vector<int>& kets, shared_ptr<co
 }
 
 shared_ptr<const csf_rdm4::StateRdmCache>
-FCI::build_csf_rdm_cache(shared_ptr<const Matrix> fock) const {
+FCI::build_csf_rdm_cache(shared_ptr<const Matrix> fock, size_t cache_limit) const {
   auto table = native_rdm_table(idata_, *det_);
   if (!table) return nullptr;
   if (!fock || fock->ndim() != size_t(norb_) || fock->mdim() != size_t(norb_))
@@ -1348,7 +1348,17 @@ FCI::build_csf_rdm_cache(shared_ptr<const Matrix> fock) const {
   cache->n = n;
   cache->p = p;
   cache->nstates = nstate_;
+  if (nstate_<=0 || !rows || !p || rows>cache->c_all.max_size()/nstate_/(2*p+1))
+    throw length_error("build_csf_rdm_cache: invalid reference dimensions");
   cache->c_all.resize(rows * static_cast<size_t>(nstate_));
+  const size_t bytes=cache->c_all.size()*(2*p+1)*sizeof(double);
+  if (bytes>cache_limit && nstate_>1) {
+    for (int s=0;s<nstate_;++s)
+      table->compress(cc_->data(s)->data(),cache->c_ptr(s));
+    std::printf("CASPT2_RDM_ROOTS states=%d rows=%zu full_bytes=%zu limit=%zu kept_bytes=%zu\n",
+                nstate_,rows,bytes,cache_limit,cache->bytes());
+    return cache;
+  }
   cache->df_all.resize(rows * 2 * p * static_cast<size_t>(nstate_));
 
   const auto& opt_cfg = ::bagel::smith_opt::active_config();
@@ -1402,10 +1412,43 @@ FCI::build_csf_rdm_cache(shared_ptr<const Matrix> fock) const {
   return cache;
 }
 
+// Local state 0 is the bra. A single transition uses state 1 and only
+// needs D(1). No window is registered as a reusable full state cache.
+csf_rdm4::StateRdmCache FCI::csf_rdm_window(const csf_rdm4::StateRdmCache& roots,
+                                          const Matrix& fock, int bra, int transition, bool diagonal) {
+  if (!roots.table || !roots.rows || roots.rows!=roots.table->ncsf() ||
+      roots.n!=roots.table->norb() || roots.p!=roots.n*roots.n ||
+      roots.n!=fock.ndim() || roots.n!=fock.mdim() ||
+      bra<0 || bra>=roots.nstates || transition<0 || transition>=roots.nstates ||
+      roots.c_all.size()!=roots.rows*roots.nstates || (!diagonal && transition==bra))
+    throw invalid_argument("invalid CSF density window");
+  csf_rdm4::StateRdmCache job;
+  job.table=roots.table;
+  job.n=roots.n;
+  job.rows=roots.rows;
+  job.p=roots.p;
+  job.nstates=1+int(transition!=bra);
+  job.c_all.resize(job.rows*job.nstates);
+  const size_t panels=job.nstates+1;
+  if (job.rows>job.df_all.max_size()/panels/job.p)
+    throw length_error("CSF density window size overflow");
+  job.df_all.resize(job.rows*job.p*panels);
+  for (int i=0;i<job.nstates;++i) {
+    copy_n(roots.c_ptr(i ? transition : bra),job.rows,job.c_ptr(i));
+    job.table->first(job.c_ptr(i),job.d_ptr(i));
+  }
+  if (diagonal) {
+    vector<double> weighted;
+    compute_csf_state_fock_singles(*job.table,job.d_ptr(0),fock,weighted,job.f_ptr(0));
+  }
+  return job;
+}
+
 tuple<shared_ptr<RDM<1>>, shared_ptr<RDM<2>>>
 FCI::rdm12_from_csf_cache(const csf_rdm4::StateRdmCache& cache, const int bra, const int ket) const {
   if (bra < 0 || bra >= cache.nstates || ket < 0 || ket >= cache.nstates)
     throw out_of_range("rdm12_from_csf_cache: invalid state index");
+  if (cache.df_all.empty()) throw invalid_argument("rdm12_from_csf_cache: missing singles");
   const int n = static_cast<int>(cache.n);
   const int p = static_cast<int>(cache.p);
   const int rows = static_cast<int>(cache.rows);
@@ -1613,6 +1656,7 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
   if (kets.empty()) return result;
   if (bra < 0 || bra >= cache.nstates)
     throw out_of_range("rdm34f_bra_batch_canonical: invalid bra state");
+  if (cache.df_all.empty()) throw invalid_argument("rdm34f_bra_batch_canonical: missing singles");
   if (rdm2.size() != kets.size() || need_rdm4f.size() != kets.size())
     throw invalid_argument("rdm34f_bra_batch_canonical: ket metadata size mismatch");
   if (!fock || fock->ndim() != size_t(norb_) || fock->mdim() != size_t(norb_))
@@ -1635,6 +1679,8 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
     if (kets[s] < 0 || kets[s] >= cache.nstates)
       throw out_of_range("rdm34f_bra_batch_canonical: invalid ket state");
     panel_3[s] = n_panels++;
+    if (need_rdm4f[s] && size_t(2*kets[s]+2)>cache.df_all.size()/rows/p)
+      throw invalid_argument("rdm34f_bra_batch_canonical: missing Fock panel");
     if (need_rdm4f[s])
       panel_4f[s] = static_cast<int>(n_panels++);
   }
@@ -1693,8 +1739,9 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
       if (cfg.gpu_verify) candidate = gram_g;
       auto& output = cfg.gpu_verify ? candidate : gram_g;
       const size_t limit = smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
-      stats = gpu::Caspt2GramBatch::run(&cache,n,rows,bw,ex,cache.df_all.data(),cache.nstates,
-                                        bra,panels,limit,output);
+      if (cache.df_all.size()==2*rows*p*cache.nstates)
+        stats = gpu::Caspt2GramBatch::run(&cache,n,rows,bw,ex,cache.df_all.data(),cache.nstates,
+                                          bra,panels,limit,output);
       if (!stats.tile) {
         transpose_bra();
         vector<const double*> rhs;
@@ -1791,9 +1838,11 @@ FCI::rdm34f_bra_batch_canonical(const int bra, const vector<int>& kets,
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     std::printf("CASPT2_GPU_RDM bra=%d kets=%zu rows=%zu panels=%zu backend=%s tile=%zu bytes=%zu "
                 "h2d=%zu d2h=%zu checked=%zu failed=%zu abs_fallback=%zu max_abs=%.12e max_rel=%.12e "
-                "seconds=%.6f reason=%s resident=%d reused=%d\n", bra, nk, rows, n_panels, on_device ? "cuda" : "cpu",
+                "seconds=%.6f reason=%s resident=%d reused=%d streamed=%d sliced_csr=%d\n",
+                bra, nk, rows, n_panels, on_device ? "cuda" : "cpu",
                 stats.tile, stats.bytes, stats.h2d, stats.d2h, checked, failed, abs_fallback,
-                max_abs, max_rel, seconds, reason.c_str(), int(stats.resident), int(stats.reused));
+                max_abs, max_rel, seconds, reason.c_str(), int(stats.resident), int(stats.reused),
+                int(stats.streamed), int(stats.sliced_csr));
   }
 
   // Exact normal-ordered canonical unpack: apply normal-order corrections BEFORE 6-way scatter!

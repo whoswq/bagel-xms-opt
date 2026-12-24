@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
 #include <src/smith/smith_info.h>
 #include <src/smith/smith_opt_config.h>
 #include <src/wfn/zcoeff.h>
@@ -52,7 +53,13 @@ SMITH_Info<DataType>::SMITH_Info(shared_ptr<const Reference> o, const shared_ptr
 
   maxiter_ = idata->get<int>("maxiter", 50);
   maxtile_ = idata->get<int>("maxtile", 10);
-  cimaxchunk_ = idata->get<int>("cimaxchunk", 317520001);
+  // The defaulted PTree getter also returns its default on conversion
+  // failure. Do not silently substitute the default for an oversized input.
+  const long long words = idata->get_child_optional("cimaxchunk")
+      ? idata->get<long long>("cimaxchunk") : 317520001LL;
+  if (words <= 0 || static_cast<unsigned long long>(words) > numeric_limits<size_t>::max()/sizeof(double))
+    throw invalid_argument("cimaxchunk must be a positive, addressable FP64 element count");
+  cimaxchunk_ = static_cast<size_t>(words);
 
   do_ms_   = idata->get<bool>("ms",  true);
   do_xms_  = idata->get<bool>("xms", true);

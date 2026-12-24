@@ -305,6 +305,22 @@ void download_columns(const Buffer<double>& buf,double* const* ptrs,int rows,int
 
 struct UnsupportedStreamedTable {};
 
+struct StreamedGenerators final : CasGenerators {
+  WideSigma sigma;
+  size_t bytes() const override { return sigma.graph.bytes; }
+  void ordered(const double* c,double* out) const override {
+    sigma.walk<wide::Task::ordered>(c,out,cudaStreamPerThread);
+  }
+  void project(const double* c,double* out) const override {
+    sigma.walk<wide::Task::project>(c,out,cudaStreamPerThread);
+  }
+  void reduce(const double* w,double* scratch,double* out) const override {
+    sigma.walk<wide::Task::back>(w,scratch,cudaStreamPerThread);
+    wide::reduce<<<(sigma.rows+127)/128,128,0,cudaStreamPerThread>>>(sigma.rows,sigma.pairs,scratch,w+sigma.rp,out);
+    check(cudaGetLastError());
+  }
+};
+
 template<class Operator=CasCiSigma>
 struct DeviceCI final : CasCI {
   static constexpr bool per_root=std::is_same_v<Operator,WideSigma>;
@@ -337,16 +353,7 @@ struct DeviceCI final : CasCI {
     dav.strict_fp64=config.strict_fp64;
     gram.hardware=config.device;
     if constexpr (per_root) {
-      // Recover the electron count from the number operator. Particle and
-      // hole spaces can have identical determinant dimensions.
-      double trace=0.;
-      for (int i=0;i<n;++i) {
-        const int r=(i*n+i)*rows;
-        for (auto j=ex.offsets[r];j<ex.offsets[r+1];++j)
-          if (!ex.columns[j]) trace+=ex.values[j];
-      }
-      if (!(trace>=0. && trace<=std::min(14,2*n) && trace==std::round(trace)) || int(trace)%2 ||
-          !sigma.setup_graph(n,int(trace),m,states,ex.nnz) || !sigma.matches(ex))
+      if (!sigma.setup_verified(n,m,states,ex))
         throw UnsupportedStreamedTable{};
       std::printf("  GUGA_GRAPH rows=%d edges=%zu bytes=%zu coefficients=%zu verified=1\n",
                   rows,ex.nnz,sigma.graph.bytes,sigma.graph.lut.count);
@@ -819,6 +826,14 @@ struct DeviceCI final : CasCI {
   }
 };
 #endif
+
+std::unique_ptr<CasGenerators> make_cas_generators(int n,int rows,int roots,CiCsr ex) {
+#ifdef BAGEL_CAS_SOLVER
+  auto result=std::make_unique<StreamedGenerators>();
+  if (result->sigma.setup_verified(n,rows,roots,ex,true)) return result;
+#endif
+  return {};
+}
 
 std::unique_ptr<CasCI> make_cas_ci(int n,int rows,int ndet,int states,double fraction,
                                   const uint32_t* offsets,const uint32_t* columns,const double* values,

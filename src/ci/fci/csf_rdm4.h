@@ -304,7 +304,9 @@ struct StateRdmCache {
   size_t p = 0;
   int nstates = 0;
   std::vector<double> c_all;   // rows * nstates
-  std::vector<double> df_all;  // rows * 2 * p * nstates
+  // Full caches hold two panels per state. C-only roots have no panels.
+  // A bra window holds D0, F0 (unused for transition only), and optional D1.
+  std::vector<double> df_all;
 
   const double* c_ptr(int s) const { return c_all.data() + static_cast<size_t>(s) * rows; }
   const double* d_ptr(int s) const { return df_all.data() + static_cast<size_t>(2 * s) * rows * p; }

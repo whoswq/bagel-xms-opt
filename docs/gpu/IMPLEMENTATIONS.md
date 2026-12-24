@@ -1,13 +1,31 @@
 # 实现范围
 
+## 七条计算流程
+
+从仓库根目录运行 `python3 -m tools.gpu.bench prepare --backend gpu --cases fulvene --method casscf --tasks energy gradient` 生成输入。换成 `run` 会实际计算。多参考任务需要匹配的 CSF 表，XMS 需要启用 SMITH。三档由 `--precision` 选择，默认 `fast`，另有 `accurate` 和原生双精度 `fp64`。常规任务均从分子和 RHF 开始，多参考任务接着执行 AVAS。
+
+| 任务 | `--method` | `--tasks` | RHF 和选轨之后的步骤 |
+| --- | --- | --- | --- |
+| RHF 能量 | `rhf` | `energy` | RHF 结束即返回，跳过选轨 |
+| SA-CASSCF 能量 | `casscf` | `energy` | 优化共同轨道和 CI 根 |
+| SA-CASSCF 能量与梯度 | `casscf` | `energy gradient` | 优化参考态，求指定态的 Z 响应与梯度 |
+| SA-CASSCF 能量、梯度与耦合 | `casscf` | `energy gradient nac` | 共用一次优化，依序处理梯度和跃迁响应 |
+| XMS-CASPT2 能量 | `xms-caspt2` | `energy` | CASSCF 后运行独立的 SMITH 能量任务 |
+| XMS-CASPT2 能量与梯度 | `xms-caspt2` | `energy gradient` | 内嵌参考态与微扰求解，单目标 λ、Y 和 Z |
+| XMS-CASPT2 能量、梯度与耦合 | `xms-caspt2` | `energy gradient nac` | 共用参考态和 T，按预算合批或逐目标求解 |
+
+能量任务在 `run.log` 中分别读取 `RHF_RESULT`、`CAS_RESULT` 和 `CASPT2_ENERGY_FULLPREC`。[标准导数任务](../../examples/gpu/PARAMETERS.md)额外导出全部态能量 `ENERGY.out`、S₁ 梯度 `FORCE_1.out`，联合任务还导出 S₀ 到 S₁ 的完整耦合 `NACME_0_1.out`。每个原子一行，三列依次为 x、y、z。导出值保留十位小数，[数值对照](DEVELOPMENT.md#七条流程的回归)使用日志中的 `CAS_SPECTRUM` 和 `CAS_DERIVATIVE`。
+
+## 各模块的执行范围
+
 | 模块 | CPU | 单卡覆盖 | 实现入口 |
 | --- | --- | --- | --- |
 | 密度拟合 | 支持 | 分子球谐基，积分、度量、白化及压缩 | [DF](rhf/DF.md) |
 | RHF | 支持 | 闭壳层，J/K 及可选驻留 SCF | [RHF](rhf/FLOW.md) |
 | AVAS | 支持 | 主机选轨，复用 RHF 数据 | [选轨](active_guess/FLOW.md) |
 | CASSCF | 支持 | 实数单重态二阶优化，[批处理或逐态 CI](casscf/CI.md)、密度和轨道作用 | [CASSCF](casscf/FLOW.md) |
-| XMS-CASPT2 | 需 SMITH | 实数 DF、RDM、分母、部分 SS-SR 求解、V2 密度和 CI 导数共享乘积、按实测吞吐与显存分段、跨目标 CSF 投影 | [CASPT2](caspt2/FLOW.md) |
-| 解析梯度与导数耦合 | 支持 | Y 密度、Z 的 DF 预收缩与 CSF 作用、球谐三中心积分导数和收缩 | [参考态](casscf/RESPONSE.md) · [微扰](caspt2/RESPONSE.md) |
+| XMS-CASPT2 | 需 SMITH | 实数 DF、逐态缓存及分块 RDM、分母、部分 SS-SR 求解、λ 源项正交化及顺序回变换、V2 密度与 CI 导数共享乘积、分行与跨目标 CSF 投影 | [CASPT2](caspt2/FLOW.md) |
+| 解析梯度与导数耦合 | 支持 | Y 密度、[T、λ、Z 分阶段显存预算](common/MEMORY.md#xms-联合导数的显存预算)、Z 的 DF 预收缩、批处理或逐态压缩图 CSF 作用、球谐三中心积分导数和收缩 | [参考态](casscf/RESPONSE.md) · [微扰](caspt2/RESPONSE.md) |
 | SC-NEVPT2 | 支持 | 逐态投影、Gram 及五个外部扇区 | [NEVPT2](nevpt2/FLOW.md) |
 | MRCI | 需 SMITH | 可加速前置参考态，MRCI 仍在主机 | [MRCI](mrci/FLOW.md) |
 

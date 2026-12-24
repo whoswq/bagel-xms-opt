@@ -131,8 +131,9 @@ shared_ptr<GradFile> GradEval<CASSCF>::compute(const string jobtitle, shared_ptr
 
   Timer timer;
   shared_ptr<GradFile> gradient;
+  gradinfo->validate_targets(jobtitle, ref_->nstate());
   const int istate = gradinfo->target_state();
-  const int jstate = gradinfo->target_state2();
+  const int jstate = jobtitle == "force" ? istate : gradinfo->target_state2();
 
   // if single state calculation, we use specialized code
   if (ref_->nstate() == 1) {

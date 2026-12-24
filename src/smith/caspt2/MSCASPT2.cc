@@ -1042,6 +1042,53 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
   // l_half = L + w_s*T is preserved untouched and reused directly by deci when bounded.
   vector<shared_ptr<Tensor>> l_half_shared;
   vector<array<vector<double>,5>> joined_deci(nstates);
+  vector<int> skipped_st(nstates,0);
+  vector<shared_ptr<Tensor>> pending_den2;
+  int joint_ci_teams=0;
+#ifdef BAGEL_CUDA
+  shared_ptr<const vector<double>> join_eig, deferred_deci_eig;
+#endif
+  const bool deci_windows_local = !nocider && info_->nact() &&
+      ::bagel::smith_opt::tensor_window_is_local(h1_) &&
+      ::bagel::smith_opt::tensor_window_is_local(f1_) &&
+      ::bagel::smith_opt::tensor_window_is_local(v2_) &&
+      ::bagel::smith_opt::tensor_window_is_local(den0ci) &&
+      ::bagel::smith_opt::tensor_window_is_local(den1ci) &&
+      ::bagel::smith_opt::tensor_window_is_local(den2ci) &&
+      ::bagel::smith_opt::tensor_window_is_local(den3ci) &&
+      ::bagel::smith_opt::tensor_window_is_local(den4ci) &&
+      ::bagel::smith_opt::tensor_window_is_local(den0cit) &&
+      ::bagel::smith_opt::tensor_window_is_local(den1cit) &&
+      ::bagel::smith_opt::tensor_window_is_local(den2cit) &&
+      ::bagel::smith_opt::tensor_window_is_local(den3cit) &&
+      ::bagel::smith_opt::tensor_window_is_local(den4cit) &&
+      ::bagel::smith_opt::multitensor_vec_windows_are_local(t2all_) &&
+      ::bagel::smith_opt::multitensor_vec_windows_are_local(lall_);
+
+  // The diagonal second-order density is independent of phases 1 and 3.
+  // It can run with the CI worker, using that state's RDMs, never the
+  // last state left in the mutable SMITH slots by a previous worker.
+  auto diagonal_density = [&](MSCASPT2& obj, int m, Tensor& out, double w) {
+    const auto& t=obj.t2all_[m]->at(m);
+    const auto& l=obj.lall_[m]->at(m);
+    const fast_dd::DensityJoin* tail=nullptr;
+#ifdef BAGEL_CUDA
+    fast_dd::DensityJoin joined;
+    if (join_eig) {
+      joined.run=[&](gpu::deci::Batch& batch,double mix,const fast_dd::DensityJoin::Links& links) {
+        const double e0=obj.e0all_[m]-(obj.info_->shift_imag() ? 0.0 : obj.info_->shift());
+        return v2_rt::joined_deci(batch,mix,e0,{{obj.rclosed_,obj.ractive_,obj.rvirt_}},
+                                 t,l,obj.f1_,join_eig,joined_deci[m],links);
+      };
+      tail=&joined;
+    }
+#endif
+    fast_dd::eval_density2_direct4_fast(out,true,four_weights[m].get(),
+        obj.rdm0all_->at(m,m).get(),obj.rdm1all_->at(m,m).get(),
+        obj.rdm2all_->at(m,m).get(),obj.rdm3all_->at(m,m).get(),
+        *t,*l,obj.info_->orthogonal_basis() ? w : 0.0,t.get(),
+        obj.closed_,obj.active_,obj.virt_,nullptr,tail);
+  };
   if (batch_density12) {
     if (need_den2) {
       if (!Den1->allocated()) Den1->allocate();
@@ -1091,20 +1138,42 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
     size_t density_budget_bytes = ::bagel::smith_opt::state_memory_budget_bytes(
         opt_cfg, ::bagel::smith_opt::StateMemoryPhase::PT2Density, density_worker_bytes,
         keep_l_half_for_deci ? (static_cast<size_t>(nstates) * t2_bytes) : 0ull);
+    bool join_in_ci=false;
 #ifdef BAGEL_CUDA
-    shared_ptr<const vector<double>> join_eig;
     // The lifetime of these results is exactly one target. Their temporary
     // host storage replaces the much larger L + w T amplitude copy.
-    const size_t join_bytes=size_t(nstates)*(1+nact_s*nact_s+2*den4_bytes/sizeof(double)
-                            +nact_s*nact_s*nact_s*nact_s)*sizeof(double);
+    const size_t active_pairs=nact_s*nact_s;
+    const size_t state_bytes=(1+active_pairs+active_pairs*active_pairs
+                              +2*active_pairs*active_pairs*active_pairs)*sizeof(double);
+    const size_t join_bytes=size_t(nstates)*state_bytes;
+    const bool keep_all=join_bytes<=v2_rt::ci_result_limit;
     if (use_fast_p2 && !nocider && !fast_dd_check && !opt_cfg.gpu_verify &&
         !opt_cfg.v2_profile && !opt_cfg.v2_trace && opt_cfg.v2_stream_allow.empty() &&
         auto_rt::auto_codegen_v2_enabled() && gpu::Caspt2Device::residual() && opt_cfg.gpu_subspace &&
-        active_.nblock()==1 && join_bytes<=density_budget_bytes && join_bytes<=256ull*1024*1024) {
+        active_.nblock()>0 && nact_s<=35 && state_bytes<=v2_rt::ci_result_limit) {
       const auto diag=dagopt::inspect_diag_fock(f1_,closed_,virt_);
       if (diag && diag->is_diagonal) {
-        join_eig=shared_ptr<const vector<double>>(diag,&diag->eig);
-        density_budget_bytes-=join_bytes;
+        const shared_ptr<const vector<double>> eig(diag,&diag->eig);
+        if (keep_all && join_bytes<=density_budget_bytes) {
+          join_eig=eig;
+          density_budget_bytes-=join_bytes;
+        } else if (active_.nblock()>1 && nc_s*nv_s>=512 && nc_s*nv_s<=46340 &&
+                   state_bytes<=t2_bytes/2) {
+          // Keep the CI-only graph as a fallback if the larger joint
+          // batch cannot be placed. In automatic mode move phase 2 to
+          // the CI worker when it fits inside the two-amplitude allowance
+          // together with both copies of one flat result.
+          if (deci_windows_local && smith_opt::local_rma_active(opt_cfg) && nv_s>=4*nact_s)
+            joint_ci_teams=v2_rt::ci_density_teams(opt_cfg,t2_bytes,density_worker_bytes,state_bytes);
+          join_in_ci=joint_ci_teams>0;
+          if (keep_all || join_in_ci) deferred_deci_eig=eig;
+          if (join_in_ci) join_eig=eig;
+        }
+        if (opt_cfg.caspt2_iter_profile)
+          std::printf("CASPT2_GPU_CI_PLAN outputs=%zu remaining=%zu mode=%s state_bytes=%zu ci_team_cap=%d\n",
+              join_bytes,density_budget_bytes,join_in_ci ? "joined_ci" :
+              (join_eig ? "joined" : (deferred_deci_eig ? "deferred" : "queue")),
+              state_bytes,joint_ci_teams);
       }
     }
 #endif
@@ -1169,7 +1238,6 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
     };
 
     double chk_max_dd1 = 0.0, chk_max_dv1 = 0.0, chk_max_dd2 = 0.0, chk_max_dw4 = 0.0, chk_max_dDen1 = 0.0;
-    vector<int> skipped_st(static_cast<size_t>(nstates), 0);
     vector<int> fused_vden_st(static_cast<size_t>(nstates), 0);
 
     auto eval_density_state = [&](MSCASPT2& obj, const int istate,
@@ -1388,24 +1456,7 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
       if (!skip_p23) {
         // Phase 2: diagonal (istate, istate) second-order density (den2 / direct4)
         if (use_fast_p2) {
-          const double alpha_p2 = obj.info_->orthogonal_basis() ? w_s : 0.0;
-          const fast_dd::DensityJoin* tail=nullptr;
-#ifdef BAGEL_CUDA
-          fast_dd::DensityJoin joined;
-          if (join_eig) {
-            joined.run=[&](gpu::deci::Batch& batch,double mix,const fast_dd::DensityJoin::Links& links) {
-              const double e0 = obj.e0all_[istate] - (obj.info_->shift_imag() ? 0.0 : obj.info_->shift());
-              return v2_rt::joined_deci(batch,mix,e0,{{obj.rclosed_,obj.ractive_,obj.rvirt_}},
-                  t_diag,l_diag,obj.f1_,join_eig,joined_deci[istate],links);
-            };
-            tail=&joined;
-          }
-#endif
-          ::bagel::SMITH::MSCASPT2::fast_dd::eval_density2_direct4_fast(
-              *obj.den2, /*reset=*/true, four_weights[istate].get(),
-              obj.rdm0_.get(), obj.rdm1_.get(), obj.rdm2_.get(), obj.rdm3_.get(),
-              *t_diag, *l_diag, alpha_p2, t_diag.get(),
-              obj.closed_, obj.active_, obj.virt_, nullptr, tail);
+          if (!join_in_ci) diagonal_density(obj,istate,*obj.den2,w_s);
         } else {
           if (obj.info_->orthogonal_basis() && w_s != 0.0) {
             l2_work = make_linear_comb_local(l_diag, w_s, t_diag);
@@ -1572,12 +1623,13 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
       n_skipped += skipped_st[static_cast<size_t>(s)];
       n_fused_v += fused_vden_st[static_cast<size_t>(s)];
       den1->ax_plus_y(1.0, den1_st[s]);
-      den2->ax_plus_y(1.0, den2_st[s]);
+      if (!join_in_ci) den2->ax_plus_y(1.0,den2_st[s]);
       if (vden1_st[s])
         vden_acc->ax_plus_y(1.0, vden1_st[s]);
     }
     den1_ = den1->matrix();
-    den2_ = den2->matrix();
+    if (join_in_ci) pending_den2=std::move(den2_st);
+    else den2_=den2->matrix();
     vden1_ = vden_acc->matrix();
 
     if (use_direct_aibj) {
@@ -1736,23 +1788,6 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
       }
     };
 
-    const bool deci_windows_local =
-        ::bagel::smith_opt::tensor_window_is_local(h1_) &&
-        ::bagel::smith_opt::tensor_window_is_local(f1_) &&
-        ::bagel::smith_opt::tensor_window_is_local(v2_) &&
-        ::bagel::smith_opt::tensor_window_is_local(den0ci) &&
-        ::bagel::smith_opt::tensor_window_is_local(den1ci) &&
-        ::bagel::smith_opt::tensor_window_is_local(den2ci) &&
-        ::bagel::smith_opt::tensor_window_is_local(den3ci) &&
-        ::bagel::smith_opt::tensor_window_is_local(den4ci) &&
-        ::bagel::smith_opt::tensor_window_is_local(den0cit) &&
-        ::bagel::smith_opt::tensor_window_is_local(den1cit) &&
-        ::bagel::smith_opt::tensor_window_is_local(den2cit) &&
-        ::bagel::smith_opt::tensor_window_is_local(den3cit) &&
-        ::bagel::smith_opt::tensor_window_is_local(den4cit) &&
-        ::bagel::smith_opt::multitensor_vec_windows_are_local(t2all_) &&
-        ::bagel::smith_opt::multitensor_vec_windows_are_local(lall_);
-
     const size_t nact = info_->nact();
     const size_t n2 = nact * nact, n4 = n2 * n2, n6 = n4 * n2;
     const size_t one_d3_bytes = (1 + n2 + n4 + n6) * sizeof(double);
@@ -1777,16 +1812,17 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
     const size_t deci_worker_bytes = use_deci_adjoint
         ? std::max<size_t>(64ull * 1024 * 1024, 2 * t2_bytes + 8 * den4_bytes)
         : std::max<size_t>(64ull * 1024 * 1024, 3 * t2_bytes + 12 * den4_bytes);
-    const size_t deci_extra_reserved = use_factored_sssr
-        ? (static_cast<size_t>(nstates) * 3 * den4_bytes)
-        : (static_cast<size_t>(nstates) * static_cast<size_t>(nstates) * 3 * den4_bytes);
+    const size_t deci_extra_reserved =
+        pending_den2.size()*den2->size_alloc()*sizeof(double) +
+        (use_factored_sssr ? static_cast<size_t>(nstates) : static_cast<size_t>(nstates)*nstates)
+            * 3 * den4_bytes;
     const size_t deci_budget_bytes = ::bagel::smith_opt::state_memory_budget_bytes(
         opt_cfg, ::bagel::smith_opt::StateMemoryPhase::Deci, deci_worker_bytes, deci_extra_reserved);
     const auto deci_sched = can_deci_par
         ? ::bagel::thread_budget::choose_state_schedule(
               nstates, ::bagel::thread_budget::total_threads(),
               deci_worker_bytes, deci_budget_bytes,
-              opt_cfg.state_teams, opt_cfg.state_inner_threads)
+              joint_ci_teams ? joint_ci_teams : opt_cfg.state_teams, opt_cfg.state_inner_threads)
         : ::bagel::thread_budget::StateSchedule{1, ::bagel::thread_budget::total_threads()};
     if (deci_sched.outer_teams > 1 && opt_cfg.state_check) {
       if ((f1_ && !f1_->storage_window().is_local_storage()) ||
@@ -1844,6 +1880,8 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
       auto eval_sssr_state = [&](MSCASPT2& obj, const int m) {
         const auto& t_diag = obj.t2all_[m]->at(m);
         const auto& l_diag = obj.lall_[m]->at(m);
+        if (!pending_den2.empty() && !skipped_st[m])
+          diagonal_density(obj,m,*pending_den2[m],factored->h_J[m]*factored->h_I[m]);
         const FlatDeci3* d3_m_ptr = nullptr;
         if (cached_d3_ptr) {
           d3_m_ptr = &(*cached_d3_ptr)[m];
@@ -1902,7 +1940,25 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
         }
 
         auto& ready = joined_deci[m];
+        obj.e0_ = obj.info_->shift_imag() ? obj.e0all_[m] : (obj.e0all_[m] - obj.info_->shift());
+#ifdef BAGEL_CUDA
+        if (use_fast_deci && deferred_deci_eig && ready[0].empty() && t_diag->same_storage_layout(*l_diag)) {
+          const auto& t=t_diag->storage_window();
+          const auto& l=l_diag->storage_window();
+          if (t.localsize()==l.localsize() && t.localsize()<=size_t(INT_MAX)/2) {
+            gpu::deci::Batch inputs;
+            inputs.inputs={{t.local_data(),t.localsize()},{l.local_data(),l.localsize()}};
+            inputs.input_words=2*t.localsize();
+            const double mix=obj.info_->orthogonal_basis() ? mmhJI : 0.;
+            v2_rt::joined_deci(inputs,mix,obj.e0_,{{obj.rclosed_,obj.ractive_,obj.rvirt_}},
+                               t_diag,l_diag,obj.f1_,deferred_deci_eig,ready,{});
+          }
+        }
+#endif
         const bool have_joint = use_fast_deci && !ready[0].empty();
+        // A flat graph emits each den4ci element once. The tiled SMITH
+        // queue repeats it for both blocks of the contracted Fock pair.
+        const double d4_scale = have_joint ? 1.0 : den4factor;
         const bool l_is_zero = have_joint ? fast_dd::tensor_is_all_zero_local(*l_diag)
                                           : l_diag->norm() == 0.0;
         double z0 = 0.0;
@@ -1914,7 +1970,6 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
           z3.swap(ready[3]);
           z4.swap(ready[4]);
         }
-        obj.e0_ = obj.info_->shift_imag() ? obj.e0all_[m] : (obj.e0all_[m] - obj.info_->shift());
         if (!l_is_zero) {
           // Single-pass Hermitian-adjoint accumulation:
           //   Z = deci3q(L_m) + deciq(L_m + a*T_m, T_m) + deci2q(L_m + a*T_m, T_m)
@@ -1996,7 +2051,7 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
           add_scaled_flat_vec(d1, 1.0, z1);
           add_scaled_flat_vec(d2, 1.0, z2);
           add_scaled_flat_vec(d3, 1.0, z3);
-          add_scaled_flat_vec(d4, den4factor, z4);
+          add_scaled_flat_vec(d4, d4_scale, z4);
         } else if (obj.info_->orthogonal_basis() && mmhJI != 0.0) {
           // With L exactly zero the joined result already contains
           // mmhJI * Q(T,T), including the energy-weighted contribution.
@@ -2036,7 +2091,7 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
           add_scaled_flat_vec(d1, sc, z1);
           add_scaled_flat_vec(d2, sc, z2);
           add_scaled_flat_vec(d3, sc, z3);
-          add_scaled_flat_vec(d4, sc * den4factor, z4);
+          add_scaled_flat_vec(d4, sc * d4_scale, z4);
         }
 
         if (static_cast<size_t>(m) < l_half_shared.size())
@@ -2076,6 +2131,12 @@ void MSCASPT2::MSCASPT2::solve_gradient(const int targetJ, const int targetI, co
           eval_sssr_state(*this, m);
       }
 
+      if (!pending_den2.empty()) {
+        // Preserve the state order of the original density reduction.
+        for (const auto& part:pending_den2) den2->ax_plus_y(1.0,part);
+        den2_=den2->matrix();
+        pending_den2.clear();
+      }
       if (cached_t) {
         factored->deci3_rdm = cached_t->deci3_rdm;
       } else {

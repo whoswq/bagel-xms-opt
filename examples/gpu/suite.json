@@ -124,6 +124,7 @@
     "dz14": {
       "label": "反式二苯乙烯 dz14",
       "driver": "bagel",
+      "capacity_method": "xms-caspt2",
       "default": false,
       "cpu": false,
       "ao": 256,

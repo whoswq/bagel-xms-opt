@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <src/smith/caspt2/orthogonal_residual.h>
+#include <src/smith/caspt2/cuda/residual.h>
+#include <climits>
 
 namespace bagel { namespace SMITH { namespace CASPT2 {
 
@@ -93,6 +95,110 @@ class ResidentLayout {
   }
 
  public:
+  // The redundant lambda source has seven sectors in one sparse RMA
+  // window. Resolve their actual offsets independently of the orthogonal
+  // windows, including split active indices and both halves of AIRS.
+  static gpu::a1::SourcePlan lambda_plan(const Orthogonal_Basis& basis,int state,
+                                        const IndexRange& active,const Tensor& src,
+                                        const IndexRange& closed,const IndexRange& virt,
+                                        bool redundant=false) {
+    using TileList=std::vector<gpu::a1::SourceTile>;
+    const auto& dst=*basis.data(state);
+    const auto& raw=src.storage_window();
+    const size_t words=raw.localsize();
+    require(dst.nref()==Excitations::total && raw.is_local_storage() && words && words<=INT_MAX &&
+            active.size()>0 && closed.size()>0 && virt.size()>0);
+    const size_t a=active.size(), c=closed.size(), v=virt.size();
+    require(a*a<=words && a*a*a<=words);
+    const size_t ranks[]={a*a,a,a,a*a,2*a*a,a*a*a,a*a*a};
+    gpu::a1::SourcePlan plan;
+    size_t offset=0;
+    using Axes=std::vector<const IndexRange*>;
+    auto append=[&](TileList& tiles,const RMAWindow<double>& w,size_t physical,
+                    const Axes& axes,std::array<size_t,4> strides,size_t start) {
+      gpu::a1::SourceTile t{0,0,{1,1,1,1},{}};
+      std::vector<size_t> keys(axes.size());
+      for (size_t d=0;d<axes.size();++d) {
+        require(strides[d] && strides[d]<=words);
+        t.stride[d]=int(strides[d]);
+      }
+      const auto visit=[&](const auto& self,size_t d,size_t base,size_t len) -> void {
+        if (d==axes.size()) {
+          size_t rank,off,n;
+          std::tie(rank,off,n)=w.locate(generate_hash_key(keys));
+          require(!rank && len==n && off<=w.localsize() && n<=w.localsize()-off && base<words);
+          t.physical=int(physical+off);
+          t.base=int(base);
+          tiles.push_back(t);
+          return;
+        }
+        size_t pos=0;
+        for (const Index& i:*axes[d]) {
+          require(i.size() && i.offset()==axes[d]->front().offset()+pos && len*i.size()<=words);
+          t.n[d]=int(i.size());
+          keys[d]=i.key();
+          self(self,d+1,base+pos*strides[d],len*i.size());
+          pos+=i.size();
+        }
+        require(pos==size_t(axes[d]->size()));
+      };
+      visit(visit,0,start,1);
+    };
+    const auto A=&active, C=&closed, V=&virt;
+    const Axes external[]={{V,V},{V,C,V},{C,V,C},{C,C},{C,V},{V},{C}};
+    for (size_t s=0;s<sectors;++s) {
+      const size_t r=ranks[s];
+      const auto shalf=basis.shalf(s,state);
+      require(shalf.contiguous() && size_t(shalf.ndim())==r && size_t(shalf.mdim())==r &&
+              dst.at(s) && dst.at(s)->allocated());
+      const auto& w=dst.at(s)->storage_window();
+      const auto& ranges=dst.at(s)->indexrange();
+      require(w.is_local_storage() && ranges.size()==external[s].size()+1 &&
+              size_t(ranges[0].size())==r && ranges[0].front().offset()==0);
+      Axes output{&ranges[0]};
+      std::array<size_t,4> stride{1};
+      size_t n=r;
+      for (size_t d=1;d<ranges.size();++d) {
+        require(ranges[d]==*external[s][d-1] && n*size_t(ranges[d].size())<=words-offset);
+        output.push_back(&ranges[d]);
+        stride[d]=n;
+        n*=ranges[d].size();
+      }
+      require(w.localsize()==n);
+      plan.sectors[s]={int(r),int(n/r),ranges[1].size(),ranges.size()>2 ? ranges[2].size() : 1,shalf.data()};
+      if (!redundant) append(plan.output,w,offset,output,stride,offset);
+      auto input=[&](Axes axes,std::array<size_t,4> step,size_t extra=0) {
+        // The redundant solution stores the two pairs in the reverse
+        // order from the source, except for the two like-pair sectors.
+        if (redundant && s!=arbs && s!=risj) {
+          std::rotate(axes.begin(),axes.begin()+2,axes.end());
+          std::rotate(step.begin(),step.begin()+2,step.end());
+        }
+        append(plan.input,raw,0,axes,step,offset+extra);
+      };
+      // For each physical axis give its stride in the matrix consumed
+      // by S^(-1/2). The first axis of the matrix is the active tuple.
+      switch (s) {
+        case arbs: input({A,V,A,V},{1,r,a,r*v}); break;
+        case arbi: input({C,V,A,V},{r*v,r*v*c,1,r}); break;
+        case airj: input({C,A,C,V},{r*c*v,1,r,r*c}); break;
+        case risj: input({C,A,C,A},{r,1,r*c,a}); break;
+        case airs: input({A,A,C,V},{1,a,r,r*c});
+                   input({C,A,A,V},{r,a,1,r*c},a*a); break;
+        case arst: input({A,A,A,V},{a,a*a,1,r}); break;
+        case rist: input({C,A,A,A},{r,a*a,1,a}); break;
+      }
+      offset+=n;
+    }
+    if (redundant) {
+      require(c*v<=words/(c*v));
+      append(plan.input,raw,0,{C,V,C,V},{1,c,c*v,c*v*c},offset);
+      offset+=c*v*c*v;
+    }
+    require(offset==words);
+    return plan;
+  }
+
   ResidentLayout(const Context& a, const DenominatorView& dv, const MultiTensor& rhs) {
     require(a.ready());
     check_sectors(rhs,true);
@@ -177,6 +283,54 @@ class ResidentLayout {
   }
 
   size_t rows() const { return rows_; }
+
+  // Use device reordering only if every physical sector fits in the
+  // existing action workspace. Limit extra PCIe traffic from discarded
+  // rows and metadata to 1/16 of the retained vector.
+  bool device_plan(gpu::a1::Layout& layout) const {
+    if (rows_>INT_MAX) return false;
+    size_t remaining=(rows_+rows_/16)*sizeof(double);
+    for (size_t s=0;s<sectors;++s) {
+      const Plan& p=plans_[s];
+      auto& v=layout[s];
+      if (!p.size || p.size>rows_ || p.size>remaining/sizeof(double)) return false;
+      v.words=p.size;
+      remaining-=p.size*sizeof(double);
+      v.tiles.clear();
+      for (const Tile& b : p.tiles) {
+        for (const Run& r : p.runs[b.slice]) {
+          if (remaining<sizeof(gpu::a1::LayoutTile)) return false;
+          remaining-=sizeof(gpu::a1::LayoutTile);
+          const int dst=r.retained==Context::kNullIdx ? -1 : int(b.compact+r.retained);
+          v.tiles.push_back({int(b.physical+r.row),dst,int(b.n0),int(r.count),
+                             int(b.n1),int(b.n2),int(b.n3)});
+        }
+      }
+    }
+    return true;
+  }
+
+  double start(gpu::a1::Residual& graph, const gpu::a1::Layout& layout,
+               const MultiTensor& rhs, double min_norm) const {
+    validate(rhs,true);
+    std::array<const double*,sectors> inputs;
+    for (size_t s=0;s<sectors;++s)
+      inputs[s]=rhs.at(s)->storage_window().local_data();
+    return graph.start_tiled(layout,inputs,min_norm);
+  }
+
+  void read(gpu::a1::Residual& graph, const gpu::a1::Layout& layout,
+            MultiTensor& dst, bool sigma) const {
+    validate(dst,false);
+    for (size_t s=0;s<dst.nref();++s) dst.fac(s)=0.;
+    for (size_t s=0;s<sectors;++s) {
+      auto& w=dst.at(s)->storage_window();
+      RMAWindow<double>::visit_local({&w},{&w},
+          [&](size_t,const std::vector<const double*>&,const std::vector<double*>& out) {
+        graph.read_tiled(s,layout[s],out[0],sigma);
+      });
+    }
+  }
 
   void pack(const MultiTensor& src, double* dst) const {
     require(dst!=nullptr);

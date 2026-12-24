@@ -26,6 +26,7 @@ class DeciSchedule {
   std::map<int,Entry> results_;
   std::map<int,int> bases_;
   std::map<int,std::pair<size_t,const GemmSpec*>> sources_;
+  std::vector<double> active_fock_;
   size_t saved_words_=0;
   double saved_flops_=0.;
 
@@ -318,26 +319,51 @@ class DeciSchedule {
     return p;
   }
 
-  void build(const ExecState& st, gpu::deci::Graph& graph, bool flat=false) {
+  void build(const ExecState& st, gpu::deci::Graph& graph, bool flat=false, size_t tail=0) {
     namespace plan=v2_gen::deci_device::deci;
     const auto& t=st.table;
     if (t.num_steps!=plan::steps || t.num_slots!=plan::slots || t.num_outputs!=5)
       throw std::logic_error("deci schedule mismatch");
     // Fix external addresses before assigning any scratch offsets.
     for (int i=t.first_ext;i<t.first_temp;++i) input(st,i);
-    const auto x=st.pindex[1]->front();
-    graph.active=x.size();
+    const auto& active=*st.pindex[1];
+    if (!active.nblock() || (!flat && active.nblock()!=1))
+      throw std::logic_error("deci active layout");
+    graph.active=active.size();
     const auto& config=smith_opt::active_config();
     graph.moduli=!config.ozaki ? 0 : (config.iteration_moduli==14 ? 14 : config.ozaki_moduli);
     graph.profile=config.caspt2_iter_profile;
     const int n=graph.active;
     if (n<1 || n>35) throw std::overflow_error("deci active extent");
+    // The generated projections see a single dense active space. The
+    // gathers for T, L, and all intermediate tensors already address
+    // global coordinates. Only the active Fock block needs assembling.
     const auto& storage=st.slots[plan::fock]->storage_window();
-    size_t owner,off,count;
-    std::tie(owner,off,count)=storage.locate(generate_hash_key(x,x));
-    if (owner || count!=size_t(n*n) || off+count>storage.localsize())
-      throw std::logic_error("deci active Fock");
-    graph.fock=bases_.at(plan::fock)+off;
+    const auto origin=active.front().offset();
+    if (active.nblock()>1) {
+      size_t next=origin;
+      for (const auto& x:active) {
+        if (x.offset()!=next || !x.size() || x.size()>size_t(n)-(next-origin))
+          throw std::logic_error("deci active range");
+        next+=x.size();
+      }
+      if (next-origin!=size_t(n) || batch_.input_words>size_t(INT_MAX-n*n))
+        throw std::overflow_error("deci dense Fock");
+      active_fock_.resize(n*n);
+      graph.fock=int(batch_.input_words);
+      batch_.inputs.push_back({active_fock_.data(),active_fock_.size()});
+      batch_.input_words+=active_fock_.size();
+    }
+    for (const auto& j:active) for (const auto& i:active) {
+      size_t owner,off,count;
+      std::tie(owner,off,count)=storage.locate(generate_hash_key(i,j));
+      if (owner || count!=i.size()*j.size() || off>storage.localsize() || count>storage.localsize()-off)
+        throw std::logic_error("deci active Fock");
+      if (active.nblock()==1) graph.fock=bases_.at(plan::fock)+off;
+      else for (size_t k=0;k<j.size();++k)
+        std::copy_n(st.slot_bases[plan::fock]+off+k*i.size(),i.size(),
+                    active_fock_.data()+(i.offset()-origin)+n*(j.offset()-origin+k));
+    }
     const int ranks[]={0,2,4,6,6};
     size_t words=0;
     for (int i=0;i<5;++i) {
@@ -350,6 +376,10 @@ class DeciSchedule {
       words+=expected;
     }
     graph.offsets[5]=words;
+    // The density tail is known before binding the joint graph. Reserve
+    // both outputs together to avoid growing the CI buffer geometrically.
+    if (tail>INT_MAX-words) throw std::overflow_error("deci density output");
+    if (tail) batch_.result.reserve(words+tail);
     batch_.result.resize(words);
     append(st,graph,plan::ops,false);
     if (batch_.products.empty()) throw std::logic_error("deci empty graph");
@@ -502,7 +532,7 @@ class DeciSchedule {
             density.inputs[j].count!=st.slots[i]->storage_window().localsize()) return false;
         bases_[i]=j ? int(density.inputs[0].count) : 0;
       }
-      build(st,graph,true);
+      build(st,graph,true,density.result.size());
       if (shift.e0!=0.) {
         // The energy-weighted graph uses the same mixed amplitudes. Its
         // temporaries start fresh, its scalar adds to the existing den0ci.
@@ -560,9 +590,10 @@ class DeciSchedule {
       density.peak=batch_.peak;
       density.reused_words=batch_.reused_words;
       if (cfg.caspt2_iter_profile)
-        std::printf("CASPT2_GPU_DECI products=%d tiles=%d bytes=%zu input=%zu output=%zu graph=1 joined=1 projections=%zu scratch=%zu logical=%zu shared=%zu relays=%zu density_relays=%d panel_saved=%zu flops_saved=%.0f\n",
-            products,tiles,batch_.peak,shifted*8,size_t(offset)*8,graph.next,batch_.scratch_words*8,
-            allocated_*8,(density.inputs[0].count+density.inputs[1].count)*8,graph.relayed,
+        std::printf("CASPT2_GPU_DECI products=%d tiles=%d bytes=%zu input=%zu output=%zu graph=1 joined=%d projections=%zu scratch=%zu logical=%zu shared=%zu relays=%zu density_relays=%d panel_saved=%zu flops_saved=%.0f\n",
+            products,tiles,batch_.peak,(density.products.empty() ? batch_.input_words : shifted)*8,
+            size_t(offset)*8,int(!density.products.empty()),graph.next,batch_.scratch_words*8,
+            allocated_*8,density.products.empty() ? size_t(0) : (density.inputs[0].count+density.inputs[1].count)*8,graph.relayed,
             forwarded,saved_words_*8,saved_flops_);
       return true;
     } catch (const std::exception& e) {

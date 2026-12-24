@@ -23,6 +23,8 @@ def destination(args):
 def driver_for(args, name):
     case = CASES[name]
     if args.wide_probe and case['legacy'].get('wide_ci'):
+        if args.method != 'casscf':
+            raise ValueError('The legacy wide probe only supports CASSCF energy')
         return 'wide'
     return case['driver']
 

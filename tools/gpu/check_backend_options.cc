@@ -2,6 +2,7 @@
 // CPU-only dispatch and threshold tests. No CUDA device or input files needed.
 #include <bagel_config.h>
 #include <src/grad/cpcasscf.h>
+#include <src/grad/gradinfo.h>
 #include <src/smith/caspt2/cuda/device.h>
 #include <src/smith/smith_opt_config.h>
 #include <sstream>
@@ -67,4 +68,14 @@ int main() {
   require(z_threshold(input(R"({"thresh":1e-6,"zthresh":1e-10})"))==1.e-10);
   reject([] { z_threshold(input(R"({"zthresh":0})")); });
   reject([] { z_threshold(input(R"({"zthresh":"bad"})")); });
+  GradInfo single(std::make_shared<GradInfo>(), 0);
+  single.validate_targets("force", 1);
+  GradInfo().validate_targets("nacme", 2);
+  GradInfo().validate_targets("dgrad", 2);
+  reject([] { GradInfo().validate_targets("nacme", 1); });
+  reject([] { GradInfo(input(R"({"target":-1})")).validate_targets("force", 2); });
+  reject([] { GradInfo(input(R"({"target":2})")).validate_targets("force", 2); });
+  reject([] { GradInfo(input(R"({"target2":0})")).validate_targets("nacme", 2); });
+  reject([&] { single.validate_targets("nacme", 2); });
+  reject([&] { single.validate_targets("typo", 2); });
 }

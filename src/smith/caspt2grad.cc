@@ -56,6 +56,7 @@
 #include <src/smith/caspt2/ci_projection.h>
 #include <src/smith/caspt2/gradient_df.h>
 #include <src/smith/caspt2grad.h>
+#include <src/smith/caspt2/gradient_cache.h>
 #include <src/prop/multipole.h>
 #include <src/prop/hyperfine.h>
 #include <src/prop/moprint.h>
@@ -70,35 +71,6 @@ using namespace bagel;
 
 namespace bagel {
 namespace caspt2grad_cache {
-
-struct TargetCache {
-  std::mutex mu;
-  std::weak_ptr<const Matrix> coeff_key;
-  std::weak_ptr<const Reference> ref_key;
-  std::weak_ptr<const Geometry> geom_key;
-
-  // Cached reference-only Yrs quantities (single rank)
-  std::shared_ptr<const DFFullDist> full;         // halfj->compute_second_transform(coeff_)
-  std::shared_ptr<const DFFullDist> fullo;        // halfj->compute_second_transform(ocmat)
-  std::shared_ptr<const Matrix> hmo;              // coeff_^T * hcore * coeff_
-  std::shared_ptr<const Matrix> fock_d0sa_mo;     // coeff_^T * Fock(D0SA) * coeff_
-  std::shared_ptr<const Matrix> rdm1_occ;         // ref_->rdm1_mat()
-  std::weak_ptr<const Reference> active_ref;
-  std::shared_ptr<const Matrix> active_fock;
-
-  // Cached reference-only GradInt / Effective-density quantities (single rank)
-  std::shared_ptr<const DFFullDist> qij;          // halfjj->compute_second_transform(ocoeff)
-  std::shared_ptr<const DFFullDist> qijd2;        // qij->apply_2rdm(rdm2_av, rdm1_av) or closed
-  std::shared_ptr<const Matrix> d0mo;             // d0occ^T * ocoeff
-  std::shared_ptr<const VectorB> cd0;             // df->compute_cd(d0ao)
-
-  // Per-target handoff from Y5 -> Effective densities
-  const DFFullDist* last_fullks_ptr = nullptr;
-  std::shared_ptr<const DFHalfDist> last_dfback;
-
-  // Shared Z-CASSCF context across targets (lifetime bound to halfj_)
-  std::shared_ptr<CPCASSCFSharedContext> z_ctx;
-};
 
 namespace {
 struct Registry {
@@ -125,15 +97,10 @@ std::shared_ptr<TargetCache> find(const DFHalfDist* halfj_key) {
 std::shared_ptr<const Matrix> SMITH::GradientDF::averaged_fock(
     const DFHalfDist* half, const std::shared_ptr<const Reference>& ref,
     const std::function<std::shared_ptr<const Matrix>()>& build, bool& hit) {
-  auto cache=caspt2grad_cache::find(half);
-  if (!cache) return build();
-  std::lock_guard<std::mutex> guard(cache->mu);
-  hit=cache->active_fock && cache->active_ref.lock()==ref;
-  if (!hit) {
-    cache->active_fock=build();
-    cache->active_ref=ref;
-  }
-  return cache->active_fock;
+  auto cache = caspt2grad_cache::find(half);
+  if (cache) return cache->averaged_fock(ref, build, hit);
+  hit = false;
+  return build();
 }
 
 }  // namespace bagel
@@ -202,11 +169,6 @@ struct LocalMKLGuardGrad {
   LocalMKLGuardGrad(const LocalMKLGuardGrad&) = delete;
   LocalMKLGuardGrad& operator=(const LocalMKLGuardGrad&) = delete;
 };
-
-template<typename T>
-bool weak_same_owner_grad(const std::weak_ptr<T>& a, const std::shared_ptr<T>& b) {
-  return !a.expired() && !a.owner_before(b) && !b.owner_before(a);
-}
 
 shared_ptr<DFHalfDist> apply_J_and_back_transform_fast_grad(const shared_ptr<const DFFullDist>& in,
                                                             const shared_ptr<const Matrix>& coeff) {
@@ -978,13 +940,7 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
         d10ms_ = targets[k].d10ms ? make_shared<RDM<1>>(*targets[k].d10ms) : nullptr;
         d20ms_ = targets[k].d20ms ? make_shared<RDM<2>>(*targets[k].d20ms) : nullptr;
         tie(dst[k].yrs, dst[k].fulld1) = compute_Y(half, halfj, halfjj, targets[k].nacme);
-        if (tc) {
-          lock_guard<mutex> lk(tc->mu);
-          if (tc->last_fullks_ptr == dst[k].fulld1.get() && tc->last_dfback) {
-            dst[k].dfback_d1 = std::move(tc->last_dfback);
-            tc->last_fullks_ptr = nullptr;
-          }
-        }
+        if (tc) dst[k].dfback_d1 = tc->take(dst[k].fulld1);
         if (!dst[k].dfback_d1 && dst[k].fulld1)
           dst[k].dfback_d1 = apply_J_and_back_transform_fast_grad(dst[k].fulld1, coeff_);
       }
@@ -1046,39 +1002,13 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
 
   // Reference-only Yrs cache scoped to halfj lifetime on single rank
   shared_ptr<caspt2grad_cache::TargetCache> tcache = caspt2grad_cache::find(halfj.get());
-  shared_ptr<const DFFullDist> full, fullo;
-  shared_ptr<const Matrix> hmo, fock_d0sa_mo, rdm1_occ;
-  bool cache_hit = false;
-
-  if (tcache) {
-    lock_guard<mutex> lk(tcache->mu);
-    const bool same_ref = weak_same_owner_grad(tcache->coeff_key, coeff_)
-                       && weak_same_owner_grad(tcache->ref_key, ref_)
-                       && weak_same_owner_grad(tcache->geom_key, geom_);
-    if (!same_ref) {
-      tcache->coeff_key = coeff_;
-      tcache->ref_key = ref_;
-      tcache->geom_key = geom_;
-      tcache->full.reset();
-      tcache->fullo.reset();
-      tcache->hmo.reset();
-      tcache->fock_d0sa_mo.reset();
-      tcache->rdm1_occ.reset();
-      tcache->qij.reset();
-      tcache->qijd2.reset();
-      tcache->d0mo.reset();
-      tcache->cd0.reset();
-      tcache->last_fullks_ptr = nullptr;
-      tcache->last_dfback.reset();
-    } else {
-      full = tcache->full;
-      fullo = tcache->fullo;
-      hmo = tcache->hmo;
-      fock_d0sa_mo = tcache->fock_d0sa_mo;
-      rdm1_occ = tcache->rdm1_occ;
-      cache_hit = static_cast<bool>(full && fullo && hmo && fock_d0sa_mo);
-    }
-  }
+  auto cached = tcache ? tcache->lookup(coeff_, ref_, geom_) : caspt2grad_cache::YReference{};
+  const bool cache_hit = cached.ready();
+  auto& full = cached.full;
+  auto& fullo = cached.fullo;
+  auto& hmo = cached.hmo;
+  auto& fock_d0sa_mo = cached.fock_d0sa_mo;
+  auto& rdm1_occ = cached.rdm1_occ;
 
   if (!full)
     full = halfj->compute_second_transform(coeff_);
@@ -1112,14 +1042,8 @@ vector<CASPT2Grad::YBatchOutput> CASPT2Grad::compute_Y_batch(
     fock_ao->fill_upper_conjg();
     fock_d0sa_mo = make_shared<Matrix>(*coeff_ % *fock_ao * *coeff_);
   }
-  if (tcache && !cache_hit) {
-    lock_guard<mutex> lk(tcache->mu);
-    tcache->full = full;
-    tcache->fullo = fullo;
-    tcache->hmo = hmo;
-    tcache->fock_d0sa_mo = fock_d0sa_mo;
-    tcache->rdm1_occ = rdm1_occ;
-  }
+  if (tcache && !cache_hit)
+    tcache->store(cached);
   if (full->block().size() != 1 || full->block(0)->astart() != 0 || full->block(0)->asize() != full->naux()) {
     run_seq_fallback(outs);
     return outs;
@@ -1394,6 +1318,7 @@ PreparedCASPT2GradTarget prepare_caspt2_grad_target(
   prep.gradinfo = gradinfo;
 
   smith_opt::ScopedSmithOptGuard opt_guard(task->opt_config());
+  gradinfo->validate_targets(jobtitle, task->smith()->algo()->energyvec().size());
   const int istate = gradinfo->target_state();
   const int jstate = (jobtitle == "nacme") ? gradinfo->target_state2() : istate;
   ::bagel::namd::ScopedTargetKey namd_z_tgt(jobtitle, istate, jstate);
@@ -1518,7 +1443,7 @@ PreparedCASPT2GradTarget prepare_caspt2_grad_target(
     {
       lock_guard<mutex> lk(tcache->mu);
       z_ctx = tcache->z_ctx;
-      fullo_seed = tcache->fullo;
+      fullo_seed = tcache->y.fullo;
     }
     if (z_ctx && fullo_seed)
       CPCASSCF::seed_shared_fullb(z_ctx, halfj, coeff, fullo_seed);
@@ -1659,14 +1584,7 @@ PreparedCASPT2GradTarget prepare_caspt2_grad_target(
 
   // D1 part. Reuse dfback already computed in compute_Y Y5 when available!
   {
-    shared_ptr<const DFHalfDist> dfback_d1;
-    if (tcache) {
-      lock_guard<mutex> lk(tcache->mu);
-      if (tcache->last_fullks_ptr == fulld1.get() && tcache->last_dfback) {
-        dfback_d1 = std::move(tcache->last_dfback);
-        tcache->last_fullks_ptr = nullptr;
-      }
-    }
+    auto dfback_d1 = tcache ? tcache->take(fulld1) : nullptr;
     if (!dfback_d1)
       dfback_d1 = fulld1->apply_J()->back_transform(coeff);
     qri->ax_plus_y(2.0, dfback_d1);
@@ -1766,6 +1684,9 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
 #ifdef COMPILE_SMITH
   vector<shared_ptr<GradFile>> outs(jobs.size());
   if (jobs.empty()) return outs;
+  const int nstate = energyvec().size();
+  for (const auto& job : jobs)
+    job.second->validate_targets(job.first, nstate);
 
   // Hyperfine properties read single-target spin densities directly from task_
   if (task_->do_hyperfine()) {
@@ -1936,9 +1857,10 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
       SMITH::CIProjectionBatch ci_batch(K >= 2 && cas_response::enabled());
       for (size_t k = 0; k < K; ++k) {
 #ifdef BAGEL_CUDA
-        // An unbatched adjoint needs its Schur and encoding buffers before
-        // the next projection. Only the immutable CSR and D/F panels survive.
-        if (k && !batch_lambda) cas_response::release_projection_scratch();
+        // Requesting a batched adjoint does not guarantee a cached solution.
+        // Before the next target, return mutable scratch to Schur or density
+        // construction. The immutable CSR and D/F leases remain valid.
+        if (k) cas_response::release_projection_scratch();
 #endif
         const size_t idx = chunk_idxs[k];
         PhaseAState& st = states[k];
@@ -2100,13 +2022,16 @@ vector<shared_ptr<GradFile>> GradEval<CASPT2Grad>::compute_batch(const vector<pa
       {
         lock_guard<mutex> lk(tcache->mu);
         z_ctx = tcache->z_ctx;
-        fullo_seed = tcache->fullo;
+        fullo_seed = tcache->y.fullo;
       }
       if (z_ctx && fullo_seed)
         CPCASSCF::seed_shared_fullb(z_ctx, halfj, coeff, fullo_seed);
     }
 
     Timer ztimer;
+#ifdef BAGEL_CUDA
+    cas_response::phase_budget(cas_response::Phase::Z);
+#endif
     auto cp = make_shared<CPCASSCF>(z_targets[0].grad, civector, halfj, ref, fci, ncore,
                                     task_->smith()->algo()->info()->shift_imag(), coeff, halfjj, z_ctx);
     ztimer.tick_print("Z-CASSCF object construction");

@@ -208,7 +208,7 @@ struct WideSigma : CasCiSigma {
   wide::Map map() const { return {graph.off.p,graph.links.p,high.p,graph.lut.p}; }
   size_t cache_cells() const { return 2*size_t(groups)*pairs; }
 
-  bool setup_graph(int norb,int ne,int m,int roots,size_t nnz) {
+  bool setup_graph(int norb,int ne,int m,int roots,size_t nnz,bool graph_only=false) {
     const guga::WidePaths t(norb,ne);
     if (roots<1 || roots>3 || m<1 || t.csf.size()!=size_t(m) || m>(1<<22) ||
         nnz>UINT_MAX || t.lut.size()>65536) return false;
@@ -235,6 +235,10 @@ struct WideSigma : CasCiSigma {
       check(cudaGetLastError());
     }
     graph.lut.upload(t.lut);
+    if (graph_only) {
+      graph.bytes=device_traffic().live-before;
+      return true;
+    }
     vector<unsigned> distinct,id;
     id.reserve(rows);
     for (auto code:t.csf) {
@@ -287,9 +291,25 @@ struct WideSigma : CasCiSigma {
     return !failed;
   }
 
+  bool setup_verified(int norb,int m,int roots,CiCsr ex,bool graph_only=false) {
+    if (norb<2 || norb>14 || m<1 || m>(1<<22) || roots<1 || roots>3 ||
+        !ex.nnz || ex.nnz>UINT_MAX || !ex.offsets || !ex.columns || !ex.values) return false;
+    // Particle and hole spaces may have identical dimensions. Use the
+    // number operator on CSF zero before checking every ordered row.
+    double trace=0.;
+    for (int i=0;i<norb;++i) {
+      const int r=(i*norb+i)*m;
+      if (ex.offsets[r+1]>ex.nnz) return false;
+      for (auto j=ex.offsets[r];j<ex.offsets[r+1];++j)
+        if (!ex.columns[j]) trace+=ex.values[j];
+    }
+    return trace>=0. && trace<=std::min(14,2*norb) && trace==std::round(trace) && !(int(trace)%2) &&
+           setup_graph(norb,int(trace),m,roots,ex.nnz,graph_only) && matches(ex);
+  }
+
   template<wide::Task mode>
-  void walk(const double* c,double* out) const {
-    wide::walk<mode><<<dim3((rows+127)/128,pairs),128>>>(n,rows,map(),c,out);
+  void walk(const double* c,double* out,cudaStream_t stream=0) const {
+    wide::walk<mode><<<dim3((rows+127)/128,pairs),128,0,stream>>>(n,rows,map(),c,out);
     check(cudaGetLastError());
   }
   void prepare(int count,const double* c,double* out) const {

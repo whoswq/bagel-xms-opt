@@ -34,6 +34,7 @@
 #include <src/ci/fci/csf_rdm4.h>
 #include <src/ci/fci/native_csf/native_context.h>
 #include <src/ci/fci/native_csf/csf_ci_kernel.h>
+#include <src/ci/fci/native_csf/csf_ci_rows.h>
 #include <src/util/math/cas_response.h>
 #include <src/util/parallel/thread_budget.h>
 #include <algorithm>
@@ -64,6 +65,10 @@ struct CIProjectionCache {
 #endif
   // One column per state, independent of the next target's rotation.
   std::weak_ptr<const std::vector<MSCASPT2::detail::FlatDeci3>> d3;
+  // A streamed calculation has no resident StateRdmCache. Its V3
+  // payload identifies the reference, table, integrals and amplitudes.
+  std::weak_ptr<const std::vector<double>> action_v3;
+  std::weak_ptr<const Matrix> action_fock;
   std::vector<double> rotation, adjoint;
   using Panels = std::pair<std::shared_ptr<Matrix>, std::shared_ptr<Matrix>>;
   struct Entry {
@@ -769,6 +774,8 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
   const size_t norb2 = nact * nact;
   const size_t ndet = info_->ref()->ciwfn()->det()->size();
   const size_t ijmax = info_->cimaxchunk();
+  if (!ijmax || !ndet || !norb2 || norb2 > std::numeric_limits<size_t>::max()/ndet/norb2)
+    throw std::overflow_error("invalid CI derivative workspace extent");
   const size_t ijnum = ndet * norb2 * norb2;
   const size_t requested_passes = ndet < 1000 ? 1 : ((mpi__->size() > ((ijnum-1) / ijmax + 1)) && (mpi__->size() != 1)) ? mpi__->size() : (ijnum - 1) / ijmax + 1;
   // Each compact GEMM has a determinant row count and leading dimension
@@ -857,18 +864,53 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
     std::vector<std::vector<double>> projected(nstates);
     std::vector<const double*> c_ptrs(static_cast<size_t>(nstates), nullptr);
     double max_residual=0.0;
-    size_t slab=0;
+    csf_ci::RowPlan row_plan;
+    size_t action_words=0, audit_words=0;
+    const bool check_projection=opt_cfg.gpu_verify || cas_response::verify_enabled();
     if (table) {
       const size_t rows=table->ncsf();
       const size_t pairs=norb2*(norb2+1)/2, rhs=size_t(nstates)*(norb2+1);
-      const size_t fixed=rhs+2*norb2+2*nstates+1;
       // The CI work budget covers the slab and CI-row panels. The operator
       // table and packed density weights have their own lifetimes.
       if (rows>max_blas_rows || pairs>max_blas_rows || rhs>max_blas_rows)
         reason="LP64 extent";
-      else if (rows>ijmax/fixed || pairs>ijmax-rows*fixed)
-        reason="CI row workspace limit";
-      else slab=std::min({rows,nsize,(ijmax-rows*fixed)/pairs});
+      else {
+        row_plan=csf_ci::plan_rows(rows,norb2,nstates,nsize,ijmax);
+        if (!row_plan.slab) reason="CI row workspace limit";
+        if (row_plan.streamed && row_plan.slab && check_projection && cas_response::enabled()) {
+          // Host replay needs the downloaded image, its copy and a
+          // reference, each including the optional direct4 output.
+          const size_t extra=3*(rows*std::max(2,nstates)+norb2);
+          if (extra<ijmax) {
+            const auto smaller=csf_ci::plan_rows(rows,norb2,nstates,nsize,ijmax-extra);
+            if (smaller.slab) {
+              audit_words=extra;
+              row_plan=smaller;
+            }
+          }
+        } else if (row_plan.streamed && row_plan.slab && projection_cache && factored &&
+            nstates>=2 && nstates<=64 && rows<=ijmax/2/nstates &&
+            opt_cfg.state_memory_auto && !opt_cfg.state_memory_mb_set &&
+            !opt_cfg.state_teams && !opt_cfg.state_inner_threads &&
+            opt_cfg.gpu_subspace && opt_cfg.gpu_residual && cas_response::enabled()) {
+          // Charge both the saved force and complementary NAC action to
+          // the row budget, including on host fallback.
+          const size_t extra=2*rows*nstates;
+          const auto smaller=csf_ci::plan_rows(rows,norb2,nstates,nsize,ijmax-extra);
+          if (smaller.slab==row_plan.slab) {
+            action_words=extra;
+            row_plan=smaller;
+          }
+        }
+      }
+      if (row_plan.streamed && !action_words && projection_cache) {
+        // The response session may have failed since the last target.
+        // Return its storage before using all of ijmax for host replay.
+        std::vector<double>().swap(projection_cache->adjoint);
+        projection_cache->d3.reset();
+        projection_cache->action_v3.reset();
+        projection_cache->action_fock.reset();
+      }
       rdm_cache = csf_ci::StateRdmCacheRegistry::instance().lookup(ci, fockact_);
       use_rdm_cache = reason.empty() && rdm_cache && rdm_cache->table == table &&
           rdm_cache->rows == rows && rdm_cache->n == nact &&
@@ -892,12 +934,28 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
       if (native || csf_mode=="check") throw std::runtime_error("cannot check CSF CI derivative: "+reason);
       std::cout << "    * CI CSF determinant fallback: " << reason << std::endl;
     } else {
-      const size_t rows=table->ncsf();
+      const size_t rows=table->ncsf(), slab=row_plan.slab;
+      if (row_plan.streamed)
+        std::printf("CI CSF rows: outer=%zu slab=%zu singles=%zu words=%zu budget=%zu action_words=%zu audit_words=%zu\n",
+                    row_plan.outer,slab,row_plan.cache,row_plan.words+action_words+audit_words,ijmax,
+                    action_words,audit_words);
       std::vector<double> sum(rows*nstates,0.0);
       auto gemm=[](int m,int n,int k,const double* a,const double* b,double beta,double* c,int ldc) {
         cas_response::gemm("N","N",m,n,k,1.0,a,m,b,k,beta,c,ldc, "ci");
       };
-      const bool can_csf_par = ::bagel::smith_opt::can_parallel_local_states(opt_cfg, nstates);
+      // One streamed projection owns the row budget. Parallelize the
+      // interior CSR operations and keep the response session on its owner.
+      const bool can_csf_par = !row_plan.streamed && ::bagel::smith_opt::can_parallel_local_states(opt_cfg, nstates);
+      auto contract = [&](const double* ket, const csf_ci::CanonicalWeights& w, size_t chunk,
+                          double scale, double* out, const double* first, const double* second,
+                          const csf_ci::FusedDirect4State* direct) {
+        if (row_plan.streamed)
+          csf_ci::contract_rows<ResponseCISlab>(
+              *table,ket,*fockact_,w,row_plan,scale,out,gemm,first,second,direct);
+        else
+          csf_ci::contract_canonical<ResponseCISlab>(
+              *table,ket,*fockact_,w,chunk,scale,out,gemm,first,second,direct);
+      };
       const size_t pairs = norb2 * (norb2 + 1) / 2;
 
       if (factored && factored->deci3_rdm && factored->nstates == nstates && factored->nact == nact) {
@@ -945,7 +1003,8 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
 #ifdef BAGEL_CUDA
         cas_response::CIProjection projection;
         std::vector<double> packed_weights, projected_ci;
-        if (use_rdm_cache && !opt_cfg.state_teams && !opt_cfg.state_inner_threads &&
+        if ((use_rdm_cache || row_plan.streamed) && (!row_plan.streamed || !check_projection || audit_words) &&
+            !opt_cfg.state_teams && !opt_cfg.state_inner_threads &&
             opt_cfg.gpu_subspace && opt_cfg.gpu_residual && cas_response::enabled()) {
           const auto& ops=table->excitations();
           if (projection_cache && projection_cache->rdm!=rdm_cache) {
@@ -956,26 +1015,31 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
           device_projection=projection.attach(nact, rows, slab,
               smith_opt::mib_to_bytes_clamped(opt_cfg.gpu_device_mib),
               ops.offsets, ops.columns, ops.values, opt_cfg.iteration_moduli==14,
-              projection_cache ? &projection_cache->inputs : nullptr, &rdm_cache->df_all);
+              projection_cache ? &projection_cache->inputs : nullptr,
+              use_rdm_cache ? &rdm_cache->df_all : nullptr, row_plan.streamed ? row_plan.outer : 0);
         }
 #endif
         auto project_ci = [&](const double* ket, const csf_ci::CanonicalWeights& w, size_t chunk,
                               double scale, double* out, const double* first, const double* second,
-                              const csf_ci::FusedDirect4State* direct) {
+                              const csf_ci::FusedDirect4State* direct, bool device_only=false) {
           auto host=[&](double f, double* dst, const csf_ci::FusedDirect4State* d4) {
-            csf_ci::contract_canonical<ResponseCISlab>(
-                *table, ket, *fockact_, w, chunk, f, dst, gemm, first, second, d4);
+            contract(ket,w,chunk,f,dst,first,second,d4);
           };
 #ifdef BAGEL_CUDA
-          if (device_projection && first && (!w.has_three || (second && w.diag_state==0))) {
+          if (device_projection && (row_plan.streamed || first) &&
+              (!w.has_three || ((row_plan.streamed || second) && w.diag_state==0))) {
             try {
               pack_projection_weights(w,direct,packed_weights);
-              device_projection=projection.project(w.states,w.bw,direct!=nullptr,ket,first,
-                  w.has_three ? second : nullptr,packed_weights,projected_ci);
+              if (row_plan.streamed)
+                device_projection=projection.project_rows(w.states,w.bw,direct!=nullptr,ket,
+                    w.has_three ? fockact_->data() : nullptr,packed_weights,projected_ci);
+              else
+                device_projection=projection.project(w.states,w.bw,direct!=nullptr,ket,first,
+                    w.has_three ? second : nullptr,packed_weights,projected_ci);
               // The device checks each new mixed-product shape against
               // native FP64 and rejects nonfinite final vectors. Full CPU
               // replay of E slabs, projection and direct4 is diagnostic.
-              if (device_projection && (opt_cfg.gpu_verify || cas_response::verify_enabled())) {
+              if (device_projection && check_projection) {
                 std::vector<double> check(projected_ci.size(),0.);
                 csf_ci::FusedDirect4State audit_d4;
                 if (direct) {
@@ -990,14 +1054,20 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
                 for (size_t i=0; i<rows*w.states; ++i) out[i]+=scale*projected_ci[i];
                 if (direct)
                   for (size_t i=0; i<norb2; ++i) direct->out_p[i]+=projected_ci[rows*w.states+i];
-                return;
+                return true;
               }
             } catch (const std::bad_alloc&) {
               device_projection=false;
             }
           }
+          if (row_plan.streamed) {
+            std::vector<double>().swap(projected_ci);
+            std::vector<double>().swap(packed_weights);
+          }
 #endif
+          if (device_only) return false;
           host(scale,out,direct);
+          return true;
         };
 
         const size_t stage_a_panels = v3_cached ? 1 : 2;
@@ -1030,14 +1100,28 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
         // one broad projection on the other ket. Never divide by a weight,
         // as the cached rotation can have exact zeros. The ordinary
         // per-state NAC expression remains valid for unpaired targets.
-        const bool share_action=projection_cache && device_projection && can_cache_v3 &&
-            slab==rows && nstates>=2 && nstates<=64 &&
-            (v3_bytes*2 + sizeof(double)*norb2*nstates*(rows+2*pairs))<=csf_budget_bytes;
-        const bool same_action=share_action && !is_force &&
+        // Only the final action is retained, so its lifetime does not
+        // depend on how many E slabs the resident projection requires.
+        const bool action_eligible=projection_cache && device_projection && can_cache_v3 &&
+            (!row_plan.streamed || action_words) && nstates>=2 && nstates<=64;
+        const bool same_action=action_eligible && !is_force &&
+            (!row_plan.streamed || (v3_cached && projection_cache->action_v3.lock()==v3_cached &&
+                                    projection_cache->action_fock.lock()==fockact_)) &&
             projection_cache->d3.lock()==factored->deci3_rdm &&
             projection_cache->adjoint.size()==rows*nstates;
-        const bool have_i=same_action && projection_cache->rotation==factored->h_I;
-        const bool have_j=same_action && projection_cache->rotation==factored->h_J;
+        const size_t action_bytes=v3_bytes*2 + sizeof(double)*norb2*nstates*((row_plan.streamed ? 0 : rows)+2*pairs);
+        // A successful first target already owns the cached action. A
+        // replay needs just the same rotated singles as a single NAC
+        // column. The Stage A normal-order weights have gone out of
+        // scope by Stage B. Bound the additional packed columns by that
+        // released space, and use single-column fallback if necessary.
+        const bool bounded_replay=!row_plan.streamed && same_action && action_bytes>csf_budget_bytes &&
+            do_fused_d4 && add_imag && !opt_cfg.gpu_verify && !cas_response::verify_enabled() &&
+            !opt_cfg.state_memory_mb_set && opt_cfg.state_memory_auto &&
+            2*norb2*pairs*nstates + 2*rows*nstates <= 4*n6;
+        const bool share_action=action_eligible && (action_bytes<=csf_budget_bytes || bounded_replay);
+        const bool have_i=share_action && same_action && projection_cache->rotation==factored->h_I;
+        const bool have_j=share_action && same_action && projection_cache->rotation==factored->h_J;
         const bool reuse_action=have_i || have_j;
 
         auto eval_stage_a_state = [&](const int m) {
@@ -1136,14 +1220,14 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
                   c_tilde[r] += c * pn[r];
               }
               std::vector<double> first_tilde;
-              if (use_rdm_cache)
+              if (use_rdm_cache && !row_plan.streamed)
                 combine_cached_first(*rdm_cache, nstates, coeffs_m.data(), first_tilde);
               const FlatDeci3 d4_m = adjoint_flat_deci3(d3_all[m], nact);
               csf_ci::CanonicalWeights w_d4(nact, 1, /*alloc_three=*/false);
               csf_ci::pack_ci_density_canonical_hi_outer(
                   w_d4, 0, *fockact_, d4_m.d0, d4_m.d1.data(), d4_m.d2.data(), d4_m.d3.data(), nullptr, 1.0);
               project_ci(c_tilde.data(), w_d4, slab_a, factor, dst_m,
-                  use_rdm_cache ? first_tilde.data() : nullptr, nullptr, nullptr);
+                  first_tilde.empty() ? nullptr : first_tilde.data(), nullptr, nullptr);
             }
           }
         };
@@ -1205,7 +1289,9 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
           std::vector<int> active_m;
           active_m.reserve(nstates);
           for (int m = 0; m < nstates; ++m)
-            if (share_action || rotation[m] != 0.0)
+            // Keep zero rotation columns in the streamed case, so the
+            // projection can accumulate into sum without a second CI matrix.
+            if (share_action || row_plan.streamed || rotation[m] != 0.0)
               active_m.push_back(m);
           if (!active_m.empty()) {
             std::vector<double> c_I(rows, 0.0);
@@ -1217,7 +1303,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
                 c_I[r] += hn * pn[r];
             }
             std::vector<double> first_I;
-            if (use_rdm_cache)
+            if (use_rdm_cache && !row_plan.streamed)
               combine_cached_first(*rdm_cache, nstates, rotation.data(), first_I);
             const size_t n_active = active_m.size();
             csf_ci::CanonicalWeights w_d4(nact, n_active, /*alloc_three=*/false);
@@ -1240,7 +1326,25 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
             const size_t slab_b = std::min<size_t>(slab, 2048);
             if (share_action) {
               std::vector<double> action(rows*n_active,0.);
-              project_ci(c_I.data(), w_d4, slab_b, 1., action.data(), first_I.data(), nullptr, nullptr);
+              if (bounded_replay) {
+                const bool projected=project_ci(c_I.data(),w_d4,slab_b,1.,action.data(),
+                                                first_I.data(),nullptr,nullptr,true);
+                if (!projected) {
+                  // A wide host replay would allocate nstates product
+                  // panels. Retry one column at a time instead.
+                  for (int m=0; m<nstates; ++m) {
+                    const FlatDeci3 d4_m=adjoint_flat_deci3(d3_all[m],nact);
+                    csf_ci::CanonicalWeights one(nact,1,false);
+                    csf_ci::pack_ci_density_canonical_hi_outer(one,0,*fockact_,d4_m.d0,
+                        d4_m.d1.data(),d4_m.d2.data(),d4_m.d3.data(),nullptr,1.);
+                    project_ci(c_I.data(),one,slab_b,1.,action.data()+size_t(m)*rows,
+                               first_I.data(),nullptr,nullptr);
+                  }
+                }
+              } else {
+                project_ci(c_I.data(), w_d4, slab_b, 1., action.data(),
+                           first_I.empty() ? nullptr : first_I.data(), nullptr, nullptr);
+              }
               auto& saved=*projection_cache;
               for (int m=0; m<nstates; ++m) {
                 const size_t start=size_t(m)*rows;
@@ -1254,18 +1358,20 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
               }
               if (is_force) {
                 saved.d3=factored->deci3_rdm;
+                saved.action_v3=v3_cached ? v3_cached : v3_built;
+                saved.action_fock=fockact_;
                 saved.rotation=rotation;
                 saved.adjoint.swap(action);
               }
-              std::printf("CAS_RESPONSE_CI_ACTION rows=%zu states=%d stored=%d reused=%d\n",
-                          rows,nstates,int(is_force),int(reuse_action));
+              std::printf("CAS_RESPONSE_CI_ACTION rows=%zu states=%d stored=%d reused=%d bounded=%d\n",
+                          rows,nstates,int(is_force),int(reuse_action),int(bounded_replay));
             } else if (n_active == static_cast<size_t>(nstates)) {
               project_ci(c_I.data(), w_d4, slab_b, factor, sum.data(),
-                  use_rdm_cache ? first_I.data() : nullptr, nullptr, nullptr);
+                  first_I.empty() ? nullptr : first_I.data(), nullptr, nullptr);
             } else {
               std::vector<double> tmp(rows * n_active, 0.0);
               project_ci(c_I.data(), w_d4, slab_b, factor, tmp.data(),
-                  use_rdm_cache ? first_I.data() : nullptr, nullptr, nullptr);
+                  first_I.empty() ? nullptr : first_I.data(), nullptr, nullptr);
               for (size_t idx = 0; idx < n_active; ++idx) {
                 double* const dst = sum.data() + static_cast<size_t>(active_m[idx]) * rows;
                 const double* const src = tmp.data() + idx * rows;
@@ -1313,9 +1419,8 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
               exc.run([&]() {
                 auto weights = make_canonical_weights(s);
                 loc_sums[s].assign(rows * nstates, 0.0);
-                csf_ci::contract_canonical<ResponseCISlab>(
-                    *table, c_ptrs[static_cast<size_t>(s)], *fockact_, *weights, slab_par, factor,
-                    loc_sums[s].data(), gemm,
+                contract(c_ptrs[static_cast<size_t>(s)], *weights, slab_par, factor,
+                    loc_sums[s].data(),
                     use_rdm_cache ? rdm_cache->d_ptr(s) : nullptr,
                     use_rdm_cache ? rdm_cache->f_ptr(s) : nullptr,
                     nullptr);
@@ -1336,9 +1441,8 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
         } else {
           for (int s=0; s<nstates; ++s) {
             auto weights = make_canonical_weights(s);
-            csf_ci::contract_canonical<ResponseCISlab>(
-                *table, c_ptrs[static_cast<size_t>(s)], *fockact_, *weights, slab_par, factor,
-                sum.data(), gemm,
+            contract(c_ptrs[static_cast<size_t>(s)], *weights, slab_par, factor,
+                sum.data(),
                 use_rdm_cache ? rdm_cache->d_ptr(s) : nullptr,
                 use_rdm_cache ? rdm_cache->f_ptr(s) : nullptr,
                 nullptr);

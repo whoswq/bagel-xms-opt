@@ -47,9 +47,32 @@ python3 -m tools.gpu.bench audit --runs .local/benchmarks/runs
 python3 -m tools.gpu.bench report --runs .local/benchmarks/runs
 ```
 
-常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。两项都只测 GPU CASSCF 能量。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`dpp16` 仍使用 GUGA 的 `--cuda-build`。
+常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。两项均支持 GPU CASSCF 能量。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`dpp16` 仍只测能量，使用 GUGA 的 `--cuda-build`。
+
+单独点名 `dz14` 完整 XMS 容量验证时，可用同一张表与标准输入运行下列命令。只接受 GPU 联合任务，保留三态能量、指定态梯度和态对耦合。核对各阶段的主存、设备峰值、文件暂存、收敛和回退。单次完成仅证明该配置的容量。
+
+```sh
+python3 -m tools.gpu.bench run --cases dz14 --method xms-caspt2 --tasks energy gradient nac --backend gpu --threads 4 --repeat 1 --precision fast --tables "$tables"
+```
 
 方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。CASSCF 和 XMS-CASPT2 可分别请求 `gradient`、`nac` 或联合求解。`--no-reuse-df` 可用于单独核对相邻阶段的积分交接。
+
+### 七条流程的回归
+
+[工作流核查](../../tools/gpu/bench/workflows.py)针对指定的常规体系，逐项执行[七条流程](IMPLEMENTATIONS.md#七条计算流程)和三档精度。每例共 21 次独立进程，沿用同一份输入参数和单卡锁。先按上文生成匹配的 CSF 表，设置 `BAGEL_GPU_BINARY`。下例沿用环氧乙烷的表。准备输入和运行须指定不同的新目录。
+
+```bash
+root=$(mktemp -d .local/benchmarks/workflows.XXXXXXXX)
+python3 -B -m tools.gpu.bench workflows prepare --cases oxirane --root "$root/inputs"
+python3 -B -m tools.gpu.bench workflows run --cases oxirane --tables "$tables" --root "$root/runs" > "$root/result.json"
+python3 -B -m tools.gpu.bench workflows audit --cases oxirane --root "$root/runs" > "$root/recheck.json"
+```
+
+`prepare` 仅展开输入。`run` 按档和任务顺序运行，每个子目录可单独用 `report` 复查。`audit` 只读原始记录，也可只选已测体系中的一部分。子目录名的 `e`、`eg` 和 `egn` 分别表示能量、加梯度、再加耦合。缺计划、计算异常、未收敛、后端核验错误或导出不完整会记入 `errors`。导出文件按原十位小数格式与日志逐项核对，能量任务只有日志。结果默认 `accepted=false`。
+
+- `stages` 对应各子目录 `summary.json` 中的 `coverage.stages`。区分 `cuda`、`cpu`、`mixed`、`skipped` 与 `unreported`。响应会话有设备调用仍可能含主机算子。T 和顺序 λ 要逐态核对残差作用，仅有设备子空间计数时只算部分加速。
+- `vs_previous_task` 对照同精度下前一项任务共有的能量和梯度。`vs_accurate` 对照同一任务的高精度档。每阶段保留原比较器中比值最大的分量，未配对时省略。普通超限保留记录，需调查的偏差另标 `investigate`。有执行错误或需调查的偏差时命令返回非零。
+- [配置核查](../../tools/gpu/check_backend_options.cc)也覆盖单根、越界和重复目标。[缓存生命周期测试](../../tools/gpu/research/caspt2/check_gradient_cache.cc)可用 `c++ -O2 -std=c++17 -pthread -I. tools/gpu/research/caspt2/check_gradient_cache.cc -o "$BUILD_DIR/check_gradient_cache"` 构建，直接运行即可。它检查引用变更、地址复用、活性 Fock 与回变换的一次性交接。
 
 ### 单卡精度对照
 
@@ -73,6 +96,54 @@ python3 -B -m tools.gpu.bench report --runs "$out/fp64" --gpu-reference "$out/ac
 - 比较耗时前核对 RHF、AVAS、CASSCF 宏步、微步、拒步、CI 工作量、各态残差及各右端迭代数。[CASOPT_PROF](../../src/casopt/profile.h) 的 `complete` 包含半正则化，排除 RHF、AVAS 和进程启动。`macro_sum` 只计宏迭代，`micro` 包含 `hvp`。遇到不同收敛解时先核对活性子空间和态的对应关系。
 
 ### SMITH 导数图核验
+
+用 [CSF 容量预检](../../tools/gpu/research/caspt2/csf_capacity.py)读取 BGCSF01 头、变换行尾和文件长度，检查[原生 CI 的元素上限及设备工作区](caspt2/RESPONSE.md#大活性空间的容量预检)。此操作不加载整表，不启动电子结构作业。下例沿用上方环氧乙烷的表。
+
+```bash
+python3 -B tools/gpu/research/caspt2/csf_capacity.py "$tables/cas6-8.bgcsf" --states 3
+python3 -B -m unittest tools.gpu.research.caspt2.test_csf_capacity
+```
+
+预检中的 `ci_workspace` 按主机单进程的 FP64 元素预算给出完整与分块下限。`device_index_checks` 只检查常规设备布局，`streamed_dimension_checks` 只检查备用布局的尺寸。分配前另查图、工作区和实时余量。不要相加不同阶段的字节数来估计整程峰值。
+
+`projection_examples_bytes` 估算下方独立程序的设备用量。分行 CI 取两个右端、direct4 和 Fock，按展开布局且不额外缩短外层块。传入 `--rdm-tile` 加上实测的行块大小可另算三个 RDM 面板与完整 CSR 的工作区。该选项仅用于算术核对，不参与作业调度。
+
+[并发预算核验](../../tools/gpu/research/caspt2/check_solver_budget.cc)只需 C++17。检查显式上限、保留量、单组与多组边界和大尺寸饱和。[逐态缓存核验](../../tools/gpu/research/caspt2/check_rdm_window.cc)与下述主机 CI 测试链接相同的 SMITH 库。小表用合成的三个 CI 根与对称 Fock，逐项核对每个态对正反两个方向的 RDM1–3、对角 RDM4F 和未生成 F 面板的拒绝行为。`--gpu-verify` 还需逐条检查 `CASPT2_GPU_RDM` 的 `backend=cuda`、`checked` 和 `failed`，避免将回退当成设备核验。设备调用均需持有单卡锁。
+
+```bash
+c++ -O2 -std=c++17 -I. tools/gpu/research/caspt2/check_solver_budget.cc -o "$BUILD_DIR/check_solver_budget"
+"$BUILD_DIR/check_solver_budget"
+OMP_NUM_THREADS=1 "$BUILD_DIR/check_rdm_window" "$tables/cas6.bgcsf"
+OMP_NUM_THREADS=4 "$BUILD_DIR/check_rdm_window" "$tables/cas6-8.bgcsf"
+"$BUILD_DIR/check_rdm_window" "$tables/cas6-8.bgcsf" --gpu-verify
+```
+
+可将独立生成的 14 电子 14 轨道单重态表传给同一程序。普通小表模式同时保留对照数据，限八轨道以内。大表用不同进程分别测量，预留足够的主机和设备余量。
+
+- `--full-cache` 只建立全部参考态的主机缓存，输出 `RDM_FULL_PASS`。
+- `--large` 依次建立并释放一个双面板和两个三面板窗口。检查 CI 往返和 CSR 独立求和抽样。`roots_and_window_bytes` 不含表、CI 行列式列、临时量及输出。
+- `--contract` 还会为一个 bra 计算对角和一个跃迁的 RDM1–3 及对角 RDM4F。对最后一对指标求迹并除以 $N_e-2$ 或 $N_e-3$，分别对照二阶密度和三阶密度的 Fock 收缩。大表不重算完整主机 Gram，必须结合 `RDM_WINDOW_PASS` 和 `CASPT2_GPU_RDM` 判断。这里只运行固定输入算子，不涉及分子轨道优化或完整导数。
+
+[主机 CI 行分块](../../tools/gpu/research/caspt2/check_ci_rows.cc)链接启用 SMITH 的同版库。[设备投影](../../tools/gpu/research/caspt2/check_ci_stream.cc)、[分块 RDM](../../tools/gpu/research/caspt2/check_rdm_tiles.cc) 和 [Z 响应](../../tools/gpu/check_response.cc) 使用同一 CUDA、SMITH 和 cuSOLVER 构建的配置头与库，按下文响应核验方法链接。生成独立测试程序后在单卡锁下运行。以下例子需要已有的八电子八轨道和十电子十轨道单重态表。
+
+```bash
+OMP_NUM_THREADS=1 "$BUILD_DIR/check_ci_rows"
+OMP_NUM_THREADS=4 "$BUILD_DIR/check_ci_rows"
+"$BUILD_DIR/check_rdm_tiles"
+"$BUILD_DIR/check_response"
+"$BUILD_DIR/check_response" "$tables/cas8.bgcsf"
+"$BUILD_DIR/check_ci_stream" "$tables/cas10-10.bgcsf"
+"$BUILD_DIR/check_ci_stream" "$tables/cas10-10.bgcsf" --mixed
+"$BUILD_DIR/check_ci_stream" "$tables/cas10-10.bgcsf" --rdm
+```
+
+后四条可传入更大的单重态表，核对压缩图与原表、单双方向 Z 作用、双列 CI 投影含 Fock 和 direct4、三列组 RDM 的全长收缩。`--mixed` 使用同一组合成权重和直接参考，允许对内层块试选混合精度，实际命中查 `slab_int8`。RDM 参照只遍历已知非零的合成 ket 行。日志分别查 `CAS_RESPONSE_Z_STREAMED`、`CAS_RESPONSE_CI_ROWS`、`streamed` 和 `sliced_csr`。这些是固定输入算子核验，无分子自洽或导数求解。独立分子核验可启用 `gpu_verify`，按 `CASPT2_GPU_LAMBDA_SOURCE` 核对采用、误差和回退。整程计时保留原始标准输入。
+
+[CI 权重核验](../../tools/gpu/research/caspt2/check_ci_fold.cc)按文件头编译，传入 `--large` 检查 direct4 末段。下述 CUDA 核验的 [residual](../../tools/gpu/research/caspt2/check_residual.cc) 同时检查七扇区重排、越界拒绝、交换项合并与分批回退。用 [check_response.cc](../../tools/gpu/check_response.cc) 检查临时 Z 预算能否恢复，以及两个方向合算与逐方向作用的一致性。
+
+整程比较记录[阶段预算](common/MEMORY.md#xms-联合导数的显存预算)的 `CAS_RESPONSE_PHASE`、`CASPT2_GPU_BUDGET` 以及 `airs_flat`、`device_layout`、预收缩构造次数和各目标的真残差。用 `CASPT2_GPU_SERIAL` 对照大批次的计划字节与可用显存，再查 `CASPT2_GPU_DENSITY` 和 `CASPT2_GPU_DECI` 的实际乘积数及回退原因。`CAS_RESPONSE_Z_WORKSPACE` 给出预算变化，进程峰值另按采样记录。独立核验时还应检查 `CASPT2_GPU_RESIDENT_AUDIT` 和 `CASPT2_GPU_SCHUR` 的检查数与失败数。
+
+用 `schur_borrow` 对照 T 与 λ 的 `init_update`、`final_red`，联合正向和伴随用 `schur_joint` 和 `exec_q`。设备回变换还要查 `lambda_final` 和 `expansion_s`。顺序 λ 省去的回传量为各 `sigma_saved_rows` 之和乘 8 字节，`lambda_summary` 记录是否在设备计算末态分扇区点积。`slab_probes` 和 `slab_int8` 分别统计分块 CI 试算和实际采用次数。用 [check_deci_join.cc](../../tools/gpu/research/caspt2/check_deci_join.cc) 核对多个活性块的输出和失败回退。按 `CASPT2_GPU_CI_PLAN` 和实际 `graph`、`joined` 记录区分计划与执行。两阶段之间可双向移动工作，比较时同时列出相关密度、CI 导数求值及二者合计。最终 direct4 与 CI 投影另列。响应侧看 `CAS_RESPONSE_Z_GRAM`、`CAS_RESPONSE_Z_FULLZ` 和 `z_fullz_density`。报告的 `stages_s` 保留 `ZCASSCF_PROFILE.trial.first`、`ZCASSCF_PROFILE.orb.fullz` 等子项，均已计入 `apply`。
 
 [检查脚本](../../tools/sequant_pass/v2/check_deci.sh)使用已分发的 V2 类型表。只核对设备计划和投影内核需要 C++17 和 Python。要同时从原始 `deci2q` 生成类型表，再用 C++20 和 nlohmann/json 构建 V2 编译器后将路径传给脚本。已包含多条运行路径的 `deciq` 以分发的类型表为输入。正常构建不运行生成器。
 

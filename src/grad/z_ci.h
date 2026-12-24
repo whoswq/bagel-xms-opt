@@ -23,6 +23,9 @@ class ZCI {
              const double* h1, const double* h2, std::vector<double>& gram);
   bool finish(const std::vector<const double*>& h1, const std::vector<const double*>& h2,
               const std::vector<double>& shifts, double lambda, std::vector<double>& image);
+  bool streamed() const;
+  bool ordered_rdms(const double* z,const std::vector<double>& weights,
+                    std::vector<double>& one,std::vector<double>& gram);
   bool checking() const;
   bool compare(const char* name, const double* candidate, const double* reference, std::size_t count);
 };

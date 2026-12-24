@@ -11,10 +11,12 @@ class Caspt2Space {
   struct Storage;
   std::unique_ptr<Storage> data_;
 public:
-  static int team_limit(std::size_t rows, int capacity, int planned) noexcept;
   Caspt2Space(std::size_t rows, int capacity, std::size_t budget);
   ~Caspt2Space();
   std::size_t bytes() const;
+  // Borrow the unused tail of a fresh basis. The caller must stop using
+  // it before the first action and may reuse it only after convergence.
+  double* boundary_workspace(std::size_t elements);
   // Device addresses valid until the next project(). In resident mode
   // the A1 operator writes directly into the incoming Krylov slot.
   struct Slot {
