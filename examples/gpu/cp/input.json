@@ -1,0 +1,155 @@
+{
+  "bagel": [
+    {
+      "title": "molecule",
+      "basis": "aug-cc-pvtz",
+      "df_basis": "aug-cc-pvtz-jkfit",
+      "angstrom": true,
+      "geometry": [
+        {
+          "atom": "C",
+          "xyz": [
+            1.2035505425,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            0.3312976018,
+            1.1570547988,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            -0.9633746217,
+            0.7214175259,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            -0.960997907,
+            -0.7245805209,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            0.3420993917,
+            -1.1539072383,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            2.2865475849,
+            0.002531033,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            0.6514741725,
+            2.191644555,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            -1.8433652503,
+            1.3526904412,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            -1.8379466905,
+            -1.3600723233,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            0.6679571446,
+            -2.1867217061,
+            0.0
+          ]
+        }
+      ],
+      "gpu": {
+        "enabled": true,
+        "device": 0,
+        "profile": true,
+        "integrals": true,
+        "pipeline": true,
+        "resident_scf": true,
+        "precision": "fast",
+        "reuse_cas_df": true,
+        "memory_fraction": 0.95
+      }
+    },
+    {
+      "title": "rohf",
+      "df": true,
+      "charge": 0,
+      "nopen": 1,
+      "thresh": 1e-11,
+      "maxiter": 100,
+      "report_scf": true
+    },
+    {
+      "title": "active_guess",
+      "nelec": 5,
+      "nact": 5,
+      "threshold": 0.2,
+      "targets": [
+        {
+          "type": "pi",
+          "atoms": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "plane": [
+            1,
+            3,
+            5
+          ]
+        }
+      ],
+      "diagnostics": "guess.json"
+    },
+    {
+      "title": "casscf",
+      "charge": 0,
+      "nspin": 1,
+      "nstate": 2,
+      "ci_basis": "csf",
+      "csf_table": "cas5-5-doublet.bgcsf",
+      "thresh": 1e-10,
+      "maxiter": 200,
+      "thresh_fci": 1e-10,
+      "maxiter_fci": 100,
+      "thresh_micro": 1e-10,
+      "thresh_microstep": 0.0001,
+      "maxiter_micro": 100,
+      "casscf_opt": {
+        "enabled": true,
+        "profile": true
+      }
+    }
+  ]
+}

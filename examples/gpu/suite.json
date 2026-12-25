@@ -134,6 +134,34 @@
       "csf": 572,
       "frozen": 3
     },
+    "cp": {
+      "label": "环戊二烯基自由基 C₅H₅·",
+      "driver": "bagel",
+      "default": false,
+      "cpu": true,
+      "active_sources": {"avas": 4, "singly_occupied": 1},
+      "nspin": 1,
+      "ao": 345,
+      "aux": 750,
+      "electrons": 35,
+      "csf": 75,
+      "frozen": 5
+    },
+    "trityl": {
+      "label": "三苯甲基自由基 C₁₉H₁₅·",
+      "driver": "bagel",
+      "capacity_method": "xms-caspt2",
+      "capacity_energy_only": true,
+      "default": false,
+      "cpu": false,
+      "active_sources": {"avas_frontier": 10, "singly_occupied": 1},
+      "nspin": 1,
+      "ao": 1219,
+      "aux": 2666,
+      "electrons": 129,
+      "csf": 104544,
+      "frozen": 19
+    },
     "dz14": {
       "label": "反式二苯乙烯 dz14",
       "driver": "bagel",

@@ -1,24 +1,50 @@
 from unittest import TestCase
 
-from tools.gpu.bench.cases import base, CASES, DEFAULT, INPUTS, select
+from tools.gpu.bench.cases import base, CASES, DEFAULT, INPUTS, TASKS, select
+from tools.gpu.bench.prepare import job, PRECISION_SCHEMA
 
 
 class Cases(TestCase):
     def test_scope(self):
         self.assertEqual(len(DEFAULT), 8)
-        self.assertEqual(set(CASES) - set(DEFAULT), {'dz14', 'dpp16', 'li3_sa2'})
+        self.assertEqual(set(CASES) - set(DEFAULT), {'dz14', 'dpp16', 'li3_sa2', 'cp', 'trityl'})
         self.assertEqual({p.parent.name for p in INPUTS.glob('*/input.json')}, set(CASES) | {'li3'})
         self.assertEqual(len(select(None, 'casscf', ['energy'], 'both')), 16)
-        for name, driver in [('dz14', 'bagel'), ('dpp16', 'bagel')]:
-            self.assertEqual(CASES[name]['driver'], driver)
+        for name in ('dz14', 'dpp16', 'trityl'):
+            self.assertEqual(CASES[name]['driver'], 'bagel')
             self.assertEqual(select([name], 'casscf', ['energy'], 'both'), [(name, 'gpu')])
             with self.assertRaises(ValueError):
                 select([name], 'casscf', ['energy'], 'cpu')
             with self.assertRaises(ValueError):
                 select(['dz', name], 'casscf', ['energy'], 'gpu')
 
+    def test_radical_xms(self):
+        self.assertEqual(select(['cp'], 'xms-caspt2', TASKS, 'both'), [('cp', 'cpu'), ('cp', 'gpu')])
+        for name, tasks, size, roots in [('cp', TASKS, 5, 2), ('trityl', ['energy'], 11, 3)]:
+            with self.subTest(case=name):
+                blocks = job(name, 'xms-caspt2', tasks, 'gpu')['bagel']
+                mol, hf, guess, method = blocks[:4]
+                self.assertEqual((mol['basis'], mol['df_basis']), ('aug-cc-pvtz', 'aug-cc-pvtz-jkfit'))
+                self.assertEqual((hf['title'], hf['nopen']), ('rohf', 1))
+                self.assertEqual((guess['nelec'], guess['nact']), (size, size))
+                if 'nac' in tasks:
+                    self.assertEqual([g['title'] for g in method['grads']], ['force', 'nacme'])
+                    cas = method['method'][0]
+                    smith = cas['smith']
+                else:
+                    cas, smith = blocks[3:]
+                self.assertEqual((cas['nspin'], cas['nstate']), (1, roots))
+                self.assertEqual(cas['csf_table'], f'cas{size}-{size}-doublet.bgcsf')
+                self.assertTrue(smith['xms'] and smith['sssr'] and smith['frozen'])
+
+    def test_trityl_runs_separately(self):
+        with self.assertRaises(ValueError):
+            select(['cp', 'trityl'], 'xms-caspt2', ['energy'], 'gpu')
+        for backend in ('both', 'cpu'):
+            with self.assertRaises(ValueError):
+                select(['trityl'], 'xms-caspt2', ['energy'], backend)
+
     def test_capacity_energy(self):
-        from tools.gpu.bench.prepare import job
         args = ('xms-caspt2', ['energy'], 'gpu')
         self.assertEqual(select(['dz14'], *args), [('dz14', 'gpu')])
         blocks = job('dz14', *args)['bagel']
@@ -46,7 +72,6 @@ class Cases(TestCase):
 
     def test_optional_table_audit(self):
         from tempfile import TemporaryDirectory
-        from tools.gpu.bench.prepare import job, PRECISION_SCHEMA
         from tools.gpu.bench.report import audit_input
         plan = dict(precision_schema=PRECISION_SCHEMA, precision='fast', reuse_df=True,
                     method='xms-caspt2', tasks=['energy'])
@@ -85,11 +110,9 @@ class Cases(TestCase):
             driver_for(args, 'dz14')
 
     def test_capacity_job(self):
-        from tools.gpu.bench.prepare import job
-        tasks = ['energy', 'gradient', 'nac']
-        args = ['xms-caspt2', tasks, 'gpu']
+        args = ['xms-caspt2', TASKS, 'gpu']
         self.assertEqual(select(['dz14'], *args), [('dz14', 'gpu')])
-        for cases in (['dz14', 'dz'], ['dpp16']):
+        for cases in (['dz14', 'dz'], ['dpp16'], ['trityl']):
             with self.assertRaises(ValueError):
                 select(cases, *args)
         for mode in ('both', 'cpu'):

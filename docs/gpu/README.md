@@ -4,6 +4,7 @@
 | --- | --- |
 | 选择 HF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |
 | 计算双重态能量、梯度和耦合 | [Li₃ SA2-CAS(3,12)](../../examples/gpu/li3_sa2/input.json) · [制表与运行](DEVELOPMENT.md#li3-双重态基准) · [两扇区振幅](caspt2/AMPLITUDES.md#全部双占轨道冻结时的振幅) |
+| 复核自由基 XMS 结果 | [C₅H₅· 联合导数](BENCHMARK.md#环戊二烯基自由基) · [三苯甲基能量，仅按需单测](BENCHMARK.md#三苯甲基自由基) · [cuBLAS 整数乘法异常](BENCHMARK.md#cublas-批量整数乘法异常) |
 | 计算开壳层单点能 | [ROHF 与 UHF](rhf/FLOW.md#开壳层-rohf-与-uhf) · [Li₃ 双重态对照](DEVELOPMENT.md#li3-开壳层单点) · [UHF 三档结果](BENCHMARK.md#li3-的-df-uhf-单点) |
 | 查阅已确认的性能、工作量和精度 | [标准结果](BENCHMARK.md) |
 | 比较 CASSCF 的 CPU 8 核与单卡 | [已确认的九例](BENCHMARK.md#从几何到-casscf) · [重测与核验](DEVELOPMENT.md#重测独立-casscf) |

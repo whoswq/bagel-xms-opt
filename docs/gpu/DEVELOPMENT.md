@@ -47,7 +47,7 @@ python3 -m tools.gpu.bench audit --runs .local/benchmarks/runs
 python3 -m tools.gpu.bench report --runs .local/benchmarks/runs
 ```
 
-常规八例共用一份[清单](../../examples/gpu/suite.json)。两项高成本任务仅在负责人明确点名时单独启动。两项均支持 GPU CASSCF 和 XMS-CASPT2 能量。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`--cuda-build` 指向构建目录时直接取其中的 `src/BAGEL`，不再编译独立驱动。
+常规八例共用一份[清单](../../examples/gpu/suite.json)。`dz14`、`dpp16` 和[三苯甲基](#双重态自由基)仅在负责人明确点名时单独启动。`dz14` 使用同一个启用 cuSOLVER 的 `BAGEL_GPU_BINARY`，复用 `cas14-14.bgcsf`。例如已明确指定该例时，运行 `python3 -m tools.gpu.bench run --cases dz14 --method casscf --tasks energy --backend gpu --threads 4 --repeat 3 --tables "$tables"`。按 [CI 选路记录](casscf/CI.md#显存预算与逐态工作区)核对实际后端。`--wide-probe` 仅供复现先前的独立诊断。`--cuda-build` 指向构建目录时直接取其中的 `src/BAGEL`，不再编译独立驱动。
 
 单独点名某一大空间算例的 XMS 能量时，选用下面对应的一条命令。构建需启用 CUDA、cuSOLVER 与 SMITH。前者可复用现有表，后者允许只给出表名。记录 `CUDA_CI_CAPACITY`、`CUDA_CI_ROUTE`、`CASPT2_ENERGY_CAPACITY` 与各态求解日志。预算拒绝的样本无能量、无可比计时。独立程序的历史耗时不能替代主程序计时。
 
@@ -103,6 +103,22 @@ taskset -c "$cores" python3 -B -m tools.gpu.bench workflows run --cases li3_sa2 
 
 检查梯度时从同一精度的能量任务另取四份诊断输入，只位移一个坐标。步长 $h$ 以 bohr 计，Å 输入按 `au2angstrom__` 换算。对第 1 态的未舍入能量取 $[8(E(h)-E(-h))-(E(2h)-E(-2h))]/(12h)$，与对应解析梯度分量比较。核实各点的活性空间、收敛和态次序。能量差分无法检验导数耦合。
 
+### 双重态自由基
+
+[两例](../../examples/gpu/PARAMETERS.md#双重态自由基)均使用启用 SMITH 的构建。沿用上文的八个物理核和表目录 `$tables`。下例按需运行 C₅H₅· 的 CPU 和单卡联合任务各一次。复测 GPU 三次时单独指定 `--backend gpu --repeat 3`。核对两个 `CASPT2_ENERGY_FULLPREC`、D₁ 梯度和 D₀–D₁ 完整耦合。
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B tools/csf_table/generate_bgcsf.py --norb 5 --nelec 5 --nspin 1 --out "$tables/cas5-5-doublet.bgcsf"
+taskset -c "$cores" python3 -B -m tools.gpu.bench run --cases cp --method xms-caspt2 --tasks energy gradient nac --backend both --threads 8 --precision fast --tables "$tables"
+```
+
+**三苯甲基不参加日常回归。** 清单将 `trityl` 归为单独运行的 GPU 容量测试，排除在 `workflows` 之外。仅在明确点名时，参照[实测主存与显存](BENCHMARK.md#三苯甲基自由基)核对预算，用同一作业环境[检查批量整数乘法和 Gram](#检查批量整数乘法和-gram)，再单独复现三态能量。
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B tools/csf_table/generate_bgcsf.py --norb 11 --nelec 11 --nspin 1 --out "$tables/cas11-11-doublet.bgcsf"
+python3 -B -m tools.gpu.bench run --cases trityl --method xms-caspt2 --tasks energy --backend gpu --threads 16 --repeat 1 --precision fast --tables "$tables"
+```
+
 ### 重测独立 CASSCF
 
 按[参数表](../../examples/gpu/PARAMETERS.md)准备常规八例及 `li3_sa2` 的 CSF 表，放入同一目录 `$tables`。沿用上文的物理核选择。CPU 的 RHF 使用补偿 DF，ROHF 使用常规 DF。每个进程都从几何起算，单卡复用 HF 的设备 DF。计时时依次运行两端，不同时构建或运行其他基准。
@@ -120,7 +136,7 @@ python3 -B -m tools.gpu.bench audit --runs "$out/runs"
 
 ### 七条流程的回归
 
-[工作流核查](../../tools/gpu/bench/workflows.py)支持混合选择常规八例和 `li3_sa2`，按参考自旋分配 RHF 或 ROHF 单点，逐项执行[七条流程](IMPLEMENTATIONS.md#七条计算流程)和三档精度。每例共 21 次独立进程，沿用同一份输入参数和单卡锁。先按上文生成匹配的 CSF 表，设置 `BAGEL_GPU_BINARY`。下例沿用环氧乙烷的表。准备输入和运行须指定不同的新目录。
+[工作流核查](../../tools/gpu/bench/workflows.py)支持混合选择常规八例、`li3_sa2` 和 `cp`，按参考自旋分配 RHF 或 ROHF 单点，逐项执行[七条流程](IMPLEMENTATIONS.md#七条计算流程)和三档精度。每例共 21 次独立进程，沿用同一份输入参数和单卡锁。先按上文生成匹配的 CSF 表，设置 `BAGEL_GPU_BINARY`。下例沿用环氧乙烷的表。准备输入和运行须指定不同的新目录。
 
 ```bash
 root=$(mktemp -d .local/benchmarks/workflows.XXXXXXXX)
@@ -279,7 +295,22 @@ nvcc -O3 -std=c++20 -arch=native -I. -I"$GEMMUL8_ROOT/include" \
 "$BUILD_DIR/check_mma"
 ```
 
-沿用上述编译选项，分别替换源文件和输出名，核对[三种模数的首次编码和缓存复用](../../tools/gpu/research/casscf/checks/check_encode.cu)、[流式归约](../../tools/gpu/research/casscf/checks/check_streamed.cu)、[小面板 Gram 乘积](../../tools/gpu/research/rhf_gram.cu)和[白化工作区不足时的补偿求和](../../tools/gpu/research/check_whitening_fallback.cu)。编码检查覆盖 14、18、20 模，另对照 18 模的直接三角索引和映射索引。
+沿用上述编译选项，分别替换源文件和输出名，核对[三种模数的首次编码和缓存复用](../../tools/gpu/research/casscf/checks/check_encode.cu)、[流式归约](../../tools/gpu/research/casscf/checks/check_streamed.cu)和[白化工作区不足时的补偿求和](../../tools/gpu/research/check_whitening_fallback.cu)。编码检查覆盖 14、18、20 模，另对照 18 模的直接三角索引和映射索引。
+
+### 检查批量整数乘法和 Gram
+
+[独立程序](../../tools/gpu/research/rhf_gram.cu)使用与 BAGEL 作业相同的 GEMMul8、cuBLAS、cuBLASLt 和设备。运行前确认动态库搜索路径，记录输出的 `cublas_version`。编译器版本不能说明进程实际加载了哪个库。
+
+```bash
+nvcc -O3 -std=c++20 -arch=native -I. -I"$GEMMUL8_ROOT/include" \
+  tools/gpu/research/rhf_gram.cu -L"$GEMMUL8_ROOT/lib" \
+  -lgemmul8 -lcublas -lcublasLt -o "$BUILD_DIR/rhf_gram"
+flock "$BAGEL_WORK/.gpu0.lock" "$BUILD_DIR/rhf_gram"
+```
+
+第一项直接调用 `cublasGemmStridedBatchedEx`，每个有效输出都应为 $127^2 (26240-19)=422918509$。第二项检查短对角块的下三角，全一输入的每个点积都应为 26222。两项均要求 `mismatches=0`。程序在任一精确检查失败时返回非零，通过后继续核对小面板的 GEMM 与 SYRK。核验不依赖分子输入或 CI 表。
+
+### 其他固定输入检查
 
 [固定输入的 CASSCF 面板](../../tools/gpu/research/casscf/checks/check_schedule.cc)和 [Rys 积分导数](../../tools/gpu/check_grad_rys.cc)用同一配置编译并链接 `libbagel`。面板检查对照原生 FP64，覆盖 `fast` 和 `accurate` 的准备、迭代、缓存复用及 `fast` 的末期校正。Z 检查用 CUDA 头文件及 `-DBAGEL_CUDA` 编译，链接响应设备对象及其 BLAS、CUDA 和可选 GEMMul8 依赖。核对 `CAS_RESPONSE_Z_PAIRS` 与 `CAS_RESPONSE_STAGE` 中的采用次数、首次核验和回退。Rys 以普通零指数壳的四中心结果为参照。
 
