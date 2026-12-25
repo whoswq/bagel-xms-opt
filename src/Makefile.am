@@ -69,7 +69,7 @@ cuda_integrals.o: $(srcdir)/integral/cuda/integrals.cu $(cuda_common) $(cuda_bas
 	$(cuda_compile) -c $< -o $@
 cuda_df.o: $(srcdir)/df/cuda/df_jk.cu $(cuda_common) $(cuda_basis) $(cuda_df) $(cuda_ozaki)
 	$(cuda_compile) -c $< -o $@
-cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h util/cuda/ozaki.h util/cuda/runtime.cuh util/cuda/resources.h \
+cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h $(cuda_ozaki_route) util/cuda/runtime.cuh util/cuda/resources.h \
   df/cuda/df_jk.h df/cuda/storage.h integral/cuda/basis.h
 	$(cuda_compile) -c $< -o $@
 cuda_caspt2.o: $(srcdir)/smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/device.h smith/caspt2/cuda/subspace.h util/cuda/runtime.cuh util/cuda/resources.h

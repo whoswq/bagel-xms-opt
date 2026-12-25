@@ -850,7 +850,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
     std::shared_ptr<const csf_rdm4::Table> table;
     if (mpi__->size()!=1) reason="requires single MPI rank";
     else if (mode!="packed") reason="requires packed weights";
-    else if (det->nelea()!=det->neleb()) reason="reference is outside singlet sector";
+    else if (!csf_rdm4::supported_spin(det->nspin())) reason="unsupported CSF spin sector";
     else if (!path || !*path) reason="no CSF table";
     else {
       try {
@@ -922,7 +922,7 @@ void MSCASPT2::MSCASPT2::do_rdm_deriv(double factor) {
         for (int s=0; s<nstates && reason.empty(); ++s) {
           const double residual=table->project(ci->data(s)->data(),projected[s]);
           if (!(residual<=1.0e-8)) {
-            reason="reference singlet projection";
+            reason="reference outside requested CSF space";
             std::fprintf(stdout,"CI CSF projection rejected: state=%d residual=%.12e\n",s,residual);
           }
           max_residual=std::max(max_residual,residual);

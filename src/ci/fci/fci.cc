@@ -330,7 +330,7 @@ void FCI::rotate_next_guess(shared_ptr<const Matrix> trans) {
 
 bool FCI::try_accept_rotated_roots(const vector<double>& prev_energies, const double prev_energy_av) {
   if (!idata_ || !native_csf::requested(idata_) || !next_guess_ || !jop_ || !det_) return false;
-  if (mpi__->size() != 1 || nelea_ != neleb_ || norb_ <= 0 || jop_->hz() || nstate_ < 1) return false;
+  if (mpi__->size() != 1 || !csf_rdm4::supported_spin(nelea_-neleb_) || norb_ <= 0 || jop_->hz() || nstate_ < 1) return false;
   const auto path = idata_->get<string>("csf_table");
   const auto table = csf_rdm4::load(path.c_str(), norb_, nelea_, neleb_, det_->size());
   const size_t nrows = table->ncsf();
@@ -438,8 +438,8 @@ void FCI::compute() {
   last_audit_sigma_calls_ = 0;
 
   if (idata_ && native_csf::requested(idata_)) {
-    if (mpi__->size()!=1 || nelea_!=neleb_ || norb_==0 || jop_->hz())
-      throw invalid_argument("ci_basis=csf requires real singlets, the spatial Knowles-Handy integral layout and one MPI rank");
+    if (mpi__->size()!=1 || !csf_rdm4::supported_spin(nelea_-neleb_) || norb_==0 || jop_->hz())
+      throw invalid_argument("ci_basis=csf requires a real singlet or doublet, the spatial Knowles-Handy integral layout and one MPI rank");
     const auto path=idata_->get<string>("csf_table");
     const auto table=csf_rdm4::load(path.c_str(),norb_,nelea_,neleb_,det_->size());
     const int total_p = ::bagel::thread_budget::total_threads();

@@ -28,23 +28,30 @@ inline bool rotate_dvec_active(Dvec& dvec, const Matrix& u_mat) {
   if (n <= 0 || dvec.ij() == 0) return true;
   if (static_cast<int>(u_mat.ndim()) != n || static_cast<int>(u_mat.mdim()) != n) return false;
 
-  // All (p,q) maps have equal length for a complete string space.
-  // Real singlets use the same ordering in both spin sectors.
-  if (auto* ci=gpu::active_ci(); ci && n==ci->active_size() && det->lena()==det->lenb()
-      && det->nelea()==det->neleb()) {
+  // Complementary occupations can have equal string counts but distinct
+  // Givens signs and orbital masks. Share maps only at equal occupations.
+  if (auto* ci=gpu::active_ci(); ci && n==ci->active_size() && n>=2) {
     if (!ci->transport_ready()) {
-      std::vector<uint32_t> bits(det->lena());
-      for (size_t i=0;i<bits.size();++i) bits[i]=static_cast<uint32_t>(det->string_bits_a(i).to_ulong());
-      std::vector<gpu::CiPair> pairs;
-      const auto count=det->phia(0,1).size();
-      for (int p=0;p<n-1;++p)
-        for (int q=n-1;q>p;--q) {
-          const auto& list=det->phia(p,q);
-          if (list.size()!=count) return false;
-          for (const auto& t:list)
-            pairs.push_back({int(t.source),int(t.target),int(t.sign)});
-        }
-      ci->prepare_transport(bits.size(),bits.data(),pairs.size(),pairs.data());
+      std::vector<uint32_t> bits[2];
+      std::vector<gpu::CiPair> pairs[2];
+      gpu::CiStrings map[2];
+      const bool shared=det->nelea()==det->neleb();
+      for (int s=0;s<(shared ? 1 : 2);++s) {
+        bits[s].resize(s ? det->lenb() : det->lena());
+        for (size_t i=0;i<bits[s].size();++i)
+          bits[s][i]=static_cast<uint32_t>((s ? det->string_bits_b(i) : det->string_bits_a(i)).to_ulong());
+        const auto count=(s ? det->phib(0,1) : det->phia(0,1)).size();
+        pairs[s].reserve(count*n*(n-1)/2);
+        for (int p=0;p<n-1;++p)
+          for (int q=n-1;q>p;--q) {
+            const auto& list=s ? det->phib(p,q) : det->phia(p,q);
+            if (list.size()!=count) return false;
+            for (const auto& t:list)
+              pairs[s].push_back({int(t.source),int(t.target),int(t.sign)});
+          }
+        map[s]={int(bits[s].size()),int(count),bits[s].data(),pairs[s].data()};
+      }
+      ci->prepare_transport(map[0],map[shared ? 0 : 1]);
     }
     std::vector<double*> ptrs(dvec.ij());
     for (size_t i=0;i<ptrs.size();++i) ptrs[i]=dvec.data(i)->data();

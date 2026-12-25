@@ -43,6 +43,7 @@
 #include "mkl_service.h"
 #endif
 #include <src/ci/fci/native_csf/native_context.h>
+#include <src/ci/fci/csf_rdm4.h>
 
 
 #include <src/scf/hf/fock.h>
@@ -591,11 +592,14 @@ CASPT2Grad::CASPT2Grad(shared_ptr<const PTree> inp, shared_ptr<const Geometry> g
   native_csf::TargetScope ref_scope(use_csf ? &reference_context : nullptr);
   if (use_csf) {
     reference_context.table_path=inp->get<string>("csf_table");
-    if (mpi__->size()!=1 || inp->get<int>("nspin",0)!=0 || inp->get<bool>("hyperfine",false))
-      throw invalid_argument("ci_basis=csf requires a real singlet gradient on one MPI rank");
+    const int spin=inp->get<int>("nspin",0);
+    if (mpi__->size()!=1 || !csf_rdm4::supported_spin(spin) || inp->get<bool>("hyperfine",false))
+      throw invalid_argument("ci_basis=csf requires real singlet or doublet derivatives on one MPI rank without hyperfine");
     auto options=inp->get_child("smith");
     if (!options->get<bool>("xms",false) || inp->get<int>("nstate",1)<2 || !options->get<bool>("ms",true))
       throw invalid_argument("ci_basis=csf gradient requires a multistate XMS-CASPT2 reference");
+    if (spin && !options->get<bool>("sssr",true))
+      throw invalid_argument("Doublet CSF derivatives require SS-SR contraction");
   }
   // compute CASSCF first
   if (inp->get<string>("algorithm", "") != "noopt") {

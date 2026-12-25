@@ -27,8 +27,9 @@ int main(int argc,char** argv) {
   std::ifstream file(argv[1],std::ios::binary);
   const auto header=read<uint64_t>(file,7);
   if (std::string(reinterpret_cast<const char*>(header.data()),8)!="BGCSF01\n" ||
-      header[1]>N || header[1]>14 || header[2]!=header[3] || header[2]>N/2) return 2;
-  const int n=header[1],ne=2*header[2],m=header[5];
+      header[1]>N || header[1]>14 || header[2]<header[3] ||
+      header[2]-header[3]>unsigned(N==14) || header[2]>N/2) return 2;
+  const int n=header[1],ne=header[2]+header[3],m=header[5];
   const Paths t(n,ne);
   if (t.csf.size()!=header[5]) throw std::runtime_error("Wrong CSF count");
   const auto u=read<uint64_t>(file,m+1);

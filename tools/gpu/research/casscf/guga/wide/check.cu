@@ -41,7 +41,7 @@ int main(int argc,char** argv) {
   std::ifstream in(argv[1],std::ios::binary);
   const auto hdr=read<uint64_t>(in,7);
   if (std::memcmp(hdr.data(),"BGCSF01\n",8) || hdr[1]<2 || hdr[1]>14 ||
-      hdr[2]!=hdr[3] || hdr[2]>7 || hdr[2]>hdr[1] || !hdr[5] || hdr[5]>(1u<<22) ||
+      hdr[2]<hdr[3] || hdr[2]-hdr[3]>1 || hdr[2]>7 || hdr[2]>hdr[1] || !hdr[5] || hdr[5]>(1u<<22) ||
       !hdr[6] || hdr[6]>INT_MAX) throw runtime_error("Unsupported BGCSF01");
   const int m=hdr[5],n=hdr[1],p=n*(n+1)/2,nnz=hdr[6];
   const auto u=read<uint64_t>(in,m+1);
@@ -60,9 +60,8 @@ int main(int argc,char** argv) {
   Blas blas;
   check(cublasCreate(&blas.h));
   WideSigma op;
-  if (!op.setup_graph(n,2*hdr[2],m,3,nnz)) throw runtime_error("Invalid streamed graph");
   const CiCsr ex{offset.data(),col.data(),val.data(),size_t(nnz)};
-  if (!op.matches(ex)) throw runtime_error("Reference table rejected");
+  if (!op.setup_verified(n,m,3,ex)) throw runtime_error("Reference table rejected");
   const double saved=val.front();
   val.front()=std::numeric_limits<double>::quiet_NaN();
   if (op.matches(ex)) throw runtime_error("Invalid generator accepted");

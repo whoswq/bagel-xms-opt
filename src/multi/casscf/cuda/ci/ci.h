@@ -18,6 +18,12 @@ struct CiCsr {
 struct CiPair {
   int i,j,sign;
 };
+// A complete spin sector has the same pair count for every Givens step.
+struct CiStrings {
+  int length, count;
+  const uint32_t* bits;
+  const CiPair* pairs;
+};
 
 // A verified single-root generator graph without the reference solver's
 // Davidson basis, determinant maps or integration workspace. Device pointers
@@ -32,7 +38,7 @@ struct CasGenerators {
 };
 std::unique_ptr<CasGenerators> make_cas_generators(int n,int rows,int roots,CiCsr ex);
 
-// Scoped to a single real singlet CASSCF solve. Host matrices at the
+// Scoped to a single real CASSCF solve. Host matrices at the
 // interface have the same column order as Table, Dvec and MOFile.
 struct CasCI {
   virtual ~CasCI() = default;
@@ -48,7 +54,7 @@ struct CasCI {
   virtual bool compress(const double* const* input,double* roots,bool normalized) = 0;
   virtual void expand(const double* roots,double* const* output) = 0;
   virtual bool transport_ready() const = 0;
-  virtual void prepare_transport(int len,const uint32_t* bits,int npair,const CiPair* pairs) = 0;
+  virtual void prepare_transport(CiStrings alpha,CiStrings beta) = 0;
   virtual bool transport(double* const* vectors,int nstates,int len,const double* rotation) = 0;
   virtual void step_stats(int length,const double* step,double& norm,double& largest) = 0;
   virtual void audit(const double* roots,double* overlap,double* energies,double* rms) = 0;

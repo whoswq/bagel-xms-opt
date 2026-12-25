@@ -2,9 +2,11 @@
 
 | 任务 | 入口 |
 | --- | --- |
-| 选择 RHF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |
+| 选择 HF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |
+| 计算双重态能量、梯度和耦合 | [Li₃ SA2-CAS(3,12)](../../examples/gpu/li3_sa2/input.json) · [制表与运行](DEVELOPMENT.md#li3-双重态基准) · [两扇区振幅](caspt2/AMPLITUDES.md#全部双占轨道冻结时的振幅) |
 | 计算开壳层单点能 | [ROHF 与 UHF](rhf/FLOW.md#开壳层-rohf-与-uhf) · [Li₃ 双重态对照](DEVELOPMENT.md#li3-开壳层单点) · [UHF 三档结果](BENCHMARK.md#li3-的-df-uhf-单点) |
 | 查阅已确认的性能、工作量和精度 | [标准结果](BENCHMARK.md) |
+| 比较 CASSCF 的 CPU 8 核与单卡 | [已确认的九例](BENCHMARK.md#从几何到-casscf) · [重测与核验](DEVELOPMENT.md#重测独立-casscf) |
 | 核对 fast 纯能量测量与容量边界 | [待确认的 XMS 测量](BENCHMARK.md#xms-caspt2-纯能量2026-12-24) · [压缩图启用和拒绝条件](casscf/CI.md#压缩-guga-与容量拒绝) |
 | 选择体系和计算条件 | [参数与输入](../../examples/gpu/PARAMETERS.md) · [机器可读清单](../../examples/gpu/suite.json) |
 | 编译、运行、复现、比较数值 | [开发规范](DEVELOPMENT.md) |
@@ -18,4 +20,4 @@
 
 算法、源文件、调用关系和回退条件写入对应方法页。改变程序行为时同步修改该页，将足以影响后续选型的成功和失败尝试记入技术决策。实现概览仅列支持范围。
 
-计算参数以单份基础输入和清单为准，比较规则只在开发规范定义。标准结果只展示项目负责人最近确认的一组测量。新报告先保存在本地，确认后再替换对应结果，并归档旧版。历史性能、失败记录、参数扫描、逐次日志、分析、论文和工作计划留在本地。不要另建 STATUS、ROADMAP 或临时性能总结。
+计算参数以单份基础输入和清单为准，比较规则只在开发规范定义。标准结果只展示项目负责人最近确认的一组测量。新报告先保存在本地，确认后再替换对应结果。独立 CASSCF 基准按整批更新，不保留历史表或另存旧版。历史性能、失败记录、参数扫描、逐次日志、分析、论文和工作计划留在本地。不要另建 STATUS、ROADMAP 或临时性能总结。

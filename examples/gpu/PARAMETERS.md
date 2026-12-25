@@ -1,6 +1,6 @@
 # 单卡基准输入与参数
 
-[清单](suite.json)指定常规集合、可用后端和各方法追加的任务。每个体系的 `input.json` 保存完整几何、RHF、AVAS 和 CASSCF 条件。[开发说明](../../docs/gpu/DEVELOPMENT.md)介绍构建、制表、运行和数值比较。[测量表](../../docs/gpu/BENCHMARK.md)单列实际使用的构建和线程数。
+[清单](suite.json)指定常规集合、可用后端和各方法追加的任务。每个体系的 `input.json` 保存完整几何、HF、AVAS 和 CASSCF 条件。[开发说明](../../docs/gpu/DEVELOPMENT.md)介绍构建、制表、运行和数值比较。[测量表](../../docs/gpu/BENCHMARK.md)单列实际使用的构建和线程数。
 
 ## 体系
 
@@ -65,6 +65,12 @@
 
 轨道基为 [aug-cc-pVTZ](../../src/basis/aug-cc-pvtz.json)，共 138 个球谐 AO。仓库的 [aug-cc-pVTZ-JKFIT](../../src/basis/aug-cc-pvtz-jkfit.json) 无 Li 条目，因此显式选用 [TZVPP-JKFIT](../../src/basis/tzvpp-jkfit.json) 的 153 个辅助函数拟合 J 和 K。CPU 与 GPU 使用相同的拟合基，能量对照只检验实现一致性，无法估计密度拟合相对四中心积分的误差。
 
+## Li3 双重态标准基准
+
+[li3_sa2](li3_sa2/input.json) 沿用上述几何、基组和 ROHF 条件。用三个 Li 的 2s 作 AVAS 目标，保留单占轨道。两条投影轨道、一条单占轨道和九条前线补足轨道组成等权 SA2-CAS(3,12)。活性空间内有 2 个 α 和 1 个 β 电子，792 个行列式、572 个双重态 CSF。XMS 冻结全部三个双占轨道，相关双占数为零，虚轨道数为 123。
+
+[基准工具](../../docs/gpu/DEVELOPMENT.md#li3-双重态基准)显式选择 `--cases li3_sa2`。七项任务以 ROHF 单点开始，CASSCF 和 XMS-CASPT2 各测能量、能量与 D₁ 梯度、再加 D₀ 到 D₁ 完整导数耦合。独立的 [SA3-CAS(3,3) 输入](li3/input.json) 仅用于小空间回归。
+
 ## 求解参数
 
 | 项目 | 输入设置 |
@@ -76,7 +82,7 @@
 | CI | `thresh_fci=1e-10`，`maxiter_fci=100`。保留求解器对有效门限的调整 |
 | 微迭代 | `thresh_micro=1e-10`，`thresh_microstep=1e-4`，`maxiter_micro=100` |
 | XMS-CASPT2 | SS-SR，冻核，虚移 0.2 Eh，`thresh=1e-10`，`maxiter=200`，`maxtile=24` |
-| CASSCF 或 XMS 导数 | `zthresh=1e-10`，每项 `maxziter=400`。梯度取 S₁，完整导数耦合取 S₀、S₁，支持单独或联合请求 |
+| CASSCF 或 XMS 导数 | `zthresh=1e-10`，每项 `maxziter=400`。梯度取第 1 态，完整导数耦合取第 0、1 态，支持单独或联合请求 |
 | SC-NEVPT2 | 沿用基态连续计算 `istate=0`，使用同一套态平均 CASSCF 参考。多根微扰和导数未纳入 |
 | MRCI | 能量任务输出 +Q 和 +Qrot。冻结核、求解门限和最大迭代数沿用 SMITH 缺省值。MRCI 求解器仍在 CPU 执行 |
 
@@ -85,7 +91,7 @@
 [七条计算流程](../../docs/gpu/IMPLEMENTATIONS.md#七条计算流程)给出方法、任务参数和输出文件。[三档回归](../../docs/gpu/DEVELOPMENT.md#七条流程的回归)按所选常规体系生成或运行整组任务。
 
 - `prepare` 无须可执行文件。未指定 `--tables` 时保留表名。运行时读取 `--tables` 或 `.local/benchmarks/tables` 下的 BGCSF01 表，检查电子数与轨道数后写入完整路径。
-- 常规 CPU 输入移除分子 GPU 块并启用 `compensated_df`。单卡模板指定设备 0、显存比例 0.95、驻留 SCF 和 DF 复用。`--no-reuse-df` 关闭相邻阶段的 DF 交接。
+- CPU 输入移除分子 GPU 块，闭壳层 RHF 另启用 `compensated_df`。单卡模板指定设备 0、显存比例 0.95、驻留 SCF 和 DF 复用。`--no-reuse-df` 关闭相邻阶段的 DF 交接。
 - 常规 GPU 作业使用[三档精度](../../docs/gpu/common/PRECISION.md)。`--precision fast` 为默认，20 模准备、14 模迭代、18 模末期校正。`--precision accurate` 同样用 20 模准备，直接以 18 模迭代。`--precision fp64` 请求原生双精度。算术选项不改变模板和收敛阈值，实际执行与回退以日志为准。
 - [单卡精度对照](../../docs/gpu/DEVELOPMENT.md#单卡精度对照)使用 `report --runs "$out/fast" --gpu-reference "$out/accurate"`。参照目录须为同方法、同任务的单次 `accurate` 运行目录。
 - 默认 CPU 与 GPU 主机均使用四线程、各一次独立进程。用 `--threads`、`--device` 和 `--repeat` 指定资源及样本数。进程继承启动者的 CPU 亲和性，OpenMP 按核紧密绑定，MKL 与 OpenMP 同线程数，OpenBLAS 单线程。计时排除锁等待，重复样本报告中位数，单样本单列。

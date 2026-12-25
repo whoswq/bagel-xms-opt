@@ -9,6 +9,7 @@ from pathlib import Path
 from .bench.accuracy import energy
 from .bench.cases import INPUTS, LOCAL
 from .bench.environment import describe, settings
+from .bench.methods.open_hf import gpu_evidence
 from .bench.precision import precision_errors
 from .bench.prepare import PRECISIONS, write
 from .bench.run import launch
@@ -16,61 +17,15 @@ from .bench.timings import observe, records, require
 
 
 def check_gpu(text, args, result):
-    row = result['scf']
-    plan = records(text, 'CUDA_OPEN_HF')
-    require(len(plan) == 1, 'Expected one open-shell GPU plan')
-    backend = result['backend'] = plan[0]
-    require(backend['method'] == args.method and backend['jk'] == 'cuda' and
-            backend['precision'] == args.precision and backend['scf'] == ('host' if args.verify else 'device'),
-            'Unexpected open-shell GPU plan')
     observed = observe(text, ('energy',))
     scope = observed['coverage']
     require(not scope.get('GPU_FALLBACK'), 'Unexpected GPU fallback')
     # Both spin variants use the same setup and precision transitions as RHF.
     errors = list(precision_errors(scope, args.precision, 'rhf'))
     require(not errors, ', '.join(errors))
-    evaluations = row['iterations']
-    if args.verify:
-        require(not any(scope.get(k) for k in ('CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_SCF_PHASE')),
-                'Operator checks require host-controlled SCF')
-        checks = result['operator_checks'] = observed['operator_checks']
-        expected = {'S', 'T', 'V', 'metric', '3c', 'J', 'K', 'F', 'F_alpha', 'F_beta'}
-        require(len(checks) == len(expected) and {op['item'] for op in checks} == expected,
-                'Incomplete or duplicate operator checks')
-    else:
-        require(len(scope.get('CUDA_RESIDENT_SCF', [])) == 1, 'Expected one resident SCF session')
-        result['resident'] = scope['CUDA_RESIDENT_SCF'][0]
-        traffic = observed['resources'].get('CUDA_SCF_TRANSFERS', [])
-        require(len(traffic) == 1, 'Missing resident transfer statistics')
-        result['transfers'] = traffic[0]
-        # On this small test all planes and history fit. Only SCFStep and
-        # solver status scalars may return during the iteration loop.
-        require(traffic[0]['iteration_h2d'] == 0 and
-                0 < traffic[0]['iteration_d2h'] < 8 * result['resident']['n']**2 and
-                traffic[0]['diis_mapped_read_bytes'] == traffic[0]['diis_mapped_write_bytes'] == 0,
-                'Unexpected resident SCF matrix transfers')
-        reference = records(text, 'CUDA_OPEN_REFERENCE')
-        if row['converged']:
-            require(len(reference) == 1 and all(reference[0][key] == 'device' for key in ('natural', 'rdm', 'spin'))
-                    and row['nalpha'] <= reference[0]['rank'] <= row['nalpha'] + row['nbeta'],
-                    'Invalid open-shell reference')
-            result['reference'] = reference[0]
-        else:
-            require(not reference, 'Unconverged SCF exported a reference')
-        final = result['precision'] = scope['CUDA_SCF_PRECISION'][0]
-        evaluations = final['fast_evaluations'] + final['final_evaluations']
-        # Fast mode can recompute the same density when switching to 18 moduli.
-        require(0 <= evaluations - row['iterations'] <= int(args.precision == 'fast'),
-                'Inconsistent SCF evaluation count')
-
-    # The atomic guess is outside jk_calls. Each density then needs J and
-    # K_alpha, followed by K_beta alone.
-    calls = observed['resources'].get('CUDA_JK', [])
-    require(len(calls) == row['jk_calls'] + 1 and row['jk_calls'] == 2 * evaluations,
-            'Incomplete CUDA J/K history')
-    require(calls[0]['coulomb'] == 1 and
-            all((op['rank'], op['coulomb']) == ((5, 1) if i % 2 == 0 else (4, 0))
-                for i, op in enumerate(calls[1:])), 'Incorrect spin contractions')
+    result.update(gpu_evidence(observed, result['scf'], args.method, args.precision, args.verify))
+    if not args.verify:
+        require(result['precision']['product_probes'] == 0, 'Small Li3 products should skip calibration')
 
 
 def check(folder, binary, args, gpu):

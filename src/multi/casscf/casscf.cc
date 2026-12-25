@@ -149,9 +149,9 @@ void CASSCF::common_init() {
   auto fci_algo = idata_->get<string>("fci_algorithm", ((nact_ > 9) && (mpi__->size() >= 8)) ? "parallel" : "knowles");
   fci_algorithm_ = make_shared<FCI_algorithms>(fci_algo);
   const bool csf_reference=native_csf::requested(idata_);
-  if (csf_reference && (!nact_ || mpi__->size()!=1 || idata_->get<int>("nspin",0)!=0 ||
+  if (csf_reference && (!nact_ || mpi__->size()!=1 || !csf_rdm4::supported_spin(idata_->get<int>("nspin",0)) ||
                         !fci_algorithm_->is_knowles()))
-    throw invalid_argument("ci_basis=csf needs a nonempty singlet active space and serial spatial integrals");
+    throw invalid_argument("ci_basis=csf needs a nonempty singlet or doublet active space and serial spatial integrals");
 
 
   // nclosed from the input. If not present, full core space is generated.
@@ -202,7 +202,8 @@ void CASSCF::initialize_fci() {
     idata->erase("active");
     if (fci_algorithm_->is_knowles()) {
       if (native_csf::requested(idata_))
-        cout << "    * Using singlet CSF Davidson for the active-space CI." << endl;
+        cout << "    * Using " << (idata_->get<int>("nspin",0) ? "doublet" : "singlet")
+             << " CSF Davidson for the active-space CI." << endl;
       else
       cout << "    * Using serial Knowles-Handy algorithm in FCI." << endl;
       fci_ = make_shared<KnowlesHandy>(idata, geom_, ref_, nclosed_, nact_, /*nstates to be read from idata*/-1, /*store*/true);

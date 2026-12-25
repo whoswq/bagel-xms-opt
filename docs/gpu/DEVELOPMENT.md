@@ -64,7 +64,7 @@ python3 -m tools.gpu.bench run --cases dpp16 --method xms-caspt2 --tasks energy 
 python3 -m tools.gpu.bench run --cases dz14 --method xms-caspt2 --tasks energy gradient nac --backend gpu --threads 4 --repeat 1 --precision fast --tables "$tables"
 ```
 
-方法可选 `rhf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。CASSCF 和 XMS-CASPT2 可分别请求 `gradient`、`nac` 或联合求解。`--no-reuse-df` 可用于单独核对相邻阶段的积分交接。
+方法可选 `rhf`、`rohf`、`casscf`、`xms-caspt2`、`sc-nevpt2`、`mrci`。CASSCF 和 XMS-CASPT2 可分别请求 `gradient`、`nac` 或联合求解。`--no-reuse-df` 可用于单独核对相邻阶段的积分交接。
 
 ### Li3 开壳层单点
 
@@ -81,11 +81,46 @@ for method in rohf uhf; do
 done
 ```
 
-`report.json` 分列进程状态、收敛、占据数、实际调用、能量差、⟨S²⟩ 差和墙钟。三档常规任务核对 `scf=device`、RHF 精度阶段、传输量和收敛后参考态。在 Li₃ 上初猜后每次密度求值有两条 `CUDA_JK`，α 构建 J 和 K，β 只构建 K。快速档切换时同一轮会多求值一次。单独的 `--verify` 走主机控制的 FP64 对照路径，核对积分、初猜和两套自旋 Fock，计时与驻留路径分开。⟨S²⟩ 用于判断自旋污染，不作能量精度判据。
+`report.json` 分列进程状态、收敛、占据数、实际调用、能量差、⟨S²⟩ 差和墙钟。三档常规任务核对 `scf=device`、RHF 精度阶段、传输量和收敛后参考态。在 Li₃ 上初猜后每次密度求值有两条 `CUDA_JK`，α 构建 J 和 K，β 只构建 K。快速档切换时同一轮会多求值一次。将每组的原生 FP64 和 Ozaki II 实际次数相加，Li₃ 每次求值有三次残差乘法，ROHF 每次轨道更新另有四次自然轨道乘法。按[驻留 HF 的选路规则](rhf/FLOW.md#驻留-hf-的精度)核对 `CUDA_SCF_ROUTE` 与 `product_probes`。Li₃ 的 138 阶方阵低于试算门槛，三档均应使用原生残差和自然轨道乘法。`fp64` 在所有规模上的试算和 Ozaki II 次数均须为零。单独的 `--verify` 走主机控制的 FP64 对照路径，核对积分、初猜和两套自旋 Fock，计时与驻留路径分开。⟨S²⟩ 用于判断自旋污染，不作能量精度判据。
+
+### Li3 双重态基准
+
+使用同版、启用 SMITH 的 CPU 和 CUDA 构建。显式指定 [li3_sa2](../../examples/gpu/li3_sa2/input.json)，常规八例保持不变。CPU 和单卡任务都用八个物理核心。在本机用 `lscpu -e=CPU,CORE,SOCKET` 确认分配的逻辑编号属于不同物理核心后再设置 `cores`。
+
+```sh
+cores=0-7
+mkdir -p .local/benchmarks
+out=$(mktemp -d .local/benchmarks/li3-sa2.XXXXXXXX)
+mkdir "$out/tables"
+OPENBLAS_NUM_THREADS=1 python3 -B tools/csf_table/generate_bgcsf.py --norb 12 --nelec 3 --nspin 1 --out "$out/tables/cas3-12-doublet.bgcsf"
+taskset -c "$cores" python3 -B -m tools.gpu.bench run --cases li3_sa2 --method xms-caspt2 --tasks energy gradient nac --backend both --threads 8 --repeat 3 --precision fast --tables "$out/tables" --output "$out/joint"
+taskset -c "$cores" python3 -B -m tools.gpu.bench workflows run --cases li3_sa2 --threads 8 --tables "$out/tables" --root "$out/workflows" > "$out/result.json"
+```
+
+单点使用 `--method rohf --tasks energy`，无须制表。多参考任务核对 `ROHF_RESULT` 的 5/4 占据和自旋、`guess.json` 的单占与补足来源、`CAS_RESULT` 中的两根。XMS 另核对三个冻结轨道与两条 `CASPT2_ENERGY_FULLPREC`。以 `CUDA_CAS_HANDOFF` 和 `CASPT2_GPU_FOCK` 判断设备交接。由 `CASPT2_STATE`、`CASPT2_LAMBDA_STATE`、`Z_NATIVE_RESIDUAL` 核实 T、λ 和 Z 的收敛与后端。D₁ 梯度和 D₀ 到 D₁ 的完整耦合按[数值比较](#数值比较)逐原子核查。
+
+独立核验时复制生成的 GPU 导数输入，在内层 `forces.method[0]` 设置 `smith_opt.gpu_verify=true` 和 `csf_audit=true`。逐态查看[两扇区振幅](caspt2/AMPLITUDES.md#全部双占轨道冻结时的振幅)的完整 V2 残差和 Z 的行列式核验。核验与差分作业不参与计时。
+
+检查梯度时从同一精度的能量任务另取四份诊断输入，只位移一个坐标。步长 $h$ 以 bohr 计，Å 输入按 `au2angstrom__` 换算。对第 1 态的未舍入能量取 $[8(E(h)-E(-h))-(E(2h)-E(-2h))]/(12h)$，与对应解析梯度分量比较。核实各点的活性空间、收敛和态次序。能量差分无法检验导数耦合。
+
+### 重测独立 CASSCF
+
+按[参数表](../../examples/gpu/PARAMETERS.md)准备常规八例及 `li3_sa2` 的 CSF 表，放入同一目录 `$tables`。沿用上文的物理核选择。CPU 的 RHF 使用补偿 DF，ROHF 使用常规 DF。每个进程都从几何起算，单卡复用 HF 的设备 DF。计时时依次运行两端，不同时构建或运行其他基准。
+
+```bash
+out=$(mktemp -d .local/benchmarks/casscf.XXXXXXXX)
+taskset -c "$cores" python3 -B -m tools.gpu.bench run \
+  --cases watertz fulvene ox oxirane dz tpe naphthalene rpsb6 li3_sa2 \
+  --method casscf --tasks energy --backend both --threads 8 --repeat 1 \
+  --precision fast --tables "$tables" --output "$out/runs"
+python3 -B -m tools.gpu.bench audit --runs "$out/runs"
+```
+
+逐例核对 HF、轨道和 CI 的后端与收敛情况。分别报告进程墙钟、各阶段时间、宏步、微步和拒绝步数。以完整精度比较 HF 能量、所有根和所有态对能隙，另列算子检查。诊断任务单列，不替代原档位的样本。只有经负责人确认的结果进入[当前表](BENCHMARK.md#从几何到-casscf)。
 
 ### 七条流程的回归
 
-[工作流核查](../../tools/gpu/bench/workflows.py)针对指定的常规体系，逐项执行[七条流程](IMPLEMENTATIONS.md#七条计算流程)和三档精度。每例共 21 次独立进程，沿用同一份输入参数和单卡锁。先按上文生成匹配的 CSF 表，设置 `BAGEL_GPU_BINARY`。下例沿用环氧乙烷的表。准备输入和运行须指定不同的新目录。
+[工作流核查](../../tools/gpu/bench/workflows.py)支持混合选择常规八例和 `li3_sa2`，按参考自旋分配 RHF 或 ROHF 单点，逐项执行[七条流程](IMPLEMENTATIONS.md#七条计算流程)和三档精度。每例共 21 次独立进程，沿用同一份输入参数和单卡锁。先按上文生成匹配的 CSF 表，设置 `BAGEL_GPU_BINARY`。下例沿用环氧乙烷的表。准备输入和运行须指定不同的新目录。
 
 ```bash
 root=$(mktemp -d .local/benchmarks/workflows.XXXXXXXX)
@@ -267,4 +302,4 @@ flock "$lock" "$out/dispatch" "$tables/cas12-12.bgcsf"
 
 双态 MRCI 的[回归程序](../../tools/gpu/check_mrci.py)使用已有 LiH 参考输入。运行 `python3 -B -m tools.gpu.check_mrci "$BAGEL_CPU_BINARY"` 对照默认路径与完整四阶跃迁密度。单卡测试改用 CUDA 程序并加 `--cuda`，只加速参考态。
 
-保留输入、版本和未提交变更、构建、线程及绑核、设备、内存限制、日志、残差、计时、物理量和回退原因。运行、候选、确认及历史资料分存于 `.local/benchmarks/`，实验、剖析、文献、论文和任务分别归档。先检查构建、生成器、回退和历史复现依赖，再逐字节核对迁移副本。实验和论文复现不计算文件哈希。同步排除 `.local/`、个人配置、编辑器文件及构建缓存，不覆盖其他作业。发布副本使用干净源码，不携带本地归档和旧 Git 历史。
+保留输入、版本和未提交变更、构建、线程及绑核、设备、内存限制、日志、残差、计时、物理量和回退原因。独立 CASSCF 基准确认后整批替换，不追加旧结果或另建历史表。运行与候选资料分存于 `.local/benchmarks/`，实验、剖析、文献、论文和任务分别归档。先检查构建、生成器、回退和历史复现依赖，再逐字节核对迁移副本。实验和论文复现不计算文件哈希。同步排除 `.local/`、个人配置、编辑器文件及构建缓存，不覆盖其他作业。发布副本使用干净源码，不携带本地归档和旧 Git 历史。

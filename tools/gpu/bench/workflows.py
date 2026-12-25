@@ -1,48 +1,32 @@
-"""Exercise the seven standard GPU jobs at each existing precision."""
+"""Exercise supported GPU jobs at each existing precision."""
 from contextlib import redirect_stdout
 from copy import copy
 import json
 import sys
 
 from .accuracy import compare
-from .cases import SUITE, TASKS, select
+from .cases import DEFAULT, HF_METHODS, RESPONSE_METHODS, TASKS, reference_method, select
 from .prepare import PRECISIONS, PRECISION_SCHEMA, prepare
-from .report import _usable, audit, read, sample, summarize
+from .report import _usable, audit, check_exports, read, sample, summarize
 from .run import run
 from .timings import require
 
 
-def plans():
+def plans(cases=DEFAULT):
     task_sets = [TASKS[:n] for n in range(1, len(TASKS) + 1)]
+    references = sorted({reference_method(name) for name in cases})
     for precision in PRECISIONS:
-        for method in ('rhf', 'casscf', 'xms-caspt2'):
-            for tasks in (task_sets[:1] if method == 'rhf' else task_sets):
+        for method in (*references, *RESPONSE_METHODS):
+            for tasks in (task_sets[:1] if method in HF_METHODS else task_sets):
                 tag = ''.join(task[0] for task in tasks)
                 yield f'{precision}-{method}-{tag}', precision, method, tasks
 
 
-def check_exports(folder, row):
-    """Check the public ten-decimal exports against the parsed full precision log."""
-    vectors = row['vectors']
-    expected = {}
-    if vectors:
-        energies = row['energies']
-        expected['ENERGY.out'] = [[f'{value:.10f}'] for value in energies.get('xms', energies['casscf'])]
-        for name, values in vectors.items():
-            job = SUITE['derivatives'][name]
-            suffix = str(job['target'])
-            if name == 'nac':
-                suffix += '_' + str(job['target2'])
-            file = f"{job['title'].upper()}_{suffix}.out"
-            rows = [['0', '1', '2']]
-            for index in range(0, len(values), 3):
-                rows.append([str(index // 3), *(f'{x:.10f}' for x in values[index:index+3])])
-            expected[file] = rows
-    files = {p.name for pattern in ('ENERGY.out', 'FORCE*.out', 'NACME*.out') for p in folder.glob(pattern)}
-    require(files == expected.keys(), f'Missing or unexpected exports: {sorted(files ^ expected.keys())}')
-    for file, rows in expected.items():
-        actual = [line.split() for line in (folder/file).read_text().splitlines() if line.strip()]
-        require(actual == rows, f'{file} differs from logged state or Cartesian data')
+def selected_plans(cases):
+    """Group standalone HF jobs by spin while sharing all correlated plans."""
+    for tag, precision, method, tasks in plans(cases):
+        selected = [name for name in cases if method not in HF_METHODS or reference_method(name) == method]
+        yield tag, precision, method, tasks, selected
 
 
 def differences(left, right):
@@ -63,7 +47,7 @@ def differences(left, right):
 def inspect(root, cases, *, measured=None):
     """Re-read raw samples. The caller may select a subset of the recorded cases."""
     rows, good, errors = [], {}, []
-    for tag, precision, method, tasks in plans():
+    for tag, precision, method, tasks, selected in selected_plans(cases):
         path = root/tag
         try:
             summary = measured.get(tag) if measured is not None else None
@@ -71,7 +55,7 @@ def inspect(root, cases, *, measured=None):
             require((plan['precision_schema'], plan['precision'], plan['method'], tuple(plan['tasks'])) ==
                     (PRECISION_SCHEMA, precision, method, tasks), 'Unexpected run plan')
             jobs = summary['samples'] if summary else plan['jobs']
-            by_case = {name: [] for name in cases}
+            by_case = {name: [] for name in selected}
             for job in jobs:
                 if job['case'] in by_case and job['backend'] == 'gpu':
                     by_case[job['case']].append(job)
@@ -87,7 +71,7 @@ def inspect(root, cases, *, measured=None):
                 row = sample(path, plan, row)
                 summarize([row])
             record = dict(case=name, job=tag, stages=row['coverage'].get('stages', {}),
-                          exports='unchecked', accepted=False)
+                          exports=row.get('exports', 'unchecked'), accepted=False)
             rows.append(record)
             for field in ('execution', 'convergence', 'timing', 'wall_s', 'operator_accuracy',
                           'execution_error', 'solver_errors'):
@@ -97,8 +81,9 @@ def inspect(root, cases, *, measured=None):
                 errors.append(f'{tag}/{name}: incomplete calculation or backend audit')
                 continue
             try:
-                check_exports(path/row['path'], row)
-                record['exports'] = 'complete' if row['vectors'] else 'log_only'
+                if record['exports'] == 'unchecked':
+                    check_exports(path/row['path'], row)
+                    record['exports'] = 'complete' if row['vectors'] else 'log_only'
             except (OSError, ValueError) as exc:
                 record['exports'] = 'failed'
                 errors.append(f'{tag}/{name}: {exc}')
@@ -116,13 +101,14 @@ def inspect(root, cases, *, measured=None):
 
 
 def workflows(args):
-    select(args.cases, 'rhf', ['energy'], 'gpu')
+    select(args.cases, 'casscf', TASKS, 'gpu')
     root = args.root.resolve()
     measured = {}
     if args.action != 'audit':
         root.mkdir(parents=True, exist_ok=False)
-        for tag, precision, method, tasks in plans():
+        for tag, precision, method, tasks, selected in selected_plans(args.cases):
             job = copy(args)
+            job.cases = selected
             job.method, job.tasks, job.precision = method, list(tasks), precision
             if args.action == 'prepare':
                 prepare(job, root/tag)

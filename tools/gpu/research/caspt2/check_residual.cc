@@ -86,6 +86,77 @@ void test_lambda_source() {
 
 enum class SchurCase { ordinary, joint, fallback };
 
+// No correlated closed orbital. Use independent ranks and nonsymmetric
+// factors to catch both virtual and active pair permutations in the adjoint.
+void test_two_sectors(int a,int v,int s,int t) {
+  const a1::Dimensions d{0,a,v,0,0,s,0,0,t,0,-.4,0.,.04};
+  const int aa=a*a, split=s*v*v, rows=split+t*v;
+  std::mt19937 rng(1813+v);
+  std::uniform_real_distribution<double> random(-.15,.15);
+  auto make=[&](int n) {
+    Vector x(n);
+    for (double& z:x) z=random(rng);
+    return x;
+  };
+  const auto e=make(v),f=make(a*v),y=make(aa*s),z=make(aa*a*t);
+  const auto p=make(s),q=make(t),rhs=make(rows);
+  a1::Host host{};
+  host.eig_v=&e;
+  host.F_xa=&f;
+  host.Y_xx=&y;
+  host.Z_xxh=&z;
+  host.phi[0]=&p;
+  host.phi[5]=&q;
+  Caspt2Space space(rows,3,0);
+  a1::Residual op(d,host,rows,0,space,false);
+  if (op.panel_width() || op.flat_exchange() || op.joint_forward())
+    throw std::runtime_error("unexpected closed-sector plan");
+  try {
+    a1::Residual small(d,host,rows,op.bytes()+space.bytes()-1,space,false);
+    throw std::logic_error("two-sector budget overflow");
+  } catch (const std::runtime_error& ex) {
+    if (std::string(ex.what())!="budget") throw;
+    ++rejected;
+  }
+  const double norm=op.start(rhs.data(),0.);
+  if (!(norm>0.) || !std::isfinite(norm)) throw std::runtime_error("invalid initial norm");
+  op.begin_iterations(14);
+  op.apply(1./norm);
+  Vector x(rows),sigma(rows),dx(rows),ref(rows);
+  op.read_incoming(x.data(),sigma.data());
+  for (int i=0;i<rows;++i) {
+    const double den=i<split ? e[i/s/v]+e[i/s%v]-d.e0+p[i%s] :
+                               e[(i-split)/t]-d.e0+q[(i-split)%t];
+    const double diag=den*den+d.shift2;
+    if (!(std::abs(x[i]+rhs[i]/diag/norm)<1.e-12)) throw std::runtime_error("initial vector");
+    dx[i]=den*x[i];
+    ref[i]=diag*x[i];
+  }
+  for (int b=0;b<v;++b)
+    for (int l=0;l<v;++l)
+      for (int u=0;u<s;++u)
+        for (int w=0;w<t;++w) {
+          const int bl=u+s*(b+v*l), lb=u+s*(l+v*b), tr=split+w+t*b;
+          for (int k=0;k<a;++k)
+            for (int j=0;j<a;++j)
+              for (int i=0;i<a;++i) {
+                const double h=std::sqrt(.5)*z[w+t*(i+a*(j+a*k))]*f[k+a*l];
+                const double direct=h*y[u+s*(i+a*j)], exchange=h*y[u+s*(j+a*i)];
+                ref[tr]+=2.*direct*dx[bl];
+                ref[bl]+=direct*dx[tr];
+                ref[lb]+=exchange*dx[tr];
+              }
+        }
+  op.apply(1./norm);
+  Vector again(rows);
+  op.read_incoming(nullptr,again.data());
+  for (int i=0;i<rows;++i)
+    if (!(std::abs(sigma[i]-ref[i])<1.e-12) || again[i]!=sigma[i])
+      throw std::runtime_error("two-sector residual mismatch");
+  ++checked;
+  std::cout << "ARBS/ARST rows=" << rows << " checked against scalar action\n";
+}
+
 void test(int c, int a, int v, int width, double scale=1., int rx=2, int rh=3,
           SchurCase route=SchurCase::ordinary) {
   const a1::Dimensions d{c,a,v,rx,rh,5,6,7,8,9,-.37,.13,.04};
@@ -475,6 +546,8 @@ void test(int c, int a, int v, int width, double scale=1., int rx=2, int rh=3,
 
 int main() {
   test_lambda_source();
+  test_two_sectors(3,17,5,11);
+  test_two_sectors(4,23,1,1);
   test(7,3,43,22);
   test(11,4,53,18);
   test(17,4,67,17);

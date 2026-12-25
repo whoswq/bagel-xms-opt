@@ -32,7 +32,7 @@ BOOST_CLASS_EXPORT_IMPLEMENT(ROHF)
 
 void ROHF::compute() { compute_impl(nullptr); }
 
-void ROHF::compute_impl(OpenHFBackend* backend) {
+void ROHF::compute_impl(OpenHFBackend* backend, shared_ptr<const Matrix>* final_fock) {
   initial_guess(backend);
 
   cout << indent << "=== Nuclear Repulsion ===" << endl << indent << endl;
@@ -63,8 +63,15 @@ void ROHF::compute_impl(OpenHFBackend* backend) {
     cout << indent << setw(5) << iter << setw(20) << fixed << setprecision(8) << energy_ << "   "
                                       << setw(17) << error << setw(15) << setprecision(2) << scftime.tick() << endl;
 
-    if (error < thresh_scf_ || iter == max_iter_-1)
-      return finish_scf("ROHF", backend, error, iter + 1);
+    if (error < thresh_scf_ || iter == max_iter_-1) {
+      finish_scf("ROHF", backend, error, iter + 1);
+      if (final_fock) {
+        if (!(error < thresh_scf_) || !isfinite(energy_))
+          throw runtime_error("active_guess: ROHF did not converge");
+        *final_fock = make_shared<Matrix>((*fockA + *fockB) * 0.5);
+      }
+      return;
+    }
 
     if (iter >= diis_start_) {
       shared_ptr<Matrix> tmp_fock = diis.extrapolate({fockA, error_vector});

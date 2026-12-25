@@ -121,6 +121,12 @@ void GradEval<CASSCF>::compute_dipole() const {
 
 template<>
 shared_ptr<GradFile> GradEval<CASSCF>::compute(const string jobtitle, shared_ptr<const GradInfo> gradinfo) {
+  if (native_csf::requested(task_->idata())) {
+    const auto det=task_->fci()->det();
+    const int nspin=task_->idata()->get<int>("nspin",0);
+    if (!det || det->nspin()!=nspin || !task_->fci()->civectors())
+      throw invalid_argument("Native CSF CASSCF derivatives need CI roots matching the requested singlet or doublet");
+  }
   const int nclosed = ref_->nclosed();
   const int nocc = ref_->nocc();
   const int nact = ref_->nact();
@@ -282,11 +288,11 @@ shared_ptr<GradFile> GradEval<CASSCF>::compute(const string jobtitle, shared_ptr
     auto cache=CPCASSCF::create_shared_context();
     CPCASSCF::seed_shared_fullb(cache,half,coeff,full);
     auto cp=make_shared<CPCASSCF>(grad,civ,half,ref_,task_->fci(),0,false,coeff,halfjj,cache);
-    // The SA orbital derivative has a zero CI source. Preserve the singlet
-    // basis selected by the reference when its response panels fit in RAM.
+    // The zero CI source belongs to the same spin space as the reference.
+    // Device availability selects kernels, not the Z basis or RMS dimension.
     native_csf::Context ctx;
     const auto roots=task_->fci()->csf_roots();
-    if (cas_response::enabled() && roots && nact>0 && native_csf::requested(task_->idata()) &&
+    if (roots && nact>0 && native_csf::requested(task_->idata()) &&
         roots->mdim()==ref_->nstate() && !native_csf::current()) {
       const auto det=civ->det();
       const size_t bytes=sizeof(double)*size_t(nact)*nact*roots->ndim()*roots->mdim();

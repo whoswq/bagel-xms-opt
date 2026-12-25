@@ -2,6 +2,8 @@
 
 [Smith::compute](../../../src/smith/smith.cc) 接收 `method=caspt2`、参考态、冻结和分块信息。标准能量任务先独立完成 [CASSCF](../casscf/FLOW.md)，也可用已保存的参考态。[CASPT2Energy](../../../src/smith/caspt2energy.cc) 和[解析响应](RESPONSE.md)支持内嵌参考求解。各入口共用[配置](../common/DISPATCH.md)，需要编译 SMITH。
 
+[双重态能量和解析响应](../DEVELOPMENT.md#li3-双重态基准)沿用单进程实数 SS-SR 流程。ROHF 后的 CASSCF 与 SMITH 使用相同的自旋适配表。态平均旋转、密度、分母和有效 Hamiltonian 沿用现有实现。全部双占轨道冻结时，[T 和逐态 λ 求解](AMPLITUDES.md#全部双占轨道冻结时的振幅)只保留两个非空扇区。小规模 RDM 和分母可由主机处理，核验模式的设备覆盖不代表正常计时路径。
+
 ## 参考空间和积分
 
 1. [SMITHInfo](../../../src/smith/smith_info.cc) 和 [SpinFreeBase](../../../src/smith/spinfreebase.cc) 组织占据、活性和外部轨道、分块及态权重。XMS 在参考空间对角化态平均 Fock 的投影，旋转参考态。$r$ 个态的小矩阵对角化为 $O(r^3)$。保留变换以构造最终态及其响应。

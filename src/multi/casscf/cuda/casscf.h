@@ -115,6 +115,6 @@ std::unique_ptr<CasDF> make_cas_df(int device, double fraction, int q, int n,
                                    int closed, int active, bool ozaki, const double* input,
                                    const double* metric = nullptr, double* host_copy = nullptr,
                                    CasDFLease lease = {},
-                                   CasDFHostStore spill = {}, bool fast = false);
+                                   CasDFHostStore spill = {}, bool fast = false, size_t ci_reserve = 0);
 }
 }

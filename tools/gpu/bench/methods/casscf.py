@@ -1,4 +1,5 @@
 """Read converged endpoints and independent solver evidence."""
+from collections import Counter
 import json
 import math
 import re
@@ -10,40 +11,58 @@ from ..cases import CASES, DPP
 from ..timings import records, require
 
 
-def rhf(text, result, hf):
-    record, = records(text, 'RHF_RESULT')
-    require(math.isfinite(record['energy']), 'Invalid RHF energy')
+def scf(text, result, hf):
+    label = 'ROHF' if hf['title'] == 'rohf' else 'RHF'
+    record, = records(text, label + '_RESULT')
+    require(math.isfinite(record['energy']), f'Invalid {label} energy')
     tol = hf.get('thresh_scf', hf.get('thresh'))
-    if result['effective_thresholds']['RHF_THRESH']:
-        effective, = result['effective_thresholds']['RHF_THRESH']
-        require(tol is None or effective['scf'] <= tol, 'Unexpected RHF threshold')
+    limits = result['effective_thresholds'][label + '_THRESH']
+    if limits:
+        effective, = limits
+        require(tol is None or effective['scf'] <= tol, f'Unexpected {label} threshold')
         tol = effective['scf']
-    result['energies']['rhf'] = [record['energy']]
+    if label == 'ROHF':
+        ne = CASES[result['case']]['electrons']
+        require(record['nalpha'] + record['nbeta'] == ne and record['nalpha'] - record['nbeta'] == hf['nopen']
+                and math.isfinite(record['s2']), 'Invalid ROHF occupations or spin')
+        require(record['converged'] == 1, 'ROHF convergence')
+        result['coverage'].pop('rhf', None)
+        result['coverage']['rohf'] = record['backend']
+    result['energies'][label.lower()] = [record['energy']]
     result['work']['scf'] = record
     require(0 <= record['residual'] and (tol is None or record['residual'] < tol)
-            and 0 < record['iterations'] <= hf['maxiter'], 'RHF convergence')
-    total = result['stages_s'].get('METHOD: HF')
+            and 0 < record['iterations'] <= hf['maxiter'], f'{label} convergence')
+    total = result['stages_s'].get('METHOD: ' + hf['title'].upper())
     if total:
-        result['stages_s']['RHF.wall_per_iteration'] = [total[0] / record['iterations']]
+        result['stages_s'][label + '.wall_per_iteration'] = [total[0] / record['iterations']]
+    return record['energy']
 
 
 def read_guess(path, name, guess, energy):
     """Validate the reference space against the model and expose selected orbital sources."""
     info = json.loads(path.read_text())
     ne = CASES[name]['electrons']
+    spin = CASES[name].get('nspin', 0)
+    field = 'rohf_energy' if spin else 'rhf_energy'
     closed = (ne - guess['nelec']) // 2
-    require(info['rhf_energy'] == energy and info['nelec'] == guess['nelec']
+    require(info[field] == energy and info.get('nopen', 0) == spin and info['nelec'] == guess['nelec']
             and info['nclosed'] == closed and info['nact'] == guess['nact']
-            and info['threshold'] == guess['threshold'] and info['active_occupied'] == info['nelec'] // 2
+            and info['threshold'] == guess['threshold'] and info['active_occupied'] == (info['nelec'] + spin) // 2
             and info['active_virtual'] == info['nact'] - info['active_occupied'], 'Wrong initial reference')
     orbitals = info.pop('orbitals')
+    occupations = [2] * (ne // 2) + [1] * spin + [0] * (len(orbitals) - (ne + spin) // 2)
     require(len(orbitals) == closed + info['nact'] + info['external'] and info['external'] >= 0
-            and all(o['mo'] == i+1 and o['occupation'] == (2 if i < ne // 2 else 0)
+            and all(o['mo'] == i+1 and o['occupation'] == occupations[i]
                     and math.isfinite(o['energy']) and math.isfinite(o['weight'])
                     for i, o in enumerate(orbitals)), 'Invalid MO diagnostics')
     require(all(0 <= info[k] < math.inf for k in ('orthogonality_error', 'density_error', 'rotation_error', 'seconds')),
             'Invalid orbital rotation diagnostics')
     info['sources'] = [o['source'] for o in orbitals[closed:closed+info['nact']]]
+    if spin:
+        require(info['sources'][info['active_occupied'] - 1] == 'singly_occupied',
+                'Missing singly occupied ROHF orbital')
+    if 'active_sources' in CASES[name]:
+        require(Counter(info['sources']) == CASES[name]['active_sources'], 'Unexpected active orbital sources')
     return info
 
 

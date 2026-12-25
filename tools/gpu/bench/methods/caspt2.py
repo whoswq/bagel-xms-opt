@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 import re
 
+from ..cases import CASES
 from ..timings import records, ordered, require
 
 
@@ -47,6 +48,12 @@ def _solve_routes(rows, residuals, subspaces):
 def parse(text, result, cas, blocks):
     roots = cas['nstate']
     smith = cas.get('smith', blocks[-1])
+    if 'rohf' in result['energies'] and 'active_guess' in result:
+        core = CASES[result['case']]['frozen'] if smith['frozen'] else 0
+        frozen = re.findall(r'^[ \t]*\* freezing (\d+) orbitals?[ \t]*$', text, re.M)
+        closed = result['active_guess']['nclosed'] - core
+        require(closed >= 0 and frozen == ([str(core)] if core else []), 'Incorrect frozen core')
+        result['work']['correlated_closed'] = closed
     states = ordered(text, 'CASPT2_STATE', roots)
     result['work']['amplitudes'] = states
     result['work']['amplitude_iterations'] = sum(r['iters'] for r in states)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Singlet Shavitt paths and shared one-body generator blocks in BGCSF01 order.
+// Shavitt paths and shared one-body generator blocks in BGCSF01 order.
 #pragma once
 
 #include <array>
@@ -45,7 +45,8 @@ struct PathSet {
       path.spin[pos+1]=j-1;
       enumerate(block,k,pos+1,path);
     }
-    if (j<k-pos) {
+    // A valid path can still reach 2S = 0 (even k) or 1 (odd k).
+    if (j<k-pos+(k&1)) {
       path.up|=1u<<pos;
       path.spin[pos+1]=j+1;
       enumerate(block,k,pos+1,path);
@@ -90,11 +91,13 @@ struct PathSet {
 
  public:
   PathSet(int n,int nelec) {
-    if (n<2 || n>N || nelec<0 || nelec>N || nelec>2*n || nelec%2)
+    // Only the table-verified WidePaths graph admits doublets.
+    const int spin=nelec%2;
+    if (n<2 || n>N || nelec<0 || nelec>N || nelec>2*n || (spin && N!=14))
       throw std::invalid_argument("Unsupported GUGA orbital or electron count");
 
     std::array<Block,N/2+1> paths;
-    for (int k=0;k<=n;k+=2) {
+    for (int k=spin;k<=n;k+=2) {
       enumerate(paths[k/2],k,0,Path{});
       if (paths[k/2].size()>(1u<<bits)) throw std::overflow_error("GUGA local path overflow");
     }
@@ -108,7 +111,7 @@ struct PathSet {
     base.assign(2*ternary.back()+1,UINT32_MAX);
     for (uint32_t s=0;s<limit;++s) {
       const int k=count[s];
-      if (k%2 || k>nelec) continue;
+      if (k%2!=spin || k>nelec) continue;
       // Enumerate disjoint masks in increasing order within each s.
       for (uint32_t d=0;d<limit;d=(d+s+1u)&~s) {
         if (k+2*count[d]!=nelec) continue;
@@ -123,7 +126,7 @@ struct PathSet {
     // product. Low bits hold a local column until the device adds base.
     std::unordered_map<double,uint32_t> index{{0.,0},{1.,1},{2.,2}};
     pattern.assign((N/2+1)*2*2*(N+1)*(N+1)*2,UINT32_MAX);
-    for (int k=0;k<=n;k+=2) {
+    for (int k=spin;k<=n;k+=2) {
       for (int a=0;a<=1;++a) for (int b=1;b<=2;++b) {
         const int singles=k-a-(2-b), rest=nelec-singles-a-b;
         if (singles<0 || rest<0 || rest>2*(n-2-singles)) continue;
@@ -143,7 +146,7 @@ struct PathSet {
             forward[r].push_back(code|c);
             reverse[c].push_back(code|r);
           }
-          const int key=(((((k/2)*2+a)*2+b-1)*(N+1)+i)*(N+1)+m)*2;
+          const int key=((((k+a)*2+b-1)*(N+1)+i)*(N+1)+m)*2;
           append(key,forward);    // E_pq, row in target block
           append(key+1,reverse);  // E_qp, row in source block
         }

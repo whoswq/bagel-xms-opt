@@ -98,11 +98,17 @@ int block(Selection& out, const Projections& p, const Matrix& mo_fock,
 } // namespace
 
 Selection active_guess::select(const Projections& p, const Matrix& fock, int occupied,
-                               int active_occ, int active_vir, double threshold) {
+                               int active_occ, int active_vir, double threshold, int open) {
   const int n = fock.ndim();
   Selection out{Matrix(n,n),vector<string>(n,"external"),0,0};
   fill_n(out.sources.begin(),occupied,"inactive");
-  out.occupied_candidates = block(out,p,fock,0,occupied,active_occ,true,threshold);
+  // Never mix distinct occupations. Every singly occupied orbital belongs
+  // to the active space even if it has little weight in the AVAS targets.
+  for (int i = occupied-open; i < occupied; ++i) {
+    out.rotation(i,i) = 1.;
+    out.sources[i] = "singly_occupied";
+  }
+  out.occupied_candidates = block(out,p,fock,0,occupied-open,active_occ-open,true,threshold);
   out.virtual_candidates = block(out,p,fock,occupied,n-occupied,active_vir,false,threshold);
   return out;
 }

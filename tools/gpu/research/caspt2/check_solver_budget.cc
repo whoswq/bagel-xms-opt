@@ -13,6 +13,10 @@ int main() {
   };
   const size_t gib=size_t(1)<<30;
   using bagel::SMITH::CASPT2::energy_host_bytes;
+  using bagel::SMITH::CASPT2::resident_metric_ok;
+  check(resident_metric_ok(1.) && resident_metric_ok(1.e8));
+  check(!resident_metric_ok(1.e8+1.) && !resident_metric_ok(std::numeric_limits<double>::infinity()));
+  check(!resident_metric_ok(std::numeric_limits<double>::quiet_NaN()));
   check(energy_host_bytes(57,10,685,3)>110*gib);
   check(energy_host_bytes(42,16,242,5)<32*gib);
   check(energy_host_bytes(27,14,201,3)<8*gib);
@@ -32,6 +36,18 @@ int main() {
   check(plan(10,0).teams==1 && plan(10,0).share==0);
   check(plan(10,1,false).teams==3 && plan(10,1,false).share==1);
   check(plan(10,7*gib,false).share==7*gib/3);
+  // No correlated closed orbitals: the two live sectors share a single
+  // triples workspace. Zero nc must still charge the teams and subspace.
+  const size_t a=4,v=91,rows=a*a*v*(v+a);
+  auto active=[&](size_t free) { return plan_solver_budget(rows,10,0,a,v,3,free,true); };
+  const auto pair=active(room);
+  check(pair.worker>26*rows*sizeof(double) && pair.worker<27*rows*sizeof(double));
+  check(pair.teams==3 && active(2*pair.worker).teams==2 && active(2*pair.worker-1).teams==1);
+  // With one retained row in each active metric, no full Schur source
+  // should impose a device memory floor on the compact solve.
+  const size_t compact_rows=v*(v+1);
+  const auto compact=plan_solver_budget(compact_rows,10,0,a,v,3,room,true);
+  check(pair.worker-compact.worker==26*(rows-compact_rows)*sizeof(double));
   const size_t max=std::numeric_limits<size_t>::max();
   check(energy_host_bytes(max,16,max,5)==max);
   check(plan_solver_budget(max,32,max,16,max,3,room,true).worker==max);

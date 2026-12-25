@@ -32,6 +32,8 @@ class Profile(NamedTuple):
 HISTORICAL_CASES = DEFAULT
 CASES, OPT_IN_CASES = {}, {}
 for name, case in SUITE['cases'].items():
+    if 'legacy' not in case:
+        continue
     group = OPT_IN_CASES if case['legacy'].get('guga') else CASES
     group[name] = Profile(case['label'], **case['legacy'],
                           gpu_only=not case['cpu'])

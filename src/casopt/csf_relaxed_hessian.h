@@ -165,7 +165,7 @@ struct CsfRelaxedCISchur {
     if (!mpi__ || mpi__->size() != 1) return false;
     if (!idata || !native_csf::requested(idata)) return false;
     if (!fci || !fci->det() || !fci->jop() || !fci->civectors()) return false;
-    if (fci->jop()->hz() || fci->nelea() != fci->neleb() || nstate_in < 1) return false;
+    if (fci->jop()->hz() || !csf_rdm4::supported_spin(fci->nelea()-fci->neleb()) || nstate_in < 1) return false;
 
     const std::string path = idata->get<std::string>("csf_table", "");
     if (path.empty()) return false;

@@ -1,9 +1,9 @@
-"""Prepare and audit geometry-started RHF and multireference calculations."""
+"""Prepare and audit geometry-started HF and multireference calculations."""
 import argparse
 import os
 from pathlib import Path
 
-from .cases import CASES, DEFAULT, METHODS, TASKS, LOCAL, base
+from .cases import CASES, METHODS, TASKS, LOCAL, base, reference_method
 from .prepare import PRECISIONS, prepare
 from .report import report
 from .run import run, destination
@@ -24,8 +24,9 @@ def main(argv=None):
             p.add_argument('--gpu-binary', type=Path, default=os.getenv('BAGEL_GPU_BINARY'))
         if name == 'workflows':
             p.add_argument('action', choices=('prepare', 'run', 'audit'))
-            p.add_argument('--root', type=Path, required=True, help='One directory for all 21 plans')
-            p.add_argument('--cases', nargs='+', choices=DEFAULT, required=True)
+            p.add_argument('--root', type=Path, required=True, help='One directory for all applicable plans')
+            eligible = [name for name, info in CASES.items() if 'capacity_method' not in info]
+            p.add_argument('--cases', nargs='+', choices=eligible, required=True)
             p.set_defaults(backend='gpu', no_reuse_df=False, repeat=1, wide_probe=None, cuda_build=None)
             continue
         p.add_argument('--cases', nargs='+', choices=CASES, help='default: eight paired systems')
@@ -54,8 +55,11 @@ def main(argv=None):
             for name, info in CASES.items():
                 mol, _, guess, cas = base(name)['bagel']
                 model = f"SA{cas['nstate']}-CAS({guess['nelec']},{guess['nact']})"
-                print(name, info['label'], model, mol['basis'], info['driver'],
-                      'default cpu+gpu' if info['default'] else 'explicit GPU only', sep='\t')
+                scope = 'default' if info['default'] else 'explicit'
+                scope += ' cpu+gpu' if info['cpu'] else ' GPU only'
+                if 'capacity_method' not in info:
+                    scope += ' ' + reference_method(name)
+                print(name, info['label'], model, mol['basis'], info['driver'], scope, sep='\t')
             return 0
         if args.command in ('audit', 'report'):
             return report(args.runs, display=args.command == 'report', gpu_reference=args.gpu_reference)

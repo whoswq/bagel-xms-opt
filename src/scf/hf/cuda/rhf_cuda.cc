@@ -62,7 +62,7 @@ struct ReferenceMetric : DFDist {
 SCF_base::CoreMatrices startup(const shared_ptr<const Geometry>&, const RHFOptions&);
 
 // One DF store for the entire SCF solve, including the atomic guess.
-// Both solvers can own a resident iteration. Only RHF hands DF to CASSCF.
+// RHF and ROHF share the same DF handoff to CASSCF.
 class CudaFock final : public RHFBackend, public OpenHFBackend {
   shared_ptr<const Geometry> geometry_;
   unique_ptr<DFBackend> backend_;
@@ -164,7 +164,9 @@ CudaFock::CudaFock(shared_ptr<const Geometry> geom, const RHFOptions& options, i
     if (!overlap_df || options.cas_active <= 0) return false;
     int closed = options.cas_closed;
     if (options.guess_electrons > 0) {
-      closed = occupied - options.guess_electrons/2;
+      // occupied is the alpha count. All ROHF singly occupied orbitals
+      // belong to the active space.
+      closed = occupied - (options.guess_electrons + (spin.beta >= 0 ? occupied - spin.beta : 0))/2;
       // The actual MO rank is only available after RHF. Never plan a
       // device layout larger than even the unreduced AO space.
       if (closed <= 0 || options.cas_active > int(n) - closed) return false;
@@ -443,13 +445,19 @@ class CudaOpenHF final : public Solver {
   shared_ptr<const Reference> conv_to_ref() const override {
     return reference_ ? reference_ : Solver::conv_to_ref();
   }
-  void compute() override {
+  void compute() override { compute(nullptr); }
+  void compute(shared_ptr<const Matrix>* final_fock) {
     constexpr bool restricted = is_same<Solver, ROHF>::value;
     const char* tag = restricted ? "ROHF" : "UHF";
     CudaFock provider(this->geom_, options_, this->nocc_, min(this->diis_size_, this->max_iter_),
                       {this->noccB_, restricted, this->diis_start_});
     auto* state = provider.resident();
-    if (!state) return this->compute_impl(&provider);
+    if (!state) {
+      if constexpr (restricted) this->compute_impl(&provider, final_fock);
+      else this->compute_impl(&provider);
+      provider.finish();
+      return;
+    }
     Timer timer;
     const auto n = this->geom_->nbasis();
     const int m = state->initialize(AtomicDensities(this->geom_).data(), this->thresh_overlap_,
@@ -470,7 +478,13 @@ class CudaOpenHF final : public Solver {
         this->coeffB_ = make_shared<const Coeff>(std::move(cb));
         this->aodensity_ = d;
         this->finish_scf(tag, &provider, step.residual, iter + 1, spin_overlap);
+        if (final_fock) {
+          auto average = make_shared<Matrix>(n, n);
+          state->download_fock(average->data());
+          *final_fock = average;
+        }
         export_reference(*state, m);
+        provider.finish();
         return;
       }
       state->advance(0.);
@@ -498,13 +512,18 @@ shared_ptr<const Reference> gpu::RHFJob::compute(shared_ptr<const PTree> input, 
                                                  shared_ptr<const Matrix>* final_fock,
                                                  shared_ptr<const Matrix>* overlap) const {
   const auto method = to_lower(input->get<string>("title"));
-  if (method == "uhf" || method == "rohf") {
+  if (method == "rohf") {
+    if (ref) throw runtime_error("CUDA ROHF requires an atomic initial guess");
+    CudaOpenHF<ROHF> solver(input, geom, *options_);
+    solver.compute(final_fock);
+    if (overlap) *overlap = solver.ao_overlap();
+    return solver.conv_to_ref();
+  }
+  if (method == "uhf") {
     if (ref || final_fock || overlap) throw runtime_error("CUDA open-shell HF requires an atomic initial guess");
-    unique_ptr<UHF> solver;
-    if (method == "rohf") solver = make_unique<CudaOpenHF<ROHF>>(input, geom, *options_);
-    else solver = make_unique<CudaOpenHF<UHF>>(input, geom, *options_);
-    solver->compute();
-    return solver->conv_to_ref();
+    CudaOpenHF<UHF> solver(input, geom, *options_);
+    solver.compute();
+    return solver.conv_to_ref();
   }
   CudaRHF solver(input, geom, ref, *options_);
   solver.compute(final_fock);

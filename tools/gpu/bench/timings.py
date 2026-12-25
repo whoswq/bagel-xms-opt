@@ -4,6 +4,7 @@ import math
 import re
 
 from .accuracy import measure
+from .cases import HF_METHODS
 
 
 def require(condition, message):
@@ -50,7 +51,7 @@ _TIMING_TAGS = (
 
 _COVERAGE_TAGS = (
     'GPU_REQUEST', 'GPU_FALLBACK', 'CUDA_METRIC', 'CUDA_SPECTRAL',
-    'CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_SCF_PHASE',
+    'CUDA_RESIDENT_SCF', 'CUDA_SCF_PRECISION', 'CUDA_SCF_PHASE', 'CUDA_SCF_ROUTE', 'CUDA_OPEN_HF', 'CUDA_OPEN_REFERENCE',
     'CUDA_CAS_PHASE', 'CUDA_CAS_USAGE', 'CUDA_CAS_HANDOFF',
     'CUDA_CAS_PAIRS', 'CUDA_CAS_HESSIAN', 'CUDA_CAS_HESSIAN_FINISH', 'CUDA_CI_TR',
     'CUDA_CAS_ORBITAL', 'CUDA_CAS_ORBITAL_HITS', 'CUDA_CAS_PROJECT', 'CUDA_CAS_PROJECT_HITS',
@@ -60,7 +61,7 @@ _COVERAGE_TAGS = (
     'CUDA_CI_CAPACITY', 'CUDA_CI_TILED', 'CUDA_CI_TILED_PRODUCT',
     'CASPT2_TABLE_FREE_RDM', 'CASPT2_ENERGY_CAPACITY', 'CASPT2_RESIZE',
     'WIDE_SIGMA', 'GUGA_GRAPH',
-    'CSF_MAP', 'DAV_RECYCLE', 'CASPT2_GPU_REQUEST', 'CASPT2_GPU_OZAKI',
+    'CSF_MAP', 'DAV_RECYCLE', 'CASPT2_GPU_REQUEST', 'CASPT2_GPU_FALLBACK', 'CASPT2_GPU_OZAKI',
     'CASPT2_GPU_ITERATION', 'CASPT2_GPU_RESIDUAL', 'CASPT2_GPU_DECI', 'CASPT2_GPU_DENSITY', 'CASPT2_V2_DIAG',
     'CASPT2_GPU_DECI_CHECK', 'CASPT2_GPU_DECI_OFFLOAD', 'CASPT2_GPU_GRAPH', 'CASPT2_GPU_CI_PLAN',
     'CASPT2_GPU_DENOM', 'CASPT2_GPU_LAMBDA_SOURCE', 'CAS_RESPONSE_CI_ROWS',
@@ -81,7 +82,7 @@ _RESOURCE_TAGS = (
     'CASPT2_RDM_ROOTS', 'CASPT2_RDM_WINDOW'
 )
 
-_THRESHOLD_TAGS = ('RHF_THRESH', 'CAS_THRESH', 'CASPT2_RESIDUAL_TARGET', 'CAS_RESPONSE_Z')
+_THRESHOLD_TAGS = ('RHF_THRESH', 'ROHF_THRESH', 'CAS_THRESH', 'CASPT2_RESIDUAL_TARGET', 'CAS_RESPONSE_Z')
 
 
 def _collect(text, tags):
@@ -123,7 +124,7 @@ def timings(text, tasks, logged=None):
         if count and total:
             stages[f'CASSCF.{key}_mean'] = [sum(total)/count]
     # State-parallel profiling records are cumulative, with a separate group for each solve.
-    profiles = re.findall(r'^[ \t]*((?:CASPT2|RHF|AVAS)_\w+_PROFILE|CASPT2_ITER_DETAIL|'
+    profiles = re.findall(r'^[ \t]*((?:CASPT2|RO?HF|AVAS)_\w+_PROFILE|CASPT2_ITER_DETAIL|'
                           r'ZCASSCF_PROFILE) (.+)$', text, re.M)
     # These are children of apply. Only accept continuation lines attached to a Z report.
     part = re.compile(r'\n[ \t]+(trial|amat|orb|fin)[ \t]*:[ \t]*([^\n]+)')
@@ -186,7 +187,7 @@ def timing_gaps(result, method, blocks):
     """Distinguish missing top-level timers from optional profiling details."""
     timers = result['stages_s']
     stages = ['METHOD: '+b['title'].upper() for b in blocks]
-    if method != 'rhf':
+    if method not in HF_METHODS:
         stages += ['AVAS_TIMING.projection', 'CASSCF.total', 'CASSCF.micro', 'CASSCF.semi']
     if method in ('xms-caspt2', 'mrci'):
         stages += ['MO integral evaluation', 'RDM + denominator evaluation']
@@ -196,10 +197,11 @@ def timing_gaps(result, method, blocks):
         stages += ['Z-CASSCF iterations', 'Z-CASSCF true residual audit', 'Gradient computed with']
     elif blocks[-1]['title'] == 'forces':
         stages += ['Z-CASSCF solution', 'Effective densities', 'Gradient integral contraction']
-    details = ['RHF.J', 'RHF.K', 'RHF.whitening', 'RHF.three_center', 'DIIS', 'Diag']
+    hf = 'ROHF' if blocks[1]['title'] == 'rohf' else 'RHF'
+    details = [hf + key for key in ('.J', '.K', '.whitening', '.three_center')] + ['DIIS', 'Diag']
     if result['work'].get('z_stops'):
         details += ['Effective densities', 'Gradient integral contraction']
-    if method != 'rhf':
+    if method not in HF_METHODS:
         details += ['AVAS_TIMING.select', 'AVAS_TIMING.rotation_checks', 'CASSCF.macro_sum',
                     'CASSCF.fci_solve', 'CASSCF.rdm', 'CASSCF.hvp', 'CASSCF.gradient']
     if method == 'xms-caspt2':

@@ -39,19 +39,30 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
       mol->get<bool>("cfmm", false) || mol->get<bool>("cartesian", false) || !hf->get<bool>("df", true) ||
       hf->get<bool>("restart", false) || hf->get<bool>("_gradient", false) || !option(opt, "fock", true))
     throw runtime_error("CUDA requires a molecular spherical DF-HF single point with a fitting basis and GPU Fock");
-  if (open_shell && (blocks.size() != 2 || !mol->get<string>("molden_file", "").empty()))
-    throw runtime_error("CUDA uhf/rohf supports a standalone single point with an atomic guess");
+  if (open_shell && (!mol->get<string>("molden_file", "").empty() ||
+                     (method == "uhf" && blocks.size() != 2)))
+    throw runtime_error("CUDA open-shell HF requires an atomic guess and UHF must be standalone");
 
   shared_ptr<const PTree> guess, cas;
   bool adjacent=false;
   for (++it; it != blocks.end(); ++it) {
     auto block = *it;
     const auto title = to_lower(block->get<string>("title", ""));
+    const bool derivative = title == "forces" || title == "force" || title == "nacme" || title == "dgrad";
+    if (open_shell) {
+      if (!cas && title != "active_guess" && title != "casscf" && !derivative)
+        throw runtime_error("CUDA ROHF chaining supports CASSCF and SS-SR XMS-CASPT2");
+      if (cas && (title != "smith" || std::next(it) != blocks.end() ||
+          to_lower(block->get<string>("method","caspt2")) != "caspt2" ||
+          !option(*block,"xms",true) || !option(*block,"sssr",true) ||
+          !option(*block,"ms",true) || option(*block,"_grad",false)))
+        throw runtime_error("CUDA ROHF supports only SS-SR XMS-CASPT2 energy after CASSCF");
+    }
     if (!guess && !cas && title == "active_guess") guess = block;
     else if (!cas && title == "casscf") cas = block;
     else if (cas && title == "nevpt2") {
       keep_host_ao |= !adjacent || !casopt::accepts_packed(*block);
-    } else if (!cas && (title == "forces" || title == "force" || title == "nacme" || title == "dgrad")) {
+    } else if (!cas && derivative) {
       // Analytic derivatives build their own CASSCF reference. Both the Z
       // equations and the DF derivatives need the original host AO tensor.
       const auto methods = block->get_child_optional("method");
@@ -63,6 +74,9 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
       if ((name != "casscf" && !(name == "caspt2" && option(*cas, "smith.xms", false))) ||
           cas->get_child_optional("_gpu") || cas->get<string>("algorithm", "second") != "second")
         throw runtime_error("CUDA derivatives require CASSCF or XMS-CASPT2 with a second-order reference");
+      if (open_shell && name == "caspt2" &&
+          (!option(*cas,"smith.sssr",true) || !option(*cas,"smith.ms",true)))
+        throw runtime_error("CUDA ROHF derivatives require multistate SS-SR XMS-CASPT2");
       keep_host_ao = true;
 #ifdef COMPILE_SMITH
     } else if (cas && title == "smith") {
@@ -77,6 +91,10 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
       throw runtime_error("CUDA expects hf, optional active_guess with print/save_ref, then optional casscf with save_ref or a supported PT2 energy");
     adjacent=title=="casscf";
   }
+  if (open_shell && blocks.size() > 2 &&
+      (!guess || !cas || option(*hf,"nopen",1) != 1 || option(*cas,"nspin",1) != 1 ||
+       cas->get<string>("ci_basis","") != "csf" || cas->get<string>("algorithm","second") != "second"))
+    throw runtime_error("CUDA ROHF requires active_guess and doublet CSF CASSCF before optional SS-SR XMS-CASPT2");
   if (option(*hf, "compensated_df", false))
     throw runtime_error("hf.compensated_df selects the CPU reference only");
   integrals = option(opt, "integrals", true);

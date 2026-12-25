@@ -1,4 +1,4 @@
-// Real singlet spin-free excitation tables for the fourth-density adjoint.
+// Real spin-free excitation tables in a fixed spin sector.
 #pragma once
 #include <src/ci/fci/csf_double_plan.h>
 #include <src/util/parallel/thread_budget.h>
@@ -18,6 +18,8 @@
 #endif
 
 namespace bagel { namespace csf_rdm4 {
+
+inline bool supported_spin(int nspin) { return nspin==0 || nspin==1; }
 
 class Reader {
   std::ifstream input_;
@@ -219,9 +221,9 @@ public:
     expansion_ = transform_.transpose(ndet);
   }
   void validate(size_t norb, size_t na, size_t nb, size_t ndet) const {
-    if (!norb || na!=nb || header_[0]!=norb || header_[1]!=na || header_[2]!=nb || header_[3]!=ndet
+    if (!norb || na>norb || nb>na || na-nb>1 || header_[0]!=norb || header_[1]!=na || header_[2]!=nb || header_[3]!=ndet
         || !header_[4] || header_[4]>ndet || ndet>uint64_t(UINT32_MAX)+1)
-      throw std::invalid_argument("CSF table dimensions disagree with the requested singlet active space");
+      throw std::invalid_argument("CSF table dimensions disagree with the requested active space and spin");
   }
   size_t norb() const { return header_[0]; }
   size_t ndet() const { return header_[3]; }

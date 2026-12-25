@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
+from tools.gpu.bench.precision import precision_errors
+from tools.gpu.bench.timings import observe
 from tools.gpu.check_li3 import check, main
 
 
@@ -25,7 +27,9 @@ CUDA Ozaki II GEMMul8 test moduli=20/20/20
 CUDA_RESIDENT_SCF n=138 orbital_moduli=0
 """ + guess + 'CUDA_SCF_PHASE iteration_moduli=14 orbital_moduli=0\n' + pair +
             'CUDA_SCF_PHASE iteration_moduli=18 orbital_moduli=0\n' + pair +
-            'CUDA_SCF_PRECISION fast_evaluations=1 final_evaluations=1 final_moduli=18 orbital_moduli=0\n' +
+            'CUDA_SCF_PRECISION fast_evaluations=1 final_evaluations=1 final_moduli=18 orbital_moduli=0 '
+            'residual_moduli=0 residual_ozaki=0 residual_fp64=6 natural_moduli=0 natural_ozaki=0 '
+            'natural_fp64=0 product_probes=0\n' +
             scf.replace('jk_calls=2', 'jk_calls=4') + export)
     verify = ("""GPU_REQUEST device=0 precision=fp64
 CUDA_OPEN_HF method=rohf precision=fp64 scf=host jk=cuda
@@ -50,21 +54,44 @@ CUDA_OPEN_HF method=rohf precision=fp64 scf=host jk=cuda
                                    precision=precision, verify=verify)
             return check(Path(tmp)/'gpu', 'BAGEL', args, True)
 
+    @classmethod
+    def profile(cls, mode):
+        if mode == 'fast':
+            return cls.fast
+        moduli = {'accurate': 18, 'fp64': 0}[mode]
+        log = (f'GPU_REQUEST device=0 precision={mode}\n'
+               f'CUDA_OPEN_HF method=rohf precision={mode} scf=device jk=cuda\n'
+               'CUDA_RESIDENT_SCF n=138 orbital_moduli=0\n')
+        if moduli:
+            log += 'CUDA Ozaki II GEMMul8 test moduli=0/20/20\n'
+        log += cls.guess + f'CUDA_SCF_PHASE iteration_moduli={moduli} orbital_moduli=0\n' + cls.pair
+        log += ('CUDA_SCF_PRECISION fast_evaluations=0 final_evaluations=1 '
+                f'final_moduli={moduli} orbital_moduli=0 residual_moduli=0 residual_ozaki=0 residual_fp64=3 '
+                'natural_moduli=0 natural_ozaki=0 natural_fp64=0 product_probes=0\n')
+        log += cls.scf + cls.export
+        return log
+
     def test_profiles(self):
         self.assertTrue(self.run_log(self.fast)['coverage'])
         uhf = self.fast.replace('rohf', 'uhf').replace('ROHF', 'UHF')
         self.assertTrue(self.run_log(uhf, method='uhf')['coverage'])
         for mode, moduli in (('accurate', 18), ('fp64', 0)):
-            log = (f'GPU_REQUEST device=0 precision={mode}\n'
-                   f'CUDA_OPEN_HF method=rohf precision={mode} scf=device jk=cuda\n'
-                   'CUDA_RESIDENT_SCF n=138 orbital_moduli=0\n')
-            if moduli:
-                log += 'CUDA Ozaki II GEMMul8 test moduli=0/20/20\n'
-            log += self.guess + f'CUDA_SCF_PHASE iteration_moduli={moduli} orbital_moduli=0\n' + self.pair
-            log += ('CUDA_SCF_PRECISION fast_evaluations=0 final_evaluations=1 '
-                    f'final_moduli={moduli} orbital_moduli=0\n') + self.scf + self.export
+            log = self.profile(mode)
             self.assertTrue(self.run_log(log, mode)['coverage'])
             self.assertFalse(self.run_log(log.replace(f'final_moduli={moduli}', 'final_moduli=14'), mode)['coverage'])
+            if not moduli:
+                self.assertFalse(self.run_log(log.replace('natural_moduli=0', 'natural_moduli=18'), mode)['coverage'])
+                probe = ('CUDA_SCF_ROUTE m=512 n=512 k=512 op=NN add=0 fp64_us=100 ozaki_us=110 '
+                         'error=1e-15 valid=1 moduli=0\n')
+                self.assertFalse(self.run_log(log.replace('product_probes=0', 'product_probes=1') + probe, mode)['coverage'])
+
+    def test_native_counts(self):
+        two_steps = self.fast.replace('iterations=1', 'iterations=2').replace('natural_fp64=0', 'natural_fp64=4')
+        self.assertTrue(self.run_log(two_steps)['coverage'])
+        for before, after in (('residual_fp64=6', 'residual_fp64=4'), ('natural_fp64=4', 'natural_fp64=0'),
+                              ('natural_fp64=4', ''), ('product_probes=0', '')):
+            with self.subTest(before=before):
+                self.assertFalse(self.run_log(two_steps.replace(before, after))['coverage'])
 
     def test_residency_and_correction(self):
         for before, after in (('scf=device', 'scf=host'), ('CUDA_RESIDENT_SCF', 'missing'),
@@ -96,3 +123,48 @@ CUDA_OPEN_HF method=rohf precision=fp64 scf=host jk=cuda
                 patch('sys.stderr', new_callable=StringIO) as err, self.assertRaises(SystemExit):
             main()
         self.assertIn('--verify only supports', err.getvalue())
+
+
+class ProductCoverage(TestCase):
+    def test_mixed_rhf_products(self):
+        log = """GPU_REQUEST device=0 precision=accurate
+CUDA Ozaki II GEMMul8 test moduli=0/20/20
+CUDA_RESIDENT_SCF n=640 nocc=32 orbital_moduli=20
+CUDA_SCF_PHASE iteration_moduli=18 orbital_moduli=18
+CUDA_SCF_ROUTE m=640 n=32 k=640 op=NN add=0 fp64_us=200 ozaki_us=100 error=1e-15 valid=1 moduli=18
+CUDA_SCF_ROUTE m=640 n=640 k=32 op=NT add=0 fp64_us=100 ozaki_us=180 error=2e-16 valid=1 moduli=0
+CUDA_SCF_PRECISION fast_evaluations=0 final_evaluations=3 final_moduli=18 orbital_moduli=18 residual_moduli=18 residual_ozaki=6 residual_fp64=3 natural_moduli=0 natural_ozaki=0 natural_fp64=0 product_probes=2
+"""
+        def errors(text):
+            return list(precision_errors(observe(text, [])['coverage'], 'accurate', 'rhf'))
+
+        self.assertFalse(errors(log))
+        self.assertTrue(errors(log.replace('residual_fp64=3', 'residual_fp64=0')))
+        self.assertTrue(errors(log.replace('natural_fp64=0', 'natural_fp64=4')))
+        self.assertTrue(errors(log.replace('m=640 n=640 k=32 op=NT', 'm=640 n=32 k=640 op=NN')))
+
+    def test_adaptive_products(self):
+        def valid(log):
+            scope = observe(log, [])['coverage']
+            return not list(precision_errors(scope, 'fast', 'rhf'))
+
+        fast = OpenShell.fast.replace('n=138', 'n=512')
+        route = ('CUDA_SCF_ROUTE m=512 n=512 k=512 op=NN add=0 fp64_us=100 ozaki_us=70 '
+                 'error=1e-15 valid=1 moduli=18\n')
+        two_steps = (fast.replace('iterations=1', 'iterations=2')
+                     .replace('residual_moduli=0 residual_ozaki=0 residual_fp64=6',
+                              'residual_moduli=18 residual_ozaki=4 residual_fp64=2')
+                     .replace('natural_moduli=0 natural_ozaki=0 natural_fp64=0',
+                              'natural_moduli=18 natural_ozaki=2 natural_fp64=2')
+                     .replace('product_probes=0', 'product_probes=1') + route)
+        self.assertTrue(valid(two_steps))
+        rejected = fast.replace('product_probes=0', 'product_probes=1') + route.replace('moduli=18', 'moduli=0')
+        self.assertTrue(valid(rejected.replace('ozaki_us=70', 'ozaki_us=98')))
+        self.assertTrue(valid(rejected.replace('valid=1', 'valid=0')))
+        for before, after in (('residual_moduli=18', 'residual_moduli=14'), ('residual_fp64=2', 'residual_fp64=1'),
+                              ('natural_moduli=18', 'natural_moduli=0'), ('natural_ozaki=2', 'natural_ozaki=0'),
+                              ('natural_fp64=2', ''), ('product_probes=1', 'product_probes=0'),
+                              ('error=1e-15', 'error=1e-10'), ('valid=1', 'valid=0'),
+                              ('ozaki_us=70', 'ozaki_us=95'), (route, ''), (route, route * 2)):
+            with self.subTest(before=before):
+                self.assertFalse(valid(two_steps.replace(before, after)))

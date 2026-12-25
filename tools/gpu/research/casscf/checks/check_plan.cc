@@ -84,9 +84,26 @@ static void check_resident_layout() {
 }
 
 static void check_ci_memory() {
-  const auto tiny=ci_capacity(6,3,"");
+  assert(CiCapacity{}.device_reserve()==0);
+  const auto tiny=ci_capacity(6,6,3,"");
+  assert(tiny.device_reserve()==tiny.device);
   assert(tiny.rows==175 && tiny.route(tiny.host,tiny.device)==CapacityRoute::standard);
-  const auto mid=ci_capacity(14,3,"");
+  // M_S=1/2: both equal-length complementary strings and rectangular spaces.
+  assert(ci_capacity(3,3,3,"").rows==8);
+  assert(ci_capacity(6,1,3,"").rows==6);
+  const auto open=ci_capacity(6,3,3,"",size_t(1)<<30);
+  assert(open.device_reserve()==open.device);
+  assert(open.rows==70 && open.host>(size_t(1)<<30));
+  assert(open.route(open.host,open.device)==CapacityRoute::standard);
+  assert(open.route(open.host,open.device-1)==CapacityRoute::host);
+  assert(open.route(open.host-1,open.device)==CapacityRoute::reject);
+  assert(!open.compressed_host && !open.compressed_device);
+  const auto wide_open=ci_capacity(12,11,3,"");
+  assert(wide_open.rows==339768);
+  assert(wide_open.device==streamed_bytes(12,wide_open.rows,924*792,3,
+                                        6*wide_open.rows,wide_open.rows,wide_open.rows));
+  assert(wide_open.route(wide_open.host,wide_open.device-1)==CapacityRoute::host);
+  const auto mid=ci_capacity(14,14,3,"");
   assert(mid.rows==2760615 && mid.ordinary_indices);
   assert(mid.route(mid.host,mid.device)==CapacityRoute::standard);
   assert(mid.route(mid.host-1,mid.device)==CapacityRoute::compressed);
@@ -94,20 +111,21 @@ static void check_ci_memory() {
   assert(mid.route(mid.compressed_host,mid.compressed_device)==CapacityRoute::compressed);
   assert(mid.route(mid.compressed_host-1,mid.device)==CapacityRoute::reject);
   assert(mid.route(mid.host,mid.compressed_device-1)==CapacityRoute::reject);
-  const auto large=ci_capacity(16,5,"");
+  const auto large=ci_capacity(16,16,5,"");
+  assert(large.device_reserve()==large.compressed_device);
   assert(large.rows==34763300 && !large.ordinary_indices);
   constexpr size_t GiB=size_t(1)<<30;
   assert(large.route(100*GiB,22*GiB)==CapacityRoute::compressed);
   assert(large.route(100*GiB,10*GiB)==CapacityRoute::reject);
   assert(large.route(GiB,22*GiB)==CapacityRoute::reject);
   assert(large.route(SIZE_MAX,SIZE_MAX)==CapacityRoute::reject); // invalid index width
-  const auto xms=ci_capacity(16,5,"",24*GiB);
+  const auto xms=ci_capacity(16,16,5,"",24*GiB);
   assert(xms.route(10*GiB,22*GiB)==CapacityRoute::reject);
   assert(xms.route(40*GiB,22*GiB)==CapacityRoute::compressed);
   assert(xms.rdm_device>6*GiB && xms.rdm_device<7*GiB);
-  assert(ci_capacity(16,5,"",24*GiB,5*GiB).route(40*GiB,22*GiB)==CapacityRoute::reject);
-  assert(ci_capacity(16,5,"",SIZE_MAX).compressed_host==SIZE_MAX);
-  assert(ci_capacity(16,5,"",24*GiB,0,true).route(10*GiB,22*GiB)==CapacityRoute::compressed);
+  assert(ci_capacity(16,16,5,"",24*GiB,5*GiB).route(40*GiB,22*GiB)==CapacityRoute::reject);
+  assert(ci_capacity(16,16,5,"",SIZE_MAX).compressed_host==SIZE_MAX);
+  assert(ci_capacity(16,16,5,"",24*GiB,0,true).route(10*GiB,22*GiB)==CapacityRoute::compressed);
   {
     EnergyScope scope(EnergyConsumer::xms);
     { EnergyScope inner(EnergyConsumer::final); assert(EnergyScope::current()==EnergyConsumer::final); }

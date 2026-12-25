@@ -51,6 +51,8 @@ class ResidentSolver {
       return int(n);
     };
     const auto& r=a.rdim_;
+    if (!a.nc_) return {0,dim(a.na_),dim(a.nv_),0,0,dim(r[0]),0,0,dim(r[5]),0,
+                        a.e0_,a.e0loc_,a.shift2_};
     return {dim(a.nc_),dim(a.na_),dim(a.nv_),dim(r[1]),dim(r[2]),dim(r[0]),dim(r[3]),
             dim(r[4]),dim(r[5]),dim(r[6]),a.e0_,a.e0loc_,a.shift2_};
   }
@@ -101,6 +103,8 @@ class ResidentSolver {
   }
 
  public:
+  // ARBS/ARST require only a single coupling and no Schur panels.
+  static constexpr size_t min_rows(size_t nc) { return nc ? (1u<<20) : (1u<<15); }
   // Write sectors 0..6 only. The caller supplies the omitted external
   // sector from the shifted T solution (or leaves it absent for Schur).
   // On any error the original sparse source is intact for a host rebuild.
@@ -219,10 +223,18 @@ class ResidentSolver {
   }
   double init=0., exec=0., project=0., small=0., combine=0., finish=0.;
 
+  // The original system is needed only when auditing a recycled solve.
+  struct RecycledSystem {
+    const MultiTensor* x0;
+    const MultiTensor* rhs;
+  };
+
   bool run(Context& a, const DenominatorView& dv, const MultiTensor& source, int cap, int maxiter,
            double rhs_scale, double divisor, double threshold, int teams, size_t share, std::ostream& log,
            const Tensor* bd=nullptr, bool save_action=false, int lambda_target=-1,
-           bool adaptive_capacity=false, double external_scale=1., const Expansion* expand=nullptr) {
+           bool adaptive_capacity=false, double external_scale=1., const Expansion* expand=nullptr,
+           const std::function<void(const MultiTensor&, MultiTensor&)>& reference={},
+           RecycledSystem recycled={}) {
     // Verification and fallback must never compare two device applications.
     cas_response::HostCheck host_check;
     const auto& cfg=::bagel::smith_opt::active_config();
@@ -234,6 +246,7 @@ class ResidentSolver {
     int width=0;
     bool flat_exchange=false, joint_forward=false, device_layout=false;
     Audit op, sub, boundary;
+    double v2_error=0.;
     gpu::ozaki::Stats products, corrected;
     bool correction=false;
     int fp32_steps=0;
@@ -243,7 +256,9 @@ class ResidentSolver {
       const double t0=now();
       ResidentLayout layout(a,dv,source);
       rows=layout.rows();
-      if (!audit && rows<(1u<<20)) throw std::runtime_error("small");
+      if (!audit && rows<min_rows(a.nc_)) throw std::runtime_error("small");
+      if (!a.nc_ && (bd || expand || lambda_target>=0 || (audit && !reference)))
+        throw std::runtime_error("two_sector_mode");
       const auto dims=dimensions(a);
       // Fit the basis and residual together before touching the RHS. An
       // explicit memory limit or concurrent state teams keep the old fallback.
@@ -345,14 +360,17 @@ class ResidentSolver {
           bytes=graph.bytes();
         }
         if (audit) {
-          auto x=rhs.clone(), y=rhs.clone(), ref=rhs.clone();
+          auto x=rhs.clone(), y=rhs.clone();
           graph.read_incoming(buf.get(),nullptr);
           layout.unpack(buf.get(),*x);
           graph.read_incoming(nullptr,buf.get());
           layout.unpack(buf.get(),*y);
-          a.apply(*x,*ref,true,1.);
-          op.compare(*ref,*y);
-          if (op.failed) throw std::runtime_error("operator_verification");
+          if (!reference) {
+            auto ref=rhs.clone();
+            a.apply(*x,*ref,true,1.);
+            op.compare(*ref,*y);
+            if (op.failed) throw std::runtime_error("operator_verification");
+          }
           cs.push_back(std::move(x));
           ss.push_back(std::move(y));
         }
@@ -430,18 +448,51 @@ class ResidentSolver {
             norm=actual[1];
             err=rhs_scale*actual[0]/divisor;
             if (audit) {
-              auto x=rhs.clone(), y=rhs.clone(), check=rhs.clone();
+              auto x=rhs.clone(), y=rhs.clone();
               space.read(0,rows,buf.get(),nullptr,nullptr);
               layout.unpack(buf.get(),*x);
               space.read(0,rows,nullptr,buf.get(),nullptr);
               layout.unpack(buf.get(),*y);
-              a.apply(*x,*check,true,1.);
-              op.compare(*check,*y);
+              if (!reference) {
+                auto check=rhs.clone();
+                a.apply(*x,*check,true,1.);
+                op.compare(*check,*y);
+                if (op.failed) throw std::runtime_error("correction_verification");
+              }
               cs.assign(1,x);
               ss.assign(1,y);
-              if (op.failed) throw std::runtime_error("correction_verification");
             }
           }
+        }
+        if (audit && reference) {
+          // V2 expands the physical amplitude in a redundant basis. Compare
+          // the updated solution and its accumulated image, not a normalized
+          // search direction whose tiny components can be amplified near
+          // convergence. Independently enforce the original residual target.
+          auto ref=rhs.clone();
+          if (recycled.x0) {
+            // Check x0 + scale*dx against the original right hand side g.
+            // The stored image is A*dx, with scale*rhs = A*x0 + g.
+            if (!recycled.rhs) throw std::runtime_error("missing_original_rhs");
+            auto x=recycled.x0->copy();
+            x->ax_plus_y(rhs_scale,*cs.front());
+            reference(*x,*ref);
+            auto image=ss.front()->copy();
+            image->ax_plus_y(1.,rhs);
+            image->scale(rhs_scale);
+            image->ax_plus_y(-1.,*recycled.rhs);
+            op.compare(*ref,*image);
+            ref->ax_plus_y(1.,*recycled.rhs);
+            v2_error=ref->norm()/divisor;
+          } else {
+            reference(*cs.front(),*ref);
+            op.compare(*ref,*ss.front());
+            ref->ax_plus_y(1.,rhs);
+            v2_error=rhs_scale*ref->norm()/divisor;
+          }
+          if (op.failed) throw std::runtime_error("operator_verification");
+          if (!std::isfinite(v2_error) || (err<threshold && v2_error>=threshold))
+            throw std::runtime_error("v2_residual_verification");
         }
         iterations.push_back({err,now()-t1});
         if (err<threshold) {
@@ -541,6 +592,8 @@ class ResidentSolver {
            << " schur_borrow=" << borrowed_schur << " lambda_final=" << bool(redundant)
            << " lambda_summary=" << has_summary << " sigma_saved_rows=" << (has_summary && !audit ? rows : 0)
            << " expansion_s=" << expansion_seconds;
+    if (!a.nc_) report << " sectors=2";
+    if (audit && reference) report << " v2_iterate_residual=" << std::scientific << v2_error;
     if (lambda_target>=0) report << " phase=lambda target=" << lambda_target;
     op.report(report);
     if (cfg.iteration_moduli)

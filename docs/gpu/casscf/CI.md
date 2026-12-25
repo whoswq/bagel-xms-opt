@@ -2,6 +2,8 @@
 
 [CASSCF 宏迭代](FLOW.md)在固定轨道上调用 [原生 CSF 参考求解器](../../../src/ci/fci/native_csf/native_reference.h)。输入为活性一、二电子积分、激发表及初始向量。输出为 $r$ 个根的能量、向量和态平均密度。行列式求解仍由 [FCI](../../../src/ci/fci/) 提供。
 
+[制表程序](../../../tools/csf_table/generate_bgcsf.py)按 `nspin=2S` 生成最高自旋投影的单重态或双重态表。双重态要求 $N_\alpha=N_\beta+1$。行列式维数为 $\binom{a}{N_\alpha}\binom{a}{N_\beta}$，其中 $a$ 为活性轨道数。即使两组字符串数相等，占据位和旋转符号也可能不同。[轨道旋转](../../../src/ci/fci/native_csf/ci_guess_transport.h)分别准备两套映射，只有占据数相同时才共享。CASSCF 与 XMS 共用同一张表，逐根检查参考态投影。双重态能量尚未接入无全表压缩图及解析导数。
+
 ## 表示选择
 
 在 $N$ 个 CSF 上求 $HC=CE$。[make_cas_ci](../../../src/multi/casscf/cuda/ci/ci.cu) 接收压缩行表、CSF 与行列式之间的变换及硬件信息。[规划器](../../../src/multi/casscf/cuda/ci/plan.h)核对索引范围、连接数、根数和可用空间。
@@ -15,7 +17,7 @@
 每个几何构型在建立 CI 时查询空闲显存。[统一预算](../../../src/util/cuda/resources.h)按 `memory_fraction` 限制本阶段可用空间，并扣除已经驻留的缓冲区。日志 `CUDA_CI_ROUTE` 中的 `available`、`batched` 和 `streamed` 以字节计。`streamed=0` 表示超出逐态表示的范围。以最后一条 `selected` 和实际 `CUDA_CI` 求解计数核实执行路径。
 
 1. 常规工作区放得下时选 `batched`。全谱、显式矩阵和隐式作用沿用原有选择条件。
-2. 常规预算不足时，检查[逐态表示](../../../src/multi/casscf/cuda/ci/wide.cuh)。支持 2 至 14 个轨道、至多 14 个电子的实数单重态和 1 至 3 个根。目标 CSF 用 22 位索引，激发连接偏移用 32 位。预算计入图、单根面板、未压缩的双向投影表、全部根的 Davidson 空间与临时开销。可选占据缓存另扣 DF 预留量。
+2. 常规预算不足时，检查[逐态表示](../../../src/multi/casscf/cuda/ci/wide.cuh)。支持 2 至 14 个轨道、至多 14 个电子的实数单重态或双重态，根数为 1 至 3。目标 CSF 用 22 位索引，激发连接偏移用 32 位。预算计入图、单根面板、未压缩的双向投影表、全部根的 Davidson 空间与临时开销。可选占据缓存另扣 DF 预留量。
 3. [预检](#压缩-guga-与容量拒绝)覆盖的任务在两种工作区都放不下时先评估压缩图。其他表示仍保留原有的主机 CI 回退。CI 与轨道部分分别记录后端。
 
 [自旋路径](../../../src/multi/casscf/cuda/ci/paths.h)按 BGCSF01 顺序生成单激发图。程序在首次使用前逐行核对有序生成元的列号、方向和系数。`GUGA_GRAPH verified=1` 表明核对通过。[投影块](../../../src/multi/casscf/cuda/ci/blocks.h)仅在两个方向都逐项一致且节约空间时共享，否则继续使用原始 CSR。日志 `CSF_MAP` 记录选择。
@@ -26,7 +28,7 @@
 
 ## 压缩 GUGA 与容量拒绝
 
-[CASSecond](../../../src/multi/casscf/cassecond.cc) 在分配轨道工作区后，先由[容量规划器](../../../src/multi/casscf/cuda/ci/capacity.h)读取表头、末偏移和文件长度。主存可用量和各级 cgroup v2 余额各预留 20%，再与显式上限取小值。显存从单卡实时余额中扣除已占用预算。日志 `CUDA_CI_CAPACITY` 的大小单位均为字节。
+[CASSecond](../../../src/multi/casscf/cassecond.cc) 在分配轨道工作区前，由[容量规划器](../../../src/multi/casscf/cuda/ci/capacity.h)读取表头、末偏移和文件长度。按可用表示估算 CI 所需显存。`CUDA_CASSCF` 的 `ci_reserve_bytes` 限制[可选的 Ozaki II 打包面板](../../../src/multi/casscf/cuda/df/schedule.cuh)，余量不足时减半面板宽度或跳过打包。实际分配 CI 前按实时余量重新核查，预留量不重复扣除。主存可用量和各级 cgroup v2 余额各预留 20%，再与显式上限取小值。显存从单卡实时余额中扣除已占用预算。日志 `CUDA_CI_CAPACITY` 的大小单位均为字节。
 
 - `standard` 优先使用原表。普通批处理或逐态布局有一种可用，且主存可容纳表、对称生成元、投影和后续密度窗口时，沿用原求解器。
 - `compressed` 只在普通布局的主存或显存估算超限时考虑。缺表本身不触发切换。没有表时只能由维数给出普通表示的下界。已存在但损坏或不匹配的表仍报错。

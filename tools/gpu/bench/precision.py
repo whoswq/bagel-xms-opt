@@ -1,4 +1,5 @@
 """Audit measured GPU arithmetic separately from backend selection and convergence."""
+from .cases import HF_METHODS
 
 
 def _counts(row, *keys):
@@ -11,13 +12,13 @@ def precision_errors(scope, precision, method):
     setup = 20 if iteration else 0
     options = scope.get('CUDA_CAS_OPTIONS', [])
     if ([r.get('precision') for r in scope.get('GPU_REQUEST', [])] != [precision] or
-            [r.get('precision') for r in options] != ([] if method == 'rhf' else [precision])):
+            [r.get('precision') for r in options] != ([] if method in HF_METHODS else [precision])):
         yield 'Missing or inconsistent GPU precision request'
     expected_preconditioner = 'adaptive' if precision == 'fast' else 'fp64'
     if (any(r.get('preconditioner') != expected_preconditioner for r in options)
             or (iteration != 14 and _used(scope, _FP32))):
         yield 'Unexpected CASSCF preconditioner'
-    yield from _rhf(scope, iteration)
+    yield from _hf(scope, iteration)
     yield from _casscf(scope, iteration)
     yield from _pt2(scope, setup, iteration, method)
     yield from _products(scope, setup, iteration)
@@ -25,29 +26,71 @@ def precision_errors(scope, precision, method):
         yield from _native(scope)
 
 
-def _rhf(scope, iteration):
+def _hf(scope, iteration):
     rhf = scope.get('rhf_ozaki_moduli', [])
     if any(s not in ('0/20/20', '20/20/20') or not iteration for s in rhf):
-        yield 'Inconsistent RHF setup moduli'
+        yield 'Inconsistent HF setup moduli'
     # A resident solver always records its transitions, even for native FP64.
     phases = scope.get('CUDA_SCF_PHASE', [])
     final = scope.get('CUDA_SCF_PRECISION', [])
-    if phases or final or scope.get('CUDA_RESIDENT_SCF'):
+    if phases or final or scope.get('CUDA_RESIDENT_SCF') or scope.get('CUDA_SCF_ROUTE'):
         if iteration and not rhf:
-            yield 'Missing RHF setup moduli'
+            yield 'Missing HF setup moduli'
         expected = [14, 18] if iteration == 14 else [iteration]
         if ([r.get('iteration_moduli') for r in phases] != expected or
                 any(r.get('orbital_moduli') not in (0, r.get('iteration_moduli')) for r in phases)):
-            yield 'Missing or inconsistent RHF iteration moduli'
+            yield 'Missing or inconsistent HF iteration moduli'
         if (len(final) != 1 or final[0].get('final_moduli') != expected[-1] or
                 final[0].get('orbital_moduli') not in (0, expected[-1]) or
                 not _counts(final[0], 'final_evaluations', 'fast_evaluations') or
                 not final[0]['final_evaluations'] or
                 (final[0]['fast_evaluations'] > 0) != (iteration == 14)):
-            yield 'Missing or inconsistent RHF final evaluation'
+            yield 'Missing or inconsistent HF final evaluation'
+        for row in final:
+            yield from _hf_products(scope, row)
     elif rhf or (iteration and not any(r.get('stage') == 'rhf' and r.get('backend') == 'native'
                                        for r in scope.get('GPU_FALLBACK', []))):
-        yield 'Missing RHF phase records'
+        yield 'Missing HF phase records'
+
+
+def _hf_products(scope, row):
+    routes = scope.get('CUDA_SCF_ROUTE', [])
+    fields = ('residual_fp64', 'natural_fp64', 'product_probes')
+    if not routes and not any(k in row for k in fields):
+        return  # Archived logs predate adaptive routing.
+    if not _counts(row, *fields, 'fast_evaluations', 'final_evaluations',
+                   'residual_moduli', 'residual_ozaki', 'natural_moduli', 'natural_ozaki'):
+        yield 'Incomplete HF product counts'
+        return
+    evaluations = row['fast_evaluations'] + row['final_evaluations']
+    residual = row['residual_ozaki'] + row['residual_fp64']
+    natural = row['natural_ozaki'] + row['natural_fp64']
+    spin = scope.get('CUDA_OPEN_HF', [])
+    if ((residual != 3 * evaluations and not (spin and residual == 2 * evaluations)) or
+            natural % 4 or natural > 4 * max(evaluations - 1, 0) or
+            (natural and not any(r.get('method') == 'rohf' for r in spin))):
+        yield 'Inconsistent HF product counts'
+    for group in ('residual', 'natural'):
+        if row[group + '_moduli'] != (18 if row[group + '_ozaki'] else 0):
+            yield f'Inconsistent HF {group} moduli'
+    selected = sum(r.get('moduli') == 18 for r in routes)
+    committed = row['residual_ozaki'] + row['natural_ozaki']
+    if len(routes) != row['product_probes'] or bool(selected) != bool(committed) or selected > committed:
+        yield 'Inconsistent HF calibration counts'
+    # Event times are printed with six significant digits. Allow for
+    # rounding at the 10% margin when checking a committed product.
+    shapes = set()
+    for r in routes:
+        key = tuple(r.get(k) for k in ('m', 'n', 'k', 'op', 'add'))
+        if (key in shapes or not _counts(r, 'm', 'n', 'k') or min(key[:3]) <= 0 or
+                r.get('op') not in ('NN', 'TN', 'NT') or r.get('add') not in (0, 1) or
+                r.get('moduli') not in (0, 18) or r.get('valid') not in (0, 1) or
+                not all(isinstance(r.get(k), (int, float)) and r[k] >= 0
+                        for k in ('error', 'fp64_us', 'ozaki_us')) or
+                (r['moduli'] and (not r['valid'] or r['error'] > 1e-12 or
+                                  not 0 < r['ozaki_us'] <= 0.90001 * r['fp64_us']))):
+            yield 'Invalid HF calibration'
+        shapes.add(key)
 
 
 def _products(scope, setup, iteration):
@@ -202,7 +245,9 @@ _MIXED = {
     'CUDA_RESIDENT_SCF': ('orbital_moduli',),
     'CUDA_SPECTRAL': ('correction_moduli', 'whitening_moduli'),
     'CUDA_SCF_PHASE': ('iteration_moduli', 'orbital_moduli'),
-    'CUDA_SCF_PRECISION': ('trials', 'fast_evaluations', 'final_moduli', 'orbital_moduli'),
+    'CUDA_SCF_PRECISION': ('trials', 'fast_evaluations', 'final_moduli', 'orbital_moduli',
+                           'residual_moduli', 'residual_ozaki', 'natural_moduli', 'natural_ozaki',
+                           'product_probes'),
     'CUDA_CAS_OPTIONS': ('ozaki2',),
     'CASPT2_GPU_K2EXT_PLAN': ('moduli',),
     'CASPT2_GPU_REQUEST': ('ozaki', 'iteration_moduli', 'moduli'),

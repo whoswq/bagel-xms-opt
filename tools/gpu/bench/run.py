@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import time
 
-from .cases import CASES, LOCAL, select
+from .cases import CASES, HF_METHODS, LOCAL, select
 from .environment import describe, settings, executable, provenance
 from .prepare import PRECISION_SCHEMA, prepare, write
 
@@ -22,7 +22,7 @@ def destination(args):
 
 def driver_for(args, name):
     case = CASES[name]
-    if args.wide_probe and case['legacy'].get('wide_ci'):
+    if args.wide_probe and case.get('legacy', {}).get('wide_ci'):
         if args.method != 'casscf':
             raise ValueError('The legacy wide probe only supports CASSCF energy')
         return 'wide'
@@ -130,7 +130,7 @@ def run(args, root):
         meta = dict(command=cmd, files=executable(exe), settings={k: v for k,v in env.items()
                     if k.startswith(('OMP_', 'MKL_', 'KMP_', 'CUDA_VISIBLE_DEVICES',
                                      'I_MPI_', 'OPENBLAS_'))})
-        if args.method != 'rhf':
+        if args.method not in HF_METHODS:
             block = spec['bagel'][3]
             if block['title'] == 'forces':
                 block = block['method'][0]

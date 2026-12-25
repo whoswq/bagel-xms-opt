@@ -303,7 +303,7 @@ struct WideSigma : CasCiSigma {
       for (auto j=ex.offsets[r];j<ex.offsets[r+1];++j)
         if (!ex.columns[j]) trace+=ex.values[j];
     }
-    return trace>=0. && trace<=std::min(14,2*norb) && trace==std::round(trace) && !(int(trace)%2) &&
+    return trace>=0. && trace<=std::min(14,2*norb) && trace==std::round(trace) &&
            setup_graph(norb,int(trace),m,roots,ex.nnz,graph_only) && matches(ex);
   }
 

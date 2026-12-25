@@ -84,7 +84,8 @@ class Inputs(unittest.TestCase):
                     'dz': (5, 10, 10, 'cc-pvdz'), 'dz14': (3, 14, 14, 'cc-pvdz'),
                     'tpe': (3, 10, 10, 'aug-cc-pvdz'),
                     'naphthalene': (3, 10, 10, 'aug-cc-pvtz'), 'rpsb6': (3, 12, 12, 'cc-pvdz')}
-        files = {p.parent.name for p in settings.INPUTS.glob('*/input.json')} - settings.OPT_IN_CASES.keys()
+        files = {p.parent.name for p in settings.INPUTS.glob('*/input.json')
+                 if 'legacy' in settings.SUITE['cases'].get(p.parent.name, {})} - settings.OPT_IN_CASES.keys()
         self.assertEqual(files, expected.keys())
         self.assertEqual(files, settings.CASES.keys())
         self.assertEqual(settings.CASES['naphthalene'].reference_threads, 4)

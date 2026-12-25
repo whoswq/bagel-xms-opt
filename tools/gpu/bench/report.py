@@ -8,8 +8,9 @@ from statistics import median
 
 from .accuracy import compare, LEVELS
 from .archive import archived_input
-from .cases import CASES, base
+from .cases import CASES, HF_METHODS, SUITE, base
 from .methods import casscf
+from .methods.open_hf import gpu_evidence
 from .precision import dispatch_errors, precision_errors
 from .prepare import ADAPTERS, PRECISION_SCHEMA, job
 from .timings import observe, require, timing_gaps
@@ -37,12 +38,12 @@ def audit_input(spec, plan, row, metadata):
                    precision=mode, reuse_df=plan['reuse_df'])
     if row['driver'] == 'guga':
         require(plan['method'] == 'casscf' and plan['tasks'] == ['energy'], 'Unexpected legacy GUGA task')
-        require(CASES[row['case']]['legacy'].get('guga'), 'Unexpected historical GUGA input')
+        require(CASES[row['case']].get('legacy', {}).get('guga'), 'Unexpected historical GUGA input')
         expected = base(row['case'])
         expected['bagel'][0]['gpu'].update(csf=False, reuse_cas_df=False)
-    elif plan['method'] != 'rhf' and 'table' not in metadata:
+    elif plan['method'] not in HF_METHODS and 'table' not in metadata:
         require(CASES[row['case']].get('auto_table'), 'Missing CSF table metadata')
-    elif plan['method'] != 'rhf':
+    elif plan['method'] not in HF_METHODS:
         for block in expected['bagel']:
             if block['title'] == 'forces':
                 block = block['method'][0]
@@ -51,19 +52,42 @@ def audit_input(spec, plan, row, metadata):
     require(expected == spec, 'Input differs from the standard model or declared dispatch')
 
 
+def check_exports(folder, row):
+    """Check the public ten-decimal exports against the parsed full precision log."""
+    vectors = row['vectors']
+    expected = {}
+    if vectors:
+        energies = row['energies']
+        expected['ENERGY.out'] = [[f'{value:.10f}'] for value in energies.get('xms', energies['casscf'])]
+        for name, values in vectors.items():
+            job = SUITE['derivatives'][name]
+            suffix = str(job['target'])
+            if name == 'nac':
+                suffix += '_' + str(job['target2'])
+            file = f"{job['title'].upper()}_{suffix}.out"
+            rows = [['0', '1', '2']]
+            for index in range(0, len(values), 3):
+                rows.append([str(index // 3), *(f'{x:.10f}' for x in values[index:index+3])])
+            expected[file] = rows
+    files = {p.name for pattern in ('ENERGY.out', 'FORCE*.out', 'NACME*.out') for p in folder.glob(pattern)}
+    require(files == expected.keys(), f'Missing or unexpected exports: {sorted(files ^ expected.keys())}')
+    for file, rows in expected.items():
+        actual = [line.split() for line in (folder/file).read_text().splitlines() if line.strip()]
+        require(actual == rows, f'{file} differs from logged state or Cartesian data')
+
+
 def parse(text, result, spec, method, folder=None):
     blocks = spec['bagel']
     require(not re.search(r'\b(?:nan|inf(?:inity)?)\b', text, re.I), 'Nonfinite output')
     require(not any(k in text for k in ('EXCEPTION', 'ERROR:', 'Convergence not reached', 'Max iteration reached')),
             'BAGEL exception or solver failure')
-    casscf.rhf(text, result, blocks[1])
-    if method == 'rhf':
+    hf_energy = casscf.scf(text, result, blocks[1])
+    if method in HF_METHODS:
         return
     if folder:
         guess = blocks[2]
         base = folder/'driver' if result['driver'] == 'guga' else folder
-        result['active_guess'] = casscf.read_guess(base/guess['diagnostics'], result['case'], guess,
-                                                   result['energies']['rhf'][0])
+        result['active_guess'] = casscf.read_guess(base/guess['diagnostics'], result['case'], guess, hf_energy)
     if result['driver'] == 'guga':
         casscf.guga(folder/'driver', spec, result)
         return
@@ -81,7 +105,8 @@ def parse(text, result, spec, method, folder=None):
 def _backends(result):
     """Summarize execution evidence. An enabled option or proposed GPU route is not a hit."""
     scope, work, resources = result['coverage'], result['work'], result['resources']
-    stages = dict(rhf=scope['rhf'])
+    hf = 'rohf' if 'rohf' in scope else 'rhf'
+    stages = {hf: scope[hf]}
     if 'casscf' not in scope:
         return stages
     if result['driver'] == 'guga':
@@ -131,16 +156,32 @@ def _backend_errors(result, plan):
     scope = result['coverage']
     stages = scope['stages']
     current = 'precision_schema' in plan and result['driver'] != 'guga'
-    if result['driver'] != 'guga' and (stages['rhf'] == 'cuda') != (result['backend'] == 'gpu'):
-        yield 'Unexpected RHF backend'
+    hf = 'rohf' if 'rohf' in stages else 'rhf'
+    if result['driver'] != 'guga' and stages[hf] != ('cuda' if result['backend'] == 'gpu' else 'cpu'):
+        yield f'Unexpected {hf.upper()} backend'
     if result['backend'] == 'cpu':
-        if current and any(v in ('cuda', 'mixed') for k, v in stages.items() if k != 'rhf'):
+        if current and any(v in ('cuda', 'mixed') for k, v in stages.items() if k != hf):
             yield 'Unexpected CUDA activity in CPU job'
+        if hf == 'rohf' and (result['work']['scf']['jk_calls'] or result['resources'].get('CUDA_JK')
+                            or scope.get('CUDA_OPEN_HF')):
+            yield 'Unexpected CUDA activity in CPU ROHF'
         return
     yield from dispatch_errors(scope, plan['reuse_df'], not current and plan['precision'] == 'fp64')
     if not current:
         return
     yield from precision_errors(scope, plan['precision'], plan['method'])
+    if hf == 'rohf':
+        try:
+            gpu_evidence(result, result['work']['scf'], hf, plan['precision'])
+        except (KeyError, ValueError, TypeError, IndexError) as exc:
+            yield f'Invalid ROHF GPU evidence: {exc}'
+    if 'correlated_closed' in result['work']:
+        # The standard XMS model freezes all core pairs. A successful
+        # resident solve with no other closed pairs has only ARBS and ARST.
+        pair_only = result['work']['correlated_closed'] == 0
+        if any(r.get('reason') == 'none' and (r.get('sectors') == 2) != pair_only
+               for r in scope.get('CASPT2_GPU_RESIDUAL', [])):
+            yield 'Unexpected CASPT2 residual sectors'
     for field in ('amplitudes', 'lambda_states'):
         for row in result['work'].get(field, []):
             if 'gpu_steps' in row and (not isinstance(row['gpu_steps'], int) or not 0 <= row['gpu_steps'] <= row['iters']):
@@ -194,6 +235,10 @@ def sample(root, plan, row):
         result['convergence'] = 'converged'
         result['coverage']['stages'] = _backends(result)
         result['solver_errors'].extend(_backend_errors(result, plan))
+        if 'precision_schema' in plan and result['vectors']:
+            result['exports'] = 'failed'
+            check_exports(folder, result)
+            result['exports'] = 'complete'
         if not status.get('unchanged'):
             result['solver_errors'].append('Executable or CSF table changed')
         if result['execution'] == 'completed' and status.get('unchanged'):

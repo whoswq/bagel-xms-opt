@@ -24,54 +24,74 @@ static void compare(const char* name,const Array& expected,const Array& actual) 
 
 // Nonuniform pair order, signed rotations, an identity step, an idle
 // thread and a final phase mask. Compare each complete state separately.
-static void rotate(int len,int states,int threads) {
+static void rotate(int na,int nb,int states,int threads,bool share=false) {
   constexpr int steps=9;
-  int count=len/2;
-  vector<CiPair> pairs;
+  vector<CiPair> pairs[2];
+  vector<uint32_t> mask[2];
+  Buffer<CiPair> map[2];
+  Buffer<uint32_t> bits[2];
+  CiStrings strings[2];
+  for (int s=0;s<2;++s) {
+    const int len=s ? nb : na;
+    const int offset=share ? 0 : s;
+    for (int i=0;i<len;++i) mask[s].push_back((i*37)^5^offset);
+    for (int k=0;k<steps;++k)
+      for (int i=0;i<len/2;++i)
+        pairs[s].push_back({(2*i+k)%len,(2*i+k+1)%len,(i+k+offset)%2 ? -1 : 1});
+    if (!pairs[s].empty()) map[s].upload(pairs[s]);
+    bits[s].upload(mask[s]);
+    strings[s]={len,len/2,bits[s].p,map[s].p};
+  }
+  const auto a=strings[0],b=share ? a : strings[1];
   vector<double2> rotations;
-  vector<uint32_t> mask(len);
-  for (int i=0;i<len;++i) mask[i]=(i*37)^5;
   for (int k=0;k<steps;++k) {
     const double angle=k==1 ? 0. : .31*(k+1);
     rotations.push_back(make_double2(std::cos(angle),std::sin(angle)));
-    for (int i=0;i<count;++i)
-      pairs.push_back({(2*i+k)%len,(2*i+k+1)%len,(i+k)%2 ? -1 : 1});
   }
-  Array host(len*len*states);
+  Array host(na*nb*states);
   for (size_t i=0;i<host.size();++i) host[i]=std::sin(.41*i);
-  Buffer<> data;
+  Buffer<> data,stream;
   Buffer<double2> rot;
-  Buffer<uint32_t> bits,negative;
-  Buffer<CiPair> map;
+  Buffer<uint32_t> negative;
   data.upload(host);
+  stream.upload(host);
   rot.upload(rotations);
-  map.upload(pairs);
-  bits.upload(mask);
   const uint32_t phase=11;
   negative.upload(&phase,1);
-  ci_rdm::rotate_strings<false><<<dim3(len,states),threads,len*sizeof(double)>>>(
-    len,count,steps,map.p,rot.p,bits.p,negative.p,data.p);
-  ci_rdm::rotate_strings<true><<<dim3(len,states),threads,len*sizeof(double)>>>(
-    len,count,steps,map.p,rot.p,bits.p,negative.p,data.p);
+  ci_rdm::rotate_strings<false><<<dim3(nb,states),threads,na*sizeof(double)>>>(
+    a,b,steps,rot.p,negative.p,data.p);
+  ci_rdm::rotate_strings<true><<<dim3(na,states),threads,nb*sizeof(double)>>>(
+    a,b,steps,rot.p,negative.p,data.p);
+  for (int beta=0;beta<2;++beta) {
+    const auto m=beta ? b : a;
+    if (!m.count) continue;
+    const int size=(beta ? na : nb)*m.count;
+    for (int k=0;k<steps;++k)
+      ci_rdm::givens<<<dim3((size+127)/128,states),128>>>(
+        na,nb,m.count,beta!=0,m.pairs+k*m.count,rot.p+k,stream.p);
+  }
+  ci_rdm::phase<<<(host.size()+127)/128,128>>>(a,b,host.size(),negative.p,stream.p);
   check(cudaGetLastError());
-  Array actual(host.size());
+  Array actual(host.size()),streamed(host.size());
   data.download(actual.data(),actual.size());
+  stream.download(streamed.data(),streamed.size());
   for (int s=0;s<states;++s) {
-    const int first=s*len*len;
+    const int first=s*na*nb;
     for (int beta=0;beta<2;++beta) for (int k=0;k<steps;++k)
-      for (int j=0;j<count;++j) for (int i=0;i<len;++i) {
-        const auto p=pairs[k*count+j];
+      for (int j=0;j<strings[beta].count;++j) for (int i=0;i<(beta ? na : nb);++i) {
+        const auto p=pairs[beta][k*strings[beta].count+j];
         const double c=rotations[k].x,t=rotations[k].y*p.sign;
-        const int ia=first+(beta ? i*len+p.i : p.i*len+i);
-        const int ib=first+(beta ? i*len+p.j : p.j*len+i);
-        const double a=host[ia],b=host[ib];
-        host[ia]=c*a+t*b;
-        host[ib]=c*b-t*a;
+        const int ia=first+(beta ? i*nb+p.i : p.i*nb+i);
+        const int ib=first+(beta ? i*nb+p.j : p.j*nb+i);
+        const double x=host[ia],y=host[ib];
+        host[ia]=c*x+t*y;
+        host[ib]=c*y-t*x;
       }
-    for (int i=0;i<len*len;++i)
-      if (__builtin_parity((mask[i%len]^mask[i/len])&phase)) host[first+i]*=-1.;
-    compare("rotation",Array(host.begin()+first,host.begin()+first+len*len),
-            Array(actual.begin()+first,actual.begin()+first+len*len));
+    for (int i=0;i<na*nb;++i)
+      if (__builtin_parity((mask[1][i%nb]^mask[0][i/nb])&phase)) host[first+i]*=-1.;
+    const Array expected(host.begin()+first,host.begin()+first+na*nb);
+    compare("rotation",expected,Array(actual.begin()+first,actual.begin()+first+na*nb));
+    compare("streamed_rotation",expected,Array(streamed.begin()+first,streamed.begin()+first+na*nb));
   }
 }
 
@@ -156,8 +176,12 @@ int main() {
   correct(131,1,64);
   correct(7901,37,48);
   correct(100003,128,512);
-  rotate(11,2,32);
-  rotate(513,3,128);
+  rotate(11,11,2,32,true);
+  rotate(513,513,3,128,true);
+  rotate(3,3,3,32);
+  rotate(15,6,3,32);
+  rotate(6,15,2,32);
+  rotate(7,1,2,32);
   std::cout<<"checks="<<checks<<" failed="<<failed<<" abs_fallback="<<absolute<<'\n';
   return failed!=0;
 }

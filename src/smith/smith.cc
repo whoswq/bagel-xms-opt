@@ -81,12 +81,18 @@ Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared
   const bool native=native_csf::requested(idata_);
   const bool table_free=native && native_csf::table_free_roots(ref_->ciwfn());
   if (native) {
-    if (mpi__->size()!=1 || !ref_->nact() || !ref_->ciwfn() || !ref_->ciwfn()->det() ||
-        ref_->ciwfn()->det()->nelea()!=ref_->ciwfn()->det()->neleb())
-      throw invalid_argument("ci_basis=csf requires a spatial singlet reference on one MPI rank");
+    if (mpi__->size()!=1 || !ref_->nact() || !ref_->ciwfn() || !ref_->ciwfn()->det())
+      throw invalid_argument("ci_basis=csf requires a spatial CI reference on one MPI rank");
     if (!table_free) context.table_path=idata_->get<string>("csf_table");
   }
   native_csf::TargetScope scope(native ? &context : native_csf::current());
+  auto info = make_shared<const SMITH_Info<double>>(r, idata);
+  // Spin-free E generators preserve S. Doublet energy and response
+  // use the same full table. The table-free graph is singlet-only.
+  const int spin=native ? ref_->ciwfn()->det()->nspin() : 0;
+  if (spin && (!csf_rdm4::supported_spin(spin) || table_free || method!="caspt2" ||
+      !info->do_ms() || !info->do_xms() || !info->sssr() || idata->get<bool>("_hyperfine",false)))
+    throw invalid_argument("Open-shell ci_basis=csf requires a doublet table and SS-SR XMS-CASPT2 without hyperfine");
   if (native && !table_free) {
     const auto det=ref_->ciwfn()->det();
     auto table=csf_rdm4::load(context.table_path.c_str(),det->norb(),det->nelea(),det->neleb(),det->size());
@@ -95,9 +101,8 @@ Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared
     if (!roots) throw invalid_argument("ci_basis=csf requires CI vectors");
     for (int s=0;s<roots->ij();++s)
       if (!(table->project(roots->data(s)->data(),compact)<=1.e-8))
-        throw invalid_argument("the CI reference contains a state outside the singlet CSF space");
+        throw invalid_argument("the CI reference contains a state outside the requested CSF space");
   }
-  auto info = make_shared<const SMITH_Info<double>>(r, idata);
 
   if (idata->get<bool>("_grad", false) && !info->do_ms() && r->nstate() > 1)
     throw runtime_error("CASPT2 nuclear gradients are not implemented for SS-CASPT2 with multiple reference states");
@@ -108,7 +113,7 @@ Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared
     // live headroom at the handoff, before allocating V2 and starting T.
     if (method=="caspt2" && info->do_xms() && info->sssr() && !info->grad() &&
         info->orthogonal_basis() && opt_cfg_.gpu_residual && smith_opt::local_rma_active(opt_cfg_) &&
-        r->nclosed()>info->ncore() && info->nvirt()>0 && r->nact()>0) {
+        r->nclosed()>=info->ncore() && info->nvirt()>0 && r->nact()>0) {
       const size_t need=SMITH::CASPT2::energy_host_bytes(
           r->nclosed()-info->ncore(),r->nact(),info->nvirt(),r->nstate());
       const auto mem=thread_budget::query_memory_snapshot();
@@ -174,13 +179,9 @@ void Smith::compute() {
 #endif
   native_csf::Context context;
   const bool native=native_csf::requested(idata_);
-  if (native) {
-    if (mpi__->size()!=1 || !ref_->nact() || !ref_->ciwfn() ||
-        ref_->ciwfn()->det()->nelea()!=ref_->ciwfn()->det()->neleb())
-      throw invalid_argument("ci_basis=csf requires a spatial singlet reference on one MPI rank");
-    if (!native_csf::table_free_roots(ref_->ciwfn()))
-      context.table_path=idata_->get<string>("csf_table");
-  }
+  // The constructor already checked the spin sector and projected every root.
+  if (native && !native_csf::table_free_roots(ref_->ciwfn()))
+    context.table_path=idata_->get<string>("csf_table");
   native_csf::TargetScope scope(native ? &context : native_csf::current());
   algo_->solve();
 #else

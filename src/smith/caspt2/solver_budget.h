@@ -6,6 +6,13 @@
 
 namespace bagel { namespace SMITH { namespace CASPT2 {
 
+// Use the same overlap guard for paths which omit a full host action.
+// A poorly conditioned metric can amplify differences between a retained
+// orthogonal action and the transform through the redundant basis.
+inline bool resident_metric_ok(double condition) {
+  return condition>=1. && condition<=1.e8;
+}
+
 // Single-rank SS-SR energy, shared external source. Size the dense MO
 // integrals, both T representations, compact sources, cached actions and
 // transition densities. Use full sector ranks before metric truncation.
@@ -35,7 +42,7 @@ struct SolverBudget {
 inline SolverBudget plan_solver_budget(std::size_t rows,int cap,std::size_t nc,std::size_t na,
                                        std::size_t nv,int planned,std::size_t room,bool automatic) {
   using std::size_t;
-  if (!rows || cap<2 || cap>32 || !nc || !nv || !na || na>16 || planned<1)
+  if (!rows || cap<2 || cap>32 || !nv || !na || na>16 || planned<1)
     return {0,planned,0};
   // Widen before multiplication. Including impossible sizes in an estimate
   // must never turn an over-budget state into a cheap one by wraparound.
@@ -44,14 +51,17 @@ inline SolverBudget plan_solver_budget(std::size_t rows,int cap,std::size_t nc,s
     return std::max(7*n*aaa+n*a,2*a*n*n*(1+(m-1)/16)+a*n);
   };
   const long double pairs=std::max(2*aa*std::max(v*v,c*c),4*aa*cv);
-  const long double scratch=std::max({cv*cv+2*cv,pairs,triples(v,nc),triples(c,nv)});
+  // With no correlated closed orbitals only ARBS/ARST are present.
+  // Three a^3 v buffers and a double pair panel share the action space.
+  const long double scratch=nc ? std::max({cv*cv+2*cv,pairs,triples(v,nc),triples(c,nv)}) : 5*aaa*v;
   // Match the factor bindings in Residual::Storage, including seven phi.
-  const long double factors=c+v+2*(c+v)*a+cv+2*aa+
-      12*aa*aa+6*aa*aa+2*aaa*aaa+4*a*aaa+(4*aa+2*a+2*aaa);
+  const long double factors=nc ? c+v+2*(c+v)*a+cv+2*aa+
+      12*aa*aa+6*aa*aa+2*aaa*aaa+4*a*aaa+(4*aa+2*a+2*aaa) :
+      v+a*v+aa*aa+aaa*aaa+aa+aaa;
   const long double reduced=static_cast<long double>(rows)*(2*cap+6)+factors+scratch+cv*cv;
-  // Lambda source orthogonalization precedes the solve. Its two full
-  // seven-sector vectors and largest transform share the same allowance.
-  const long double source=2*(aa*(v*v+c*c)+a*cv*(v+c)+2*aa*cv+aaa*(c+v))+aaa*aaa;
+  // Only Schur solves can orthogonalize the lambda source on the device.
+  // Its two full vectors and largest transform share the same allowance.
+  const long double source=nc ? 2*(aa*(v*v+c*c)+a*cv*(v+c)+2*aa*cv+aaa*(c+v))+aaa*aaa : 0;
   const long double bytes=sizeof(double)*std::max(reduced,source);
   const size_t max=std::numeric_limits<size_t>::max();
   const size_t worker=bytes>=max ? max : static_cast<size_t>(bytes);

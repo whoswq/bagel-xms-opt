@@ -374,11 +374,16 @@ struct Residual::Storage {
       : space(owner) {
     static_cast<Dimensions&>(d)=dims;
     const size_t c=d.nc, v=d.nv, a=d.na;
-    if (!rows || rows>INT_MAX || !c || !v || !a || c*v>INT_MAX || a*a*a>INT_MAX)
+    if (!rows || rows>INT_MAX || d.nc<0 || d.nv<=0 || d.na<=0 || c*v>INT_MAX || a*a*a>INT_MAX)
       throw runtime_error("unsupported_dimensions");
     n=int(rows);
     size_t off=0;
     auto append=[&](int i, int r, size_t first, size_t second=1, size_t last=1) {
+      if (!c && (!first || !second || !last)) {
+        if (r) throw runtime_error("sector_dimensions");
+        sector[i]={int(off),0,0,0,0};
+        return;
+      }
       if (r<=0 || first*second*last>(rows-off)/r) throw runtime_error("sector_dimensions");
       const int count=int(r*first*second*last);
       sector[i]={int(off),count,r,int(first),int(second)};
@@ -414,6 +419,7 @@ struct Residual::Storage {
     auto bind=[&](bool upload) {
       size_t pos=0;
       auto take=[&](const vector<double>* f, size_t count) -> const double* {
+        if (!count) return nullptr;
         if (count>INT_MAX || !f || f->size()!=count) throw runtime_error("factor_dimensions");
         if (!upload) {
           if (count>budget-values.size()) throw runtime_error("budget");
@@ -443,7 +449,7 @@ struct Residual::Storage {
       d.Y_xh=take(src.Y_xh,2*a*a*d.rxh);
       d.Z_xxh=take(src.Z_xxh,a*a*a*d.rxxh);
       d.Z_xhh=take(src.Z_xhh,a*a*a*d.rxhh);
-      d.W_tr_xxh=take(src.W_tr_xxh,a*d.rxxh);
+      if (c) d.W_tr_xxh=take(src.W_tr_xxh,a*d.rxxh);
       d.W_arbi_arst=take(src.W_arbi_arst,size_t(d.rx)*d.rxxh);
       d.W_tr_xhh_risj=take(src.W_tr_xhh_risj,a*d.rxhh);
       d.W_airj_rist=take(src.W_airj_rist,size_t(d.rh)*d.rxhh);
@@ -453,10 +459,11 @@ struct Residual::Storage {
     const size_t fixed=values.size()+3*rows;
     if (budget<fixed) throw runtime_error("budget");
     d.available=budget-fixed;
-    const size_t scratch=std::max({schur::workspace(d),pairs::workspace(d),triples::workspace(d)});
+    const size_t scratch=c ? std::max({schur::workspace(d),pairs::workspace(d),triples::workspace(d)})
+                           : triples::workspace(d);
     if (scratch>d.available) throw runtime_error("budget");
     const auto rates=device_rates(Caspt2Device::current());
-    flat_exchange=pairs::flatten_exchange(d,scratch,rates);
+    flat_exchange=c && pairs::flatten_exchange(d,scratch,rates);
     d.joint=schur::fuse_forward(d,rates);
     mem.resize(fixed+scratch);
     remaining=(budget-fixed-scratch)*sizeof(double);
@@ -473,6 +480,7 @@ struct Residual::Storage {
   }
 
   template<int S> void init(Caspt2Space::Slot slot) {
+    if (!sector[S].count) return;
     initialize<S><<<blocks(sector[S].count),threads>>>(d,sector[S],slot,diag);
   }
 
@@ -486,6 +494,7 @@ struct Residual::Storage {
         count>size_t(n)*sizeof(double)/sizeof(LayoutTile))
       throw runtime_error("resident_layout");
     const auto& s=sector[index];
+    if (!s.count) throw runtime_error("resident_layout");
     const int last=s.count/s.rank/s.outer/s.middle;
     size_t physical=0, retained=0;
     for (const auto& t:layout.tiles) {
@@ -527,7 +536,7 @@ size_t Residual::bytes() const {
   return (a.mem.count+a.bd.count)*sizeof(double)+a.tiles.count*sizeof(AibjTile)+a.bad.count*sizeof(int)
       +(a.products ? a.products->bytes() : 0);
 }
-int Residual::panel_width() const { return schur::panel_width(data_->d); }
+int Residual::panel_width() const { return data_->d.nc ? schur::panel_width(data_->d) : 0; }
 bool Residual::flat_exchange() const { return data_->flat_exchange; }
 bool Residual::joint_forward() const { return data_->d.joint; }
 
@@ -553,7 +562,7 @@ bool Residual::prepare_schur(const vector<AibjTile>& tiles, const double* source
 
 bool Residual::borrow_schur(const vector<AibjTile>& tiles, const double* source, double scale) {
   auto& a=*data_;
-  if (a.products || a.external() || !source || tiles.empty() || !std::isfinite(scale) ||
+  if (!a.d.nc || a.products || a.external() || !source || tiles.empty() || !std::isfinite(scale) ||
       a.external_size()>INT_MAX) return false;
   const size_t extra=tiles.size()*sizeof(AibjTile)+sizeof(int);
   size_t avail,total;
@@ -656,6 +665,7 @@ void Residual::finish(double* aibj) {
   const double one=1.,zero=0.;
   check(cublasDaxpy(a.blas.h,a.n,&one,a.front.grad,1,a.front.sigma,1));
   if (!aibj) return;
+  if (!d.nc) throw runtime_error("no_aibj");
   const int cv=d.nc*d.nv;
   const schur::Panel full{0,d.nv};
   auto x=a.views(a.dx);
@@ -775,11 +785,16 @@ void Residual::apply(double scale) {
   normalize<<<blocks(a.n),threads>>>(a.n,slot.next,scale,a.diag,slot.c,a.dx,yr,
                                      a.sector[1].offset,a.sector[3].offset);
   auto x=a.views(a.dx), y=a.views(yr);
-  schur::apply(a.blas.h,a.d,x,y,a.work);
-  pairs::apply(a.blas.h,a.d,x,y,a.work,a.flat_exchange);
-  triples::apply(a.blas.h,a.d,x,y,a.work,a.products.get());
+  if (!a.d.nc) {
+    triples::group<true,true>(a.blas.h,a.d,x,y,a.work,a.products.get());
+  } else {
+    schur::apply(a.blas.h,a.d,x,y,a.work);
+    pairs::apply(a.blas.h,a.d,x,y,a.work,a.flat_exchange);
+    triples::apply(a.blas.h,a.d,x,y,a.work,a.products.get());
+  }
   for (int i=0;i<7;++i) {
     const auto& s=a.sector[i];
+    if (!s.count) continue;
     if (i==1 || i==2)
       assemble<true><<<blocks(s.count),threads>>>(s,a.d.shift2,a.diag,slot.c,yr,slot.sigma);
     else

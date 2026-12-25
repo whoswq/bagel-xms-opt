@@ -1,0 +1,61 @@
+{
+  "bagel": [
+    {
+      "title": "molecule",
+      "basis": "aug-cc-pvtz",
+      "df_basis": "tzvpp-jkfit",
+      "angstrom": true,
+      "geometry": [
+        {"atom": "Li", "xyz": [-1.50, 0.00, 0.00]},
+        {"atom": "Li", "xyz": [ 1.50, 0.00, 0.00]},
+        {"atom": "Li", "xyz": [ 0.10, 2.35, 0.00]}
+      ],
+      "gpu": {
+        "enabled": true,
+        "device": 0,
+        "profile": true,
+        "integrals": true,
+        "pipeline": true,
+        "resident_scf": true,
+        "precision": "fast",
+        "reuse_cas_df": true,
+        "memory_fraction": 0.95
+      }
+    },
+    {
+      "title": "rohf",
+      "df": true,
+      "charge": 0,
+      "nopen": 1,
+      "thresh": 1e-11,
+      "maxiter": 100,
+      "report_scf": true
+    },
+    {
+      "title": "active_guess",
+      "nelec": 3,
+      "nact": 12,
+      "threshold": 0.2,
+      "targets": [
+        {"type": "ao", "atoms": [1, 2, 3], "orbital": "2s"}
+      ],
+      "diagnostics": "guess.json"
+    },
+    {
+      "title": "casscf",
+      "charge": 0,
+      "nspin": 1,
+      "nstate": 2,
+      "ci_basis": "csf",
+      "csf_table": "cas3-12-doublet.bgcsf",
+      "thresh": 1e-10,
+      "maxiter": 200,
+      "thresh_fci": 1e-10,
+      "maxiter_fci": 100,
+      "thresh_micro": 1e-10,
+      "thresh_microstep": 0.0001,
+      "maxiter_micro": 100,
+      "casscf_opt": {"enabled": true, "profile": true}
+    }
+  ]
+}

@@ -1000,7 +1000,7 @@ uninstall-am: uninstall-binPROGRAMS uninstall-includeHEADERS \
 @BAGEL_CUDA_TRUE@	$(cuda_compile) -c $< -o $@
 @BAGEL_CUDA_TRUE@cuda_df.o: $(srcdir)/df/cuda/df_jk.cu $(cuda_common) $(cuda_basis) $(cuda_df) $(cuda_ozaki)
 @BAGEL_CUDA_TRUE@	$(cuda_compile) -c $< -o $@
-@BAGEL_CUDA_TRUE@cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h util/cuda/ozaki.h util/cuda/runtime.cuh util/cuda/resources.h \
+@BAGEL_CUDA_TRUE@cuda_scf.o: $(srcdir)/scf/hf/cuda/resident.cu scf/hf/cuda/resident.h $(cuda_ozaki_route) util/cuda/runtime.cuh util/cuda/resources.h \
 @BAGEL_CUDA_TRUE@  df/cuda/df_jk.h df/cuda/storage.h integral/cuda/basis.h
 @BAGEL_CUDA_TRUE@	$(cuda_compile) -c $< -o $@
 @BAGEL_CUDA_TRUE@cuda_caspt2.o: $(srcdir)/smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/device.h smith/caspt2/cuda/subspace.h util/cuda/runtime.cuh util/cuda/resources.h

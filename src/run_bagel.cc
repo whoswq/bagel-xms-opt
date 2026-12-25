@@ -37,6 +37,7 @@
 #include <src/grad/hess.h>
 #include <src/opt/optimize.h>
 #include <src/scf/hf/rhf.h>
+#include <src/scf/hf/rohf.h>
 #include <src/wfn/active_guess/active_guess.h>
 #include <src/wfn/localization.h>
 #include <src/wfn/dyson.h>
@@ -67,7 +68,9 @@ void run_input(Input& input) {
   shared_ptr<const PTree> idata = make_shared<const PTree>(input);
   future<void> context;
   if (auto blocks = idata->get_child_optional("bagel")) {
-    if (blocks->size() >= 3 && to_lower((*blocks->rbegin())->get<string>("title","")) == "casscf") {
+    const auto last = blocks->size() ? to_lower((*blocks->rbegin())->get<string>("title","")) : "";
+    if (blocks->size() >= 3 && (last == "casscf" || (last == "smith" &&
+        to_lower((*blocks->rbegin())->get<string>("method","")) == "caspt2"))) {
       auto molecule = *blocks->begin();
       const int device = molecule->get<int>("gpu.device",0);
       if (molecule->get<bool>("gpu.enabled",false) && molecule->get<bool>("gpu.pipeline",false) && device>=0)
@@ -145,7 +148,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
 
     if (title == "active_guess") {
       if (!rhf_fock || !cur_ref || cur_ref->geom() != cur_geom)
-        throw runtime_error("active_guess must immediately follow a converged closed-shell RHF");
+        throw runtime_error("active_guess must immediately follow a converged RHF or ROHF");
       cur_ref = active_guess::generate(*itree, *cur_ref, *rhf_fock, rhf_overlap.get());
       rhf_fock.reset();
       rhf_overlap.reset();
@@ -253,14 +256,22 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
       if (itree->get<string>("method", "") != "continue")
         throw runtime_error(title + " needs a reference");
 
-    if (title == "hf" && request_fock) {
+    if ((title == "hf" || title == "rohf") && request_fock) {
       if (cur_geom->magnetism() || cur_geom->do_periodic_df())
-        throw runtime_error("active_guess requires molecular real RHF");
-      RHF solver(itree, cur_geom, cur_ref);
-      solver.compute(&rhf_fock);
-      rhf_overlap = solver.ao_overlap();
-      if (!rhf_fock) throw runtime_error("active_guess: RHF did not converge");
-      cur_ref = solver.conv_to_ref();
+        throw runtime_error("active_guess requires molecular real RHF or ROHF");
+      auto solve = [&](auto& solver) {
+        solver.compute(&rhf_fock);
+        rhf_overlap = solver.ao_overlap();
+        if (!rhf_fock) throw runtime_error("active_guess: HF did not converge");
+        cur_ref = solver.conv_to_ref();
+      };
+      if (title == "rohf") {
+        ROHF solver(itree, cur_geom, cur_ref);
+        solve(solver);
+      } else {
+        RHF solver(itree, cur_geom, cur_ref);
+        solve(solver);
+      }
     } else if (title == "optimize") {
 
       auto opt = make_shared<Optimize>(itree, cur_geom, cur_ref);
@@ -451,7 +462,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     if (title.empty()) throw runtime_error("title is missing in one of the input blocks");
 
     auto next = std::next(it);
-    request_fock = title == "hf" && next != keys->end() &&
+    request_fock = (title == "hf" || title == "rohf") && next != keys->end() &&
                    to_lower((*next)->get<string>("title","")) == "active_guess";
     if (title == "casscf" && next != keys->end() && casopt::accepts_packed(**next) &&
         mpi__->size()==1)

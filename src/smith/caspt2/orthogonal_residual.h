@@ -863,12 +863,13 @@ class OrthogonalResidualContext {
             const double e0loc,
             const double shift2,
             const double fock_tol = 1.0e-11,
-            const double v2_offdiag = 0.) {
+            const double v2_offdiag = 0.,
+            const bool allow_no_closed = false) {
     ready_ = false;
     istate_ = istate;
     if (mpi__->size() != 1) return false;
-    if (closed.range().empty() || active.range().empty() || virt.range().empty()) return false;
-    if (active.size() == 0 || closed.size() == 0 || virt.size() == 0) return false;
+    if (active.range().empty() || virt.range().empty() || !active.size() || !virt.size()) return false;
+    if (closed.range().empty()!=(!closed.size()) || (!closed.size() && !allow_no_closed)) return false;
     // Guard a^6 active overlap construction cost (nact <= 16 -> <= 16.7M doubles = 134 MB transient)
     if (static_cast<size_t>(active.size()) > 16) return false;
 
@@ -895,7 +896,7 @@ class OrthogonalResidualContext {
     // Strict Tier-A diagonality check on closed-closed & virt-virt Fock blocks!
     {
       std::vector<double> fcc, fvv;
-      unpack_mat2(f1, closed, closed, fcc);
+      if (nc_) unpack_mat2(f1, closed, closed, fcc);
       unpack_mat2(f1, virt, virt, fvv);
       double max_err = 0.0, max_off = 0.;
       for (size_t j = 0; j < nc_; ++j) {
@@ -922,6 +923,14 @@ class OrthogonalResidualContext {
 
     // Build per-sector tile maps & retained-rank mappings from DenominatorView!
     for (int iext = 0; iext < 7; ++iext) {
+      // A fully frozen closed shell leaves just ARBS and ARST. Empty
+      // Cartesian products have one dummy scalar in host Tensor storage.
+      if (!nc_ && iext!=DenominatorView::SEC_ARBS && iext!=DenominatorView::SEC_ARST) {
+        if (!dv.sector(istate,iext).empty_dummy) return false;
+        rdim_[iext]=fdim_[iext]=0;
+        phi_ret_[iext].clear();
+        continue;
+      }
       meta_[iext] = dv.retained_meta(istate, iext);
       fdim_[iext] = meta_[iext].full_dim;
       rdim_[iext] = meta_[iext].retained_rank;
@@ -997,19 +1006,19 @@ class OrthogonalResidualContext {
       }
       if (!ok_map) return false;
     }
-    if (!build_sector_tile_map(dv.sector(istate, DenominatorView::SEC_AIBJ),
+    if (nc_ && !build_sector_tile_map(dv.sector(istate, DenominatorView::SEC_AIBJ),
                                ax_c_.goff, &ax_v_.goff, &ax_c_.goff, &ax_v_.goff,
                                tmap_[DenominatorView::SEC_AIBJ])) {
       return false;
     }
 
     // Unpack off-diagonal Fock blocks & active RDMs (1, 2, 3 — ZERO rdm4f!)
-    unpack_mat2(f1, closed, active, F_cx_);
+    if (nc_) unpack_mat2(f1, closed, active, F_cx_);
     unpack_mat2(f1, active, virt, F_xa_);
-    unpack_mat2(f1, closed, virt, F_ca_);
+    if (nc_) unpack_mat2(f1, closed, virt, F_ca_);
 
     std::vector<double> r1, r2, r3;
-    unpack_mat2(rdm1_ten, active, active, r1);
+    if (nc_) unpack_mat2(rdm1_ten, active, active, r1);
     unpack_rdm2(rdm2_ten, active, r2);
     unpack_rdm3(rdm3_ten, active, r3);
 
@@ -1024,21 +1033,45 @@ class OrthogonalResidualContext {
       return r3[p + a * (q + a * (r + a * (s + a * (t + a * u))))];
     };
 
+    // Both routes need the ARBS transformation and the contracted ARST
+    // overlap. The two-sector route has no AIRS trace or closed factors.
+    if (!nc_ && (!rdim_[DenominatorView::SEC_ARBS] || !rdim_[DenominatorView::SEC_ARST])) return false;
+    pack_retained_Y(denom.shalf("xx", istate), ret_rows_[DenominatorView::SEC_ARBS], Y_xx_);
+    pack_retained_Y(denom.shalf("xxh", istate), ret_rows_[DenominatorView::SEC_ARST], Y_xxh_);
+    const size_t rxx = rdim_[DenominatorView::SEC_ARBS];
+    const size_t rxxh = rdim_[DenominatorView::SEC_ARST];
+    // S_xxh verbatim from denom.cc:545-552
+    {
+      std::vector<double> Sxxh(a3 * a3, 0.0);
+      for (size_t i5 = 0; i5 < a; ++i5)
+        for (size_t i4 = 0; i4 < a; ++i4)
+          for (size_t i3 = 0; i3 < a; ++i3)
+            for (size_t i2 = 0; i2 < a; ++i2)
+              for (size_t i1 = 0; i1 < a; ++i1)
+                for (size_t i0 = 0; i0 < a; ++i0) {
+                  double val = R3(i0, i1, i2, i3, i4, i5);
+                  if (i1 == i2) val += R2(i0, i3, i4, i5);
+                  Sxxh[(i4 + a * (i0 + a * i1)) + a3 * (i5 + a * (i3 + a * i2))] = val;
+                }
+      compute_Z(Y_xxh_, Sxxh, rxxh, a3, Z_xxh_);
+    }
+
+    if (!nc_) {
+      ready_=true;
+      return true;
+    }
+
     // Pack retained Y_K from denom.shalf(tag, istate)
     pack_retained_Y(denom.shalf("x", istate), ret_rows_[DenominatorView::SEC_ARBI], Y_x_);
     pack_retained_Y(denom.shalf("h", istate), ret_rows_[DenominatorView::SEC_AIRJ], Y_h_);
-    pack_retained_Y(denom.shalf("xx", istate), ret_rows_[DenominatorView::SEC_ARBS], Y_xx_);
     pack_retained_Y(denom.shalf("hh", istate), ret_rows_[DenominatorView::SEC_RISJ], Y_hh_);
     pack_retained_Y(denom.shalf("xh", istate), ret_rows_[DenominatorView::SEC_AIRS], Y_xh_);
-    pack_retained_Y(denom.shalf("xxh", istate), ret_rows_[DenominatorView::SEC_ARST], Y_xxh_);
     pack_retained_Y(denom.shalf("xhh", istate), ret_rows_[DenominatorView::SEC_RIST], Y_xhh_);
 
     const size_t rx = rdim_[DenominatorView::SEC_ARBI];
     const size_t rh = rdim_[DenominatorView::SEC_AIRJ];
-    const size_t rxx = rdim_[DenominatorView::SEC_ARBS];
     const size_t rhh = rdim_[DenominatorView::SEC_RISJ];
     const size_t rxh = rdim_[DenominatorView::SEC_AIRS];
-    const size_t rxxh = rdim_[DenominatorView::SEC_ARST];
     const size_t rxhh = rdim_[DenominatorView::SEC_RIST];
 
     // Build exact S_K matrices verbatim from denom.cc:320-600 and compute Z_K = Y_K * S_K!
@@ -1112,22 +1145,6 @@ class OrthogonalResidualContext {
               Sxh[r4 + dxh * (nsq + c4)] -= v4;
             }
       compute_Z(Y_xh_, Sxh, rxh, dxh, Z_xh_);
-
-      // S_xxh verbatim from denom.cc:545-552
-      {
-        std::vector<double> Sxxh(a3 * a3, 0.0);
-        for (size_t i5 = 0; i5 < a; ++i5)
-          for (size_t i4 = 0; i4 < a; ++i4)
-            for (size_t i3 = 0; i3 < a; ++i3)
-              for (size_t i2 = 0; i2 < a; ++i2)
-                for (size_t i1 = 0; i1 < a; ++i1)
-                  for (size_t i0 = 0; i0 < a; ++i0) {
-                    double val = R3(i0, i1, i2, i3, i4, i5);
-                    if (i1 == i2) val += R2(i0, i3, i4, i5);
-                    Sxxh[(i4 + a * (i0 + a * i1)) + a3 * (i5 + a * (i3 + a * i2))] = val;
-                  }
-        compute_Z(Y_xxh_, Sxxh, rxxh, a3, Z_xxh_);
-      }
 
       // S_xhh verbatim from denom.cc:582-600
       {
@@ -1904,7 +1921,7 @@ class OrthogonalResidualContext {
              MultiTensor_<double>& y_mt,
              const bool schur_mode,
              const double inv_norm = 1.0) const {
-    if (!ready_) throw std::runtime_error("OrthogonalResidualContext::apply not initialized");
+    if (!ready_ || !nc_) throw std::runtime_error("OrthogonalResidualContext::apply requires a full sector graph");
     const bool do_scale = (inv_norm != 1.0);
     if (do_scale) {
       for (size_t s = 0; s < x_mt.nref(); ++s) x_mt.fac(s) *= inv_norm;

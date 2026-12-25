@@ -6,8 +6,8 @@ from tools.gpu.bench.cases import base, CASES, DEFAULT, INPUTS, select
 class Cases(TestCase):
     def test_scope(self):
         self.assertEqual(len(DEFAULT), 8)
-        self.assertEqual(set(CASES) - set(DEFAULT), {'dz14', 'dpp16'})
-        self.assertEqual({p.parent.name for p in INPUTS.glob('*/input.json')}, set(CASES))
+        self.assertEqual(set(CASES) - set(DEFAULT), {'dz14', 'dpp16', 'li3_sa2'})
+        self.assertEqual({p.parent.name for p in INPUTS.glob('*/input.json')}, set(CASES) | {'li3'})
         self.assertEqual(len(select(None, 'casscf', ['energy'], 'both')), 16)
         for name, driver in [('dz14', 'bagel'), ('dpp16', 'bagel')]:
             self.assertEqual(CASES[name]['driver'], driver)

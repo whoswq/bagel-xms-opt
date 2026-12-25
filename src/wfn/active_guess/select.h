@@ -13,7 +13,7 @@ struct Selection {
 };
 
 Selection select(const Projections&, const Matrix& mo_fock, int occupied, int active_occupied,
-                 int active_virtual, double threshold);
+                 int active_virtual, double threshold, int open = 0);
 
 } // namespace active_guess
 } // namespace bagel

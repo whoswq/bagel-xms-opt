@@ -47,7 +47,7 @@ void leading(ostream& log, ostream& json, const Matrix& coefficients, int j,
 }
 
 void report(const string& path, const Reference& guess, const Projections& p, const Selection& s,
-            int occ, double threshold, double error, double rotation_error, double density_error,
+            int occ, int open, double threshold, double error, double rotation_error, double density_error,
             Clock::time_point start) {
   const auto& u = s.rotation;
   const int first = guess.nclosed(), end = first+guess.nact();
@@ -60,8 +60,8 @@ void report(const string& path, const Reference& guess, const Projections& p, co
   log << setprecision(9) << "  ACTIVE_GUESS nclosed=" << first << " active_occ=" << occ-first
       << " active_vir=" << end-occ << " external=" << guess.nvirt() << " threshold=" << threshold
       << " candidates=" << s.occupied_candidates << "/" << s.virtual_candidates << '\n';
-  json << setprecision(17) << "{\n  \"rhf_energy\":" << guess.energy(0)
-       << ", \"nelec\":" << 2*(occ-first) << ", \"nact\":" << guess.nact()
+  json << setprecision(17) << "{\n  " << (open ? "\"nopen\":1, \"rohf_energy\":" : "\"rhf_energy\":") << guess.energy(0)
+       << ", \"nelec\":" << 2*(occ-first)-open << ", \"nact\":" << guess.nact()
        << ", \"nclosed\":" << first << ", \"active_occupied\":" << occ-first
        << ", \"active_virtual\":" << end-occ << ", \"external\":" << guess.nvirt()
        << ",\n  \"threshold\":" << threshold << ", \"occupied_candidates\":" << s.occupied_candidates
@@ -83,7 +83,7 @@ void report(const string& path, const Reference& guess, const Projections& p, co
          << ",\"leading_mos\":";
     ostringstream line;
     line << setprecision(7) << "    MO " << j+1 << (j < occ ? " occ " : " vir ") << s.sources[j]
-         << " weight=" << weight << " energy=" << guess.eig()[j] << " RHF";
+         << " weight=" << weight << " energy=" << guess.eig()[j] << (open ? " ROHF" : " RHF");
     leading(line,json,u,j);
     if (active) {
       json << ",\"valence_overlaps\":";
@@ -109,13 +109,23 @@ void report(const string& path, const Reference& guess, const Projections& p, co
 shared_ptr<const Reference> active_guess::generate(const PTree& input, const Reference& rhf,
                                                    const Matrix& fock, const Matrix* overlap) {
   const auto start = Clock::now();
-  if (!rhf.coeff() || rhf.coeffB() || rhf.nact() || rhf.nstate() != 1 || !isfinite(rhf.energy(0)))
-    throw runtime_error("active_guess requires a closed-shell RHF reference");
+  const int open = rhf.coeffB() ? 1 : 0;
+  if (!rhf.coeff() || rhf.nstate() != 1 || !isfinite(rhf.energy(0)) ||
+      (!open && rhf.nact()) || (open && (rhf.noccA() != rhf.noccB()+1 ||
+      rhf.nact() != rhf.noccA() || !rhf.rdm1())))
+    throw runtime_error("active_guess requires a closed-shell RHF or doublet ROHF reference");
+  if (open) {
+    const auto occupations = rhf.rdm1(0);
+    for (int i=0; i<rhf.noccA(); ++i)
+      if (!(abs(occupations->element(i,i) - (i < rhf.noccB() ? 2. : 1.)) < 1.e-8))
+        throw runtime_error("active_guess: nonintegral ROHF natural occupations");
+  }
   const int ne = input.get<int>("nelec"), nact = input.get<int>("nact");
-  const int occ = rhf.nclosed(), nmo = rhf.coeff()->mdim();
-  if (ne <= 0 || ne%2 || ne/2 > occ || nact < ne/2 || nact-ne/2 > nmo-occ)
-    throw runtime_error("active_guess: need positive even nelec and a CAS fitting the RHF occupied and virtual spaces");
-  const int closed = occ-ne/2;
+  const int occ = open ? rhf.noccA() : rhf.nclosed(), nmo = rhf.coeff()->mdim();
+  const int active_occ = ne/2 + open;
+  if (ne <= 0 || ne%2 != open || active_occ > occ || nact < active_occ || nact-active_occ > nmo-occ)
+    throw runtime_error("active_guess: CAS must fit the occupied and virtual spaces and match the HF spin");
+  const int closed = occ-active_occ;
   if (input.get_child_optional("active") ||
       (input.get_child_optional("nclosed") && input.get<int>("nclosed") != closed))
     throw runtime_error("active_guess: manual active or conflicting nclosed");
@@ -128,7 +138,7 @@ shared_ptr<const Reference> active_guess::generate(const PTree& input, const Ref
   const auto p = project(input,rhf);
   const auto projected = Clock::now();
   const Matrix f = c % fock * c;
-  const auto s = active_guess::select(p,f,occ,ne/2,nact-ne/2,threshold);
+  const auto s = active_guess::select(p,f,occ,active_occ,nact-active_occ,threshold,open);
   const auto selected = Clock::now();
   auto rotated = make_shared<Coeff>(c * s.rotation);
   const Matrix fu = f * s.rotation;
@@ -141,13 +151,20 @@ shared_ptr<const Reference> active_guess::generate(const PTree& input, const Ref
   const double error = overlap ? orthogonality(*rotated % *overlap * *rotated)
                                : orthogonality(*rotated % Overlap(rhf.geom()) * *rotated);
   const auto density = c.form_density_rhf(occ);
-  const double density_error = (*density - *rotated->form_density_rhf(occ)).norm();
+  double density_error = (*density - *rotated->form_density_rhf(occ)).norm();
+  if (open && occ > open)
+    density_error = max(density_error, (*c.form_density_rhf(occ-open) - *rotated->form_density_rhf(occ-open)).norm());
   if (!(rotation_error <= 1.e-12*sqrt(double(nmo))) || !isfinite(error) ||
       !(density_error <= 1.e-12*max(1.,density->norm())))
-    throw runtime_error("active_guess: invalid rotation or change in RHF density");
+    throw runtime_error("active_guess: invalid rotation or change in HF density");
 
   auto guess = make_shared<Reference>(rhf.geom(),rhf.hcore(),rotated,closed,nact,nmo-closed-nact,rhf.energy());
-  guess->set_occup(rhf.occup());
+  if (open) {
+    VectorB occupations(nmo);
+    fill_n(occupations.data(), occ-open, 2.);
+    occupations[occ-1] = 1.;
+    guess->set_occup(occupations);
+  } else guess->set_occup(rhf.occup());
   guess->set_eig(energies);
   if (mpi__->rank() == 0) {
     ostringstream timing;
@@ -160,7 +177,7 @@ shared_ptr<const Reference> active_guess::generate(const PTree& input, const Ref
   const auto path = input.get<string>("diagnostics","");
   int failed = 0;
   try {
-    report(path,*guess,p,s,occ,threshold,error,rotation_error,density_error,start);
+    report(path,*guess,p,s,occ,open,threshold,error,rotation_error,density_error,start);
   } catch (const exception&) {
     if (mpi__->size() == 1) throw;
     failed = 1;
@@ -180,7 +197,9 @@ shared_ptr<PTree> active_guess::casscf_input(const PTree& input, const Reference
       throw runtime_error("active_guess: conflicting CASSCF " + key);
     out->put(key,value);
   };
-  const int electrons = 2*count(guess.occup().begin(),guess.occup().end(),2.);
+  const int open = count(guess.occup().begin(),guess.occup().end(),1.);
+  const int electrons = 2*count(guess.occup().begin(),guess.occup().end(),2.) + open;
+  if (open) match("nspin",open);
   match("nclosed",guess.nclosed());
   match("nact",guess.nact());
   match("charge",int(guess.geom()->nele())-electrons);

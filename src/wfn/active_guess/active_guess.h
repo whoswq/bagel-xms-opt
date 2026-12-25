@@ -10,7 +10,7 @@ class Reference;
 
 namespace active_guess {
 
-// The caller supplies the unshifted AO Fock at the converged RHF density.
+// The caller supplies the converged AO Fock (spin average for ROHF).
 std::shared_ptr<const Reference> generate(const PTree&, const Reference&, const Matrix& fock,
                                           const Matrix* overlap = nullptr);
 std::shared_ptr<PTree> casscf_input(const PTree&, const Reference& guess);

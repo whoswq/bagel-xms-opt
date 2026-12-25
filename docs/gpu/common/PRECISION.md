@@ -10,6 +10,10 @@
 
 表中数字表示 [Ozaki II](../../../src/util/cuda/ozaki.h) 乘积所用的模数个数。`fast` 和 `accurate` 的驻留 RHF、ROHF、UHF 都用 [20 模谱修正和白化](../rhf/DF.md)，CASSCF 的准备和移交微扰也使用 20 模。[K2ext](../caspt2/FLOW.md)、[Z 方程的只读预收缩](../caspt2/RESPONSE.md)和 [SC-NEVPT2](../nevpt2/FLOW.md) 的适用乘积均请求 20 模。Z 方程的方向作用、累加和真残差检查保留 FP64。只有 `fast` 允许预条件器使用 FP32 倒数初值和自适应校正。
 
+双重态 CASSCF 和 SS-SR XMS-CASPT2 的能量、梯度与导数耦合沿用同一策略。按 `CUDA_CI_TR` 的 `fp32_seed` 和 `CASPT2_GPU_ITERATION` 的 `fp32_steps` 分别核对初值与预条件更新。`requested` 和 `correction_moduli` 表示策略请求，实际 Ozaki II 调用看 `int8_calls` 和 `correction_int8`。小活性空间的收缩可始终使用原生 FP64。
+
+[驻留 HF](../rhf/FLOW.md#驻留-hf-的精度) 的残差乘法和 ROHF 自然轨道变换在 `fast` 与 `accurate` 下按矩阵形状选择 18 模 Ozaki II 或原生 FP64。首次试算比较耗时和输出误差，后续迭代直接复用选择。`fp64` 不试算。DIIS 内积、线性方程求解和外推使用原生 FP64。
+
 ## 快速档的切换条件
 
 以下各处 $\tau$ 表示对应求解器自己的收敛阈值。切换只提高计算精度。

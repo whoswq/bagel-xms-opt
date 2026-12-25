@@ -11,6 +11,13 @@ inline int chunks(int m) { return 1+(m-1)/chunk; }
 // Groups 6 and 7 share the same scratch. Each group retains one virtual
 // (ARST) or one closed (RIST) index of length n in the active contractions.
 inline size_t workspace(const Data& d) {
+  if (!d.nc) {
+    const size_t cols=size_t(d.nv)*d.na, cube=cols*d.na*d.na;
+    const size_t panel=2*cols*d.rxx;
+    if (std::max(2*cube,panel)>INT_MAX)
+      throw runtime_error("CASPT2 triples panel exceeds the indexing limit");
+    return 3*cube+panel;
+  }
   auto group = [&](size_t n, int m, size_t r, size_t s) {
     const size_t cols = n*d.na, cube = cols*d.na*d.na;
     const size_t panel = cols*std::max(2*s,size_t(d.rxh));
@@ -25,13 +32,16 @@ inline size_t workspace(const Data& d) {
 // Contract Y^T on all columns first, then gather the active indices for Z.
 // In group 6 the P_airs_tr matrix is exactly (2*Y_xh[1]-Y_xh[0])^T.
 // Taking that trace here also lets the reverse contraction use Y_xh alone.
-template<bool Arst>
+template<bool Arst, bool PairOnly>
 __global__ void gather(int count, int a, int n, const double* pair, const double* airs,
                        double* u, double* trace) {
   const int t = blockIdx.x*blockDim.x+threadIdx.x;
   if (t>=count) return;
   const int aa = a*a, i = t%a, j = t/a%a, k = t/aa%a, b = t/(aa*a);
-  if (Arst) {
+  if (PairOnly) {
+    u[t] = pair[i+a*j+aa*(b+n*k)];
+    return;
+  } else if (Arst) {
     // pair(i,j,b,k), airs(i,j,spin,k,b)
     u[t] = pair[i+a*j+aa*(b+n*k)] - airs[i+a*k+aa+2*aa*(j+a*b)]
                                     - airs[j+a*k+2*aa*(i+a*b)];
@@ -58,7 +68,7 @@ __global__ void gather(int count, int a, int n, const double* pair, const double
 // Store both pair permutations side by side for a single Y_xx or Y_hh
 // multiplication. Their different column orders allow both trailing F
 // contractions to accumulate directly in the full pair vector.
-template<bool Arst>
+template<bool Arst, bool PairOnly>
 __global__ void scatter(int count, int a, int n, const double* q, const double* trace,
                         double* pair, double* airs) {
   const int t = blockIdx.x*blockDim.x+threadIdx.x;
@@ -66,10 +76,12 @@ __global__ void scatter(int count, int a, int n, const double* q, const double* 
   const int aa = a*a, i = t%a, j = t/a%a, k = t/aa%a, b = t/(aa*a);
   const int ij = i+a*j, ji = j+a*i;
   if (Arst) {
-    const int row = ij+2*aa*(k+a*b);
-    const double tr = j==k ? trace[i+a*b] : 0.;
-    airs[row]    = -q[k+a*ij+aa*a*b]-tr;
-    airs[row+aa] = -q[i+a*k+aa*(j+a*b)]+2.*tr;
+    if (!PairOnly) {
+      const int row = ij+2*aa*(k+a*b);
+      const double tr = j==k ? trace[i+a*b] : 0.;
+      airs[row]    = -q[k+a*ij+aa*a*b]-tr;
+      airs[row+aa] = -q[i+a*k+aa*(j+a*b)]+2.*tr;
+    }
     pair[ij+aa*(b+n*k)] = q[t];
     pair[count+ji+aa*(k+a*b)] = q[t];
   } else {
@@ -129,9 +141,10 @@ inline void gemm(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb,
     check(cublasDgemmStridedBatched(h,ta,tb,m,n,k,&alpha,a,lda,m*k,b,ldb,0,&beta,c,m,m*n,batch));
 }
 
-template<bool Arst>
+template<bool Arst, bool PairOnly=false>
 inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y, double* tmp,
                   ozaki::Route* products) {
+  static_assert(!PairOnly || Arst, "Only ARBS and ARST survive when nc=0");
   const auto N = CUBLAS_OP_N, T = CUBLAS_OP_T;
   const double s05 = 0.7071067811865475244;
   const int a = d.na, aa = a*a, n = Arst ? d.nv : d.nc, m = Arst ? d.nc : d.nv;
@@ -143,7 +156,8 @@ inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y,
   const double* V = Arst ? d.W_arbi_arst : d.W_airj_rist;
   const double* xt = Arst ? x.arst : x.rist;
   double* yt = Arst ? y.arst : y.rist;
-  double* u = tmp, *trace = u+cube, *pair = trace+cols, *airs = pair+2*cube, *buf = airs+2*cube;
+  double* u = tmp, *trace = u+cube, *pair = trace+(PairOnly ? 0 : cols);
+  double* airs = pair+2*cube, *buf = airs+(PairOnly ? 0 : 2*cube);
 
   // ARBS/RISJ and AIRS -> ARST/RIST.
   if (Arst)
@@ -151,30 +165,33 @@ inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y,
   else
     gemm(h,N,N,s,a,n,2.*s05,x.risj,d.F_cx,0.,buf,n);
   gemm(h,T,N,aa,cols,s,1.,Y,buf,0.,pair);
-  if (Arst)
-    gemm(h,N,N,p,a,m,1.,x.airs,d.F_cx,0.,buf,n);
-  else
-    gemm(h,N,T,p*n,a,m,1.,x.airs,d.F_xa,0.,buf);
-  gemm(h,T,N,2*aa,cols,p,1.,d.Y_xh,buf,0.,airs);
-  gather<Arst><<<blocks(cube),threads>>>(cube,a,n,pair,airs,u,trace);
+  if (!PairOnly) {
+    if (Arst)
+      gemm(h,N,N,p,a,m,1.,x.airs,d.F_cx,0.,buf,n);
+    else
+      gemm(h,N,T,p*n,a,m,1.,x.airs,d.F_xa,0.,buf);
+    gemm(h,T,N,2*aa,cols,p,1.,d.Y_xh,buf,0.,airs);
+  }
+  gather<Arst,PairOnly><<<blocks(cube),threads>>>(cube,a,n,pair,airs,u,trace);
   check(cudaGetLastError());
   // These two views of Z have different layouts. Never share the encoding
   // between the forward action and its transpose, even with the same Z.
   if (products) products->gemm(h,N,rank,n,aa*a,Z,u,yt,true);
   else gemm(h,N,N,rank,n,aa*a,1.,Z,u,1.,yt);
-  gemm(h,N,N,rank,n,a,1.,W,trace,1.,yt);
+  if (!PairOnly) gemm(h,N,N,rank,n,a,1.,W,trace,1.,yt);
 
   // ARST/RIST -> ARBS/RISJ and AIRS.
   if (products) products->gemm(h,T,aa*a,n,rank,Z,xt,u);
   else gemm(h,T,N,aa*a,n,rank,1.,Z,xt,0.,u);
-  gemm(h,T,N,a,n,rank,1.,W,xt,0.,trace);
-  scatter<Arst><<<blocks(cube),threads>>>(cube,a,n,u,trace,pair,airs);
+  if (!PairOnly) gemm(h,T,N,a,n,rank,1.,W,xt,0.,trace);
+  scatter<Arst,PairOnly><<<blocks(cube),threads>>>(cube,a,n,u,trace,pair,airs);
   check(cudaGetLastError());
   gemm(h,N,N,s,2*cols,aa,s05,Y,pair,0.,buf);
   const double* f = Arst ? d.F_xa : d.F_cx;
   double* yp = Arst ? y.arbs : y.risj;
   gemm(h,N,Arst ? N : T,s*n,n,a,1.,buf,f,1.,yp);
   gemm(h,N,Arst ? N : T,s,n,a,1.,buf+s*cols,f,1.,yp,n);
+  if (PairOnly) return;
   gemm(h,N,N,p,cols,2*aa,1.,d.Y_xh,airs,0.,buf);
   if (Arst)
     gemm(h,N,T,p,m,a,1.,buf,d.F_cx,1.,y.airs,n);

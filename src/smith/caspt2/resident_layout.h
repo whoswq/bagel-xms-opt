@@ -27,20 +27,25 @@ class ResidentLayout {
   };
   std::array<Plan,sectors> plans_;
   size_t rows_ = 0;
+  bool pair_only_;
 
   static void require(bool ok) {
     if (!ok) throw std::runtime_error("resident_layout");
   }
 
-  static void check_sectors(const MultiTensor& mt, bool input) {
-    require(mpi__->size()==1 && (mt.nref()==sectors ||
-            (mt.nref()==DenominatorView::SEC_TOTAL && !mt.at(sectors))));
+  void check_sectors(const MultiTensor& mt, bool input) const {
+    require(mpi__->size()==1 && (pair_only_ ? mt.nref()==DenominatorView::SEC_TOTAL :
+            (mt.nref()==sectors || (mt.nref()==DenominatorView::SEC_TOTAL && !mt.at(sectors)))));
     for (size_t s=0; s<mt.nref(); ++s) {
       if (input && mt.fac(s)!=0.) throw std::runtime_error("reference_component");
-      if (s==sectors) continue;
+      if (s==sectors && !pair_only_) continue;
       const auto& t = mt.at(s);
       require(t && t->allocated() && t->storage_window().initialized());
       if (!t->storage_window().is_local_storage()) throw std::runtime_error("nonlocal");
+      if (pair_only_ && s!=arbs && s!=arst) {
+        const auto& w=t->storage_window();
+        require(!t->rank() && w.localsize()==1 && (!input || *w.local_data()==0.));
+      }
     }
   }
 
@@ -199,7 +204,8 @@ class ResidentLayout {
     return plan;
   }
 
-  ResidentLayout(const Context& a, const DenominatorView& dv, const MultiTensor& rhs) {
+  ResidentLayout(const Context& a, const DenominatorView& dv, const MultiTensor& rhs)
+      : pair_only_(!a.nc_) {
     require(a.ready());
     check_sectors(rhs,true);
     const auto* c = &a.ax_c_;
@@ -215,6 +221,10 @@ class ResidentLayout {
       p.ranges = rhs.at(s)->indexrange();
       p.rank = a.rdim_[s];
       p.size = desc.total_size;
+      if (pair_only_ && s!=arbs && s!=arst) {
+        require(desc.empty_dummy && !p.rank && p.size==1);
+        continue;
+      }
       require(!desc.empty_dummy && desc.rank==map.rank && desc.rank>=2 && desc.rank<=4 &&
               p.ranges.size()==size_t(desc.rank) && desc.blocks.size()==map.phys_off.size() &&
               slices.size()==map.nb[0] && meta.full_dim==a.fdim_[s] && p.rank==meta.retained_rank);
@@ -288,7 +298,7 @@ class ResidentLayout {
   // existing action workspace. Limit extra PCIe traffic from discarded
   // rows and metadata to 1/16 of the retained vector.
   bool device_plan(gpu::a1::Layout& layout) const {
-    if (rows_>INT_MAX) return false;
+    if (pair_only_ || rows_>INT_MAX) return false;
     size_t remaining=(rows_+rows_/16)*sizeof(double);
     for (size_t s=0;s<sectors;++s) {
       const Plan& p=plans_[s];
@@ -343,6 +353,11 @@ class ResidentLayout {
     require(src!=nullptr);
     validate(dst,false);
     for (size_t s=0; s<dst.nref(); ++s) dst.fac(s) = 0.;
+    if (pair_only_) {
+      // The compact vector omits all six scalar placeholders.
+      for (size_t s=0;s<dst.nref();++s)
+        if (s!=arbs && s!=arst) dst.at(s)->zero();
+    }
     for (size_t s=0; s<sectors; ++s) {
       auto& w = dst.at(s)->storage_window();
       RMAWindow<double>::visit_local({&w},{&w},

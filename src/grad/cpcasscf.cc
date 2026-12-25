@@ -304,6 +304,14 @@ shared_ptr<Matrix> compute_Kop_1occ_direct(const DFDist& df, const DFHalfDist& h
   return out;
 }
 
+// Dvec stores beta strings contiguously for each alpha string. Equal total
+// sizes (or even equal binomial coefficients) need not imply the same sector.
+bool same_ci_sector(const Dvec& ci, const Determinants& space) {
+  const auto d = ci.det();
+  return d && d->norb() == space.norb() && d->nelea() == space.nelea() && d->neleb() == space.neleb()
+      && ci.lena() == space.lena() && ci.lenb() == space.lenb();
+}
+
 // Verify mathematically that an existing KnowlesHandy instance already has identical
 // active MOs, invariant closed density (C_clo C_clo^T), energies, weights, and CI vectors.
 bool can_reuse_native_kh(const shared_ptr<KnowlesHandy>& kh,
@@ -344,8 +352,8 @@ bool can_reuse_native_kh(const shared_ptr<KnowlesHandy>& kh,
 
   if (civector) {
     const auto kh_ci = kh->civectors();
-    if (!kh_ci || kh_ci->ij() != civector->ij() || !kh_ci->det() || !civector->det() ||
-        kh_ci->det()->size() != civector->det()->size())
+    if (!kh_ci || kh_ci->ij() != nstate || civector->ij() != nstate ||
+        !same_ci_sector(*kh_ci, *kh->det()) || !same_ci_sector(*civector, *kh->det()))
       return false;
     if (kh_ci.get() != civector.get()) {
       for (int s = 0; s < nstate; ++s) {
@@ -1505,6 +1513,19 @@ BlockFgmresResult solve_block_fgmres_flat(
   return out;
 }
 
+// G[zcore] is symmetric. Differentiating <C|E_ij|C> contributes both
+// bra and ket after the state weights have been divided out. zcore includes
+// the XMS density and any semicanonical/frozen-core orbital multipliers.
+inline double zcore_ci_element(const Matrix& g, int i, int j) {
+  return 2.0 * g.element(i,j);
+}
+
+void check_native_z_source(const native_csf::Context* ctx, int states) {
+  if (!ctx || !ctx->table || !ctx->source || ctx->source->ndim()!=ctx->table->ncsf() ||
+      ctx->source->mdim()!=states)
+    throw invalid_argument("Native CSF Z source must have one column per state in the reference CSF basis");
+}
+
 struct NativeZRefCache {
   shared_ptr<const csf_rdm4::Table> table;
   shared_ptr<const csf_sigma::Operator> op;
@@ -1513,20 +1534,35 @@ struct NativeZRefCache {
   vector<vector<double>> pairs;
   vector<double> hdiag;
 
-  void prepare_reference(size_t states) {
+  void prepare_reference(const native_csf::Context& ctx, const Dvec& civ, size_t states) {
+    const auto det=civ.det();
+    if (!det || civ.ij()!=states)
+      throw invalid_argument("Native CSF Z reference has inconsistent CI roots");
+    table=ctx.table;
+    table->validate(det->norb(),det->nelea(),det->neleb(),det->size());
+    op=csf_sigma::cached_operator(table);
     const size_t n=table->norb(),r=table->ncsf(),q=n*(n+1)/2;
     // The batched CUDA kernel cannot index these shapes. A streamed graph
     // needs only the coefficients, and the independent host check can use
     // its existing single-root packed buffer for either C or Z.
     const bool stream=cas_response::enabled() && n>=2 && n<=14 && states<=3 &&
         r<=(1u<<22) && states*r>size_t(std::numeric_limits<int>::max())/(n*n+q+2);
+    auto roots=make_shared<Matrix>(r,states,true);
     reference.resize(states);
     if (!stream) pairs.resize(states);
     for (size_t s=0;s<states;++s) {
-      const double* c=refs->element_ptr(0,s);
-      reference[s].assign(c,c+r);
+      const double* c=civ.data(s)->data();
+      if (det->nspin()==0) {
+        reference[s].resize(r);
+        table->compress(c,reference[s].data());
+      } else if (!(op->project(c,reference[s])<=1.e-8)) {
+        // Check once per reference since M_S=1/2 also permits higher spins.
+        throw invalid_argument("Native CSF Z reference outside the doublet space at state " + to_string(s));
+      }
+      copy(reference[s].begin(),reference[s].end(),roots->element_ptr(0,s));
       if (!stream) op->prepare(reference[s],pairs[s]);
     }
+    refs=roots;
   }
 };
 
@@ -2626,13 +2662,13 @@ public:
 
   void set_force_unfused(const bool v) { force_unfused_ = v; }
 
-  // Sum g_ij E_ij|C_s> directly in CSFs before applying the CI/orbital scaling.
+  // Sum 2 g_ij E_ij|C_s> directly in CSFs before applying the CI/orbital scaling.
   void add_frozen_core(Matrix& source,const Matrix& gzcore,int nclosed) {
     check_shape(source);
     const int p=n_*n_;
     vector<double> g(p);
     for (int j=0;j<n_;++j) for (int i=0;i<n_;++i)
-      g[i+j*n_]=gzcore.element(i+nclosed,j+nclosed);
+      g[i+j*n_]=zcore_ci_element(gzcore,i+nclosed,j+nclosed);
     int n_teams = 1, inner = 1;
     choose_teams(states_, rows_, static_cast<size_t>(rows_) * static_cast<size_t>(p) * sizeof(double),
                  n_teams, inner);
@@ -3402,7 +3438,7 @@ ZResponseDensity::ZResponseDensity(shared_ptr<const Dvec> reference, shared_ptr<
   : reference_(reference), det_(det), weights_(weights), reference_pairs_(weights.size()) {
   const size_t nd = det_->size();
   const int n = det_->norb();
-  if (reference_->ij() != weights_.size() || reference_->lena() != det_->lena() || reference_->lenb() != det_->lenb())
+  if (reference_->ij() != weights_.size() || !same_ci_sector(*reference_, *det_))
     throw invalid_argument("ZResponseDensity: reference CI dimensions disagree with the weights or determinant space");
   if (!n || !nd || nd > size_t(numeric_limits<int>::max()))
     throw length_error("ZResponseDensity: determinant dimension exceeds the BLAS integer range or is empty");
@@ -3457,7 +3493,7 @@ tuple<shared_ptr<RDM<1>>,shared_ptr<RDM<2>>> ZResponseDensity::compute_with_tria
 tuple<shared_ptr<RDM<1>>,shared_ptr<RDM<2>>> ZResponseDensity::compute_impl(
     const Dvec& trial, const KnowlesHandy* kh, shared_ptr<const MOFile> jop,
     Dvec* sigma, ZTrialProfile* profile) const {
-  if (trial.ij() != reference_->ij() || trial.lena() != det_->lena() || trial.lenb() != det_->lenb())
+  if (trial.ij() != reference_->ij() || !same_ci_sector(trial, *det_))
     throw invalid_argument("ZResponseDensity: incompatible trial CI space");
   const int n = det_->norb(), p = n*n, q = n*(n+1)/2, nd = det_->size();
   // Columns [0,q) hold D(Z)^T D_sym(C). The last column holds D(Z)^T C.
@@ -3519,8 +3555,7 @@ void ZResponseDensity::compute_batch(
   twos.resize(B);
   if (B == 0) return;
   for (size_t b = 0; b < B; ++b) {
-    if (!trials[b] || trials[b]->ij() != reference_->ij() ||
-        trials[b]->lena() != det_->lena() || trials[b]->lenb() != det_->lenb())
+    if (!trials[b] || trials[b]->ij() != reference_->ij() || !same_ci_sector(*trials[b], *det_))
       throw invalid_argument("ZResponseDensity::compute_batch: incompatible trial CI space");
   }
   const int n = det_->norb(), p = n * n, q = n * (n + 1) / 2, nd = det_->size();
@@ -3602,6 +3637,11 @@ CPCASSCF::CPCASSCF(shared_ptr<const PairFile<Matrix, Dvec>> grad, shared_ptr<con
   shared_ctx_(shared_ctx ? std::move(shared_ctx) : make_shared<CPCASSCFSharedContext>()),
   ref_(r), geom_(r->geom()), fci_native_(f), ncore_(ncore), imag_(imag), coeff_(coeff ? coeff : ref_->coeff()) {
 
+  // Freezing all closed orbitals leaves an empty frozen/closed block.
+  // Imaginary-shift and XMS density contributions may still be nonzero.
+  if (ncore_ < 0 || ncore_ > ref_->nclosed())
+    throw invalid_argument("Z-CASSCF frozen core count outside the closed orbital space");
+
   lock_guard<mutex> lk(shared_ctx_->mu);
   if (!shared_ctx_->matches_ref(geom_, ref_, coeff_, halfj_, fci_native_, civector_))
     shared_ctx_->reset_ref(geom_, ref_, coeff_, halfj_, fci_native_, civector_);
@@ -3637,6 +3677,10 @@ CPCASSCF::CPCASSCF(shared_ptr<const PairFile<Matrix, Dvec>> grad, shared_ptr<con
     // FCI::conv_to_ciwfn() aliases cc_, and FCI::rdm1deriv() mutates cc_->set_det(detex)
     // without restoring det_ (compress=true), which would otherwise break KH form_sigma_cached.
     // Storing the decoupled copy on shared_ctx_ preserves pointer identity for det_kh_cache across targets.
+    if (fci_ && fci_->det() &&
+        ((fci_->civectors() && !same_ci_sector(*fci_->civectors(), *fci_->det())) ||
+         (civector_ && !same_ci_sector(*civector_, *fci_->det()))))
+      throw invalid_argument("Z-CASSCF CI spin sector or string dimensions disagree with the FCI reference");
     if (fci_ && fci_->det() && fci_->civectors())
       fci_->civectors()->set_det(fci_->det());
     if (civector_ && fci_ && fci_->det()) {
@@ -4089,7 +4133,6 @@ tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>
   shared_ptr<Matrix> zcore, gzcore_occ, fock_zcore, gzcore_rdm1;
   if (ncore_ || imag_ || additional_den) {
     Timer response_timer;
-    assert(ncore_ < nclosed);
     zcore = make_shared<Matrix>(nmobasis, nmobasis);
 
     if (imag_) {
@@ -4199,8 +4242,8 @@ tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>
   }
 
   if (auto* ctx=native_csf::current()) {
-    if (!ctx->source || !ctx->table) throw logic_error("native CSF response lacks a CI source");
     const int states=ref_->nstate();
+    check_native_z_source(ctx,states);
     vector<double> weights(states), energies(states);
     for (int s=0;s<states;++s) {
       weights[s]=fci_->weight(s);
@@ -4214,10 +4257,7 @@ tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>
     }
     if (!native_cache) {
       auto built = make_shared<NativeZRefCache>();
-      built->table = ctx->table;
-      built->op = csf_sigma::cached_operator(ctx->table);
-      built->refs = ctx->reference(*civector_);
-      built->prepare_reference(states);
+      built->prepare_reference(*ctx,*civector_,states);
       built->hdiag = native_csf::hamiltonian_diagonal(*ctx->table, *fci_->jop());
       native_cache = built;
       lock_guard<mutex> lk(shared_ctx_->mu);
@@ -4570,7 +4610,7 @@ tuple<shared_ptr<const Matrix>, shared_ptr<const Dvec>, shared_ptr<const Matrix>
         shared_ptr<const Dvec> rdm1deriv = fci_->rdm1deriv(istate);
         for (int i = 0; i != nact; ++i)
           for (int j = 0; j != nact; ++j)
-            source->second()->data(istate)->ax_plus_y(gzcore_occ->element(j+nclosed, i+nclosed), rdm1deriv->data(j+nact*i));
+            source->second()->data(istate)->ax_plus_y(zcore_ci_element(*gzcore_occ, j+nclosed, i+nclosed), rdm1deriv->data(j+nact*i));
       }
       // Restore compressed det_ on fci_->civectors() after FCI::rdm1deriv() mutated it to detex.
       if (fci_->civectors() && fci_->det())
@@ -5424,7 +5464,6 @@ vector<ZBatchResult> CPCASSCF::solve_batch(const vector<ZBatchTarget>& targets, 
       const ZBatchTarget& tk = targets[idxs[k]];
       if (ncore_ || imag_ || tk.additional_den) {
         any_zcore = true;
-        assert(ncore_ < nclosed);
         auto zc_mat = make_shared<Matrix>(nmobasis, nmobasis);
         if (imag_) {
           for (int i = 0; i != nclosed; ++i) {
@@ -5516,10 +5555,7 @@ vector<ZBatchResult> CPCASSCF::solve_batch(const vector<ZBatchTarget>& targets, 
       }
       if (!native_cache) {
         auto built = make_shared<NativeZRefCache>();
-        built->table = ctx0->table;
-        built->op = csf_sigma::cached_operator(ctx0->table);
-        built->refs = ctx0->reference(*civector_);
-        built->prepare_reference(states);
+        built->prepare_reference(*ctx0,*civector_,states);
         built->hdiag = native_csf::hamiltonian_diagonal(*ctx0->table, *fci_->jop());
         native_cache = built;
         lock_guard<mutex> lk(shared_ctx_->mu);
@@ -5551,8 +5587,7 @@ vector<ZBatchResult> CPCASSCF::solve_batch(const vector<ZBatchTarget>& targets, 
       vector<vector<double>> sources_flat(K, vector<double>(n_dim, 0.0));
       for (size_t k = 0; k < K; ++k) {
         const ZBatchTarget& tk = targets[idxs[k]];
-        if (!tk.native_ctx || !tk.native_ctx->source)
-          throw logic_error("native CSF batch response lacks a CI source");
+        check_native_z_source(tk.native_ctx,states);
         auto ci = tk.native_ctx->source->copy();
         auto orb = tk.grad->first()->copy();
         for (int s = 0; s < states; ++s)
@@ -5862,7 +5897,7 @@ vector<ZBatchResult> CPCASSCF::solve_batch(const vector<ZBatchTarget>& targets, 
               shared_ptr<const Dvec> rdm1deriv = fci_->rdm1deriv(istate);
               for (int i = 0; i != nact; ++i)
                 for (int j = 0; j != nact; ++j)
-                  src->second()->data(istate)->ax_plus_y(gzcore_occs[k]->element(j + nclosed, i + nclosed), rdm1deriv->data(j + nact * i));
+                  src->second()->data(istate)->ax_plus_y(zcore_ci_element(*gzcore_occs[k], j + nclosed, i + nclosed), rdm1deriv->data(j + nact * i));
             }
             if (fci_->civectors() && fci_->det())
               fci_->civectors()->set_det(fci_->det());

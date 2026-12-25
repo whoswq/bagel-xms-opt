@@ -159,25 +159,42 @@ void CASSecond::compute() {
       throw runtime_error("CUDA CASSCF requires packed_whitened DF, df_projected and closed and active orbitals");
     const double start = casopt::now_sec();
     const auto df = geom_->df();
-    // Overlap reading and indexing the immutable singlet excitation table
+    // Overlap reading and indexing the immutable excitation table
     // with device calibration. Keep one worker within the existing budget.
     // The FCI constructor below remains authoritative for all dimensions.
     // Defer any table read which might compete with the orbital workspace.
     // Small tables retain the parallel setup path below.
-    const bool plan_ci = device_csf && nact_>=4 && nact_<=16 && nact_%2==0 &&
-        nstate_>=1 && nstate_<=16 && idata_->get<int>("nspin",0)==0 &&
-        geom_->nele()-idata_->get<int>("charge",0)-2*nclosed_==nact_;
+    const int electrons=geom_->nele()-idata_->get<int>("charge",0)-2*nclosed_;
+    const int nspin=idata_->get<int>("nspin",0);
+    if (device_csf && (electrons<=0 || electrons>2*nact_ || electrons%2!=nspin))
+      throw invalid_argument("Invalid CSF active electron count or spin");
+    const bool plan_ci=device_csf && nact_>=2 && nact_<=16 && nstate_>=1 && nstate_<=16 &&
+        (nspin==1 || (nact_>=4 && electrons==nact_));
+    // Size optional DF packing against the same graph as the live check
+    // below. Reading a table header does not allocate the CI workspace.
+    const auto& request=gpu::plan::EnergyScope::request();
+    gpu::plan::CiCapacity plan{};
+    size_t xms_bytes=0;
+    if (plan_ci) {
+      if (request.consumer==gpu::plan::EnergyConsumer::xms) {
+        if (request.frozen<0 || request.frozen>nclosed_ ||
+            request.frozen_virtual<0 || request.frozen_virtual>nvirt_)
+          throw invalid_argument("Invalid frozen orbital counts in adjacent XMS energy");
+        xms_bytes=SMITH::CASPT2::energy_host_bytes(nclosed_-request.frozen,nact_,
+            nvirt_-request.frozen_virtual,nstate_);
+      }
+      plan=gpu::plan::ci_capacity(nact_,electrons,nstate_,idata_->get<string>("csf_table"),
+                                  xms_bytes,request.device_limit,!request.ram);
+    }
     if (!plan_ci && device_csf && thread_budget::worker_threads()>1 && nact_<=32) {
       const int n=nact_;
-      const int occ=(geom_->nele()-idata_->get<int>("charge",0))/2-nclosed_;
-      if (occ>0 && occ<=n) {
+      const int na=(electrons+nspin)/2,nb=(electrons-nspin)/2;
+      const size_t ndet=gpu::plan::ci_strings(n,na)*gpu::plan::ci_strings(n,nb);
+      if (ndet<=uint64_t(UINT32_MAX)+1) {
         const string path=idata_->get<string>("csf_table");
-        csf_setup=std::async(std::launch::async | std::launch::deferred,[n,occ,path]() {
+        csf_setup=std::async(std::launch::async | std::launch::deferred,[n,na,nb,ndet,path]() {
           thread_budget::ScopedWorkerBudget worker(1);
-          size_t strings=1;
-          for (int j=1;j<=occ;++j) strings=strings*(n-j+1)/j;
-          if (strings<=65536)
-            csf_sigma::cached_operator(csf_rdm4::load(path.c_str(),n,occ,occ,strings*strings));
+          csf_sigma::cached_operator(csf_rdm4::load(path.c_str(),n,na,nb,ndet));
         });
       }
     }
@@ -193,12 +210,11 @@ void CASSecond::compute() {
           on_device && !leased_df ? df->block(0)->data() : packed_df.L_tri.data(),
           on_device ? df->data2()->data() : nullptr, nullptr,
           leased_df ? leased_df->take() : gpu::CasDFLease{},
-          {&packed_df.L_tri,spill_bytes}, options.precision=="fast");
+          {&packed_df.L_tri,spill_bytes}, options.precision=="fast",plan.device_reserve());
       packed_df.ready = true;
     } catch (const gpu::CasDFCapacity& error) {
       // A host DF fallback must not materialize a graph which cannot fit.
       if (plan_ci) {
-        const auto plan=gpu::plan::ci_capacity(nact_,nstate_,idata_->get<string>("csf_table"));
         const size_t room=cold::available(false);
         if (!plan.ordinary_indices || plan.host>room ||
             (casopt_cfg.memory_mib_set && plan.host>(size_t(casopt_cfg.memory_mib)<<20)))
@@ -211,17 +227,6 @@ void CASSecond::compute() {
       if (!fci_) initialize_fci();
     }
     if (plan_ci && packed_df.device) {
-      const auto& request=gpu::plan::EnergyScope::request();
-      size_t xms_bytes=0;
-      if (request.consumer==gpu::plan::EnergyConsumer::xms) {
-        if (request.frozen<0 || request.frozen>nclosed_ ||
-            request.frozen_virtual<0 || request.frozen_virtual>nvirt_)
-          throw invalid_argument("Invalid frozen orbital counts in adjacent XMS energy");
-        xms_bytes=SMITH::CASPT2::energy_host_bytes(nclosed_-request.frozen,nact_,
-            nvirt_-request.frozen_virtual,nstate_);
-      }
-      const auto plan=gpu::plan::ci_capacity(nact_,nstate_,idata_->get<string>("csf_table"),
-                                             xms_bytes,request.device_limit,!request.ram);
       size_t host=cold::available(false);
       if (casopt_cfg.memory_mib_set)
         host=min(host,size_t(casopt_cfg.memory_mib)<<20);
@@ -230,12 +235,17 @@ void CASSecond::compute() {
       tiled_ci=route==gpu::plan::CapacityRoute::compressed;
       std::printf("  CUDA_CI_CAPACITY route=%s rows=%zu indexed=%d host=%zu device=%zu "
                   "standard_host=%zu standard_device=%zu tiled_host_min=%zu tiled_device_min=%zu xms_host=%zu rdm_min=%zu rdm_limit=%zu ram=%d\n",
-                  tiled_ci ? "compressed" : route==gpu::plan::CapacityRoute::standard ? "standard" : "reject",
+                  tiled_ci ? "compressed" : route==gpu::plan::CapacityRoute::standard ? "standard" :
+                  route==gpu::plan::CapacityRoute::host ? "host" : "reject",
                   plan.rows,int(plan.ordinary_indices),host,device,plan.host,plan.device,
                   plan.compressed_host,plan.compressed_device,xms_bytes,plan.rdm_device,plan.rdm_limit,int(request.ram));
       std::fflush(stdout);
       if (route==gpu::plan::CapacityRoute::reject)
-        throw gpu::CapacityError("Insufficient capacity for standard or compressed GUGA CI and requested energy stages");
+        throw gpu::CapacityError("Insufficient capacity for compatible CI and requested energy stages");
+      if (route==gpu::plan::CapacityRoute::host) {
+        std::printf("  CUDA_CI_ROUTE selected=host reason=memory\n");
+        device_csf=false;
+      }
       if (tiled_ci) {
         if (gpu::plan::EnergyScope::current()==gpu::plan::EnergyConsumer::other ||
             mpi__->size()!=1 || fci_ || !fci_algorithm_->is_knowles() || options.precision!="fast" ||
@@ -897,7 +907,7 @@ void CASSecond::compute() {
 
     // Milestone 3B / Wave 3: Coupled Orbital-CI Schur Complement
     //   - Small active spaces (ndet <= ci_dense_limit): exact dense RelaxedCISchur
-    //   - Large singlet NativeCSF active spaces (ncsf <= ci_csf_limit): exact matrix-free CsfRelaxedCISchur
+    //   - Large NativeCSF active spaces (ncsf <= ci_csf_limit): exact matrix-free CsfRelaxedCISchur
     // Scale-invariant & size-invariant basin-lock guard: wait for at least 2 exact upstream
     // AugHess steps AND small gradient + small max elementwise rotation angle (independent of
     // molecule size N_rot!) + small unclamped step norm + small |dE| before switching from

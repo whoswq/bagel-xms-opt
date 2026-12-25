@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/util/cuda/resources.h>
-#include <src/util/cuda/ozaki.h>
+#include <src/util/cuda/ozaki.cuh>
 #include <src/scf/hf/cuda/resident.h>
 #include <src/df/cuda/df_jk.h>
 #include <src/util/cuda/runtime.cuh>
 #include <cfloat>
 #include <cmath>
+#include <initializer_list>
 #include <iostream>
 #include <sstream>
 #if defined(BAGEL_CUSOLVER) && __has_include(<cusolverDn.h>)
 #include <cusolverDn.h>
-#ifdef BAGEL_GEMMUL8
-#include <gemmul8.hpp>
-#endif
 #define BAGEL_RESIDENT_SCF
 #endif
 
@@ -157,6 +155,8 @@ class State final : public ResidentSCF {
   int resident = 0;
   size_t mapped_reads = 0, mapped_writes = 0;
   bool ozaki_orbitals = false;
+  ozaki::Stats residual, natural;
+  bool split_residual = false;
   int orbital_moduli;
   const int iteration_moduli;
   int fast_evaluations = 0, final_evaluations = 0;
@@ -245,30 +245,149 @@ class State final : public ResidentSCF {
     std::cout << log.str() << std::endl;
   }
 
+  // All operands are compact, column-major arrays. Use the same dimensions
+  // and leading strides for the workspace query and the actual contraction.
+  struct Shape {
+    int rows, cols, k;
+    cublasOperation_t left = CUBLAS_OP_N, right = CUBLAS_OP_N;
+    int lda() const { return left == CUBLAS_OP_N ? rows : k; }
+    int ldb() const { return right == CUBLAS_OP_N ? k : cols; }
 #ifdef BAGEL_GEMMUL8
-  size_t orbital_workspace(int count, size_t limit) {
+    bool operator==(const Shape& p) const {
+      return rows == p.rows && cols == p.cols && k == p.k && left == p.left && right == p.right;
+    }
+#endif
+  };
+
+#ifdef BAGEL_GEMMUL8
+  enum class Choice { probe, native, ozaki18 };
+  struct Route {
+    Shape shape;
+    bool add;
+    Choice choice = Choice::probe;
+  };
+  vector<Route> routes;
+
+  size_t workspace(int count, size_t limit, std::initializer_list<Shape> shapes) {
     size_t bytes = 0;
-    for (auto op : {CUBLAS_OP_T, CUBLAS_OP_N}) {
-      const auto query = gemmul8::gemm<double>(blas.h, op, CUBLAS_OP_N, n, n, n, &one, c.p, n, d.p, n,
-                                               &zero, temp.p, n, count, true, nullptr);
+    for (const auto& p : shapes) {
+      const auto query = gemmul8::gemm<double>(blas.h, p.left, p.right, p.rows, p.cols, p.k,
+                                              &one, c.p, p.lda(), d.p, p.ldb(), &zero, temp.p,
+                                              p.rows, count, true, nullptr);
       if (query.empty() || !(query[0] > 0. && query[0] <= limit)) return 0;
       bytes = std::max(bytes, size_t(query[0]));
     }
     return (bytes + sizeof(double) - 1) / sizeof(double);
   }
+
+  size_t orbital_workspace(int count, size_t limit) {
+    return workspace(count, limit, {{n,n,n,CUBLAS_OP_T}, {n,n,n}});
+  }
+
+  // Share the solver allocation. Each candidate needs its GEMMul8 scratch
+  // and one output for calibration. Validation reuses the scratch afterwards.
+  void plan_products(int sms, size_t limit, int& required) {
+    const size_t min_work = size_t(std::max(64, sms)) * 65536;
+    auto plan = [&](Shape p, bool add = false) {
+      const size_t output = size_t(p.rows)*p.cols;
+      if (output*p.k < min_work || p.k > 65536 || std::max(p.rows,p.cols) > 65535) return;
+      for (const auto& route : routes)
+        if (p == route.shape && add == route.add) return;
+      const size_t scratch = workspace(ozaki::Policy::correction, limit, {p});
+      if (!scratch) return;
+      const size_t guard = ozaki::detail::validation_bytes / sizeof(double);
+      const size_t need = std::max(guard, scratch) + output;
+      if (need > limit/sizeof(double) || need > 2147483647) return;
+      required = std::max(required, int(need));
+      routes.push_back({p, add});
+    };
+    if (!open) {
+      plan({n,occ,n});
+      plan({n,n,occ,CUBLAS_OP_N,CUBLAS_OP_T});
+      split_residual = !routes.empty();
+      return;
+    }
+    plan({n,n,n});
+    if (spin.beta) plan({n,n,n}, true);
+    if (spin.restricted) {
+      plan({m,n,n,CUBLAS_OP_T});
+      plan({m,n,n});
+      plan({m,m,n,CUBLAS_OP_N,CUBLAS_OP_T});
+      plan({n,m,m});
+    }
+  }
 #endif
 
-  void product(cublasOperation_t op, int rows, int cols, int k, const double* a, int lda,
-               const double* b, int ldb, double* out) {
+  void product(Shape p, const double* a, const double* b, double* out, int moduli,
+               double alpha = 1., double beta = 0.) {
 #ifdef BAGEL_GEMMUL8
-    if (ozaki_orbitals) {
-      gemmul8::gemm<double>(blas.h, op, CUBLAS_OP_N, rows, cols, k, &one, a, lda, b, ldb,
-                            &zero, out, rows, orbital_moduli, true, work.p);
+    if (moduli) {
+      gemmul8::gemm<double>(blas.h, p.left, p.right, p.rows, p.cols, p.k, &alpha,
+                            a, p.lda(), b, p.ldb(), &beta, out, p.rows, moduli, true, work.p);
       check(cudaGetLastError());
       return;
     }
 #endif
-    check(cublasDgemm(blas.h, op, CUBLAS_OP_N, rows, cols, k, &one, a, lda, b, ldb, &zero, out, rows));
+    check(cublasDgemm(blas.h, p.left, p.right, p.rows, p.cols, p.k, &alpha, a, p.lda(),
+                      b, p.ldb(), &beta, out, p.rows));
+  }
+
+  int orbital_precision() const { return ozaki_orbitals ? orbital_moduli : 0; }
+
+  // A route lives for this SCF only. Unplanned shapes (including a changed
+  // overlap rank) take DGEMM without querying or resizing any workspace.
+  void adaptive(ozaki::Stats& stats, Shape p, const double* a, const double* b, double* out,
+                double alpha = 1., double beta = 0.) {
+#ifdef BAGEL_GEMMUL8
+    constexpr int moduli = ozaki::Policy::correction;
+    for (auto& route : routes) {
+      if (!(p == route.shape) || route.add != (beta != 0.)) continue;
+      if (route.choice == Choice::native) break;
+      if (route.choice == Choice::ozaki18) {
+        product(p, a, b, out, moduli, alpha, beta);
+        ++stats.ozaki_calls;
+        return;
+      }
+      const size_t count = size_t(p.rows)*p.cols;
+      auto trial = work.p + work.count - count;
+      auto reset = [&] {
+        if (beta) check(cudaMemcpyAsync(trial, out, count*sizeof(double), cudaMemcpyDeviceToDevice));
+      };
+      // Warm both kernels. Time only production operations. Validate the
+      // first output once, without scanning or synchronizing future inputs.
+      reset();
+      product(p, a, b, trial, 0, alpha, beta);
+      reset();
+      product(p, a, b, trial, moduli, alpha, beta);
+      reset();
+      ozaki::detail::Event start, middle, stop;
+      start.record(nullptr);
+      product(p, a, b, trial, moduli, alpha, beta);
+      middle.record(nullptr);
+      product(p, a, b, out, 0, alpha, beta);
+      stop.record(nullptr);
+      const auto diff = ozaki::detail::validate(nullptr, work.p, count, out, trial);
+      const float oz = middle.since(start), fp = stop.since(middle);
+      const double error = diff.error / std::max(1., diff.scale);
+      const bool valid = diff.finite && error <= 1.e-12;
+      const bool use = valid && oz > 0 && oz < 0.9f*fp;
+      ++stats.ozaki_probes;
+      route.choice = use ? Choice::ozaki18 : Choice::native;
+      if (use) {
+        check(cudaMemcpyAsync(out, trial, count*sizeof(double), cudaMemcpyDeviceToDevice));
+        ++stats.ozaki_calls;
+      } else ++stats.fp64_calls;
+      std::ostringstream log;
+      log << "  CUDA_SCF_ROUTE m=" << p.rows << " n=" << p.cols << " k=" << p.k
+          << " op=" << (p.left == CUBLAS_OP_N ? 'N' : 'T') << (p.right == CUBLAS_OP_N ? 'N' : 'T')
+          << " add=" << route.add << " fp64_us=" << 1000*fp << " ozaki_us=" << 1000*oz
+          << " error=" << error << " valid=" << valid << " moduli=" << (use ? moduli : 0);
+      std::cout << log.str() << std::endl;
+      return;
+    }
+#endif
+    product(p, a, b, out, 0, alpha, beta);
+    ++stats.fp64_calls;
   }
 
   void set_precision(int moduli) {
@@ -283,8 +402,8 @@ class State final : public ResidentSCF {
   }
 
   void project(const double* orbitals, const double* f, double* out) {
-    product(CUBLAS_OP_T, m, n, n, orbitals, n, f, n, temp.p);
-    product(CUBLAS_OP_N, m, m, n, temp.p, m, orbitals, n, out);
+    product({m,n,n,CUBLAS_OP_T}, orbitals, f, temp.p, orbital_precision());
+    product({m,m,n}, temp.p, orbitals, out, orbital_precision());
   }
 
   void density(const double* orbitals, int occupied, double* out) {
@@ -300,7 +419,7 @@ class State final : public ResidentSCF {
       check(cudaGetLastError());
     }
     diagonalize(m);
-    product(CUBLAS_OP_N, n, m, m, c.p, n, rotation.p, m, temp.p);
+    product({n,m,m}, c.p, rotation.p, temp.p, orbital_precision());
     std::swap(c.p, temp.p); // Both buffers always have nn elements.
     density(c.p, occ, open ? da.p : d.p);
   }
@@ -310,15 +429,19 @@ class State final : public ResidentSCF {
     check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, &half, da.p, n, &half, db.p, n, d.p, n));
   }
 
-  // Same projected -D as UHF::natural_orbitals. Form the metric products
-  // in FP64, even in the fast phase, before separating occupation blocks.
+  // UHF calls this only for reference export. Keep its original precision.
   void natural_basis() {
-    check(cublasDgemm(blas.h, CUBLAS_OP_T, CUBLAS_OP_N, m, n, n, &one, c.p, n, s.p, n, &zero, temp.p, m));
-    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, m, n, n, &one, temp.p, m, d.p, n, &zero, rotation_b.p, m));
-    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, m, m, n, &minus, rotation_b.p, m, temp.p, m,
-                      &zero, rotation.p, m));
+    auto transform = [&](Shape p, const double* a, const double* b, double* out,
+                         double alpha = 1., int fallback = 0) {
+      // Do not start calibration on a one-shot, first-step export.
+      if (spin.restricted && advances) adaptive(natural, p, a, b, out, alpha);
+      else product(p, a, b, out, spin.restricted ? 0 : fallback, alpha);
+    };
+    transform({m,n,n,CUBLAS_OP_T}, c.p, s.p, temp.p);
+    transform({m,n,n}, temp.p, d.p, rotation_b.p);
+    transform({m,m,n,CUBLAS_OP_N,CUBLAS_OP_T}, rotation_b.p, temp.p, rotation.p, -1.);
     diagonalize(m);
-    product(CUBLAS_OP_N, n, m, m, c.p, n, rotation.p, m, basis.p);
+    transform({n,m,m}, c.p, rotation.p, basis.p, 1., orbital_precision());
   }
 
   void rotate_spin(const double* fa, const double* fb) {
@@ -331,8 +454,8 @@ class State final : public ResidentSCF {
     }
     diagonalize(m);
     diagonalize(m, true);
-    product(CUBLAS_OP_N, n, m, m, basis.p, n, rotation.p, m, c.p);
-    product(CUBLAS_OP_N, n, m, m, basis.p, n, rotation_b.p, m, cb.p);
+    product({n,m,m}, basis.p, rotation.p, c.p, orbital_precision());
+    product({n,m,m}, basis.p, rotation_b.p, cb.p, orbital_precision());
     density(c.p, occ, da.p);
     density(cb.p, spin.beta, db.p);
     combine_density();
@@ -394,25 +517,32 @@ class State final : public ResidentSCF {
     errors.resize(slots * nn);
     if (spill) mapped.allocate(df, depth-resident, nn, open ? 3 : 2);
 #ifdef BAGEL_GEMMUL8
-    // The three square products reuse the solver workspace sequentially.
-    // Preserve the native path on strong FP64 devices, for small or rank-
-    // deficient bases, and when scratch would consume >1% of the DF budget.
-    if (setup && n == m && n >= 512) {
-      int device, ratio;
+    // Reserve the maximum sequential requirement, never one scratch
+    // allocation per product. FP64 never queries GEMMul8.
+    if (setup) {
+      int device, ratio, major, minor;
       check(cudaGetDevice(&device));
+      check(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device));
+      check(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device));
       check(cudaDeviceGetAttribute(&ratio, cudaDevAttrSingleToDoublePrecisionPerfRatio, device));
-      if (ratio >= 16) {
-        const size_t elements = orbital_workspace(orbital_moduli, budget/100);
-        if (elements && elements <= (budget - traffic.live)/sizeof(double) && elements <= 2147483647) {
-          required = std::max(required, int(elements));
-          ozaki_orbitals = true;
-        }
+      const size_t limit = std::min(budget/100, budget - traffic.live);
+      auto reserve = [&](size_t elements) {
+        if (!elements || elements > (budget-traffic.live)/sizeof(double) || elements > 2147483647) return false;
+        required = std::max(required, int(elements));
+        return true;
+      };
+      if (10*major + minor >= 75 && ratio >= 16) {
+        int sms;
+        check(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device));
+        plan_products(sms, limit, required);
+        if (n == m && n >= 512)
+          ozaki_orbitals = reserve(orbital_workspace(orbital_moduli, limit));
       }
     }
 #endif
     work.resize(required);
     std::cout << "  CUDA_RESIDENT_SCF n=" << n << " m=" << m << " nocc=" << occ << " history=" << depth
-              << " state_bytes=" << traffic.live - before << " orbital_moduli=" << (ozaki_orbitals ? orbital_moduli : 0)
+              << " state_bytes=" << traffic.live - before << " orbital_moduli=" << orbital_precision()
               << " resident_history=" << resident << " mapped_bytes=" << (open ? 3 : 2)*mapped.elements*sizeof(double)
               << " incremental_diis=" << int(gram.p != nullptr) << std::endl;
   }
@@ -450,12 +580,10 @@ class State final : public ResidentSCF {
     spin_contractions += spin.beta ? 2 : 1;
     if (spin.restricted && !spin.beta)
       check(cudaMemsetAsync(fb, 0, size_t(nn) * sizeof(double)));
-    // Accumulate both F D terms in FP64 before multiplying by S. The
-    // occupied-factor reassociation can destabilize the joint DIIS solve.
-    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &one, fa, n, da.p, n, &zero, temp.p, n));
-    if (spin.beta)
-      check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &one, fb, n, db.p, n, &one, temp.p, n));
-    check(cublasDgemm(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &one, temp.p, n, s.p, n, &zero, rotation.p, n));
+    // Keep the joint residual in the original full-density order.
+    adaptive(residual, {n,n,n}, fa, da.p, temp.p);
+    if (spin.beta) adaptive(residual, {n,n,n}, fb, db.p, temp.p, 1., 1.);
+    adaptive(residual, {n,n,n}, temp.p, s.p, rotation.p);
     check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, n, n, &one, rotation.p, n, &minus, rotation.p, n, r, n));
     check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, &one, h.p, n, &one, fb, n, rotation_b.p, n));
   }
@@ -464,7 +592,22 @@ class State final : public ResidentSCF {
     auto f = focks.p + current_offset();
     auto r = errors.p + current_offset();
     if (open) spin_residual(f, focks_b.p + current_offset(), r);
-    else df.fock(d.p, c.p, occ, 1., h.p, s.p, f, r, MatrixLocation::Device);
+    else if (split_residual) {
+      // Preserve the low-rank RHF residual 2 [(F C)(S C)^T - transpose].
+      // The residual slot can temporarily hold S C until the final subtraction.
+      df.fock(d.p, c.p, occ, 1., h.p, nullptr, f, nullptr, MatrixLocation::Device);
+      adaptive(residual, {n,occ,n}, s.p, c.p, r);
+      adaptive(residual, {n,occ,n}, f, c.p, temp.p);
+      adaptive(residual, {n,n,occ,CUBLAS_OP_N,CUBLAS_OP_T}, temp.p, r, rotation.p);
+      const double minus_two = -2.;
+      check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_T, n, n, &two, rotation.p, n,
+                        &minus_two, rotation.p, n, r, n));
+      // When both shapes lose, restore the pipeline's concurrent S C.
+      if (!residual.ozaki_calls) split_residual = false;
+    } else {
+      df.fock(d.p, c.p, occ, 1., h.p, s.p, f, r, MatrixLocation::Device);
+      residual.fp64_calls += 3;
+    }
     check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, &one, h.p, n, &one, f, n, temp.p, n));
     check(cublasSetPointerMode(blas.h, CUBLAS_POINTER_MODE_DEVICE));
     check(cublasDdot(blas.h, nn, open ? da.p : d.p, 1, temp.p, 1, dots.p));
@@ -549,7 +692,15 @@ class State final : public ResidentSCF {
   }
 
   void download_fock(double* fock) override {
-    check(cudaMemcpy(fock, focks.p + current_offset(), nn*sizeof(double), cudaMemcpyDeviceToHost));
+    const double* src = focks.p + current_offset();
+    if (open) {
+      // AVAS canonicalizes the doubly occupied and virtual blocks separately.
+      const double half = 0.5;
+      check(cublasDgeam(blas.h, CUBLAS_OP_N, CUBLAS_OP_N, n, n, &half, src, n,
+                       &half, focks_b.p + current_offset(), n, temp.p, n));
+      src = temp.p;
+    }
+    check(cudaMemcpy(fock, src, nn*sizeof(double), cudaMemcpyDeviceToHost));
     device_traffic().d2h += nn*sizeof(double);
   }
 
@@ -599,7 +750,12 @@ class State final : public ResidentSCF {
   void download(double* coefficients, double* eigenvalues, double* density) override {
     std::cout << "  CUDA_SCF_PRECISION fast_evaluations=" << fast_evaluations
               << " final_evaluations=" << final_evaluations << " final_moduli=" << orbital_moduli
-              << " orbital_moduli=" << (ozaki_orbitals ? orbital_moduli : 0) << std::endl;
+              << " residual_moduli=" << (residual.ozaki_calls ? ozaki::Policy::correction : 0)
+              << " residual_ozaki=" << residual.ozaki_calls << " residual_fp64=" << residual.fp64_calls
+              << " natural_moduli=" << (natural.ozaki_calls ? ozaki::Policy::correction : 0)
+              << " natural_ozaki=" << natural.ozaki_calls << " natural_fp64=" << natural.fp64_calls
+              << " product_probes=" << residual.ozaki_probes + natural.ozaki_probes
+              << " orbital_moduli=" << orbital_precision() << std::endl;
     std::cout << "  CUDA_SCF_TRANSFERS iteration_h2d=" << device_traffic().h2d - initial_h2d
               << " iteration_d2h=" << device_traffic().d2h - initial_d2h
               << " diis_mapped_read_bytes=" << mapped_reads

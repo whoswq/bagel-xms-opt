@@ -7,8 +7,8 @@
 态平均目标为 $\sum_I w_I\langle\Psi_I|H(C)|\Psi_I\rangle$。共同轨道 $C$ 保持正交，各态 CI 向量在同一活性空间内正交。设 AO 维数为 $n$，辅助维数为 $q$。
 
 1. [配置](../common/DISPATCH.md)先确定各阶段的设备。主机可用原始 DF 或 [PackedWhitenedDF](../../../src/casopt/df_store.h)。设备分支要求压缩白化 DF、投影 Hessian 及非空双占和活性空间。
-2. [make_cas_df](../../../src/multi/casscf/cuda/resident.cuh) 接受主机数据或 [RHF 所有权交接](../rhf/DF.md)。按表示只白化一次。三角存储需 $qn(n+1)/2$ 个数。显存不足时优先尝试主机保存三角、设备分面板收缩。主存也不足时，有完整主机 AO 才能退回原始实现。无可用输入则报告容量错误。
-3. 构建 [CI 求解器](CI.md)，用 `CasCIScope` 限定设备上下文的有效期。原生单重态 CSF 可并行预读激发表，FCI 初始化后仍按实际电子数验证。
+2. [make_cas_df](../../../src/multi/casscf/cuda/resident.cuh) 接受主机数据或 [RHF 或 ROHF 的所有权交接](../rhf/DF.md)。按表示只白化一次。三角存储需 $qn(n+1)/2$ 个数。显存不足时优先尝试主机保存三角、设备分面板收缩。主存也不足时，有完整主机 AO 才能退回原始实现。无可用输入则报告容量错误。
+3. 构建 [CI 求解器](CI.md)，用 `CasCIScope` 限定设备上下文的有效期。原生单重态和双重态 CSF 可并行预读激发表，FCI 初始化后再核对两自旋的电子数。双重态使用完整表，沿用轨道更新和拒步恢复逻辑。
 
 ## 宏迭代和输出
 

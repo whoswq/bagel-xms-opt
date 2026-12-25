@@ -239,14 +239,15 @@ __global__ void factor(int n,double* r,double2* rotations,uint32_t* neg,int* val
   if (!col) { *valid=good?1:-1; *neg=mask; }
 }
 
-__global__ void givens(int len,int count,bool beta,const CiPair* pairs,const double2* rot,double* vectors) {
+__global__ void givens(int na,int nb,int count,bool beta,const CiPair* pairs,const double2* rot,double* vectors) {
   const double c=rot->x, s=rot->y;
   if (s==0.) return;
   const int k=blockIdx.x*blockDim.x+threadIdx.x;
-  if (k>=len*count) return;
-  const auto pair=pairs[k/len];
-  const int pitch=beta?1:len;
-  double* x=vectors+size_t(blockIdx.y)*len*len+(k%len)*(beta?len:1);
+  const int fixed=beta ? na : nb;
+  if (k>=fixed*count) return;
+  const auto pair=pairs[k/fixed];
+  const int pitch=beta ? 1 : nb;
+  double* x=vectors+size_t(blockIdx.y)*na*nb+(k%fixed)*(beta ? nb : 1);
   const double a=x[pair.i*pitch], b=x[pair.j*pitch], t=pair.sign*s;
   x[pair.i*pitch]=c*a+t*b;
   x[pair.j*pitch]=c*b-t*a;
@@ -255,20 +256,21 @@ __global__ void givens(int len,int count,bool beta,const CiPair* pairs,const dou
 // Givens rotation contain disjoint pairs, so a block barrier is enough
 // between successive rotations. The second spin also applies the phase.
 template<bool beta>
-__global__ void rotate_strings(int len,int count,int steps,const CiPair* pairs,
-                               const double2* rot,const uint32_t* bits,
+__global__ void rotate_strings(CiStrings alpha,CiStrings b,int steps,const double2* rot,
                                const uint32_t* neg,double* vectors) {
   extern __shared__ double column[];
   const int fixed=blockIdx.x,t=threadIdx.x;
-  double* x=vectors+size_t(blockIdx.y)*len*len+(beta ? fixed*len : fixed);
-  const int pitch=beta ? 1 : len;
+  const auto spin=beta ? b : alpha;
+  const int len=spin.length;
+  double* x=vectors+size_t(blockIdx.y)*alpha.length*b.length+(beta ? fixed*b.length : fixed);
+  const int pitch=beta ? 1 : b.length;
   for (int i=t;i<len;i+=blockDim.x) column[i]=x[i*pitch];
   __syncthreads();
   for (int k=0;k<steps;++k) {
     const double2 r=rot[k];
     if (r.y==0.) continue;
-    for (int j=t;j<count;j+=blockDim.x) {
-      const auto p=pairs[k*count+j];
+    for (int j=t;j<spin.count;j+=blockDim.x) {
+      const auto p=spin.pairs[k*spin.count+j];
       const double a=column[p.i],b=column[p.j],s=p.sign*r.y;
       column[p.i]=r.x*a+s*b;
       column[p.j]=r.x*b-s*a;
@@ -277,14 +279,15 @@ __global__ void rotate_strings(int len,int count,int steps,const CiPair* pairs,
   }
   for (int i=t;i<len;i+=blockDim.x) {
     double value=column[i];
-    if (beta && (__popc((bits[i]^bits[fixed]) & *neg)&1)) value=-value;
+    if (beta && (__popc((b.bits[i]^alpha.bits[fixed]) & *neg)&1)) value=-value;
     x[i*pitch]=value;
   }
 }
 
-__global__ void phase(int len,int count,const uint32_t* bits,const uint32_t* neg,double* vectors) {
+__global__ void phase(CiStrings alpha,CiStrings beta,int count,const uint32_t* neg,double* vectors) {
   const int k=blockIdx.x*blockDim.x+threadIdx.x;
-  if (k<count && (__popc((bits[k%len]^bits[k/len%len]) & *neg)&1)) vectors[k]=-vectors[k];
+  if (k<count && (__popc((beta.bits[k%beta.length]^alpha.bits[k/beta.length%alpha.length]) & *neg)&1))
+    vectors[k]=-vectors[k];
 }
 
 // Copy a Dvec (a list of independently allocated state columns) via a
@@ -337,11 +340,12 @@ struct DeviceCI final : CasCI {
   std::unique_ptr<CasCIDenomImpl> denom_impl;
   ci_rdm::Map first,to_csf,to_det;
   Buffer<double> csf,det,d,product,one,two,tmp,weights,u,orb,out;
-  Buffer<CiPair> pairs;
-  Buffer<uint32_t> bits,negative;
+  Buffer<CiPair> pairs[2];
+  Buffer<uint32_t> bits[2],negative;
+  CiStrings strings[2]{};
   Buffer<double2> rotations;
   Buffer<int> valid;
-  int pair_count=0,rotation_threads=0;
+  int rotation_threads=0;
   size_t solves=0,iterations=0,images=0,audits=0,rdms=0,transports=0,natural_count=0,mo_count=0,semi_count=0;
   size_t direct_solves=0;
   DeviceCI(int a,int m,int det_count,int roots,const uint32_t* off,const uint32_t* col,
@@ -601,26 +605,32 @@ struct DeviceCI final : CasCI {
     lift(states,csf.p,det.p);
     ci_rdm::download_columns(det,output,ndet,states);
   }
-  bool transport_ready() const override { return bits.count!=0; }
-  void prepare_transport(int len,const uint32_t* strings,int npair,const CiPair* map) override {
+  bool transport_ready() const override { return strings[1].length!=0; }
+  void prepare_transport(CiStrings alpha,CiStrings beta) override {
     const int nr=n*(n-1)/2;
-    if (size_t(len)*len!=size_t(ndet) || npair%nr) throw runtime_error("CUDA CI transport dimensions");
-    bits.upload(strings,len);
-    if (npair) pairs.upload(map,npair);
-    pair_count=npair/nr;
+    if (size_t(alpha.length)*beta.length!=size_t(ndet)) throw runtime_error("CUDA CI transport dimensions");
+    const auto prepare=[&](int s,CiStrings src) {
+      bits[s].upload(src.bits,src.length);
+      if (src.count) pairs[s].upload(src.pairs,size_t(src.count)*nr);
+      return CiStrings{src.length,src.count,bits[s].p,pairs[s].p};
+    };
+    strings[0]=prepare(0,alpha);
+    strings[1]=alpha.bits==beta.bits ? strings[0] : prepare(1,beta);
     // Fall back to the streaming kernels if a string cannot fit in a CTA.
     int device=0,shared=0,warp=0;
     check(cudaGetDevice(&device));
     check(cudaDeviceGetAttribute(&shared,cudaDevAttrMaxSharedMemoryPerBlock,device));
     check(cudaDeviceGetAttribute(&warp,cudaDevAttrWarpSize,device));
-    rotation_threads=pair_count && size_t(len)*sizeof(double)<=size_t(shared)
+    const int pair_count=std::max(alpha.count,beta.count);
+    rotation_threads=pair_count && std::max(alpha.length,beta.length)*sizeof(double)<=size_t(shared)
         ? std::min(256,((pair_count+warp-1)/warp)*warp) : 0;
     rotations.resize(nr);
     valid.resize(1);
     negative.resize(1);
   }
   bool transport(double* const* vectors,int nstates,int len,const double* rotation) override {
-    if (nstates!=states || len!=int(bits.count)) return false;
+    const auto a=strings[0],b=strings[1];
+    if (nstates!=states || len!=a.length) return false;
     u.upload(rotation,n*n);
     ci_rdm::factor<<<1,32>>>(n,u.p,rotations.p,negative.p,valid.p);
     int status;
@@ -632,17 +642,20 @@ struct DeviceCI final : CasCI {
     auto rotate_panel=[&](int width) {
       const int steps=n*(n-1)/2;
       if (rotation_threads) {
-        const dim3 grid(len,width);
-        ci_rdm::rotate_strings<false><<<grid,rotation_threads,len*sizeof(double)>>>(
-            len,pair_count,steps,pairs.p,rotations.p,bits.p,negative.p,det.p);
-        ci_rdm::rotate_strings<true><<<grid,rotation_threads,len*sizeof(double)>>>(
-            len,pair_count,steps,pairs.p,rotations.p,bits.p,negative.p,det.p);
+        ci_rdm::rotate_strings<false><<<dim3(b.length,width),rotation_threads,a.length*sizeof(double)>>>(
+            a,b,steps,rotations.p,negative.p,det.p);
+        ci_rdm::rotate_strings<true><<<dim3(a.length,width),rotation_threads,b.length*sizeof(double)>>>(
+            a,b,steps,rotations.p,negative.p,det.p);
       } else {
-        if (pair_count) for (int spin=0;spin<2;++spin)
+        for (int spin=0;spin<2;++spin) {
+          const auto map=strings[spin];
+          if (!map.count) continue;
+          const int size=strings[1-spin].length*map.count;
           for (int k=0;k<steps;++k)
-            ci_rdm::givens<<<dim3((len*pair_count+127)/128,width),128>>>(
-              len,pair_count,spin!=0,pairs.p+size_t(k)*pair_count,rotations.p+k,det.p);
-        ci_rdm::phase<<<(ndet*width+127)/128,128>>>(len,ndet*width,bits.p,negative.p,det.p);
+            ci_rdm::givens<<<dim3((size+127)/128,width),128>>>(
+              a.length,b.length,map.count,spin!=0,map.pairs+size_t(k)*map.count,rotations.p+k,det.p);
+        }
+        ci_rdm::phase<<<(ndet*width+127)/128,128>>>(a,b,ndet*width,negative.p,det.p);
       }
       check(cudaGetLastError());
     };

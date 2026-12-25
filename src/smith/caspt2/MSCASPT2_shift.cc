@@ -2443,6 +2443,7 @@ tuple<shared_ptr<Matrix>,shared_ptr<VecRDM<1>>,shared_ptr<VecRDM<2>>,shared_ptr<
     const size_t nact6 = nact3 * nact3;
     const bool need_rdm4 = (direct4_weights == nullptr);
     const bool disable_airs_proj = opt_cfg.dshift_disable_airs_projection;
+    const bool pair_only = nact && !nclo && !t_orthogonal_->closed().size();
 
     // Pre-extract read-only pointers & phi vectors for all (sector, state) before OMP.
     array<vector<const Tensor_<double>*>, Excitations::total> t_all, l_all, dp_all;
@@ -2453,6 +2454,10 @@ tuple<shared_ptr<Matrix>,shared_ptr<VecRDM<1>>,shared_ptr<VecRDM<2>>,shared_ptr<
       l_all[ext].resize(static_cast<size_t>(nstates), nullptr);
       dp_all[ext].resize(static_cast<size_t>(nstates), nullptr);
       phi_all[ext].resize(static_cast<size_t>(nstates));
+      // With every closed orbital frozen, even an empty sector can have
+      // a nonempty active metric. Leave its phi vector empty to skip the
+      // dense projections of the identically zero first-stage result.
+      if (pair_only && ext != Excitations::arbs && ext != Excitations::arst) continue;
       for (int is = 0; is < nstates; ++is) {
         t_all[ext][is] = t_orthogonal_->data(is)->at(ext).get();
         l_all[ext][is] = l_orthogonal_->data(is)->at(ext).get();
@@ -2521,9 +2526,10 @@ tuple<shared_ptr<Matrix>,shared_ptr<VecRDM<1>>,shared_ptr<VecRDM<2>>,shared_ptr<
     auto run_all_sectors_state = [&](const int is, Matrix& dshift_out,
                                      Simple1StateScratch& ws, vector<double>& rmat_buf) {
       // 1) aibj (runs even when nact == 0)
-      fast_dshift_aibj(*t_all[Excitations::aibj][is], *l_all[Excitations::aibj][is],
-                       t_orthogonal_->closed(), t_orthogonal_->virt(),
-                       ncore, shift2, dshift_out, nimag[is], nimag[is]);
+      if (!pair_only)
+        fast_dshift_aibj(*t_all[Excitations::aibj][is], *l_all[Excitations::aibj][is],
+                         t_orthogonal_->closed(), t_orthogonal_->virt(),
+                         ncore, shift2, dshift_out, nimag[is], nimag[is]);
 
       if (nact == 0) return;
 
@@ -2656,7 +2662,7 @@ tuple<shared_ptr<Matrix>,shared_ptr<VecRDM<1>>,shared_ptr<VecRDM<2>>,shared_ptr<
             });
       }
       // 8) rist (fused low-rank Stage 1+2+3)
-      {
+      if (!pair_only) {
         const int ext = Excitations::rist;
         const size_t dataindex = ext + static_cast<size_t>(is) * Excitations::total;
         const MatView Vmat = t_orthogonal_->shalf(ext, is);
@@ -2716,7 +2722,7 @@ tuple<shared_ptr<Matrix>,shared_ptr<VecRDM<1>>,shared_ptr<VecRDM<2>>,shared_ptr<
         direct4_weights->at(static_cast<size_t>(is))->ax_plus_y(0.5, *e4->at(is, is));
     }
     stringstream ss_ds;
-    ss_ds << "dshift unified (8 sectors, " << outer_uni << "x" << inner_uni << ")";
+    ss_ds << "dshift unified (" << (pair_only ? 2 : 8) << " sectors, " << outer_uni << "x" << inner_uni << ")";
     timer.tick_print(ss_ds.str());
     return tie(dshift, e1, e2, e3, e4, nimag);
   }

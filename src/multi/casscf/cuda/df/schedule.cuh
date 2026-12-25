@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included in ResidentCasDF for packed GEMMul8 panels.
   // Plan for the widest trial. A is immutable for the entire geometry.
-  void plan_packed() {
-    if (n>4096) return;
+  void plan_packed(size_t ci_reserve) {
+    if (n>4096 || traffic.live>=ops.limit) return;
+    const size_t free=ops.limit-traffic.live;
+    if (ci_reserve>=free) return;
+    const size_t available=free-ci_reserve;
     size_t extra=size_t(n)*n*sizeof(int)+size_t(n)*q*sizeof(int16_t);
     const double one=1.,zero=0.;
     for (int b=std::min(q,std::max(1,131072/n)); b>0; b/=2) {
@@ -16,7 +19,8 @@
         if (!oz2::encoding_stride(n,rows,mods,size_t(sizes.at(1)))) ok=false;
         work=std::max(work,size_t(sizes.at(0))+256);
       }
-      if (!ok || traffic.live+extra+size_t(n)*b*o*sizeof(double)+work>ops.limit) continue;
+      const size_t buffers=extra+size_t(n)*b*o*sizeof(double);
+      if (!ok || buffers>available || work>available-buffers) continue;
       width=b;
       vector<int> map(size_t(n)*n);
       for (int i=0;i<n;++i)

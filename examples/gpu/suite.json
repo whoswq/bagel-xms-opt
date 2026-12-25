@@ -121,6 +121,19 @@
         "repeats": 3
       }
     },
+    "li3_sa2": {
+      "label": "Li₃ 双重态 SA2",
+      "driver": "bagel",
+      "default": false,
+      "cpu": true,
+      "active_sources": {"avas": 2, "singly_occupied": 1, "frontier_fill": 9},
+      "nspin": 1,
+      "ao": 138,
+      "aux": 153,
+      "electrons": 9,
+      "csf": 572,
+      "frozen": 3
+    },
     "dz14": {
       "label": "反式二苯乙烯 dz14",
       "driver": "bagel",
@@ -160,6 +173,7 @@
   },
   "methods": {
     "rhf": {},
+    "rohf": {},
     "casscf": {},
     "xms-caspt2": {
       "smith": {

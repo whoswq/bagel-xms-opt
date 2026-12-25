@@ -764,7 +764,7 @@ class ResidentCasDF final : public CasDF {
   bool streamed() const override { return host_triangle!=nullptr; }
   ResidentCasDF(int device, double fraction, int q_, int n_, int c_, int a_, bool use_ozaki,
                 const double* host, const double* metric, double* host_copy,CasDFLease input_lease,
-                CasDFHostStore spill, bool fast)
+                CasDFHostStore spill, bool fast, size_t ci_reserve)
       : q(q_), n(n_), c(c_), a(a_),
         o(plan::valid_df_dimensions(n,q,c,a) ? c+a : 0), m(o ? size_t(n)*(n+1)/2 : 0),
         setup_moduli(gpu::ozaki::Policy::critical),
@@ -842,7 +842,9 @@ class ResidentCasDF final : public CasDF {
                  << " slot_bytes=" << storage.slot*sizeof(double) << '\n';
     calibrate(device);
 #ifdef BAGEL_GEMMUL8_PACKED
-    if (ozaki) plan_packed();
+    // A wider packed GEMMul8 panel is optional. Do not consume the CI
+    // graph's last bytes. After setup the graph is charged to traffic.live.
+    if (ozaki) plan_packed(ci_reserve);
 #endif
     if (host_triangle) {
       if (metric) whiten(host,metric,spill.triangle->data());
@@ -871,6 +873,7 @@ class ResidentCasDF final : public CasDF {
               << " df_bytes=" << tri.count*sizeof(double)
               << " streamed=" << streamed()
               << " cache_bytes=" << (layout.fixed+layout.panel)*sizeof(double)
+              << " ci_reserve_bytes=" << ci_reserve
               << " ao_panel=" << batch << " source_panel=" << bw << " packed_aux=" << width << std::endl;
   }
   void begin_iterations() override {
@@ -1258,9 +1261,9 @@ private:
 };
 std::unique_ptr<CasDF> make_cas_df(int device, double fraction, int q, int n, int c, int a, bool ozaki,
                                    const double* input, const double* metric, double* host_copy,CasDFLease lease,
-                                   CasDFHostStore spill, bool fast) {
+                                   CasDFHostStore spill, bool fast, size_t ci_reserve) {
   return std::unique_ptr<CasDF>(new ResidentCasDF(device,fraction,q,n,c,a,ozaki,input,metric,host_copy,
-                                                 std::move(lease),spill,fast));
+                                                 std::move(lease),spill,fast,ci_reserve));
 }
 
 // The final energy consumer borrows the immutable AO triangle only.
