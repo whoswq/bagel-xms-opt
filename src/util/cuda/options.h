@@ -189,6 +189,14 @@ inline std::shared_ptr<PTree> resolve_blocks(const PTree& blocks) {
       }
     } else if (title == "smith" && to_lower(block->get<std::string>("method","caspt2"))=="caspt2") {
       pt2(*block, global, producer, false);
+    } else if (global && (title == "ccsd(t)" || title == "ccsd")) {
+      set_default(*block, "gpu", true);
+      set_default(*block, "device", read(*global, "device", 0));
+      set_default(*block, "memory_fraction", read(*global, "memory_fraction", .95));
+      if (read(*block, "gpu", true)) {
+        set_default(*block, "precision", precision(*global));
+        set_precision(*block, global);
+      }
     } else if (title == "nevpt2") {
       nevpt2(*block, global, producer, native_reference);
     }

@@ -2,6 +2,16 @@
 
 [清单](suite.json)指定常规集合、可用后端和各方法追加的任务。每个体系的 `input.json` 保存完整几何、HF、AVAS 和 CASSCF 条件。[开发说明](../../docs/gpu/DEVELOPMENT.md)介绍构建、制表、运行和数值比较。[测量表](../../docs/gpu/BENCHMARK.md)单列实际使用的构建和线程数。
 
+## 闭壳层基态 CCSD(T)
+
+[独立输入清单](ccsdt/suite.json)的默认八例依次为 CO₂、乙烯、水、乙醇、环丙烷、丙烷、丙酮和丙二醛。水沿用 [watertz](watertz/input.json) 的分子与 HF 块，使用 cc-pVTZ。其余七例使用 cc-pVDZ。辅助基均为相应的 JKFIT。清单注明理想化几何和 G2 数据来源，丙二醛取二醛式。其余小分子仅供诊断。
+
+`nitrobenzene` 是独立的纯 CCSD 扩展算例，使用 cc-pVDZ 和 cc-pVDZ-JKFIT。中性硝基苯 C₆H₅NO₂ 为未经优化的平面模型。苯环为正六边形，C–C 1.395 Å，C–H 1.085 Å，C–N 1.470 Å，N–O 1.225 Å，O–N–O 124°。全电子空间包含 32 个双占轨道、119 个虚轨道和 745 个辅助函数。用 [`--ccsd-only --cases nitrobenzene`](../../docs/gpu/DEVELOPMENT.md#基态-ccsdt) 单独运行。
+
+扩大规模时显式选择 [富烯](fulvene/input.json)（cc-pVDZ）、[噁唑](ox/input.json)（aug-cc-pVDZ）和[环氧乙烷](oxirane/input.json)（aug-cc-pVTZ）。直接取原分子和 HF 块，移除分子块的 GPU 配置，统一从 CPU RHF 开始。
+
+全部为中性闭壳层、球谐 AO、全电子。RHF 阈值 1e−11、最多 100 步。CCSD 能量变化和振幅更新二范数阈值分别为 1e−10 和 1e−8，最多 60 步，DIIS 深度 7。[生成输入与后端核验](../../docs/gpu/DEVELOPMENT.md#基态-ccsdt)使用专用入口，不改变下文多参考标准集。
+
 ## 体系
 
 常规集合为以下前八项。最后两项仅在明确点名单例时单独运行，均可经同一 GPU 程序请求 CASSCF 或 XMS-CASPT2 能量。`dz14` 另支持[完整 XMS 联合任务的容量验证](../../docs/gpu/DEVELOPMENT.md#最小任务和标准集)。均为闭壳层 RHF 和等权单重态平均，`nspin=0`。SA𝑛 中每个态的权重为 1/𝑛。辅助基组一律为同名轨道基组加 `-jkfit`。AO 采用球谐函数。下表双占数为 CASSCF 非活性轨道数，冻核数为后续冻结原子内层时从双占空间中扣除的轨道数。单独 CASSCF 不扣除该列。

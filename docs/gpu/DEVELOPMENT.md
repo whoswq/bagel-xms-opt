@@ -26,6 +26,65 @@ NVCC_CCBIN=g++-12 make -C "$GEMMUL8_ROOT" -j8 BACKEND=cuda GPU_ARCH=auto \
 
 保持上游生成代码、`configure.ac`、`Makefile.am` 与分发文件一致。修改规则后再运行 `autoconf`、`autoheader` 和对应的 `automake`。使用 `make dist` 生成源码包。解包后再次配置，核对头文件、生成队列、辅助基和输入集。分别测试 CPU、原生 CUDA、cuSOLVER 和 GEMMul8，覆盖 SMITH 开关、增量和空目录构建，查看设备是否实际参与运算。
 
+## 基态 CCSD(T)
+
+沿用上面的 CPU 与 CUDA 构建，CC 不依赖 SMITH。原生 CUDA 构建可用 FP64，实际执行混合乘积需启用 GEMMul8。[方法说明](cc/FLOW.md)给出输入字段和内存边界。[程序](../../tools/ccbench/)从[独立清单](../../examples/gpu/ccsdt/suite.json)生成输入。以下命令在源码根目录运行，默认只运行 BAGEL 的 CPU、单卡 `fp64`、`accurate`、`fast`。去掉生成器的 `--check` 可更新对应头文件。
+
+```bash
+python3 tools/ccgen/ccsd.py --check
+python3 tools/ccgen/ccsd.py --check --cost 32 119
+mkdir -p .local/experiments/cc-check
+for test in paired triples; do
+  c++ -std=c++17 -O2 -I. "tools/ccbench/${test}_check.cc" -o ".local/experiments/cc-check/$test"
+  ".local/experiments/cc-check/$test"
+done
+python3 tools/ccgen/triples.py --check
+python3 -m unittest tools.ccbench.test_ccbench
+python3 -m tools.ccbench --prepare --cases malondialdehyde --backend cpu fp64 accurate fast
+python3 -m tools.ccbench --threads 8 --backend cpu fp64 accurate fast --repeat 3
+python3 -m tools.ccbench --threads 8 --ccsd-only
+python3 -m tools.ccbench --threads 8 --ccsd-only --cases nitrobenzene
+python3 -m tools.ccbench --threads 8 --cases h2 hf
+python3 -m tools.ccbench --threads 8 --ccsd-only --cases co2 ethylene watertz --batch
+python3 -m tools.ccbench --threads 8 --cases co2 acetone --tiled --device-mib 512
+python3 -m tools.ccbench --threads 8 --ccsd-only --cases co2 ethylene --backend cpu fp64 --tiled --host-mib 16 --device-mib 1
+python3 -m tools.ccbench --threads 8 --ccsd-only --cases nitrobenzene --backend fast --tiled --device-mib 2304
+```
+
+- 默认每点每个后端在新进程中运行，整批共用 `.local/benchmarks/.ccbench.lock`，单卡另取设备锁。程序在调用者允许的 CPU 范围内每个物理核选一个硬件线程。可用 `taskset` 指定核集，先核对拓扑。CPU 任务单次超时 120 秒。
+- 基准设置 `KMP_BLOCKTIME=1`。用 `report.json` 分别检查执行、收敛、CCSD 和 (T) 实际后端、精度和相对同轮 CPU 的能量差。只对覆盖要求且通过核验的结果计算中位数。新测量由负责人决定是否收录。
+- `--cost O V` 给出稠密残差的理论 GEMM 操作数，包含缓存粒子梯图，乘加计两次。不含设置、重排、核验与访存。实际公式以 `CC_PLAN` 和 `CC_Z` 为准。[配对检查](../../tools/ccbench/paired_check.cc)与直接求和对照，覆盖两种遍历和不同尾块。[自旋检查](../../tools/ccbench/triples_check.cc)核验外层重复、两种打包顺序和 Fock 项。
+- `--ccsd-only` 只生成 BAGEL 的 `ccsd` 方法。要求方法匹配、`triples=skipped` 且 `et=0`。按相同分子和基组比较相关能、总能与迭代数。`ccsd_s` 包含求解器设置、迭代和复核。稠密初猜计入 `transform_s`，分块初猜计入 `ccsd_s`。各自都要另报含 CPU RHF、变换和进程启动的墙钟。
+- `--batch` 将同一后端的多个点合成一次进程运行，各点仍独立求解。用 `batches[].wall_s` 对比整批，不把启动成本平均摊到单点。CPU 超时限制作用于整个进程。
+- `--tiled` 写入 `storage=tiled` 和 `scratch_dir=.`，每次运行在自己的目录中预留磁盘。使用 `CC_WIDE_PLAN` 和 `CC_WIDE_DIIS` 核对预算与文件分配，用 `CC_WIDE_LADDER` 核对梯图路径和残差驻留，用 `CC_WIDE_PRECISION` 看每档实际采用、拒绝和回退次数。显存预算只约束 CC 增量，设备路径从日志读取。只有 CCSD 和非零的 (T) 都有实际 GPU 乘积才算为 `hybrid` 覆盖。容量太小可能使某一阶段全部由 CPU 执行，须单列。
+- 回退核验单独运行 `python3 -m tools.ccbench --threads 8 --cases co2 --device-mib 1`。该预算不足以容纳稠密 GPU 工作区。检查 `CC_FALLBACK`、`CCSD_T_FALLBACK` 和 `CC_RESULT`。三档请求均应回退到 CPU FP64，能量应与 CPU 对照一致。基准程序会因后端不匹配返回非零状态，这些样本不参与 GPU 计时汇总。
+
+[分块乘法检查](../../tools/ccbench/wide_check.cc)与 CUDA 构建的对象文件链接，用合成矩阵核对行距、转置、累加、尾块和缓冲区复用。下例假定逻辑核 0–7 对应八个不同的物理核，运行前用 `lscpu -e=CPU,CORE,SOCKET` 核对，并检查设备空闲情况。
+
+```bash
+work=.local/experiments/cc-check
+mkdir -p "$work" .local/benchmarks
+cuda_build=$(dirname "$(dirname "$BAGEL_GPU_BINARY")")
+cuda_root=$(dirname "$(command -v nvcc)")/..
+extra=()
+if grep -q '^NVCCFLAGS.*-DBAGEL_GEMMUL8' "$cuda_build/src/Makefile"; then
+  extra=("$GEMMUL8_ROOT/lib/libgemmul8.a" -lcublasLt)
+fi
+g++ -std=c++17 -O3 -I. -I"$cuda_build" tools/ccbench/wide_check.cc \
+  "$cuda_build/src/cuda_wide.o" -L"$MKLROOT/lib" -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -liomp5 \
+  -L"$cuda_root/lib64" "${extra[@]}" -lcublas -lcudart -o "$work/wide_check"
+(
+  set -e
+  exec 8>.local/benchmarks/.ccbench.lock
+  flock 8
+  exec 9>"$BAGEL_WORK/.gpu0.lock"
+  flock 9
+  export CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 KMP_BLOCKTIME=1
+  export OMP_PLACES=cores OMP_PROC_BIND=close
+  taskset -c 0-7 timeout -k 3 120 "$work/wide_check" >"$work/wide.log" 2>&1
+)
+```
+
 ## 最小任务和标准集
 
 最小 CPU 任务只需 [水的分子和 RHF 输入](../../examples/gpu/watertz/input.json)前两块。以下命令在新进程中运行，不需要 CI 表。计算前设置上文的可执行文件变量。

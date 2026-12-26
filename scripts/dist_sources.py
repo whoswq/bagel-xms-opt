@@ -18,6 +18,8 @@ def copy_sources(source, target):
         'tools/sequant_pass': {'.md', '.py', '.h', '.cc', '.cu', '.cuh', '.sh', '.inc'},
         'tools/sequant_pass/v2': {'.cpp', '.hpp'},
         'tools/active_guess': {'.md', '.py', '.cc'},
+        'tools/ccgen': {'.py'},
+        'tools/ccbench': {'.py', '.cc'},
         'tools/csf_table': {'.py'},
         'tools/gpu': {'.py', '.sh', '.cc', '.h', '.cu', '.cuh', '.md', '.xyz', '.template', '.in', '.json'},
         'test': {'.json'},

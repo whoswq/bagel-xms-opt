@@ -8,7 +8,7 @@
 "gpu": {"enabled": true, "precision": "fast"}
 ```
 
-[精度](PRECISION.md)仅有 `fast`（默认）、`accurate` 和 `fp64`。全局启用 GPU 后，`casscf_opt.gpu`、`smith_opt` 和 `nevpt2_opt` 继承这一档。方法块显式填写的 `precision` 必须与全局一致。独立启用方法块时可在该块选择精度。程序拒绝手工指定模数或切换策略。
+[精度](PRECISION.md)仅有 `fast`（默认）、`accurate` 和 `fp64`。全局启用 GPU 后，`casscf_opt.gpu`、`smith_opt`、`nevpt2_opt` 和 [CCSD、CCSD(T)](../cc/FLOW.md) 的 GPU 阶段继承这一档。方法块显式填写的 `precision` 必须与全局一致。独立启用方法块时可在该块选择精度。程序拒绝手工指定模数或切换策略。
 
 1. `device` 是可见设备中的序号，默认 0。`memory_fraction` 是 (0,1] 内的比例，全局继承时缺省 0.95。兼容构建的 RHF 和[ROHF 或独立 UHF](../rhf/FLOW.md#开壳层-rohf-与-uhf) 在原子初猜、设备积分、自动或压缩存储（含流式）下默认使用驻留流水线。积分来源、验证模式和 DF 存储方式先限制可选布局。
 2. `casscf_opt.gpu` 可逐项覆盖设备和资源设置。独立 CASSCF 和 `forces.method` 内的 CASSCF 或 CASPT2 共用此规则。显式关闭 `casscf_opt.enabled` 或 `casscf_opt.gpu.enabled` 可保留主机参考态。开壳层串联使用 ROHF、选轨与完整的双重态 CSF 表，支持内嵌 CASSCF 或 SS-SR XMS 的解析响应。仅在方法块配置 GPU 也可从 CPU RHF 或归档起算。内部 `_gpu` 由程序创建。

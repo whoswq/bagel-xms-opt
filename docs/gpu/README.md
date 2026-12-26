@@ -2,6 +2,7 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 计算闭壳层基态 CCSD 与 CCSD(T) | [方程生成、分块和三档精度](cc/FLOW.md) · [八例基线](BENCHMARK.md#基态-ccsdt-第一版) · [纯 CCSD、硝基苯与小体系批处理](DEVELOPMENT.md#基态-ccsdt) · [大体系存储](cc/FLOW.md#分块振幅与磁盘存储) |
 | 选择 HF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |
 | 计算双重态能量、梯度和耦合 | [Li₃ SA2-CAS(3,12)](../../examples/gpu/li3_sa2/input.json) · [制表与运行](DEVELOPMENT.md#li3-双重态基准) · [两扇区振幅](caspt2/AMPLITUDES.md#全部双占轨道冻结时的振幅) |
 | 复核自由基 XMS 结果 | [C₅H₅· 联合导数](BENCHMARK.md#环戊二烯基自由基) · [三苯甲基能量，仅按需单测](BENCHMARK.md#三苯甲基自由基) · [cuBLAS 整数乘法异常](BENCHMARK.md#cublas-批量整数乘法异常) |

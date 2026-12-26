@@ -165,7 +165,7 @@ public:
   // A structured operand may admit a cheaper native implementation than
   // a dense DGEMM. Use that implementation for *both* the trial and fallback.
   // The caller may tighten the workspace bound as other panels grow.
-  template<bool TransposeB=false,class Native>
+  template<bool TransposeB=false,int MinSide=128,class Native>
   void gemm_with_native(cublasHandle_t h,cublasOperation_t op,int m,int n,int k,
                         const double* a,const double* b,double* c,bool add,bool same_left,
                         size_t available,Native run_native) {
@@ -183,7 +183,7 @@ public:
     // Avoid the probe cost on skinny contractions and small edge panels.
     // An INT8 dot of length <= 65536 fits in INT32 even at magnitude 128.
     if (!supported_ || k>65536 || std::max(m,n)>65535 ||
-        (mode_==1 && (std::min(m,n)<128 || k<512 || double(count)*k<min_work_)))
+        (mode_==1 && (std::min(m,n)<MinSide || k<512 || double(count)*k<min_work_)))
       return native();
 
     size_t s=0;

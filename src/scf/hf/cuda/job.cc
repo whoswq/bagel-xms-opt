@@ -60,6 +60,10 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     }
     if (!guess && !cas && title == "active_guess") guess = block;
     else if (!cas && title == "casscf") cas = block;
+    else if (!guess && !cas && !open_shell && (title == "ccsd" || title == "ccsd(t)") &&
+             std::next(it) == blocks.end()) {
+      host = HostDF::Immediate;  // CC transforms the whitened AO factors on the host.
+    }
     else if (cas && title == "nevpt2") {
       keep_host_ao |= !adjacent || !casopt::accepts_packed(*block);
     } else if (!cas && derivative) {

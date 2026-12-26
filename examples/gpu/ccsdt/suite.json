@@ -1,0 +1,171 @@
+{
+  "molecule": {
+    "title": "molecule", "basis": "cc-pvdz", "df_basis": "cc-pvdz-jkfit",
+    "angstrom": true, "thresh_overlap": 1e-10
+  },
+  "hf": {
+    "title": "hf", "charge": 0, "thresh": 1e-11, "maxiter": 100, "report_scf": true
+  },
+  "cc": {
+    "title": "ccsd(t)", "ncore": 0, "thresh": 1e-10, "thresh_norm": 1e-8,
+    "maxiter": 60, "gpu": false
+  },
+  "default": ["co2", "ethylene", "watertz", "ethanol", "c3h6", "propane", "acetone", "malondialdehyde"],
+  "geometry_sources": {
+    "nitrobenzene": "Idealized planar C6H5NO2. Angstrom C-C 1.395, C-H 1.085, C-N 1.470, N-O 1.225, O-N-O 124 degrees. Unoptimized.",
+    "fulvene": "BAGEL fulvene/input.json, molecule and RHF blocks",
+    "ox": "BAGEL ox/input.json, molecule and RHF blocks",
+    "oxirane": "BAGEL oxirane/input.json, molecule and RHF blocks",
+    "co2": "Linear model with 1.162 angstrom C-O bonds",
+    "ethylene": "ASE 3.27.0 G2 C2H4",
+    "watertz": "BAGEL watertz/input.json, bohr",
+    "ethanol": "ASE 3.27.0 G2 CH3CH2OH",
+    "c3h6": "Idealized cyclopropane with 1.51 angstrom C-C bonds",
+    "propane": "ASE 3.27.0 G2 C3H8",
+    "acetone": "ASE 3.27.0 G2 CH3COCH3",
+    "malondialdehyde": "Idealized symmetric keto OHC-CH2-CHO with C-C 1.515, C=O 1.21 and formyl C-H 1.10 angstrom"
+  },
+  "cases": {
+    "nitrobenzene": {
+      "geometry": [
+        {"atom": "C", "xyz": [1.395, 0.0, 0.0]},
+        {"atom": "C", "xyz": [0.6975, 1.208105438, 0.0]},
+        {"atom": "C", "xyz": [-0.6975, 1.208105438, 0.0]},
+        {"atom": "C", "xyz": [-1.395, 0.0, 0.0]},
+        {"atom": "C", "xyz": [-0.6975, -1.208105438, 0.0]},
+        {"atom": "C", "xyz": [0.6975, -1.208105438, 0.0]},
+        {"atom": "H", "xyz": [1.24, 2.147743001, 0.0]},
+        {"atom": "H", "xyz": [-1.24, 2.147743001, 0.0]},
+        {"atom": "H", "xyz": [-2.48, 0.0, 0.0]},
+        {"atom": "H", "xyz": [-1.24, -2.147743001, 0.0]},
+        {"atom": "H", "xyz": [1.24, -2.147743001, 0.0]},
+        {"atom": "N", "xyz": [2.865, 0.0, 0.0]},
+        {"atom": "O", "xyz": [3.440102664, 1.081610801, 0.0]},
+        {"atom": "O", "xyz": [3.440102664, -1.081610801, 0.0]}
+      ]
+    },
+    "fulvene": {"reference": "fulvene/input.json"},
+    "ox": {"reference": "ox/input.json"},
+    "oxirane": {"reference": "oxirane/input.json"},
+    "h2": {
+      "geometry": [
+        {"atom": "H", "xyz": [0.0, 0.0, 0.0]},
+        {"atom": "H", "xyz": [0.0, 0.0, 0.7414]}
+      ]
+    },
+    "hf": {
+      "geometry": [
+        {"atom": "F", "xyz": [0.0, 0.0, 0.0]},
+        {"atom": "H", "xyz": [0.0, 0.0, 0.9168]}
+      ]
+    },
+    "nh3": {
+      "geometry": [
+        {"atom": "N", "xyz": [0.0, 0.0, 0.0]},
+        {"atom": "H", "xyz": [0.9377, 0.0, -0.3816]},
+        {"atom": "H", "xyz": [-0.46885, 0.81206, -0.3816]},
+        {"atom": "H", "xyz": [-0.46885, -0.81206, -0.3816]}
+      ]
+    },
+    "n2": {
+      "geometry": [
+        {"atom": "N", "xyz": [0.0, 0.0, 0.0]},
+        {"atom": "N", "xyz": [0.0, 0.0, 1.0977]}
+      ]
+    },
+    "h2co": {
+      "geometry": [
+        {"atom": "C", "xyz": [0.0, 0.0, 0.0]},
+        {"atom": "O", "xyz": [0.0, 0.0, 1.208]},
+        {"atom": "H", "xyz": [0.943, 0.0, -0.587]},
+        {"atom": "H", "xyz": [-0.943, 0.0, -0.587]}
+      ]
+    },
+    "co2": {
+      "geometry": [
+        {"atom": "C", "xyz": [0.0, 0.0, 0.0]},
+        {"atom": "O", "xyz": [0.0, 0.0, 1.162]},
+        {"atom": "O", "xyz": [0.0, 0.0, -1.162]}
+      ]
+    },
+    "watertz": {"reference": "watertz/input.json"},
+    "c3h6": {
+      "geometry": [
+        {"atom": "C", "xyz": [0.872, 0.0, 0.0]},
+        {"atom": "C", "xyz": [-0.436, 0.755, 0.0]},
+        {"atom": "C", "xyz": [-0.436, -0.755, 0.0]},
+        {"atom": "H", "xyz": [1.466, 0.0, 0.914]},
+        {"atom": "H", "xyz": [1.466, 0.0, -0.914]},
+        {"atom": "H", "xyz": [-0.733, 1.270, 0.914]},
+        {"atom": "H", "xyz": [-0.733, 1.270, -0.914]},
+        {"atom": "H", "xyz": [-0.733, -1.270, 0.914]},
+        {"atom": "H", "xyz": [-0.733, -1.270, -0.914]}
+      ]
+    },
+    "ethylene": {
+      "geometry": [
+        {"atom": "C", "xyz": [0.0, 0.0, 0.66748]},
+        {"atom": "C", "xyz": [0.0, 0.0, -0.66748]},
+        {"atom": "H", "xyz": [0.0, 0.922832, 1.237695]},
+        {"atom": "H", "xyz": [0.0, -0.922832, 1.237695]},
+        {"atom": "H", "xyz": [0.0, 0.922832, -1.237695]},
+        {"atom": "H", "xyz": [0.0, -0.922832, -1.237695]}
+      ]
+    },
+    "ethanol": {
+      "geometry": [
+        {"atom": "C", "xyz": [1.168181, -0.400382, 0.0]},
+        {"atom": "C", "xyz": [0.0, 0.559462, 0.0]},
+        {"atom": "O", "xyz": [-1.190083, -0.227669, 0.0]},
+        {"atom": "H", "xyz": [-1.946623, 0.381525, 0.0]},
+        {"atom": "H", "xyz": [0.042557, 1.207508, 0.886933]},
+        {"atom": "H", "xyz": [0.042557, 1.207508, -0.886933]},
+        {"atom": "H", "xyz": [2.115891, 0.1448, 0.0]},
+        {"atom": "H", "xyz": [1.128599, -1.037234, 0.885881]},
+        {"atom": "H", "xyz": [1.128599, -1.037234, -0.885881]}
+      ]
+    },
+    "propane": {
+      "geometry": [
+        {"atom": "C", "xyz": [0.0, 0.0, 0.587716]},
+        {"atom": "C", "xyz": [0.0, 1.266857, -0.260186]},
+        {"atom": "C", "xyz": [0.0, -1.266857, -0.260186]},
+        {"atom": "H", "xyz": [-0.876898, 0.0, 1.244713]},
+        {"atom": "H", "xyz": [0.876898, 0.0, 1.244713]},
+        {"atom": "H", "xyz": [0.0, 2.16615, 0.362066]},
+        {"atom": "H", "xyz": [0.0, -2.16615, 0.362066]},
+        {"atom": "H", "xyz": [0.883619, 1.304234, -0.904405]},
+        {"atom": "H", "xyz": [-0.883619, 1.304234, -0.904405]},
+        {"atom": "H", "xyz": [-0.883619, -1.304234, -0.904405]},
+        {"atom": "H", "xyz": [0.883619, -1.304234, -0.904405]}
+      ]
+    },
+    "acetone": {
+      "geometry": [
+        {"atom": "O", "xyz": [0.0, 0.0, 1.405591]},
+        {"atom": "C", "xyz": [0.0, 0.0, 0.17906]},
+        {"atom": "C", "xyz": [0.0, 1.28549, -0.616342]},
+        {"atom": "C", "xyz": [0.0, -1.28549, -0.616342]},
+        {"atom": "H", "xyz": [0.0, 2.134917, 0.066535]},
+        {"atom": "H", "xyz": [0.0, -2.134917, 0.066535]},
+        {"atom": "H", "xyz": [-0.881086, 1.331548, -1.264013]},
+        {"atom": "H", "xyz": [0.881086, 1.331548, -1.264013]},
+        {"atom": "H", "xyz": [0.881086, -1.331548, -1.264013]},
+        {"atom": "H", "xyz": [-0.881086, -1.331548, -1.264013]}
+      ]
+    },
+    "malondialdehyde": {
+      "geometry": [
+        {"atom": "C", "xyz": [0.0, 0.0, 0.0]},
+        {"atom": "H", "xyz": [0.0, 0.886, 0.625]},
+        {"atom": "H", "xyz": [0.0, -0.886, 0.625]},
+        {"atom": "C", "xyz": [-1.25, 0.0, -0.855]},
+        {"atom": "O", "xyz": [-2.343, 0.0, -0.339]},
+        {"atom": "H", "xyz": [-1.163, 0.0, -1.953]},
+        {"atom": "C", "xyz": [1.25, 0.0, -0.855]},
+        {"atom": "O", "xyz": [2.343, 0.0, -0.339]},
+        {"atom": "H", "xyz": [1.163, 0.0, -1.953]}
+      ]
+    }
+  }
+}

@@ -1,5 +1,9 @@
 # 实现范围
 
+## 闭壳层基态 CC
+
+[DF-CCSD 和 DF-CCSD(T)](cc/FLOW.md)支持正则 RHF 后的全电子或冻核单点能量，限单进程 CPU 或单卡。CCSD 和 (T) 分别报告执行后端。CPU 采用 FP64，GPU 支持 `fp64`、`accurate` 和 `fast`。MO 三中心变换在主机完成。[专用八例及扩展输入](DEVELOPMENT.md#基态-ccsdt)独立于以下多参考流程。单卡支持驻留积分上的分组 (T) 与原始逐块算法。[分块 CCSD(T)](cc/FLOW.md#分块振幅与磁盘存储)支持文件映射、按需 DF 重建和双精度 CPU 或 CPU 与 GPU 协作计算。分块 CCSD 可将完整残差或粒子梯图放到设备上，三档均有 FP64 回退。分块 (T) 保留 FP64。没有开壳层 CC、解析导数或局域电子对近似。
+
 ## 七条计算流程
 
 从仓库根目录运行 `python3 -m tools.gpu.bench prepare --backend gpu --cases fulvene --method casscf --tasks energy gradient` 生成输入。换成 `run` 会实际计算。常规多参考任务需要匹配的 CSF 表，XMS 需要启用 SMITH。能量计算在容量受限时可使用[无全表的压缩 GUGA](casscf/CI.md#压缩-guga-与容量拒绝)。三档由 `--precision` 选择，默认 `fast`，另有 `accurate` 和原生双精度 `fp64`。常规八例以 RHF 开始，[Li₃ 双重态](DEVELOPMENT.md#li3-双重态基准)以 ROHF 开始。两种自旋共用 AVAS、二阶 SA-CASSCF、SS-SR XMS-CASPT2 及解析响应。

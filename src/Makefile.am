@@ -1,10 +1,11 @@
+AUTOMAKE_OPTIONS = subdir-objects
 SUBDIRS = util molecule integral df opt grad pt2 wfn scf multi smith prop ci response asd mat1e basis
 AM_CXXFLAGS=-I$(top_srcdir)
 
 INTLIBS = opt/libbagel_opt.la multi/zcasscf/libbagel_zcasscf.la ci/zfci/libbagel_zfci.la ci/fci/libbagel_fci.la ci/ras/libbagel_ras.la response/libbagel_response.la scf/libbagel_scf.la multi/casscf/libbagel_casscf.la pt2/libbagel_pt2.la grad/libbagel_grad.la wfn/libbagel_wfn.la df/libbagel_df.la smith/libbagel_smith.la prop/libbagel_prop.la asd/libbagel_asd.la asd/dmrg/libbagel_asd_dmrg.la asd/orbital/libbagel_asd_orbital.la asd/dimer/libbagel_dimer.la asd/multisite/libbagel_multisite.la ci/ciutil/libbagel_ciutil.la mat1e/libbagel_mat1e.la integral/libbagel_integral.la molecule/libbagel_molecule.la util/io/libbagel_io.la util/libbagel_util.la util/parallel/libbagel_parallel.la util/math/libbagel_math.la util/input/libbagel_input.la
 
 lib_LTLIBRARIES = libbagel.la
-libbagel_la_SOURCES = run_bagel.cc static.cc
+libbagel_la_SOURCES = run_bagel.cc static.cc cc/driver.cc cc/wide_driver.cc cc/solver.cc cc/triples.cc
 libbagel_la_LIBADD = $(INTLIBS)
 include_HEADERS = bagel.h
 
@@ -53,13 +54,19 @@ cuda_response_headers = grad/cas_shells.h grad/cas_shells.cuh grad/y_density.h g
 if BAGEL_CUDA
 AM_CXXFLAGS += -DBAGEL_CUDA
 libbagel_la_LIBADD += libbagel_cuda.a
-cuda_objects = cuda_integrals.o cuda_df_gradient.o cuda_df.o cuda_scf.o cuda_backend.o cuda_ci.o cuda_nevpt2.o cuda_nevpt2_gram.o \
+cuda_objects = cuda_cc.o cuda_wide.o cuda_triples.o cuda_integrals.o cuda_df_gradient.o cuda_df.o cuda_scf.o cuda_backend.o cuda_ci.o cuda_nevpt2.o cuda_nevpt2_gram.o \
   cuda_caspt2.o cuda_caspt2_residual.o cuda_caspt2_denominator.o cuda_caspt2_k2ext.o cuda_caspt2_fock.o cuda_caspt2_rdm.o cuda_caspt2_deci.o cuda_response.o
 cuda_compile = $(NVCC) -O3 -Xcompiler=-fPIC -I$(top_srcdir) -I. $(NVCCFLAGS)
 
 libbagel_cuda.a: $(cuda_objects)
 	$(AR) rcs $@ $^
 
+cuda_cc.o: $(srcdir)/cc/cuda/solver.cu cc/solver.h cc/cuda/precision.cuh $(cuda_ozaki_route) cc/cuda/z.cuh cc/paired.h cc/ccsd.h cc/iterate.h cc/ladder.h cc/triples_plan.h cc/triples_spin.h util/cuda/runtime.cuh util/cuda/resources.h
+	$(cuda_compile) -c $< -o $@
+cuda_wide.o: $(srcdir)/cc/cuda/wide.cu cc/cuda/wide_device.cuh cc/wide.h cc/ladder.h cc/solver.h cc/cuda/z.cuh cc/paired.h cc/ccsd.h $(cuda_ozaki_route) util/cuda/runtime.cuh util/cuda/resources.h
+	$(cuda_compile) -I.. -c $< -o $@
+cuda_triples.o: $(srcdir)/cc/cuda/triples.cu cc/cuda/panels.cuh $(cuda_ozaki_route) cc/triples.h cc/triples_spin.h cc/triples_plan.h util/cuda/runtime.cuh util/cuda/resources.h
+	$(cuda_compile) -c $< -o $@
 cuda_response.o: $(srcdir)/grad/cas_response.cu $(cas_cuda)/plan.h $(cas_cuda)/ci/plan.h $(cas_cuda)/ci/gram_kernels.cuh $(cuda_response_headers) \
   integral/cuda/df_gradient.h integral/cuda/basis.h util/cuda/runtime.cuh util/cuda/resources.h $(cuda_ozaki_route) $(cuda_csf)
 	$(cuda_compile) --default-stream per-thread -c $< -o $@

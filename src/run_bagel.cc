@@ -33,6 +33,7 @@
 #include <future>
 #endif
 #include <src/pt2/mp2/mp2grad.h>
+#include <src/cc/driver.h>
 #include <src/grad/force.h>
 #include <src/grad/hess.h>
 #include <src/opt/optimize.h>
@@ -55,7 +56,7 @@ using namespace std;
 using namespace bagel;
 
 namespace bagel { namespace impl {
-  void run_bagel_(shared_ptr<const PTree> idata);
+  void run_bagel_(shared_ptr<const PTree> idata, cc::Startup* task=nullptr);
 } }
 
 
@@ -67,9 +68,20 @@ void run_input(Input& input) {
   // of MPI startup. MPI stays on the main thread, including on worker errors.
   shared_ptr<const PTree> idata = make_shared<const PTree>(input);
   future<void> context;
+  cc::Startup task;
   if (auto blocks = idata->get_child_optional("bagel")) {
     const auto last = blocks->size() ? to_lower((*blocks->rbegin())->get<string>("title","")) : "";
-    if (blocks->size() >= 3 && (last == "casscf" || (last == "smith" &&
+    if ((blocks->size()==3 || idata->get<bool>("cc_batch",false)) &&
+        (last == "ccsd" || last == "ccsd(t)")) {
+      const auto cc = *blocks->rbegin();
+      const auto molecule = *blocks->begin();
+      const int device = cc->get<int>("device",molecule->get<int>("gpu.device",0));
+      const bool global=molecule->get<bool>("gpu.enabled",false);
+      if (cc->get<bool>("gpu",global) && device>=0) {
+        if (global) context=async(launch::async | launch::deferred,gpu::initialize_device,device);
+        else task=async(launch::async | launch::deferred,bagel::cc::prepare_cuda,device);
+      }
+    } else if (blocks->size() >= 3 && (last == "casscf" || (last == "smith" &&
         to_lower((*blocks->rbegin())->get<string>("method","")) == "caspt2"))) {
       auto molecule = *blocks->begin();
       const int device = molecule->get<int>("gpu.device",0);
@@ -79,11 +91,12 @@ void run_input(Input& input) {
   }
   static_variables();
   if (context.valid()) context.get();
+  impl::run_bagel_(idata,&task);
 #else
   static_variables();
   auto idata = make_shared<const PTree>(input);
-#endif
   impl::run_bagel_(idata);
+#endif
 }
 }
 
@@ -98,7 +111,7 @@ void bagel::run_bagel_from_json(const string& input) {
 }
 
 
-void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
+void bagel::impl::run_bagel_(shared_ptr<const PTree> idata, cc::Startup* task) {
 
   print_header();
 
@@ -108,6 +121,26 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
 
   map<string, shared_ptr<const void>> saved;
   auto keys = gpu::resolve_blocks(*idata->get_child("bagel"));
+  const bool cc_batch=idata->get<bool>("cc_batch",false);
+  if (cc_batch) {
+    if (!keys->size() || keys->size()%3)
+      throw invalid_argument("cc_batch expects independent molecule / hf / CC blocks");
+    int device=-2, index=0;
+    for (const auto& item : *keys) {
+      const auto title=to_lower(item->get<string>("title",""));
+      if (index%3==0 && (title!="molecule" || item->get<bool>("gpu.enabled",false)))
+        throw invalid_argument("cc_batch requires independent molecules and host RHF");
+      if (index%3==1 && title!="hf")
+        throw invalid_argument("cc_batch requires RHF before every CC method");
+      if (index%3==2) {
+        const int current=item->get<bool>("gpu",false) ? item->get<int>("device",0) : -1;
+        if ((title!="ccsd" && title!="ccsd(t)") || (device!=-2 && device!=current))
+          throw invalid_argument("cc_batch requires CCSD or CCSD(T) with one common backend and device");
+        device=current;
+      }
+      ++index;
+    }
+  }
 #ifdef BAGEL_CUDA
   unique_ptr<gpu::RHFJob> gpu_job;
   shared_ptr<const PTree> gpu_options;
@@ -146,6 +179,14 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
     const string title = to_lower(itree->get<string>("title", ""));
     if (title.empty()) throw runtime_error("title is missing in one of the input blocks");
 
+    if (title == "ccsd" || title == "ccsd(t)") {
+      if (!rhf_fock || !cur_ref || cur_ref->geom() != cur_geom)
+        throw runtime_error("CCSD requires an immediately preceding converged DF-RHF block");
+      cc::energy(*itree, *cur_ref, *rhf_fock, task);
+      rhf_fock.reset();
+      rhf_overlap.reset();
+      return;
+    }
     if (title == "active_guess") {
       if (!rhf_fock || !cur_ref || cur_ref->geom() != cur_geom)
         throw runtime_error("active_guess must immediately follow a converged RHF or ROHF");
@@ -262,7 +303,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
       auto solve = [&](auto& solver) {
         solver.compute(&rhf_fock);
         rhf_overlap = solver.ao_overlap();
-        if (!rhf_fock) throw runtime_error("active_guess: HF did not converge");
+        if (!rhf_fock) throw runtime_error("HF did not converge before the next method");
         cur_ref = solver.conv_to_ref();
       };
       if (title == "rohf") {
@@ -456,14 +497,24 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata) {
   };
 
   unique_ptr<casopt::PT2Handoff> handoff;
+  size_t point=0;
   for (auto it = keys->begin(); it != keys->end(); ++it) {
     auto itree = *it;
     const string title = to_lower(itree->get<string>("title", ""));
     if (title.empty()) throw runtime_error("title is missing in one of the input blocks");
 
+    if (cc_batch && title=="molecule") {
+      // Never project or recycle a wavefunction between independent jobs.
+      ref.reset();
+      geom.reset();
+      cout<<"CC_POINT index="<<++point<<endl;
+    }
     auto next = std::next(it);
-    request_fock = (title == "hf" || title == "rohf") && next != keys->end() &&
-                   to_lower((*next)->get<string>("title","")) == "active_guess";
+    const auto consumer = next == keys->end() ? string() : to_lower((*next)->get<string>("title",""));
+    request_fock = ((title == "hf" || title == "rohf") && consumer == "active_guess") ||
+                   (title == "hf" && (consumer == "ccsd" || consumer == "ccsd(t)"));
+    if (request_fock && consumer != "active_guess" && !itree->get<bool>("df", true))
+      throw runtime_error("CCSD requires DF-RHF");
     if (title == "casscf" && next != keys->end() && casopt::accepts_packed(**next) &&
         mpi__->size()==1)
       handoff.reset(new casopt::PT2Handoff());
