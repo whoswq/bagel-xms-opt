@@ -1,0 +1,171 @@
+{
+  "bagel": [
+    {
+      "title": "molecule",
+      "basis": "cc-pvdz",
+      "df_basis": "cc-pvdz-jkfit",
+      "angstrom": true,
+      "geometry": [
+        {
+          "atom": "C",
+          "xyz": [
+            1.3913,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            0.6956500000000001,
+            1.2049011442852895,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            -0.6956499999999997,
+            1.2049011442852897,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            -1.3913,
+            1.7038510916537127e-16,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            -0.6956500000000007,
+            -1.2049011442852893,
+            0.0
+          ]
+        },
+        {
+          "atom": "C",
+          "xyz": [
+            0.6956500000000001,
+            -1.2049011442852895,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            2.4722,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            1.2361000000000002,
+            2.1409880032358894,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            -1.2360999999999995,
+            2.1409880032358894,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            -2.4722,
+            3.0275718168520867e-16,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            -1.2361000000000013,
+            -2.1409880032358886,
+            0.0
+          ]
+        },
+        {
+          "atom": "H",
+          "xyz": [
+            1.2361000000000002,
+            -2.1409880032358894,
+            0.0
+          ]
+        }
+      ],
+      "gpu": {
+        "enabled": true,
+        "device": 0,
+        "profile": true,
+        "integrals": false,
+        "pipeline": false,
+        "resident_scf": false,
+        "precision": "fast",
+        "reuse_cas_df": false,
+        "memory_fraction": 0.95,
+        "overlap_cas_df": false
+      }
+    },
+    {
+      "title": "hf",
+      "charge": 0,
+      "thresh": 1e-11,
+      "maxiter": 100,
+      "report_scf": true
+    },
+    {
+      "title": "active_guess",
+      "nelec": 6,
+      "nact": 6,
+      "threshold": 0.2,
+      "targets": [
+        {
+          "type": "pi",
+          "atoms": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "plane": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "diagnostics": "guess.json"
+    },
+    {
+      "title": "casscf",
+      "charge": 0,
+      "nspin": 0,
+      "nstate": 4,
+      "ci_basis": "csf",
+      "csf_table": "table_free_only.bgcsf",
+      "thresh": 1e-10,
+      "maxiter": 200,
+      "thresh_fci": 1e-10,
+      "maxiter_fci": 100,
+      "thresh_micro": 1e-10,
+      "thresh_microstep": 0.0001,
+      "maxiter_micro": 100,
+      "casscf_opt": {
+        "enabled": true,
+        "profile": true
+      }
+    }
+  ]
+}

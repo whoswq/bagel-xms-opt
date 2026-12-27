@@ -31,6 +31,19 @@ public:
   static const EnergyRequest& request() { return active_; }
 };
 
+// Explicit research driver only. A CSF-only archive cannot be handed to
+// the generic determinant adapter, even when that path would fit in RAM.
+class DirectCsfScope {
+  inline static thread_local bool active_=false;
+  bool saved_=active_;
+public:
+  DirectCsfScope() { active_=true; }
+  ~DirectCsfScope() { active_=saved_; }
+  DirectCsfScope(const DirectCsfScope&)=delete;
+  DirectCsfScope& operator=(const DirectCsfScope&)=delete;
+  static bool active() { return active_; }
+};
+
 enum class CapacityRoute { standard, compressed, host, reject };
 struct CiCapacity {
   size_t rows, host, device, compressed_host, compressed_device;
@@ -47,7 +60,10 @@ struct CiCapacity {
       return ordinary_indices ? CapacityRoute::standard : CapacityRoute::reject;
     if (!compressed_host)
       return host<=ram && ordinary_indices ? CapacityRoute::host : CapacityRoute::reject;
-    if (rdm_limit && rdm_device>rdm_limit) return CapacityRoute::reject;
+    return direct_route(ram,vram);
+  }
+  CapacityRoute direct_route(size_t ram,size_t vram) const {
+    if (!compressed_host || (rdm_limit && rdm_device>rdm_limit)) return CapacityRoute::reject;
     if (compressed_host<=ram && compressed_device<=vram) return CapacityRoute::compressed;
     return CapacityRoute::reject;
   }

@@ -143,6 +143,9 @@ void CASSecond::compute() {
   gpu::CasGpuOptions options;
   bool device_csf = false;
   shared_ptr<TableFreeFCI> tiled_fci;
+  const bool direct_csf=gpu::plan::DirectCsfScope::active();
+  if (direct_csf && (!idata_->get_child_optional("_gpu") || fci_))
+    throw invalid_argument("Direct CSF reference requires a fresh CUDA CASSCF calculation");
   if (auto gpu_opt = idata_->get_child_optional("_gpu")) {
     options = gpu::CasGpuOptions::parse(*gpu_opt);
 #ifndef BAGEL_HAS_GEMMUL8
@@ -173,6 +176,8 @@ void CASSecond::compute() {
     // Size optional DF packing against the same graph as the live check
     // below. Reading a table header does not allocate the CI workspace.
     const auto& request=gpu::plan::EnergyScope::request();
+    if (direct_csf && (!plan_ci || nspin || request.consumer!=gpu::plan::EnergyConsumer::final))
+      throw invalid_argument("Direct CSF reference requires a half-filled singlet energy");
     gpu::plan::CiCapacity plan{};
     size_t xms_bytes=0;
     if (plan_ci) {
@@ -183,7 +188,7 @@ void CASSecond::compute() {
         xms_bytes=SMITH::CASPT2::energy_host_bytes(nclosed_-request.frozen,nact_,
             nvirt_-request.frozen_virtual,nstate_);
       }
-      plan=gpu::plan::ci_capacity(nact_,electrons,nstate_,idata_->get<string>("csf_table"),
+      plan=gpu::plan::ci_capacity(nact_,electrons,nstate_,direct_csf ? string() : idata_->get<string>("csf_table"),
                                   xms_bytes,request.device_limit,!request.ram);
     }
     if (!plan_ci && device_csf && thread_budget::worker_threads()>1 && nact_<=32) {
@@ -210,9 +215,11 @@ void CASSecond::compute() {
           on_device && !leased_df ? df->block(0)->data() : packed_df.L_tri.data(),
           on_device ? df->data2()->data() : nullptr, nullptr,
           leased_df ? leased_df->take() : gpu::CasDFLease{},
-          {&packed_df.L_tri,spill_bytes}, options.precision=="fast",plan.device_reserve());
+          {&packed_df.L_tri,spill_bytes}, options.precision=="fast",
+          direct_csf ? plan.compressed_device : plan.device_reserve());
       packed_df.ready = true;
     } catch (const gpu::CasDFCapacity& error) {
+      if (direct_csf) throw;
       // A host DF fallback must not materialize a graph which cannot fit.
       if (plan_ci) {
         const size_t room=cold::available(false);
@@ -231,7 +238,7 @@ void CASSecond::compute() {
       if (casopt_cfg.memory_mib_set)
         host=min(host,size_t(casopt_cfg.memory_mib)<<20);
       const size_t device=gpu::ci_available_bytes(options.fraction);
-      const auto route=plan.route(host,device);
+      const auto route=direct_csf ? plan.direct_route(host,device) : plan.route(host,device);
       tiled_ci=route==gpu::plan::CapacityRoute::compressed;
       std::printf("  CUDA_CI_CAPACITY route=%s rows=%zu indexed=%d host=%zu device=%zu "
                   "standard_host=%zu standard_device=%zu tiled_host_min=%zu tiled_device_min=%zu xms_host=%zu rdm_min=%zu rdm_limit=%zu ram=%d\n",
@@ -267,6 +274,8 @@ void CASSecond::compute() {
   casopt::ScopedPackedDFGuard packed_df_guard(packed_df.ready ? &packed_df : nullptr);
 
 #ifdef BAGEL_CUDA
+  if (direct_csf && (!tiled_ci || !packed_df.device))
+    throw gpu::CapacityError("No compatible direct CSF device route");
   if (packed_df.device && !fci_) {
     const double start = casopt::now_sec();
     muffle_->mute();

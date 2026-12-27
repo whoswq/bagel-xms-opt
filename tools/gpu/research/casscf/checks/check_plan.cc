@@ -88,10 +88,23 @@ static void check_ci_memory() {
   const auto tiny=ci_capacity(6,6,3,"");
   assert(tiny.device_reserve()==tiny.device);
   assert(tiny.rows==175 && tiny.route(tiny.host,tiny.device)==CapacityRoute::standard);
+  assert(!DirectCsfScope::active());
+  {
+    DirectCsfScope direct;
+    { DirectCsfScope nested; assert(DirectCsfScope::active()); }
+    assert(DirectCsfScope::active());
+    assert(tiny.direct_route(tiny.host,tiny.device)==CapacityRoute::reject);
+    assert(tiny.direct_route(tiny.compressed_host,tiny.compressed_device)==CapacityRoute::compressed);
+    assert(tiny.direct_route(tiny.compressed_host-1,SIZE_MAX)==CapacityRoute::reject);
+    assert(tiny.direct_route(SIZE_MAX,tiny.compressed_device-1)==CapacityRoute::reject);
+    assert(ci_capacity(6,6,3,"",1,1).direct_route(SIZE_MAX,SIZE_MAX)==CapacityRoute::reject);
+  }
+  assert(!DirectCsfScope::active());
   // M_S=1/2: both equal-length complementary strings and rectangular spaces.
   assert(ci_capacity(3,3,3,"").rows==8);
   assert(ci_capacity(6,1,3,"").rows==6);
   const auto open=ci_capacity(6,3,3,"",size_t(1)<<30);
+  assert(open.direct_route(SIZE_MAX,SIZE_MAX)==CapacityRoute::reject);
   assert(open.device_reserve()==open.device);
   assert(open.rows==70 && open.host>(size_t(1)<<30));
   assert(open.route(open.host,open.device)==CapacityRoute::standard);

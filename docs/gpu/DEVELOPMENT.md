@@ -312,6 +312,56 @@ python3 -B tools/sequant_pass/v2/export_dag_json.py --queue mscaspt2_deci2q --ou
 
 另用 `CAS_RESPONSE_CI_ACTION` 和 `CAS_RESPONSE_CI` 核对投影复用及真实采用的模数，用 `CASPT2_GRAD_DF_CHECK` 的完整矩阵差与尺度检查活性投影。快速档大乘积试选 14 模，高精度档试选 20 模。图日志 `candidates` 按整项计，`probes` 按新形状计，`int8_calls` 按采用的分段计。三个计数的单位不同。用 `CAS_RESPONSE_BATCH`、`CASPT2_LAMBDA_STATE` 和 `Z_NATIVE_RESIDUAL` 区分临时区挤占与求解方式变化。
 
+### 非收缩 MR-CISD 与 Q
+
+[主入口与输入](mrci/FLOW.md#csf-输入和复现)使用单重态 CSF。已有 NPZ 可以跳过参考制备。以下命令在仓库根目录用 Bash 执行。设置 `work` 为新的输出目录，`lock` 为本机单卡锁，`b` 为已构建的同版 CUDA BAGEL 构建目录，`CUDA_HOME` 指向 CUDA 工具链。使用与构建相同的 MPI 编译器。在同一进程共享压缩图选择时需要 `-Wl,--export-dynamic`。
+
+```bash
+mod=tools.gpu.research.mrci
+src=tools/gpu/research/mrci
+driver="$work/reference"
+for key in CXXFLAGS CPPFLAGS LDFLAGS LIBS; do
+  read -r -a "$key" <<<"$(sed -n "s/^$key = //p" "$b/src/Makefile")"
+done
+mpicxx "${CXXFLAGS[@]}" "${CPPFLAGS[@]}" -DBAGEL_CUDA -DHAVE_CONFIG_H \
+  -I"$b" -I"$PWD" -I"$CUDA_HOME/include" "$src/reference.cc" -o "$driver" \
+  -Wl,--export-dynamic -L"$b/src/.libs" -Wl,-rpath,"$b/src/.libs" -lbagel "${LDFLAGS[@]}" "${LIBS[@]}"
+```
+
+检查容量规划时另编译并运行 [check_plan.cc](../../tools/gpu/research/casscf/checks/check_plan.cc)。用独立测试核对主入口展开的参数、CPU 与 GPU 上的混合精度和 FP64 输出，以及冻结核和辅助指标顺序。
+
+```bash
+tests=("$mod".test_{csf,stream,host,offload,gemm,leg,implicit,refine,main})
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 python3 -B -m unittest "${tests[@]}"
+```
+
+[单重态 CSF 核验](../../tools/gpu/research/mrci/test_csf.py)在全 GUGA 图上完成两次生成元作用后才投影到变分空间。比较完整谱、CAS 投影的一至三阶矩和精确对角元。另测非半满空间、分解收缩、重启、简并组旋转和 [Dyall 恒等式](nevpt2/FLOW.md#变分能与二阶对角项的差异)。记录 `csfs`、`space`、`restarts`、`residual`、`overlap` 与 `cas_weight`。CPU 和 GPU 单次作用的计时须使用同一向量并分别预热。整次耗时另列建图、迭代、真残差复验和可选分解。
+
+[主机保存向量的求解器](mrci/FLOW.md#主机保存-davidson-向量的单卡求解)另核对随机稠密输入、交换符号间的交叉作用、CSR、重启后的投影秩及紧凑传输。与全驻留结果比较能量、全 CAS 权重和直接残差。用同一组输入和迭代选项对照 `--wide-transfer`，分别列出 `sigma_vectors`、`transfer_seconds`、`transfer_bytes` 和 `transfer_saved_bytes`。若 GPU 的对角元已在主机生成，后两项之和应为 `16 * csfs * sigma_vectors`。速度测试须单列新旧主机归约、锁页缓冲回退和 FP64 复验时间。运行中可从进程状态读取常驻内存、换页量和 I/O 计数，测量保存在 `.local/`。
+
+可选的 [MR-CISD 乘积适配器](../../tools/gpu/research/mrci/csf_gemm.py)需要启用双精度的 GEMMul8 构建，设置 `GEMMUL8_ROOT` 指向其安装目录，编译到包目录外。主机内存压缩和空穴分解可独立测试。先用随机稠密积分对照直接 CSF 作用，分别核对两种电子数、空穴和粒子投影、单个超宽输出的分段、重启后重新压缩的投影、粗搜暂停和物理算符回退。核对一次变分计算时保持参考归档、求根数、目标选择、容差和最大空间相同。若修改态平均根数，单列结果并按态重叠配对。
+
+```bash
+nvcc -std=c++20 -arch=native -O3 -shared -Xcompiler -fPIC -DBAGEL_GEMMUL8 \
+  -I. -I"$GEMMUL8_ROOT/include" tools/gpu/research/mrci/csf_gemm.cu \
+  "$GEMMUL8_ROOT/lib/libgemmul8.a" -lcublas -lcublasLt -o "$work/libcsfgemm.so"
+BAGEL_CSF_GEMM_LIBRARY="$work/libcsfgemm.so" BAGEL_TEST_CUDA=1 \
+  OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 flock "$lock" python3 -B -m unittest \
+  "${tests[@]}"
+```
+
+核对 `refresh_gemm` 的 `ozaki_probes`、`ozaki_calls`、`fp64_calls`、`ozaki_rejected` 和 `ozaki_error`。一项乘积的首次试算无法保证所有后续输入精确。检查实际刷新阶段、`final_history`、`final_space` 和逐根物理验收所用的后端。用进程采样补充库内缓存和内存规划，报告测量间隔，区分显存峰值、结束时保留量与分配器限额。
+
+用 `--warp-panels` 核对成对轨道的分段、半三角回写和稀疏自旋变换。用 `--preconditioner cas` 在相同参考和容差下核对全 CAS 投影和 +Q。额外试用 `schur` 或 `feedback` 时把预条件器内的传输量加到总计。采用 `--tune-gemm --cache-mib 128` 时，测试同址改写、切换地址、非连续面板、尾块形状和内存不足。检查 `cache_checks`、`cache_changes` 和 `ozaki_reuse`。不能按地址推断设备输入未变。可选 `--check-ozaki20` 使用独立的 20 模直接复验。记录高精度直接验收的耗时、能量及残差。若另做原生 FP64 核对，须将额外耗时和差值单列。
+
+启用 `--tune-gemm --quick-tune` 时，按模数分别列出首列、第二列与后续列的时间。检查两个实例独立核对首个同形状面板、原地改写后重新编码、尾块尺寸变化和数值回退。对比普通调优的计时次数与速度回退次数，两种模式的探测形状数可以不同。
+
+启用 `--resident-coarse` 时记录最大实际宽度、主机进程峰值与历史预留量。检查 `coarse_inner` 的位移、拒绝原因和刷新后的残差。区分 `coarse_correction` 与普通 `coarse_threshold`。在任一根失败时核对保留方向、试探行重建和最终根归属。另用小图核对稀疏生成元组合的两个方向及活性块，比较 OpenMP 与 NumPy 的扇区投影、整组旋转和物理残差。
+
+对于 `--resident-refine`，区分外层轮数、`inner.inner_iterations` 和 `approximate_vectors`。用 `inner.rejected` 检查是否恢复普通 Davidson，并用 `inner.physical_accepted` 检查接受的线性修正是否通过了完整物理验收。核对负曲率、显存不足、部分根失败和简并组旋转。用相同向量核对 `--fast-fp32` 的逐列误差和预热后耗时。对照 `host-schur` 与 `schur` 的边界投影、显存和主机开销。总通信量须包括 `preconditioner_stats.schur_transfer_bytes`。内层的作用和搬运已分别计入 `all_action_seconds` 和 `transfer_seconds`，主机正交化计时包含预条件更新，拆分后再相加。
+
+把功率、时钟、显存及 GPU 活动采样与作用起止时间对齐，区分稳定乘积、预热、搬运、CPU 归约及空档。分开报告线程块资源限制给出的理论占用率和硬件计数器测到的实际占用率。功率与设备忙碌比例都不能代替线程束计数。
+
 ## 数值比较
 
 **所有基准沿用负责人指定的计算参数。** 未给出的值沿用程序缺省。不得为达标、提速或减少迭代擅自修改收敛阈值、积分筛选、态平均、活性空间、初猜、冻结核、位移或其他计算条件。输入阈值和实际有效阈值分开记录。参数变更及科学合理性由负责人决定。

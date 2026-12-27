@@ -32,6 +32,7 @@
 | XMS-CASPT2 | 需 SMITH | 实数 DF、逐态缓存及分块 RDM、分母、单重态和双重态的 SS-SR 能量求解、λ 源项正交化及顺序回变换、V2 密度与 CI 导数共享乘积、分行与跨目标 CSF 投影 | [CASPT2](caspt2/FLOW.md) |
 | 解析梯度与导数耦合 | 支持 | 单重态和双重态的 Y 密度、[T、λ、Z 分阶段显存预算](common/MEMORY.md#xms-联合导数的显存预算)、Z 的 DF 预收缩、批处理或逐态压缩图 CSF 作用、球谐三中心积分导数和收缩 | [参考态](casscf/RESPONSE.md) · [微扰](caspt2/RESPONSE.md) |
 | SC-NEVPT2 | 支持 | 逐态投影、Gram 及五个外部扇区 | [NEVPT2](nevpt2/FLOW.md) |
-| MRCI | 需 SMITH | 可加速前置参考态，MRCI 仍在主机 | [MRCI](mrci/FLOW.md) |
+| 内收缩 MRCI | 需 SMITH | 可加速前置参考态，MRCI 仍在主机 | [MRCI](mrci/FLOW.md) |
+| 非收缩 MR-CISD | 独立研究程序 | 实数单重态 CSF，主机 GUGA 图，单卡或 CPU 直接作用、精确对角和分块 Davidson。可在 RAM 压缩非目标方向的移位像，分解大空穴块，复用 Ozaki II 编码并在 CAS 本征基预条件。构图时使用稀疏生成元乘积。支持合并 FP32 收缩、主机缓存 CAS 边界因子、粗搜与精化阶段的设备常驻投影修正、Ozaki II 快速调优和整组物理验收。逐根直接复验默认使用原生 FP64。支持全 CAS 权重的 Davidson +Q 和共同 Dyall 二阶核对 | [直接求解](mrci/FLOW.md#非收缩-mr-cisd) · [主机保存向量](mrci/FLOW.md#主机保存-davidson-向量的单卡求解) |
 
 [精度配置](common/PRECISION.md)统一使用 `fast`、`accurate` 或 `fp64`。实际后端以本次日志为准。[两个大空间算例](../../examples/gpu/PARAMETERS.md#dz14)都使用同一个可执行程序。压缩参考只支持单进程快速档能量，无法交给解析导数、归档或动力学。
