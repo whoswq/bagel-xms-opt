@@ -16,6 +16,7 @@ struct RHFOptions {
   Settings df;
   HostDF host = HostDF::None;
   bool integrals = true;
+  bool chol_svd = false;
   bool verify = false;
   bool resident_scf = false;
   bool keep_host_ao = false;

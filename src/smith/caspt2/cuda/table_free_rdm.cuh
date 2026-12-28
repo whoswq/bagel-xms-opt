@@ -264,8 +264,8 @@ size_t TableFreeRdm::higher(int bra,const vector<int>& kets,const vector<uint8_t
   int panels=0;
   for (size_t i=0;i<kets.size();++i) {
     s.root(kets[i]);
-    if (need4[i]!=(bra==kets[i]))
-      throw std::invalid_argument("GUGA RDM requires diagonal-only RDM4F");
+    if (need4[i]!=(bra==kets[i]) && !(kets.size()==1 && need4[i]==1))
+      throw std::invalid_argument("Transition GUGA RDM4F requires a single ket");
     panels+=1+need4[i];
   }
   if (panels>65535/p) throw std::invalid_argument("Too many GUGA RDM panels");
@@ -295,7 +295,7 @@ size_t TableFreeRdm::higher(int bra,const vector<int>& kets,const vector<uint8_t
   f.upload(fock,p);
   StripeProducts products(s.blas.h,tile,rows,p,bw,panels,(room-words)*sizeof(double));
   if (std::find(need4.begin(),need4.end(),1)!=need4.end())
-    s.weighted(bra,f.p,tile,input.p,w.p);
+    s.weighted(kets.size()==1 ? kets.front() : bra,f.p,tile,input.p,w.p);
   const double one=1.,minus=-1.;
   for (int start=0;start<p;start+=stripe) {
     const int stop=std::min(p,start+stripe),width=stop-start;

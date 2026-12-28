@@ -73,7 +73,7 @@ struct StoragePlan {
 };
 
 inline StoragePlan plan_storage(Storage mode, size_t n, size_t q, size_t budget, size_t host_bytes,
-                                bool cpu_integrals, bool ozaki2) {
+                                bool cpu_integrals, bool ozaki2, size_t ao_row = 0, size_t aux_shell = 0) {
   if (!n || !q || n > 46340 || q > 2147483647)
     throw std::runtime_error("Invalid CUDA DF dimensions");
   const size_t n2 = n * n, pairs = n * (n + 1) / 2;
@@ -96,11 +96,14 @@ inline StoragePlan plan_storage(Storage mode, size_t n, size_t q, size_t budget,
   const size_t device = dense ? n2 * q : mode == Storage::Packed ? pairs * q : 0;
   if (!direct && device + reserve > space) throw std::runtime_error("Requested CUDA DF storage exceeds budget");
   const size_t scratch = space - device;
-  const size_t panel = direct ? std::min<size_t>(64, std::max<size_t>(9, scratch / (6 * (pairs + n2))))
+  // A direct panel contains whole auxiliary shells. A packed generation
+  // panel must contain at least the longest triangular primary shell row.
+  const size_t panel = direct ? std::min<size_t>(64, std::max({size_t(9), aux_shell, scratch / (6 * (pairs + n2))}))
                               : std::min(q, scratch / (2 * n2 + (stream ? pairs : 0)));
-  if (!panel || (direct && panel * (pairs + n2) + 2 * n * q > scratch))
+  if (!panel || (direct && (panel < aux_shell || panel * (pairs + n2) + 2 * n * q > scratch)))
     throw std::runtime_error("Insufficient DF panel memory");
-  const size_t columns = std::min({pairs, scratch / (2 * q), std::max<size_t>(n * 8, 32768)});
+  const size_t columns = std::min({pairs, scratch / (2 * q), std::max({n * 8, size_t(32768), ao_row})});
+  if (!direct && columns < ao_row) throw std::runtime_error("Insufficient memory for AO row");
   return {mode, device, stream ? pairs * q : 0, panel, columns};
 }
 

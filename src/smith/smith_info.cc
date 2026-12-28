@@ -34,6 +34,7 @@
 #include <src/ci/fci/projected.h>
 #ifdef BAGEL_CUDA
 #include <src/ci/fci/native_csf/table_free.h>
+#include <src/multi/casscf/cuda/ci/capacity.h>
 #include <src/util/namd/namd_session.h>
 #endif
 #include <src/ci/zfci/zharrison.h>
@@ -95,13 +96,16 @@ SMITH_Info<DataType>::SMITH_Info(shared_ptr<const Reference> o, const shared_ptr
   table_free = is_same<DataType,double>::value && nact() && native_csf::table_free_roots(ref_->ciwfn());
   if (table_free) {
     const auto& cfg = smith_opt::active_config();
-    if (method_!="caspt2" || !do_ms_ || !do_xms_ || !sssr_ || !orthogonal_basis_ || !shift_imag_ ||
+    const bool direct = gpu::plan::DirectCsfScope::active();
+    const bool supported = direct ? cfg.iteration_moduli==0
+                                  : sssr_ && cfg.iteration_moduli==gpu::ozaki::Policy("fast").iteration;
+    if (method_!="caspt2" || !do_ms_ || !do_xms_ || !supported || !orthogonal_basis_ || !shift_imag_ ||
         ref_->nstate()<2 || ref_->nstate()!=ciwfn()->nstates() || !ref_->rdm1_av() ||
         idata->get<string>("ci_basis","")!="csf" || mpi__->size()!=1 || mpi__->world_size()!=1 ||
         !cfg.enabled || !cfg.gpu_rdm || !cfg.gpu_residual || !cfg.rdm_bra_batch ||
-        cfg.iteration_moduli!=gpu::ozaki::Policy("fast").iteration ||
         cfg.sssr_offdiag_rdm4!="f" || cfg.sssr_offdiag_rdm4f!="diag_only" || cfg.gpu_verify)
-      throw invalid_argument("Table-free CSF requires single-rank fast GPU SS-SR XMS-CASPT2 energy with diagonal RDM4F");
+      throw invalid_argument(direct ? "Direct CSF requires single-rank FP64 GPU XMS-CASPT2 energy"
+                                    : "Table-free CSF requires single-rank fast GPU SS-SR XMS-CASPT2 energy with diagonal RDM4F");
     if (idata->get<bool>("_grad",false) || idata->get<bool>("extract_civectors",false) ||
         idata->get<bool>("extract_average_rdms",false) || idata->get<bool>("restart",false) ||
         !idata->get<string>("external_rdm","").empty() || !idata->get<string>("save_ref","").empty() ||

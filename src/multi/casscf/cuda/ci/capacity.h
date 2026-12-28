@@ -67,28 +67,30 @@ struct CiCapacity {
     if (compressed_host<=ram && compressed_device<=vram) return CapacityRoute::compressed;
     return CapacityRoute::reject;
   }
+  // The orbital step can grow its cache between successive CI solves.
+  // For an unleased direct reference cap the whole DF stage, leaving the
+  // graph and minimum Davidson subspace plus AH and library headroom.
+  double direct_df_fraction(double fraction,size_t available) const {
+    constexpr size_t margin=size_t(256)<<20;
+    if (!compressed_device || available<=compressed_device || available-compressed_device<=margin)
+      return 0.;
+    return fraction*(double(available-compressed_device-margin)/double(available));
+  }
 };
 
-inline size_t ci_strings(int n,int occupied) {
-  if (occupied<0 || occupied>n) return 0;
-  size_t count=1;
-  for (int i=1;i<=occupied;++i) count=count*(n+1-i)/i;
-  return count;
-}
-
-// Read just the header and the last projection offset. Only half-filled
-// singlets can switch to the table-free representation.
+// Only an explicit direct request can use a compressed singlet graph
+// below four orbitals or off half filling.
 inline CiCapacity ci_capacity(int n,int electrons,int states,const std::string& path,
                               size_t xms_bytes=0,size_t rdm_limit=0,bool file_scratch=false) {
   const bool doublet=electrons%2!=0;
-  if (n<2 || n>16 || electrons<1 || electrons>2*n || (!doublet && (n<4 || electrons!=n)) ||
+  if (n<2 || n>16 || electrons<1 || electrons>2*n ||
+      (!doublet && (!tiled_singlet(n,electrons) || ((n<4 || electrons!=n) && !DirectCsfScope::active()))) ||
       states<1 || states>16)
     throw std::invalid_argument("Invalid CI capacity dimensions");
   constexpr size_t GiB=size_t(1)<<30;
   const int na=(electrons+1)/2,nb=electrons/2;
-  const size_t det=ci_strings(n,na)*ci_strings(n,nb),k=n*n,p=n*(n+1)/2;
-  // Remove every multiplet also present at M_S + 1.
-  const size_t rows=det-ci_strings(n,na+1)*ci_strings(n,nb-1);
+  const auto dims=ci_dimensions(n,electrons);
+  const size_t det=dims.ndet,rows=dims.rows,k=n*n,p=n*(n+1)/2;
   if (rows<size_t(states)) throw std::invalid_argument("More CI states than CSFs");
   // Without a file these are lower bounds. A missing table alone must
   // never select a different solver if the ordinary layout fits.

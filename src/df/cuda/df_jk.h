@@ -9,9 +9,9 @@ namespace bagel {
 namespace gpu {
 struct CasDFLease;
 enum class MatrixLocation { Host, Device };
-enum class MetricInverse { CPU, FP64, Spectral = 5 };
+enum class MetricInverse { CPU, FP64, Spectral = 5, Cholesky };
 inline bool left_whitener_only(MetricInverse method) {
-  return method == MetricInverse::Spectral;
+  return method == MetricInverse::Spectral || method == MetricInverse::Cholesky;
 }
 struct Settings {
   int device = 0;

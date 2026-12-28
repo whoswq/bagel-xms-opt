@@ -31,7 +31,7 @@ flock "$lock" python3 -B -m "$mod.bench" watertz "$work" "$work/water" --tables 
 
 ## 表示和检查
 
-[graph.cc](graph.cc) 复用生产 GUGA 路径模板，按空间占据限制外部槽。活性区最多 12 个轨道，含槽最多 14 个站点。二阶程序从 `fci()->csf_roots()` 直接取列，不构造或读取行列式振幅。BAGEL 原有 CASSCF 求解器及其旧接口内部仍有 Dvec 的压缩和展开。设备端保留有序生成元，只有实际两对积分在舍入误差内分别对称时才合并等价列。[sigma.py](sigma.py) 依据显存与矩阵尺寸分片，分配失败缩小面板。[integrals.py](integrals.py) 选择完整 Gram、含活性轨道对的子块或 DF 分片。
+[graph.cc](graph.cc) 复用生产 GUGA 路径模板，按空间占据限制外部槽。活性区最多 12 个轨道，含槽最多 14 个站点。二阶程序从 `fci()->csf_roots()` 直接取列，不构造或读取行列式振幅。BAGEL 原有 CASSCF 求解器及其旧接口内部仍有 Dvec 的压缩和展开。设备端保留有序生成元，只有实际两对积分在舍入误差内分别对称时才合并等价列。[sigma.py](sigma.py) 依据显存与矩阵尺寸分片，分配失败缩小面板。[integrals.py](integrals.py) 选择完整 Gram、含活性轨道对的子块或 DF 分片。[共享 DF 模块](../../../common/df.py)构造 Fock 矩阵，分块处理闭壳双激发。Dyall 外部轨道旋转和流参数由本方法确定。
 
 [solver.py](solver.py) 在每个外部扇区保留一个自由空间指标。不同轨道位移的矩与活性 Hamiltonian 的中心矩卷积。投影条件检查失败时先在主机核验，再在空间允许时显式增广 QR。固定深度的计算没有迭代到某一二阶能量门限的含义。比较不同方法时按能量排序报告，根的物理特征需另行跟踪。
 

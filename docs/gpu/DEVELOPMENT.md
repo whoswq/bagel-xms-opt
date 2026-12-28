@@ -227,7 +227,7 @@ python3 -B -m tools.gpu.bench report --runs "$out/fp64" --gpu-reference "$out/ac
 
 `--runs` 和 `--gpu-reference` 各指向单个运行目录，方法与任务集合必须相同。报告按体系取首个通过运行、收敛和后端核验且无待排查算子偏差的 `accurate` GPU 样本，对照每个可用 GPU 样本。跨档差异写入待测目录的 `gpu-differences.csv`，同批对照仍在 `differences.csv`。需主动排查的偏差会使报告命令返回非零，原始测量予以保留。
 
-- RHF 核对 `CUDA_SPECTRAL` 的秩和初末缺陷、`CUDA_SCF_PHASE` 的顺序及 `CUDA_SCF_PRECISION` 的末期复核次数。CASSCF 核对 `CUDA_CAS_PHASE`、`CUDA_CAS_USAGE` 各阶段的模数和实际调用数。
+- RHF 核对 `CUDA_METRIC` 实际路径、`CUDA_CHOLESKY` 或 `CUDA_SPECTRAL` 的秩和初末缺陷、`CUDA_SCF_PHASE` 的顺序及 `CUDA_SCF_PRECISION` 的末期复核次数。CASSCF 核对 `CUDA_CAS_PHASE`、`CUDA_CAS_USAGE` 各阶段的模数和实际调用数。
 - 对照 `CASPT2_GPU_REQUEST` 与 `CASPT2_GPU_ITERATION`，分别查看 T 和 λ 的初期与校正阶段调用次数。K2ext、Z 和 NEVPT2 核对 `CASPT2_GPU_K2EXT_PLAN`、`CAS_RESPONSE_Z_PAIRS` 和 `NEVPT2_GEMM`。某阶段可完全回退至 FP64。
 - 比较耗时前核对 RHF、AVAS、CASSCF 宏步、微步、拒步、CI 工作量、各态残差及各右端迭代数。[CASOPT_PROF](../../src/casopt/profile.h) 的 `complete` 包含半正则化，排除 RHF、AVAS 和进程启动。`macro_sum` 只计宏迭代，`micro` 包含 `hvp`。遇到不同收敛解时先核对活性子空间和态的对应关系。
 
@@ -292,7 +292,7 @@ python3 -B -m unittest discover -s tools/gpu/bench/tests
 
 设备锁下的 [CUDA 核验](../../tools/gpu/research/caspt2/check_cuda.sh)包含重排、跨任务复用、显存受限时的锁页映射和流内回调。按 [check_density.cc](../../tools/gpu/research/caspt2/check_density.cc) 文件头链接同一次构建，传入 `--large` 可加测较大分块。用 [check_response.cc](../../tools/gpu/check_response.cc) 核对多列 CI 投影和 direct4。独立图核验打开 `gpu_verify`，检查 `CASPT2_GPU_DECI_CHECK`。合批和性能测试使用标准输入，分别对照改动前同档和当前高精度档的完整能量、梯度和耦合。
 
-在同一设备、精度和输入下对比导数图。用 `check_deci.cc` 验证 2、4、6 项分组与逐项点积一致，并覆盖映射回退。用 `check_response.cc` 检查组态尾块、重复使用同一地址的不同权重及完整面板。检查 `CAS_RESPONSE_CI` 的 `probes`、`int8_calls` 和 `CASPT2_GPU_DENOM` 的 `solved`、`failed`。独立核验时分母按重构对称矩阵的误差判断，允许简并空间中本征向量旋转。
+在同一设备、精度和输入下对比导数图。用 `check_deci.cc` 验证 2、4、6 项分组与逐项点积一致，并覆盖映射回退。用 `check_response.cc` 检查组态尾块、重复使用同一地址的不同权重及完整面板。检查 `CAS_RESPONSE_CI` 的 `probes`、`int8_calls` 和 `CASPT2_GPU_DENOM` 的 `solved`、`failed`。独立核验时分母按重构对称矩阵的误差判断，允许简并空间中本征向量旋转。[分母检查](../../tools/gpu/research/caspt2/check_denom.cc)另对 SS-SR 和 [MS-MR](caspt2/FLOW.md#ms-mr-的耦合分母) 检查谱、基变换和截断边界。MS-MR 还用非对称输入验证下三角约定，并独立核对 $Z=YS$。
 
 剖析与整程计时分开。量化设备空档时合并 CUDA 核、复制及清零的重叠区间，报告首末活动间的覆盖率和最长空档。线程块数和三角区域有效列比例只说明启动布局。判断线程束内活跃线程比例需要设备性能计数器。
 
@@ -311,6 +311,15 @@ python3 -B tools/sequant_pass/v2/export_dag_json.py --queue mscaspt2_deci2q --ou
 [代价模型](caspt2/FLOW.md#收缩代价模型)使用冻结核扣除后的闭壳层数、活性和虚轨道数、标准分块、实测吞吐和启动时间。离线规划取各批可用预算的最小值，主机链路取双向有效带宽中的较低值。生成的 `trace` 汇总活动区间并集。若记录含 CUDA Runtime 调用，则把无设备活动的时间按是否有主机线程进入 Runtime 分开，无法仅据此确定 CPU 正在执行的函数。`graph` 汇总逻辑工作量，`stages_s` 保留日志分段。时间线和实测墙钟来自两次独立执行。应核对输入和迭代数，避免将并发或嵌套段重复相加。未传入设备文件时生成器保留 CPU 代价函数。
 
 另用 `CAS_RESPONSE_CI_ACTION` 和 `CAS_RESPONSE_CI` 核对投影复用及真实采用的模数，用 `CASPT2_GRAD_DF_CHECK` 的完整矩阵差与尺度检查活性投影。快速档大乘积试选 14 模，高精度档试选 20 模。图日志 `candidates` 按整项计，`probes` 按新形状计，`int8_calls` 按采用的分段计。三个计数的单位不同。用 `CAS_RESPONSE_BATCH`、`CASPT2_LAMBDA_STATE` 和 `Z_NATIVE_RESIDUAL` 区分临时区挤占与求解方式变化。
+
+### 核对默认白化
+
+[白化测试](../../tools/gpu/research/check_cholesky.cu)沿用 CUDA 构建的编译选项和 GEMMul8 静态库。用 `nvflags` 指定本次构建的 NVCCFLAGS，`gem` 指向同一配置的 libgemmul8.a。无参数运行可核对病态满秩矩阵、原始度量残差、三角方向、截断、非有限输入和低预算。
+
+```bash
+nvcc -O3 -I. $nvflags tools/gpu/research/check_cholesky.cu "$gem" -lcusolver -lcublasLt -lcublas -o "$work/check_cholesky"
+flock "$lock" "$work/check_cholesky"
+```
 
 ### 非收缩 MR-CISD 与 Q
 
@@ -362,6 +371,21 @@ BAGEL_CSF_GEMM_LIBRARY="$work/libcsfgemm.so" BAGEL_TEST_CUDA=1 \
 
 把功率、时钟、显存及 GPU 活动采样与作用起止时间对齐，区分稳定乘积、预热、搬运、CPU 归约及空档。分开报告线程块资源限制给出的理论占用率和硬件计数器测到的实际占用率。功率与设备忙碌比例都不能代替线程束计数。
 
+独立 RHF 比较工具 [benchmark.py](../../tools/gpu/benchmark.py) 的 `--cpu-metric chol_svd` 仅指定 CPU 对照的度量算法，缺省保留原输入。与旧 CPU 对照的偏差须单列。设备传输检查在计算迭代开销时另计每次有日志的乘法校准读取的三组 128 个双精度数。核对校准计数，并保留实际搬运总量。非收缩 CI 研究输入及验收见[方法说明](mrci/FLOW.md#非收缩-mr-cisd)。
+
+### SA-DSRG-MRPT2c 的能量与响应
+
+沿用上面的参考驱动、单卡锁和可选乘法库。按[直接压缩入口](dsrg/FLOW.md#直接从压缩-csf-计算)运行常规输入的参考部分，冻结数取自清单。工作目录应有可用的临时内存盘，退出时只保留输入、日志与小结果。用[同版单重态测试](../../tools/gpu/research/casscf/checks/check_table_free_singlet.cc)核对非半满维数，另用真实参考比较 CAS 能量和最终根。比较各实现时固定参考，记录根基底中的有效矩阵差异与激发能差异，区分完整变换、矩形变换、原生 FP64 与可选乘积库。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python3 -B -m unittest discover -s tools/gpu/research/dsrg -t . -v
+BAGEL_TEST_CUDA=1 flock "$lock" python3 -B -m unittest discover -s tools/gpu/research/dsrg -t . -v
+python3 -B -m unittest tools.gpu.research.common.test_df tools.gpu.research.common.test_panels tools.gpu.research.nevpt2.invariant.csf.test_integrals tools.gpu.research.mrci.test_reference
+```
+
+[分子响应](dsrg/RESPONSE.md)需要 PySCF。从标准输入调用 `driver --cartesian` 时，用支持 `prepare-orbitals` 的同版参考驱动，测试非半满模型前确认 CASSCF 和 CUDA CI 聚合单元同时重编。强制设备积分需要 CuPy 与提供 `int3c2e_bdiv` 导数接口的 GPU4PySCF。按 `reference_seconds`、`input_and_adapter_seconds` 和 `samples` 分开报告，注明首次调用开销。指定目标用 `--gradient I` 或 `--pair I J`，只比较模型耦合时加 `--model-only`。同一参考下核对选择结果和全态矩阵，注明 `factorization`、右端数及 `worst_cp_residual`。报告是否设置了预编译图 `BAGEL_GUGA_LIBRARY`。分别核对设备常驻、辅助壳重算和主机分块。分别检查原始参考驻定性、轨道与 CI 耦合方程残差、移动基组、辅助度量和冻结分界。用多步长能量及跨几何 CSF 重叠核对非简并点，用局部平滑基底中的有效矩阵检查交叉点。记录相位处理、绝对误差、未测项及实际跳过的测试。
+
 ## 数值比较
 
 **所有基准沿用负责人指定的计算参数。** 未给出的值沿用程序缺省。不得为达标、提速或减少迭代擅自修改收敛阈值、积分筛选、态平均、活性空间、初猜、冻结核、位移或其他计算条件。输入阈值和实际有效阈值分开记录。参数变更及科学合理性由负责人决定。
@@ -393,6 +417,10 @@ $$ D_{ij}=\left|(E_i^A-E_j^A)-(E_i^B-E_j^B)\right|. $$
 
 ## 回归与归档
 
+MS-MR 计时须区分 [联合分母判秩](caspt2/FLOW.md#截断附近的秩判定)、[设备常驻求解](caspt2/AMPLITUDES.md#ms-mr-的单卡路径)和设备原方程核验。按根记录 GPU 步数、完整步数、原方程最终残差、求精次数与主机回退。独立验证使用同一振幅对照主机生成队列，无需在正式测量中重复。设备边界向量字节数不包含因子、正反变换或标量。
+
+[SS-SR 和 MS-MR 成对重启](../../examples/active_guess/README.md#用同一份参考比较两种内收缩)的输入生成与报告检查可以在 CPU 上测试。运行 `python3 -B -m unittest tools.gpu.bench.tests.test_xms_paired`。在仓库根目录用 `python3 -B -m unittest discover -s tools/gpu/research/caspt2` 检查原有的固定参考工具。配置 `BAGEL_XMS_ARCHIVE` 指向历史 `results` 目录时还会核对历史报告，未提供时这部分单列为跳过。两类脚本均不启动分子计算。
+
 在仓库根目录运行 `python3 -m unittest discover -s tools/gpu/bench/tests` 和 `python3 -B tools/gpu/test_gpu.py`。主机配置测试见 [check_options.cc](../../tools/gpu/check_options.cc) 和 [check_backend_options.cc](../../tools/gpu/check_backend_options.cc)，用同一构建的头文件和库链接并启用断言。设备核验见 [DF 交接与分块](../../tools/gpu/research/casscf/checks/check_lease.cu)、[K2ext](../../tools/gpu/research/caspt2/check_ozaki.cc) 和 [Z 作用](../../tools/gpu/check_response.cc)。
 
 [直接半变换回归](../../tools/gpu/research/casscf/checks/check_mma.cu)需具备 GEMMul8 3.5.7 源码头文件。在支持 INT8 MMA 的设备上运行以下命令，核对 14、18 模各自的 `outputs_with_guards` 和 `skipped`。覆盖 32、64、96 列布局、零行、末块、试探向量复用和容量不足时的回退。跳过的布局单独记录。任一模数没有可用布局时，程序返回 77。
@@ -423,7 +451,7 @@ flock "$BAGEL_WORK/.gpu0.lock" "$BUILD_DIR/rhf_gram"
 
 [固定输入的 CASSCF 面板](../../tools/gpu/research/casscf/checks/check_schedule.cc)和 [Rys 积分导数](../../tools/gpu/check_grad_rys.cc)用同一配置编译并链接 `libbagel`。面板检查对照原生 FP64，覆盖 `fast` 和 `accurate` 的准备、迭代、缓存复用及 `fast` 的末期校正。Z 检查用 CUDA 头文件及 `-DBAGEL_CUDA` 编译，链接响应设备对象及其 BLAS、CUDA 和可选 GEMMul8 依赖。核对 `CAS_RESPONSE_Z_PAIRS` 与 `CAS_RESPONSE_STAGE` 中的采用次数、首次核验和回退。Rys 以普通零指数壳的四中心结果为参照。
 
-[响应核验](../../tools/gpu/check_response.cc)还覆盖有序 CSF 激发、两个诱导 Hamiltonian、单双右端切换、非对称 Y 密度、缺块、转置、FP64 和工作区不足。用同一构建的配置头和 CUDA 头编译，定义 `BAGEL_CUDA`，链接 `libbagel` 与 `libcudart`。[三中心导数核验](../../tools/gpu/check_df_gradient.cc)将全部 50 种角动量组合与不筛选的主机 Rys 比较，分别检查单目标、双目标和两个预算。使用生产构建相同的 BLAS、OpenMP 运行库和 Boost 序列化库。单壳内的 BLAS 使用一个线程。两项均在锁定的单卡上独立运行。
+[响应核验](../../tools/gpu/check_response.cc)还覆盖有序 CSF 激发、两个诱导 Hamiltonian、单双右端切换、非对称 Y 密度、缺块、转置、FP64 和工作区不足。用同一构建的配置头和 CUDA 头编译，定义 `BAGEL_CUDA`，链接 `libbagel` 与 `libcudart`。[三中心导数核验](../../tools/gpu/check_df_gradient.cc)将主基至 f、辅助基至 g 的 50 种组合及[主基至 g、辅助基至 i](rhf/DF.md#角动量范围与核验)的全部 105 种组合与不筛选的主机 Rys 比较。每组检查单目标、双目标和两个预算。使用生产构建相同的 BLAS、OpenMP 运行库和 Boost 序列化库。单壳内的 BLAS 使用一个线程。两项均在锁定的单卡上独立运行。
 
 复核 CI 选路时，使用启用 cuSOLVER 的共享库构建、同一套 MPI 和主机编译器。以下命令用于独立的算子诊断，需预先将 `CUDA_VISIBLE_DEVICES` 设为空闲单卡的物理编号，并将构建依赖加入头文件、链接及动态库搜索路径。使用可同时容纳两种布局的设备和已有的 `cas12-12.bgcsf`。诊断调整传给工厂的预算，不改变基准输入。
 

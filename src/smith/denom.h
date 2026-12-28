@@ -148,6 +148,7 @@ class Denom_MSMR : public Denom<DataType> {
     std::map<std::string,std::shared_ptr<MatType>> shalf_;
     std::map<std::string,std::shared_ptr<MatType>> work_;
     std::map<std::string, VectorB> denom_;
+    void compute_impl(bool project);
 
     void set_sblock(const std::string tag, const int jst, const int ist, const btas::TensorView2<DataType> o) override {
       const size_t dim = dim_.at(tag);
@@ -166,6 +167,25 @@ class Denom_MSMR : public Denom<DataType> {
       return shalf_.at(tag)->slice(ist*dim, (ist+1)*dim);
     }
     void compute() override;
+    // Coupled energy solvers may additionally need Z = Y S. Its reference
+    // columns have exactly the same ordering as those of shalf (Y).
+    void compute_projected() { compute_impl(true); }
+    bool has_projected_metric() const { return shalf_.count("projected_x") != 0; }
+    // The joint Y, S and W span all ordered reference pairs, including
+    // metric-null directions. The raw blocks are optional device inputs.
+    const DataType* joint_block(const std::string& key) const {
+      const auto i=shalf_.find(key);
+      return i==shalf_.end() ? nullptr : i->second->data();
+    }
+    const ViewType projected_metric(const std::string& tag, const int ist) const {
+      const size_t dim = dim_.at(tag);
+      return shalf_.at("projected_" + tag)->slice(ist*dim, (ist+1)*dim);
+    }
+    // The coupled lower-triangle solve keeps all rows. Null eigenvectors
+    // of S need not be eigenvectors of the second matrix.
+    size_t retained_rank(const std::string& tag, const int) const override {
+      return shalf_.at(tag)->ndim();
+    }
     double denom(const std::string& tag, const int ist, const size_t i) const override { return denom_.at(tag)(i); }
 };
 

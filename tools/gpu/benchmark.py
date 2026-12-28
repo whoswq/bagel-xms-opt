@@ -86,6 +86,10 @@ def gpu_options(gpu, mode, verify, precision=None):
     opt = dict(gpu, enabled=True, profile=True, verify=verify, integrals=mode != 'jk',
                precision=precision, pipeline=pipeline,
                df_storage='auto' if pipeline or mode == 'jk' else mode)
+    whitening = gpu.get('whitening', 'auto')
+    if whitening != 'auto' and (whitening != 'spectral' or mode not in ('resident', 'resident-stream')
+                                or precision == 'fp64'):
+        raise ValueError('spectral whitening requires a resident Ozaki II job')
     opt.pop('resident_scf', None)
     if pipeline:
         opt['resident_scf'] = mode != 'pipeline'
@@ -135,21 +139,39 @@ def check_backend(log, options):
     if options['pipeline'] and not mixed:
         if ('CUDA_METRIC source=cuda method=fp64 moduli=0 ' not in log or
                 'CUDA_NATIVE_DF whitening=dgemm coulomb=dgemv half=dgemm exchange=dsyrk' not in log or
-                'CUDA_SPECTRAL' in scope):
+                any(t in scope for t in ('CUDA_SPECTRAL', 'CUDA_CHOLESKY', 'CUDA_CHOLESKY_FALLBACK'))):
             raise ValueError('unexpected FP64 metric or DF precision')
     if mixed:
-        if (scope.get('rhf_ozaki_moduli') != ['20/20/20'] or
-                'CUDA_METRIC source=cuda method=spectral moduli=20 ' not in log or
-                'CUDA_NATIVE_DF ' in log):
-            raise ValueError('unexpected spectral metric source or precision')
-        checks = scope.get('CUDA_SPECTRAL', [])
+        metrics = scope.get('CUDA_METRIC', [])
+        if (scope.get('rhf_ozaki_moduli') != ['20/20/20'] or len(metrics) != 1 or
+                metrics[0].get('source') != 'cuda' or metrics[0].get('moduli') != 20 or
+                metrics[0].get('method') not in ('cholesky', 'spectral') or 'CUDA_NATIVE_DF ' in log):
+            raise ValueError('unexpected metric source or precision')
+        metric = metrics[0]
+        method = metric['method']
+        fallbacks = scope.get('CUDA_CHOLESKY_FALLBACK', [])
+        if (len(fallbacks) > 1 or (fallbacks and not fallbacks[0].get('reason')) or
+                (method == 'cholesky' and (fallbacks or 'CUDA_SPECTRAL' in scope)) or
+                (method == 'spectral' and 'CUDA_CHOLESKY' in scope) or
+                (options.get('whitening') == 'spectral' and (fallbacks or method != 'spectral'))):
+            raise ValueError('inconsistent GPU whitening selection')
+        checks = scope.get('CUDA_' + method.upper(), [])
         if (len(checks) != 1 or checks[0].get('correction_moduli') != 20 or
                 checks[0].get('whitening_moduli') != 20 or
                 not isinstance(checks[0].get('steps'), int) or checks[0]['steps'] < 0 or
                 not isinstance(checks[0].get('initial'), (int, float)) or
                 not isinstance(checks[0].get('final'), (int, float)) or
+                not 0 <= checks[0]['initial'] < math.inf or
                 not 0 <= checks[0]['final'] <= 1.e-12):
-            raise ValueError('missing or failed spectral whitening check')
+            raise ValueError('missing or failed whitening check')
+        if method == 'cholesky':
+            cert = checks[0]
+            lower, margin, cutoff = cert.get('lower_bound'), cert.get('margin'), metric.get('cutoff')
+            if (metric.get('removed') != 0 or not isinstance(metric.get('n'), int) or
+                    cert.get('rank') != metric['n'] or metric['n'] <= 0 or
+                    not all(isinstance(x, (float, int)) and math.isfinite(x) and x >= 0
+                            for x in (lower, margin, cutoff)) or lower <= cutoff + margin):
+                raise ValueError('invalid full-rank Cholesky certificate')
     if resident_scf:
         transfers = re.findall(r'CUDA_SCF_TRANSFERS iteration_h2d=(\d+) iteration_d2h=(\d+)', log)
         plan = re.findall(r'CUDA_PIPELINE .*?resident=(\d+) .*?spill_bytes=(\d+)', log)
@@ -167,7 +189,14 @@ def check_backend(log, options):
         if (row['fast_evaluations'] + row['final_evaluations'] != evaluations or
                 row['orbital_moduli'] != scope['CUDA_SCF_PHASE'][-1]['orbital_moduli']):
             raise ValueError('unexpected SCF precision or number of density evaluations')
-        if uploaded != evaluations * spilled or not 0 < downloaded - writes <= 64 * evaluations:
+        # Each recorded calibration retrieves all three squared norms
+        # for 128 CUDA blocks (ozaki::detail::validate). The other SCF
+        # transfers are still bounded independently below.
+        probes = row.get('product_probes', 0)
+        if probes != len(scope.get('CUDA_SCF_ROUTE', [])):
+            raise ValueError('unexpected HF calibration count')
+        diagnostic = probes * 3 * 128 * 8
+        if uploaded != evaluations * spilled or not 0 < downloaded - writes - diagnostic <= 64 * evaluations:
             raise ValueError('unexpected resident SCF transfer volume')
         return dict(resident_aux=resident, spill_bytes=spilled,
                     iteration_h2d=uploaded, iteration_d2h=downloaded)
@@ -189,6 +218,8 @@ def main():
     parser.add_argument('input', type=Path, help='BAGEL molecule + hf input')
     parser.add_argument('output', type=Path)
     parser.add_argument('--cpu-binary', type=Path, help='alternate CPU DF-RHF executable for the same input')
+    parser.add_argument('--cpu-metric', choices=('standard', 'chol_svd'),
+                        help='select an independent CPU Coulomb metric for the comparison only')
     parser.add_argument('--compensated-cpu', action='store_true',
                         help='use the split-product CPU DF reference for the energy check')
     parser.add_argument('--cpu-repeat', type=int, help='number of CPU runs (defaults to --repeat)')
@@ -228,7 +259,11 @@ def main():
             hf.pop('compensated_df', None)
             mol['gpu'] = options[mode]
         path = args.output / f'{mode}.json'
-        path.write_text(json.dumps(data, indent=2)+'\n')
+        deck = data
+        if mode == 'cpu' and args.cpu_metric:
+            deck = dict(data, bagel=[dict(mol, df_metric=args.cpu_metric), hf])
+            cpu_reference += '/' + args.cpu_metric
+        path.write_text(json.dumps(deck, indent=2)+'\n')
         binary = args.cpu_binary if mode == 'cpu' and args.cpu_binary else args.binary
         times = []
         repeats = args.cpu_repeat if mode == 'cpu' and args.cpu_repeat else args.repeat

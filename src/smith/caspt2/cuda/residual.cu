@@ -817,3 +817,6 @@ double Residual::elapsed() const {
 }
 
 } } }
+
+#include <src/smith/caspt2/cuda/msmr.cuh>
+#include <src/smith/caspt2/cuda/msmr_transform.cuh>

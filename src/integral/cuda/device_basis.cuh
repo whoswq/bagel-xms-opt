@@ -10,6 +10,9 @@ namespace bagel {
 namespace gpu {
 #include "integrals.cuh"
 
+constexpr int primary_lmax = 4;
+constexpr int auxiliary_lmax = 6;
+
 struct DeviceBasis {
   Buffer<Shell> shells;
   Buffer<Primitive> prim;

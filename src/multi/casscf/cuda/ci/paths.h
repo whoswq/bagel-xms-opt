@@ -91,9 +91,11 @@ struct PathSet {
 
  public:
   PathSet(int n,int nelec) {
-    // Only the table-verified WidePaths graph admits doublets.
+    // Only the table-verified WidePaths graph admits doublets. PathSet<16>
+    // packs two orbital masks and the local path, not the electron count.
+    // Above half filling there are at most 2*n-nelec singly occupied sites.
     const int spin=nelec%2;
-    if (n<2 || n>N || nelec<0 || nelec>N || nelec>2*n || (spin && N!=14))
+    if (n<2 || n>N || nelec<0 || (N!=16 && nelec>N) || nelec>2*n || (spin && N!=14))
       throw std::invalid_argument("Unsupported GUGA orbital or electron count");
 
     std::array<Block,N/2+1> paths;

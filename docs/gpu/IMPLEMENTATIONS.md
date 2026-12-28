@@ -24,14 +24,16 @@
 
 | 模块 | CPU | 单卡覆盖 | 实现入口 |
 | --- | --- | --- | --- |
-| 密度拟合 | 支持 | 分子球谐基，积分、度量、白化及压缩 | [DF](rhf/DF.md) |
+| 密度拟合 | 支持 | 分子球谐主基至 g，辅助基至 i，覆盖单电子积分、度量、三中心积分、白化和压缩 | [DF 与核验范围](rhf/DF.md#角动量范围与核验) |
 | RHF | 支持 | 闭壳层，J/K 及可选驻留 SCF | [RHF](rhf/FLOW.md) |
 | ROHF、UHF | 支持 | 均可独立单点，ROHF 还可接双重态选轨。三档驻留 SCF、共用 J、分自旋 K、GPU DIIS 和轨道更新 | [开壳层 HF](rhf/FLOW.md#开壳层-rohf-与-uhf) · [Li₃](../../examples/gpu/li3/rohf.json) |
 | AVAS | 支持 | 主机选轨，复用 RHF 或 ROHF 数据，保留单占轨道 | [选轨](active_guess/FLOW.md) |
 | CASSCF | 支持 | 实数单重态与双重态能量的二阶优化，[批处理或逐态 CI](casscf/CI.md)、密度和轨道作用 | [CASSCF](casscf/FLOW.md) |
-| XMS-CASPT2 | 需 SMITH | 实数 DF、逐态缓存及分块 RDM、分母、单重态和双重态的 SS-SR 能量求解、λ 源项正交化及顺序回变换、V2 密度与 CI 导数共享乘积、分行与跨目标 CSF 投影 | [CASPT2](caspt2/FLOW.md) |
+| XMS-CASPT2 | 需 SMITH | 实数 DF、逐态缓存及分块 RDM、分母、单重态和双重态的 SS-SR 能量求解、λ 源项正交化及顺序回变换、V2 密度与 CI 导数共享乘积、分行与跨目标 CSF 投影。MS-MR 单点逐根求能，单卡可计算联合分母、正交变换、Schur 消元和两列常驻迭代，设备重建并核验原方程，按需求精，资源不足时可单独回退到主机生成队列 | [CASPT2](caspt2/FLOW.md)、[两种内收缩](caspt2/AMPLITUDES.md#参考态与内收缩) |
 | 解析梯度与导数耦合 | 支持 | 单重态和双重态的 Y 密度、[T、λ、Z 分阶段显存预算](common/MEMORY.md#xms-联合导数的显存预算)、Z 的 DF 预收缩、批处理或逐态压缩图 CSF 作用、球谐三中心积分导数和收缩 | [参考态](casscf/RESPONSE.md) · [微扰](caspt2/RESPONSE.md) |
 | SC-NEVPT2 | 支持 | 逐态投影、Gram 及五个外部扇区 | [NEVPT2](nevpt2/FLOW.md) |
+| SA-DSRG-MRPT2c | 独立研究程序 | 等权单重态 CSF、DF、八扇区有效矩阵。能量用主机或单卡，单卡可选 Ozaki II 20 模。解析核梯度、模型态耦合和一阶外部连接支持主机和单卡 FP64。可选指定态或全部态对。设备支持单电子与 DF 积分导数、紧凑伴随、直接分解或投影 CSF 迭代，显存受限时分批响应或重算积分面板 | [能量](dsrg/FLOW.md) · [解析响应](dsrg/RESPONSE.md) |
+| MR-ACPF、MR-AQCC | 独立研究程序 | 逐态全 CAS 参考，非收缩单重态 CSF，CPU 或单卡 FP64、混合精度，逐根检验驻点方程。仅能量 | [两种泛函](mrci/FLOW.md#逐态非收缩-mr-acpf-与-mr-aqcc) |
 | 内收缩 MRCI | 需 SMITH | 可加速前置参考态，MRCI 仍在主机 | [MRCI](mrci/FLOW.md) |
 | 非收缩 MR-CISD | 独立研究程序 | 实数单重态 CSF，主机 GUGA 图，单卡或 CPU 直接作用、精确对角和分块 Davidson。可在 RAM 压缩非目标方向的移位像，分解大空穴块，复用 Ozaki II 编码并在 CAS 本征基预条件。构图时使用稀疏生成元乘积。支持合并 FP32 收缩、主机缓存 CAS 边界因子、粗搜与精化阶段的设备常驻投影修正、Ozaki II 快速调优和整组物理验收。逐根直接复验默认使用原生 FP64。支持全 CAS 权重的 Davidson +Q 和共同 Dyall 二阶核对 | [直接求解](mrci/FLOW.md#非收缩-mr-cisd) · [主机保存向量](mrci/FLOW.md#主机保存-davidson-向量的单卡求解) |
 

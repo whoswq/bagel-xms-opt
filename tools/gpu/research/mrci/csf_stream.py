@@ -5,6 +5,7 @@ from math import prod, sqrt
 from operator import index, matmul
 
 import numpy as np
+from scipy.sparse import issparse
 
 from .csf import Block, Hamiltonian, Layout, RAISE
 from .csf_solve import available, sync
@@ -163,6 +164,12 @@ def _action(a, g, s, kind, size, gemm):
         return gemm(a.reshape(n, -1), g).reshape(n, -1, size)
     if kind == "space":
         return gemm(g, a)
+    if kind == "csr_spin":
+        z = (s @ a.reshape(-1, d).T).T.reshape(n, -1, size)
+        return gemm(g, z)
+    if kind == "csr_orbital":
+        z = gemm(g, a).reshape(-1, s.shape[1])
+        return (s @ z.T).T.reshape(n, -1, size)
     if kind == "spin":
         z = gemm(a.reshape(-1, d), s).reshape(n, -1, size)
         return gemm(g, z)
@@ -184,7 +191,7 @@ class _Contraction:
         self.fast_fp32 = fast_fp32
         self.spin_columns = None
 
-    def add(self, ops, g, s, store, max_dense, spaces):
+    def add(self, ops, g, s, store, max_dense, spaces, mixed):
         r, d = self.src.width, self.src.spin
         l, e = self.dst.width, self.dst.spin
         self.ops.append(",".join(ops) if ops else "internal")
@@ -200,6 +207,32 @@ class _Contraction:
             if key not in spaces:
                 spaces[key] = store(g[:, :, 0].T)
             self.factors.append(("space", spaces[key], None))
+        elif issparse(s):
+            # s initially groups rows by (output spin, active index).
+            k = g.shape[-1]
+            self.words = max(self.words, min(r*e, l*d)*k)
+            if r*e <= l*d:
+                mode = "csr_spin"
+                matrix = s[np.arange(e*k).reshape(e, k).T.ravel()]
+                orbital = g.transpose(1, 0, 2).reshape(l, -1)
+                self.flops += 2*r*(matrix.nnz + k*e*l)*self.src.count
+            else:
+                mode = "csr_orbital"
+                matrix = s.reshape((e, k*d)).tocsr()
+                orbital = g.transpose(1, 2, 0).reshape(-1, r)
+                self.flops += 2*l*(matrix.nnz + k*d*r)*self.src.count
+            matrix.sort_indices()
+            maps = store(orbital)
+            xp = self.src.xp
+            if xp is not np:
+                from cupyx.scipy.sparse import csr_matrix as device_csr
+                matrix = device_csr(matrix)
+            spin = {np.float64: matrix}
+            if mixed:
+                # Both precisions share the same CSR graph. Only cast values.
+                arrays = matrix.data.astype(np.float32), matrix.indices, matrix.indptr
+                spin[np.float32] = type(matrix)(arrays, shape=matrix.shape)
+            self.factors.append((mode, maps, spin))
         elif r == l == 1 or (r*l*d*e <= max_dense and (len(s) > 1 or r*l == 1)):
             val = g.reshape(r*l, -1) @ s.reshape(len(s), -1)
             val = val.reshape(r, l, e, d).transpose(0, 3, 1, 2).reshape(r*d, l*e)
@@ -553,7 +586,7 @@ class StreamHamiltonian(Hamiltonian):
     def __init__(self, data, xp=np, *, workspace_bytes=2 << 30, dense_bytes=None,
                  mixed=False, legs=True, exchange=True, sparse=False, verbose=False,
                  factorized=False, compact_maps=False, refresh_gemm=None, host=None, warp_panels=False,
-                 fast_fp32=False):
+                 fast_fp32=False, sparse_transitions=None):
         workspace = index(workspace_bytes)
         if workspace <= 0:
             raise ValueError("Expected a positive workspace budget")
@@ -634,9 +667,17 @@ class StreamHamiltonian(Hamiltonian):
                 if term.parts:
                     self.blocks.append(term)
         groups, spaces = {}, {}
-        operators = self._operators(graph, channels, terms, skip, reuse_ladders=factorized)
+        if sparse_transitions is None:
+            # Largest two-active-index spin tensor before exchange projection.
+            # Leave space for the remaining blocks, CI vectors and panels.
+            d = max(graph.size(*sector) for sector in channels)
+            sparse_transitions = bool(sparse and factorized and
+                                      8*(graph.a*d)**2 > max(self.workspace, free//8))
+        self.sparse_transitions = sparse_transitions
+        operators = self._operators(graph, channels, terms, skip, reuse_ladders=factorized,
+                                    sparse_transitions=sparse_transitions)
         for src, dst, common, ops, g, s in operators:
-            if ops and s is not None and not np.any(s):
+            if ops and s is not None and (not s.nnz if issparse(s) else not np.any(s)):
                 continue
             if src is dst:
                 r = Layout(src, common)
@@ -661,7 +702,7 @@ class StreamHamiltonian(Hamiltonian):
             # orbital. Higher-order couplings are cheaper in factored form.
             limit = max_dense if ops in (("ac", "ca"), ("cc", "aa"), ("va", "av"),
                                           ("vv", "aa")) else min(max_dense, 6 << 20)
-            groups[key].add(ops, g, s, store, limit, spaces)
+            groups[key].add(ops, g, s, store, limit, spaces, mixed)
         for b in groups.values():
             if 8*b.minimum() > self.workspace:
                 raise MemoryError(f"Need at least {8*b.minimum()} bytes of orbital workspace")

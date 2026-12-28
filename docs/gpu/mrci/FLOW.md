@@ -50,7 +50,7 @@ flock "$lock" python3 -B -m "$mod" "$work/ref/reference.npz" "$work/ci.json" \
 
 这两份 cc-pVDZ 输入用于独立程序，未加入常规测试集。程序不根据分子名或设备型号调整选项。跟踪、增补根和选择态平均轨道相互独立。默认上限 20 列、160 轮，逐根物理残差容差为 $10^{-9}$ Eh。结果 JSON 包含 `energy_Eh`、`gap_eV`、`plus_q_Eh`、`cas_weight`、`root_matches`、`residual` 和实际后端。+Q 能隙需对 `plus_q_Eh` 作差，沿用变分根的次序。迭代失败不写最终结果。
 
-[参考驱动](../../../tools/gpu/research/mrci/reference.cc)接受依次排列的 molecule、hf、active_guess、casscf，示例坐标单位为 Å。保留完整主机 AO DF 块，使用 `integrals=false`、`pipeline=false`、`reuse_cas_df=false`、快速档和 `ci_basis=csf`。该驱动要求半填充的实数单重态，在 [CASSCF 容量检查](../casscf/CI.md#研究驱动显式选择压缩图)中选择压缩图。检查 `DIRECT_CSF det_vectors=0`、参考收敛、轨道与 CI 正交性。`--no-archive` 跳过专用参考归档，保留 NPZ 及诊断。归档只供同版受信任的研究驱动使用。
+[参考驱动](../../../tools/gpu/research/mrci/reference.cc)接受依次排列的 molecule、hf、active_guess、casscf，示例坐标单位为 Å。保留完整主机 AO DF 块，使用 `integrals=false`、`pipeline=false`、`reuse_cas_df=false`、快速档和 `ci_basis=csf`。该驱动接受实数单重态，活性空间可低于或高于半填充，在 [CASSCF 容量检查](../casscf/CI.md#研究驱动显式选择压缩图)中选择压缩图。检查 `DIRECT_CSF det_vectors=0`、参考收敛、轨道与 CI 正交性。`--no-archive` 跳过专用参考归档，保留 NPZ 及诊断。归档只供同版受信任的研究驱动使用。
 
 [参考转换](../../../tools/gpu/research/mrci/reference.py)输出无 pickle 的 NPZ，轨道按冻结核、其余双占、活性、外虚排列。单独求解器接受非半满活性空间，至多 10 个活性轨道，实际容量受图和内存限制。
 
@@ -70,6 +70,10 @@ flock "$lock" python3 -B -m "$mod" "$work/ref/reference.npz" "$work/ci.json" \
 **工作区。** [分块作用](../../../tools/gpu/research/mrci/csf_stream.py)沿一次作用中不变的轨道标号分批解包，收缩后直接加回压缩向量。小的轨道与自旋矩阵可合并，超过上限则保留两个因子。轨道对的索引表、积分、投影矩阵和当前输入输出常驻设备。相同的纯空间梯形项共用矩阵。主机建图时仍要能存放正交 MO 基四指标积分，设备至少要放下算符、单列输入输出及一个收缩块。`--workspace-mib` 控制单块临时空间，`--dense-mib` 控制单个稠密映射的 FP64 大小。两者均不代表总显存上限。
 
 `--compact-maps` 在设备上保留大矩阵的 FP64 副本，修正时按需在当前设备转换为 FP32。临时面板使用从默认 CuPy 池借用的独立内存池。每个收缩块结束即可合并空闲片段，输入输出与长期算符不占这些片段。`scratch_pool_bytes` 已包含在默认池的统计量中。单个不变标号对应的直接输出过宽时，先完成自旋乘积，再沿输出轨道分段累加。该分段只适用于单个自旋优先项和连续输入输出。
+
+**跨扇区的稀疏存储。** 设 $a$ 为活性轨道数，$d$ 为实际存在的扇区在交换投影前的最大自旋维数。同时启用稀疏投影和因子分解时，若双活性指标稠密数组的估计值 $8(ad)^2$ 字节同时超过分块工作区和初始可用内存的八分之一，[建图](../../../tools/gpu/research/mrci/csf.py)对改变空穴数或粒子数的项保留 CSR 格式。先按连通的生成元路径形成乘积，再对输入和输出的交换宇称作稀疏投影。只删除精确零。单卡常驻一份索引，精化与物理验收使用 FP64 数值，FP32 试探列共用这些索引。
+
+[分块作用](../../../tools/gpu/research/mrci/csf_stream.py)按两种顺序的临时数组大小选择先做稀疏自旋乘积或先做轨道 GEMM。对角块、完整 CAS 投影、变分能和 +Q 公式保持不变。跨扇区使用 CSR 时，主机无法缓存整套边界因子，Schur 预条件改用设备投影。结果中的 `sparse_transitions` 记录选路。用 `python3 -B -m unittest tools.gpu.research.mrci.test_stream` 比较完整作用、CAS 边界与独立稠密实现，设备测试另设 `BAGEL_TEST_CUDA=1`。该选路减小算符存储，长向量和 Davidson 历史仍须通过容量检查。
 
 **减少重复收缩。** 对共用低阶自旋空间的激发和退激发乘积，先将各输入通道投影到该空间，再统一作用轨道积分矩阵，最后分配给输出通道。不同交换符号的交叉项也保留。对涉及一个外部单占轨道 $s$ 的大粒子块，[单位置分解](../../../tools/gpu/research/mrci/csf_leg.py)用相邻的空占和双占空间消去活性生成元带来的大中间数组。令 $C_i=E_{si}$ 从空占空间进入单占空间，$D_i=E_{is}$ 从双占空间进入单占空间。在 $E_{ss}=1$ 的子空间中，对易关系给出
 
@@ -169,3 +173,45 @@ E_i=\frac{\langle z_i|H|z_i\rangle}{\lVert z_i\rVert^2}
 $$
 
 这是按参考本征方程分解能量的恒等式。根的总 CAS 权重、各参考重叠、扇区和的闭合误差需分别检查。低权重时该项为空。比较方法见[二阶原型的两类对照](../nevpt2/FLOW.md#与非收缩基准比较)。
+
+## 逐态非收缩 MR-ACPF 与 MR-AQCC
+
+[能量入口](../../../tools/gpu/research/mrci/aqcc.py)沿用上面的实数单重态 NPZ、全部 CAS 组态和八个外部扇区。[Gdanitz 与 Ahlrichs 的 MR-ACPF](https://www.sciencedirect.com/science/article/abs/pii/0009261488873883) 和 [Szalay 与 Bartlett 的 MR-AQCC](https://www.sciencedirect.com/science/article/pii/000926149385670J) 通过修正相关能泛函来减小截断 CI 的尺寸广延性误差。实现依据 [COLUMBUS 2025，§3.3 式 (10)–(12)](https://doi.org/10.1021/acs.jpca.5c02047)。固定各自的输入 CAS 本征能 $e_i$。取 $P$ 为**全部 CAS**，含未选为目标根的 CAS 方向，$Q=I-P$ 涵盖有空穴或外部粒子的所有 CSF。相关电子数 $N=2(n_{\rm closed}-n_{\rm frozen})+n_{\rm active\,electrons}$。
+
+$$
+F_i(x)=\frac{x^\mathsf{T}(H-e_i I)x}{x^\mathsf{T}(P+gQ)x},\qquad g_{\rm ACPF}=\frac{2}{N},\quad g_{\rm AQCC}=1-\frac{(N-3)(N-2)}{N(N-1)}.
+$$
+
+[SymPy 生成器](../../../tools/gpu/research/mrci/aqcc_codegen.py)分别沿 $P$ 和 $Q$ 中的单个系数求导，以 $\delta_i=F_i(x_i)$ 代回，生成[权重、泛函、度量与两段对角系数](../../../tools/gpu/research/mrci/aqcc_equations.py)。Hamiltonian 作用使用已有的[分块 CSF 算符](../../../tools/gpu/research/mrci/csf_stream.py)。驻点方程为
+
+$$
+r_i=(H-e_i I)x_i-\delta_i(P+gQ)x_i=0,\qquad E_i=e_i+\delta_i.
+$$
+
+等价的外部对角移位是 $(1-g)\delta_i$。它随电子态进入求解，相关能可由正定度量下的广义本征问题直接得到。运行时无需 SymPy，也不叠加 Davidson +Q。程序共用欧氏正交的 Davidson 子空间 $V$ 和物理像 $HV$，从短 CAS 投影形成 $V^\mathsf{T}(P+gQ)V=gI+(1-g)(PV)^\mathsf{T}PV$。逐参考能求小广义本征问题，选取欧氏归一化后与对应 CAS 参考重叠最大的方向。参考能差在 $10^{-9}$ Eh 内的伙伴按整组投影选取，非零参考劈裂仍分别进入各自方程。每次重启对保留方向的小系数矩阵做 SVD，取其正交基同时变换 $V$ 和 $HV$。
+
+结果按输入参考顺序排列，能隙相对首根。逐根新算物理 $Hx_i$ 和泛函，`residual` 是欧氏归一化后的 $\|r_i\|_2$，泛函梯度为 $2r_i/[x_i^\mathsf{T}(P+gQ)x_i]$。检查 `state_gram` 的最小本征值，拒绝线性相关的末态。不同态的算符可以不同，不能强制末态互相正交或直接用它们计算跃迁矩。[AQCC-LRT](https://doi.org/10.1039/B000224K) 的共同位移未实现。查看 `cas_weight`、`root_matches` 和 `low_overlap`，在近交叉区跟踪整个参考组及其重叠奇异值。小参考空间可能出现[逐态泛函失效](https://doi.org/10.1016/j.chemphys.2008.03.011)。残差达标只说明找到了驻点。
+
+```bash
+mod=tools.gpu.research.mrci
+python3 -B -m "$mod.aqcc_codegen" --check
+python3 -B -m unittest "$mod.test_aqcc" "$mod.test_pair_functionals"
+BAGEL_TEST_CUDA=1 flock "$lock" python3 -B -m unittest "$mod.test_aqcc" "$mod.test_pair_functionals"
+for method in acpf aqcc
+do
+  flock "$lock" python3 -B -m "$mod.aqcc" "$work/ref/reference.npz" \
+    "$work/$method.json" --method "$method" --backend cuda --precision fp64
+done
+```
+
+能量入口默认用 `--preconditioner feedback`，可选 `diagonal` 作逐分量预条件。`--preconditioner schur` 先以 $D_i=[e_i+g\delta_i-\operatorname{diag}(H_{QQ})]^{-1}$ 得到外部分量 $t=D_i r_{i,Q}$，再在完整 CAS 本征基解近似 Schur 补
+
+$$
+z_P=(\mu_i I-H_{PP})^{-1}(r_{i,P}+B^\mathsf{T}t),\quad \mu_i=\frac{(Px_i)^\mathsf{T} H_{PP}(Px_i)}{\lVert Px_i\rVert^2},\quad B=QHP.
+$$
+
+`--preconditioner feedback` 还用 $z_Q=t+D_i Bz_P$ 更新外部分量。分母均截在 $-0.07$ Eh 或以下。只在构造搜索方向时使用这些近似。两种 Schur 选项都复用已有的 CAS 边界作用，重启时按容量保留上一步的独立方向。
+
+默认以 FP64 计算。可另选新输出路径及 `--precision mixed`，在粗搜和精化中用 FP32 产生扩展方向，仍用 FP64 存储基、投影和正交化。粗搜达到 $10^{-5}$ Eh 或停滞后，对保留的 Ritz 子空间按实际 Gram 矩阵重新正交化，以原生 FP64 重算其像并精化。精化重启后优先使用保留方向的高精度像形成交叉投影，避免新 FP32 列污染小残差。精化连续六步没有将最大残差减小至少两成时，保留已获得的子空间，以 FP64 完成剩余求解，并置 `fp64_finish=true`。最终验收均用原生 FP64。混合精度数值检查失败时完整重试 FP64，在 `precision_fallback` 中报告原因。每次尝试的迭代上限为 `--maxiter`，默认 160，`--max-space` 默认 20，`--tol` 默认 $10^{-9}$ Eh。该求解器将全部历史保存在所选后端，单卡容量由可用显存限制。显式 `--backend cuda` 时显存不足会报错，`auto` 可转主机，`cpu` 强制使用主机。求解不写出长向量。
+
+[独立小空间检查](../../../tools/gpu/research/mrci/test_pair_functionals.py)覆盖全 GUGA 图投影后的稠密广义谱、冻结轨道、有限差分梯度、根反序、简并参考旋转和分离电子对。MR-AQCC 在该分离片段模型上仍有非零加和误差。[入口测试](../../../tools/gpu/research/mrci/test_aqcc.py)另检查生成结果、增补根、迭代与容量拒绝、损坏的低精度作用及回退。这里只支持独立研究程序的能量。

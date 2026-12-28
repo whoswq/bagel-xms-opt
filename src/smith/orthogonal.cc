@@ -25,6 +25,9 @@
 #include <bagel_config.h>
 #ifdef COMPILE_SMITH
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <numeric>
 #include <cstdlib>
 #include <mutex>
@@ -66,6 +69,21 @@ bool ortho_fast_kernels_enabled() {
 
 bool ortho_solver_mem_opt_enabled() {
   return ::bagel::smith_opt::active_config().solver_mem_opt;
+}
+
+// These four sectors add one reference at a time. Within a reference the
+// external tiles are disjoint, so the SS-SR tile kernels can also accumulate
+// the common MS-MR rows. Keep the original transform for scaled inputs.
+bool parallel_msmr_transform(const bool to_redundant) {
+  const bool enabled = auto_rt::pt2_fuse_other_enabled() && mpi__->size() == 1;
+  if (::bagel::smith_opt::active_config().caspt2_iter_profile) {
+    static std::once_flag announced[2][2];
+    std::call_once(announced[to_redundant][enabled], [=]() {
+      std::cout << "MSMR_TRANSFORM direction=" << (to_redundant ? "to_redundant" : "to_orthogonal")
+                << " parallel_sectors_3_to_6=" << int(enabled) << std::endl;
+    });
+  }
+  return enabled;
 }
 
 struct OrthoWorkspace {
@@ -349,7 +367,13 @@ void visit_local_pair(RMAWindow<double>& twin, RMAWindow<double>& swin, bool mut
 }
 
 Orthogonal_Basis::Orthogonal_Basis(shared_ptr<const SMITH_Info<double>> info, const IndexRange c, const IndexRange a, const IndexRange v,
-vector<double> f, vector<double> e0, shared_ptr<const Matrix> fact, shared_ptr<const Denom<double>> d, const bool residual) : closed_(c), active_(a), virt_(v), eig_(f), e0all_(e0) {
+vector<double> f, vector<double> e0, shared_ptr<const Matrix> fact, shared_ptr<const Denom<double>> d, const bool residual)
+  : Orthogonal_Basis(info, c, a, v, std::move(f), std::move(e0), fact, d, residual, false) {}
+
+
+Orthogonal_Basis::Orthogonal_Basis(shared_ptr<const SMITH_Info<double>> info, const IndexRange c, const IndexRange a, const IndexRange v,
+vector<double> f, vector<double> e0, shared_ptr<const Matrix> fact, shared_ptr<const Denom<double>> d, const bool residual, const bool per_target)
+  : closed_(c), active_(a), virt_(v), eig_(std::move(f)), e0all_(std::move(e0)), per_target_(per_target) {
   nact_ = info->nact();
   if (nact_ == 0 || !info->ciwfn() || !d)
     throw runtime_error("Orthogonal basis / imaginary shift CASPT2 is not supported when nact == 0 "
@@ -369,6 +393,8 @@ vector<double> f, vector<double> e0, shared_ptr<const Matrix> fact, shared_ptr<c
   sssr_ = info->sssr();
   imag_ = info->shift_imag();
   shift_ = info->shift();
+  if (per_target_ && (sssr_ || !info->orthogonal_basis() || info->grad() || mpi__->size() != 1))
+    throw invalid_argument("Per-target orthogonal storage requires single-rank MS-MR energies");
 
   to_denom_[Excitations::arbs] = "xx";
   to_denom_[Excitations::arbi] = "x";
@@ -415,7 +441,7 @@ vector<double> f, vector<double> e0, shared_ptr<const Matrix> fact, shared_ptr<c
 
   const bool lazy_denom = (auto_rt::pt2_denom_mode() == 3) && sssr_ && imag_ && shift_ != 0.0 && mpi__->size() == 1;
   const bool mem_opt = ortho_solver_mem_opt_enabled() && sssr_ && mpi__->size() == 1;
-  if (lazy_denom) {
+  if (lazy_denom || per_target_) {
     denom_.assign(nstates_, nullptr);
     data_.assign(nstates_, nullptr);
   } else {
@@ -488,6 +514,7 @@ Orthogonal_Basis::Orthogonal_Basis(const Orthogonal_Basis& o, const bool clone, 
 
   sssr_ = o.sssr_;
   imag_ = o.imag_;
+  per_target_ = o.per_target_;
   shift_ = o.shift_;
 
   interm_ = o.interm_;
@@ -503,7 +530,10 @@ Orthogonal_Basis::Orthogonal_Basis(const Orthogonal_Basis& o, const bool clone, 
     }
   }
 
-  if (mode == SolverDenominators::share_read_only || mode == SolverDenominators::share_read_only_deferred) {
+  if (per_target_ && mode == SolverDenominators::share_read_only_deferred) {
+    // prepare_target() attaches the shared tensor for K after it is filled.
+    denom_.resize(nstates_);
+  } else if (mode == SolverDenominators::share_read_only || mode == SolverDenominators::share_read_only_deferred) {
     // All denominators were filled by the source constructor before this copy.
     // Changes to amplitudes, residuals, and shifts only update data_.
     denom_ = o.denom_;
@@ -518,9 +548,56 @@ Orthogonal_Basis::Orthogonal_Basis(const Orthogonal_Basis& o, const bool clone, 
 }
 
 
-void Orthogonal_Basis::ensure_state_data(const int istate) {
-  if (istate < 0 || istate >= static_cast<int>(data_.size())) return;
-  if (data_[istate]) return;
+size_t Orthogonal_Basis::target_elements() const {
+  if (sssr_) throw logic_error("MS-MR target size requires a common orthogonal basis");
+  size_t total = 0;
+  constexpr size_t limit = numeric_limits<size_t>::max();
+  for (int iext = Excitations::arbs; iext != Excitations::total; ++iext) {
+    size_t count = iext == Excitations::aibj ? nstates_ : 1;
+    for (const auto& axis : sector_ranges(iext, 0)) {
+      const size_t dim = axis.size();
+      if (dim && count > limit / dim) throw overflow_error("MS-MR sector size overflow");
+      count *= dim;
+    }
+    if (total > limit - count) throw overflow_error("MS-MR target size overflow");
+    total += count;
+  }
+  return total;
+}
+
+
+void Orthogonal_Basis::prepare_target(const int istate, const Orthogonal_Basis* source) {
+  if (!per_target_) throw logic_error("Per-target orthogonal storage was not requested");
+  if (istate < 0 || istate >= static_cast<int>(nstates_)) throw out_of_range("Invalid MS-MR target");
+  for (size_t k = 0; k != nstates_; ++k)
+    if (denom_[k] || data_[k]) throw logic_error("Previous MS-MR target has not been released");
+  if (source && (!source->per_target_ || source->nstates_ != nstates_ ||
+                 source->d_ != d_ || source->fockact_ != fockact_ ||
+                 !source->denom_[istate]))
+    throw logic_error("MS-MR denominator source is incompatible or missing the requested target");
+  try {
+    if (source) {
+      denom_[istate] = source->denom_[istate];
+    } else {
+      denom_[istate] = allocate_state(istate);
+      set_denom(d_, istate);
+    }
+    ensure_state_data(istate);
+  } catch (...) {
+    release_target(istate);
+    throw;
+  }
+}
+
+
+void Orthogonal_Basis::release_target(const int istate) noexcept {
+  if (!per_target_ || istate < 0 || istate >= static_cast<int>(nstates_)) return;
+  data_[istate].reset();
+  denom_[istate].reset();
+}
+
+
+shared_ptr<MultiTensor_<double>> Orthogonal_Basis::allocate_state(const int istate) {
   auto tmp = make_shared<MultiTensor_<double>>(Excitations::total + (sssr_ ? 0 : nstates_ - 1));
   for (int iext = Excitations::arbs; iext != Excitations::aibj; ++iext) {
     (*tmp)[iext] = init_data(iext, istate);
@@ -532,6 +609,15 @@ void Orthogonal_Basis::ensure_state_data(const int istate) {
       (*tmp)[Excitations::aibj + ist] = init_data(Excitations::aibj, istate);
     }
   }
+  return tmp;
+}
+
+
+void Orthogonal_Basis::ensure_state_data(const int istate) {
+  if (istate < 0 || istate >= static_cast<int>(data_.size())) return;
+  if (data_[istate]) return;
+  if (per_target_ && !denom_[istate]) throw logic_error("MS-MR target has not been prepared");
+  auto tmp = per_target_ ? denom_[istate]->clone() : allocate_state(istate);
   if (!(auto_rt::ortho_alloc_v2_enabled() && sssr_ && imag_ && shift_ != 0.0 && mpi__->size() == 1))
     tmp->zero();
   data_[istate] = std::move(tmp);
@@ -649,12 +735,15 @@ shared_ptr<Tensor_<double>> Orthogonal_Basis::init_data(const int iext, const in
 
 
 shared_ptr<const CASPT2::DenominatorView> Orthogonal_Basis::denom_view() const {
+  // Joint solvers use the axis and spectrum metadata. The 7 + nstates
+  // actual denominators, including distinct aibj offsets, remain explicit.
   return CASPT2::DenominatorViewCache::instance().get_or_build(
       d_, static_cast<int>(nstates_), sssr_, eig_, e0all_, closed_, virt_, interm_);
 }
 
 
 void Orthogonal_Basis::ensure_denom_materialized() const {
+  if (per_target_) throw logic_error("MS-MR denominators must be prepared one target at a time");
   if (has_materialized_denom()) return;
   cout << "ORTHO_DENOM_FALLBACK_MATERIALIZED states=" << nstates_ << endl;
   auto* self = const_cast<Orthogonal_Basis*>(this);
@@ -1022,7 +1111,9 @@ shared_ptr<MultiTensor_<double>> Orthogonal_Basis::get_contravariant(const int i
 }
 
 
-void Orthogonal_Basis::set_denom(shared_ptr<const Denom<double>> d) {
+void Orthogonal_Basis::set_denom(shared_ptr<const Denom<double>> d, const int target) {
+  const int begin = target < 0 ? 0 : target;
+  const int end = target < 0 ? static_cast<int>(nstates_) : target + 1;
   if (parallel_ortho_enabled() && mpi__->size() == 1) {
     static const bool announced = [] {
       cout << "PARALLEL_ORTHO_DIAG active" << endl;
@@ -1030,7 +1121,7 @@ void Orthogonal_Basis::set_denom(shared_ptr<const Denom<double>> d) {
     }();
     (void)announced;
     const double* eig_ptr = eig_.data();
-    for (int istate = 0; istate != nstates_; ++istate) {
+    for (int istate = begin; istate != end; ++istate) {
       e0_ = e0all_[istate];
       for (int iext = Excitations::arbs; iext != Excitations::total; ++iext) {
         const int dataindex = sssr_ ? iext + istate * Excitations::total : iext;
@@ -1194,7 +1285,9 @@ void Orthogonal_Basis::set_denom(shared_ptr<const Denom<double>> d) {
             if (ortho_solver_mem_opt_enabled() && sssr_ && mpi__->size() == 1 && istate > 0)
               break;
             for (int ist = 0; ist != nstates_; ++ist) {
-              const double e0loc = e0_ - e0all_[ist];
+              // The excitation preserves reference ist. H0 - E0(istate)
+              // therefore adds E0(ist) - E0(istate) to the orbital gap.
+              const double e0loc = e0all_[ist] - e0_;
               if (!sssr_ || ist == istate) {
                 const int pos = iext + (sssr_ ? 0 : ist);
                 auto dt = denom_[istate]->at(pos);
@@ -1238,7 +1331,7 @@ void Orthogonal_Basis::set_denom(shared_ptr<const Denom<double>> d) {
     }
     return;
   }
-  for (int istate = 0; istate != nstates_; ++istate) {
+  for (int istate = begin; istate != end; ++istate) {
     e0_ = e0all_[istate];
     for (int iext = Excitations::arbs; iext != Excitations::total; ++iext) {
       const int dataindex = sssr_ ? iext + istate * Excitations::total : iext;
@@ -1346,7 +1439,7 @@ void Orthogonal_Basis::set_denom(shared_ptr<const Denom<double>> d) {
           if (ortho_solver_mem_opt_enabled() && sssr_ && mpi__->size() == 1 && istate > 0)
             break;
           for (int ist = 0; ist != nstates_; ++ist) {
-            double e0loc = e0_ - e0all_[ist];
+            const double e0loc = e0all_[ist] - e0_;
             if (!sssr_ || ist == istate) {
               const int pos = iext + (sssr_ ? 0 : ist);
               for (auto& i3 : virt_)
@@ -1683,7 +1776,7 @@ void Orthogonal_Basis::transform_to_orthogonal_fused(
 void Orthogonal_Basis::transform_to_orthogonal_sectors_0_to_6(
     shared_ptr<const MultiTensor_<double>> t, const int istate, const bool allow_b07) {
   const bool fast_0_to_2 = (ortho_fast_kernels_enabled() || auto_rt::pt2_fuse_orth_enabled()) && mpi__->size() == 1;
-  const bool fast_3_to_6 = allow_b07 && mpi__->size() == 1;
+  const bool fast_3_to_6 = per_target_ ? parallel_msmr_transform(false) : allow_b07 && mpi__->size() == 1;
   for (int ist = 0; ist != nstates_; ++ist) {
     if (!t->at(ist)) continue;
     for (int iext = Excitations::arbs; iext != Excitations::aibj; ++iext) {
@@ -2264,7 +2357,8 @@ shared_ptr<MultiTensor_<double>> Orthogonal_Basis::transform_to_redundant_impl(
   const bool use_dview =
       (auto_rt::pt2_denom_mode() >= 2) && sssr_ && imag_ && shift_ != 0.0 && mpi__->size() == 1;
   const bool fast_red = (ortho_fast_kernels_enabled() || skip_prezero) && mpi__->size() == 1;
-  const bool fast_other_red = (allow_b07 && mpi__->size() == 1);
+  const bool fast_other_red = per_target_ ? (!do_scale && parallel_msmr_transform(true))
+                                         : (allow_b07 && mpi__->size() == 1);
   shared_ptr<const CASPT2::DenominatorView> dview = use_dview ? denom_view() : nullptr;
   const double* eig_ptr = eig_.data();
   const double e0_state = e0all_[istate];
@@ -3314,7 +3408,7 @@ shared_ptr<MultiTensor_<double>> Orthogonal_Basis::transform_to_redundant_impl(
                           block_offset(*src, i0, i1, i2, i3),
                           block_offset(*dst, i0, i1, i2, i3)});
             const double* ddbase = (imag_ && !use_dview) ? dden->storage_window().local_data() : nullptr;
-            const double e0loc = e0all_[istate] - e0all_[ist];
+            const double e0loc = e0all_[ist] - e0all_[istate];
             auto& swin = src->storage_window();
             auto& dwin = dst->storage_window();
             visit_local_pair(dwin, swin, do_scale,
@@ -4000,6 +4094,93 @@ double Orthogonal_Basis::print_convergence(shared_ptr<const Orthogonal_Basis> s,
   out << setw(13) << setprecision(7) << etot << setw(11) << error << setw(7) << setprecision(2) << timing << endl;
 
   return etot;
+}
+
+
+pair<double, double> Orthogonal_Basis::target_metric(const int istate) const {
+  if (sssr_ || !is_amplitude() || mpi__->size() != 1)
+    throw logic_error("target_metric requires a single-rank MS-MR amplitude");
+  if (!data_.at(istate) || (imag_ && !denom_.at(istate)))
+    throw logic_error("Missing MS-MR target amplitude or denominator");
+
+  // In the common orthogonal basis, five sectors have unit metric. For
+  // arbi, airj and each reference's aibj, M = c0 I + c1 P(1,3).
+  // Evaluate (DT)^T M(DT) and (DT)^T M T together, without a copy of DT.
+  const int nth = ::bagel::thread_budget::worker_threads();
+  long double norm = 0., shift_dot = 0.;
+  vector<pair<double, double>> partial;
+  for (size_t pos = Excitations::arbs; pos != Excitations::aibj + nstates_; ++pos) {
+    const auto& t = *data_[istate]->at(pos);
+    const auto* x = t.storage_window().local_data();
+    const auto* d = imag_ ? denom_[istate]->at(pos)->storage_window().local_data() : nullptr;
+    const bool external = pos >= Excitations::aibj;
+    if (external || pos == Excitations::arbi || pos == Excitations::airj) {
+      const auto ranges = sector_ranges(external ? Excitations::aibj : static_cast<int>(pos), istate);
+      const double c0 = external ? 8. : 2.;
+      const double c1 = external ? -4. : -1.;
+      struct Tile { size_t n0, n1, n2, n3, direct, exchange; };
+      vector<Tile> tiles;
+      for (const auto& i3 : ranges[3])
+        for (const auto& i2 : ranges[2])
+          for (const auto& i1 : ranges[1])
+            for (const auto& i0 : ranges[0])
+              tiles.push_back({i0.size(), i1.size(), i2.size(), i3.size(),
+                               block_offset(t, i0, i1, i2, i3), block_offset(t, i0, i3, i2, i1)});
+      partial.resize(tiles.size());
+#ifdef _OPENMP
+      #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(tiles.size() >= 4 && nth > 1)
+#endif
+      for (size_t k = 0; k < tiles.size(); ++k) {
+        const auto& a = tiles[k];
+        double s2 = 0., s1 = 0.;
+        for (size_t j3 = 0; j3 < a.n3; ++j3)
+          for (size_t j2 = 0; j2 < a.n2; ++j2)
+            for (size_t j1 = 0; j1 < a.n1; ++j1) {
+              const size_t p = a.direct + a.n0 * (j1 + a.n1 * (j2 + a.n2 * j3));
+              const size_t q = a.exchange + a.n0 * (j3 + a.n3 * (j2 + a.n2 * j1));
+#ifdef _OPENMP
+              #pragma omp simd reduction(+:s1,s2)
+#endif
+              for (size_t j = 0; j < a.n0; ++j) {
+                const double u = x[p+j], v = x[q+j];
+                const double du = d ? d[p+j] * u : u;
+                const double dv = d ? d[q+j] * v : v;
+                s2 += du * (c0 * du + c1 * dv);
+                s1 += du * (c0 * u + c1 * v);
+              }
+            }
+        partial[k] = {s2, s1};
+      }
+    } else {
+      constexpr size_t panel = 4096;
+      const size_t n = t.size_alloc();
+      partial.resize(n ? 1 + (n-1)/panel : 0);
+#ifdef _OPENMP
+      #pragma omp parallel for schedule(static) num_threads(nth) proc_bind(close) if(partial.size() >= 4 && nth > 1)
+#endif
+      for (size_t k = 0; k < partial.size(); ++k) {
+        const size_t end = min(n, (k+1) * panel);
+        double s2 = 0., s1 = 0.;
+#ifdef _OPENMP
+        #pragma omp simd reduction(+:s1,s2)
+#endif
+        for (size_t j = k*panel; j < end; ++j) {
+          const double dx = d ? d[j] * x[j] : x[j];
+          s2 += dx * dx;
+          s1 += dx * x[j];
+        }
+        partial[k] = {s2, s1};
+      }
+    }
+    // Fixed order across thread counts. The shift sum may have either sign.
+    for (const auto& v : partial) {
+      norm += v.first;
+      shift_dot += v.second;
+    }
+  }
+  if (!isfinite(static_cast<double>(norm)) || !isfinite(static_cast<double>(shift_dot)))
+    throw runtime_error("Nonfinite MS-MR target metric");
+  return {static_cast<double>(norm), static_cast<double>(imag_ ? shift_dot : norm)};
 }
 
 

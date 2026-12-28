@@ -2,6 +2,7 @@
 // Included once from ci.cu, after the Davidson primitives.
 #pragma once
 #include "table_free.h"
+#include "plan.h"
 #ifdef BAGEL_CAS_SOLVER
 #include "tiled/walk.cuh"
 #include "tiled/stream.cuh"
@@ -15,17 +16,16 @@ size_t ci_available_bytes(double fraction) {
   return MemoryBudget{free,total}.remaining(fraction,device_traffic().live);
 }
 
-#ifdef BAGEL_CAS_SOLVER
-namespace {
-int table_free_binomial(int n,int k) {
-  int value=1;
-  for (int i=1;i<=k;++i) value=value*(n+1-i)/i;
-  return value;
+size_t ci_available_bytes(double fraction,int device) {
+  check(cudaSetDevice(device));
+  return ci_available_bytes(fraction);
 }
 
+#ifdef BAGEL_CAS_SOLVER
+namespace {
 struct TableFreeSolver final : TableFreeCI {
-  const int n,states,p;
-  const TableFreeGuess guess;
+  const int n,electrons,states,p;
+  const TableFreeSingletGuess guess;
   const double fraction;
   const size_t host_limit,initial_rss;
   bool correction=false;
@@ -34,15 +34,16 @@ struct TableFreeSolver final : TableFreeCI {
   Blas blas;
   std::unique_ptr<tiled::Operator> graph;
 
-  TableFreeSolver(int n_,int states_,TableFreeGuess guess_,double fraction_,size_t host_limit_)
-      : n(n_),states(states_),p(n>=4 && n<=16 ? n*(n+1)/2 : 0),guess(guess_),fraction(fraction_),
+  TableFreeSolver(int n_,int electrons_,int states_,TableFreeSingletGuess guess_,double fraction_,size_t host_limit_)
+      : n(n_),electrons(electrons_),states(states_),p(n>=2 && n<=16 ? n*(n+1)/2 : 0),
+        guess(std::move(guess_)),fraction(fraction_),
         host_limit(host_limit_),initial_rss(host_limit ? cold::field("/proc/self/status","VmRSS:") : 0) {
-    if (n<4 || n>16 || n%2 || states<1 || states>ci_dav::qr_limit ||
+    if (!plan::tiled_singlet(n,electrons) || states<1 || states>ci_dav::qr_limit ||
         !guess || !(fraction>0. && fraction<=1.))
       throw std::invalid_argument("Unsupported table-free singlet CI configuration");
-    const int a=table_free_binomial(n,n/2-1),b=table_free_binomial(n,n/2);
-    ndet=size_t(b)*b;
-    m=int(ndet-size_t(a)*a);
+    const auto dims=plan::ci_dimensions(n,electrons);
+    ndet=dims.ndet;
+    m=int(dims.rows);
     if (m<states) throw std::invalid_argument("More roots than singlet configurations");
     check(cublasCreate(&blas.h));
   }
@@ -81,7 +82,7 @@ struct TableFreeSolver final : TableFreeCI {
   void prepare(const vector<double>& ints) {
     const size_t minimum=sizeof(double)*size_t(m)*(8*states+1);
     if (!graph) {
-      const tiled::Paths paths(n,n);
+      const tiled::Paths paths(n,electrons);
       if (paths.csf.size()!=size_t(m)) throw runtime_error("Invalid singlet dimension");
       const size_t fixed=tiled::Graph::bytes(n,paths)+ints.size()*(sizeof(double)+(correction ? 0 : sizeof(float)));
       const auto available=ci_available_bytes(fraction);
@@ -158,7 +159,7 @@ struct TableFreeSolver final : TableFreeCI {
         exchange+=two[i+k*adj];
         double contracted=0.;
         for (int j=0;j<n;++j) contracted+=two[i+k*(n+1)*j];
-        const double delta=contracted-(n-1)*d[i];
+        const double delta=contracted-(electrons-1)*d[i];
         trace_diff+=delta*delta;
         trace_norm+=contracted*contracted;
         for (int j=0;j<k;++j) {
@@ -170,12 +171,14 @@ struct TableFreeSolver final : TableFreeCI {
           out.two[i+k*j]+=value;
         }
       }
-      const double expected=n*(n/2+2);
-      const double spin=n*(2-n/2);
+      // Sum_pq <E_pq E_qp> = n N + sum_pq Gamma_pq,qp.
+      // The normal-ordered exchange sum for a singlet is N(2-N/2).
+      const double spin=electrons*(2-electrons/2);
+      const double expected=n*electrons+spin;
       if (!std::isfinite(tr+norm+energy+out.energies[s]+exchange+one_norm+two_norm+trace_norm) ||
           one_diff>1.e-24*one_norm || std::max(adj_diff,pair_diff)>1.e-24*two_norm ||
-          trace_diff>1.e-24*std::max(trace_norm,one_norm*(n-1)*(n-1)) ||
-          std::abs(exchange-spin)>1.e-12*expected || std::abs(tr-n)>n*1.e-12 ||
+          trace_diff>1.e-24*std::max(trace_norm,one_norm*(electrons-1)*(electrons-1)) ||
+          std::abs(exchange-spin)>1.e-12*expected || std::abs(tr-electrons)>electrons*1.e-12 ||
           std::abs(norm-expected)>expected*1.e-12 ||
           std::abs(energy-out.energies[s])>1.e-12*std::max(1.,std::abs(energy)))
         throw runtime_error("Table-free CI density invariant failed");
@@ -201,7 +204,7 @@ struct TableFreeSolver final : TableFreeCI {
     out.rows=m;
     out.energies.resize(states);
     if (previous) out.roots=std::make_shared<vector<double>>(previous,previous+block);
-    else out.roots=std::make_shared<vector<double>>(guess(n,states,h,v,core));
+    else out.roots=std::make_shared<vector<double>>(guess(n,electrons,states,h,v,core));
     if (out.roots->size()!=block) throw runtime_error("Wrong table-free initial root dimensions");
     auto& roots=*out.roots;
     ci_dav::State dav;
@@ -260,12 +263,20 @@ struct TableFreeSolver final : TableFreeCI {
 } // namespace
 #endif
 
-std::unique_ptr<TableFreeCI> make_table_free_ci(int n,int states,TableFreeGuess guess,double fraction,size_t host_limit) {
+std::unique_ptr<TableFreeCI> make_table_free_ci(int n,int electrons,int states,TableFreeSingletGuess guess,
+                                                double fraction,size_t host_limit) {
 #ifdef BAGEL_CAS_SOLVER
-  return std::make_unique<TableFreeSolver>(n,states,guess,fraction,host_limit);
+  return std::make_unique<TableFreeSolver>(n,electrons,states,std::move(guess),fraction,host_limit);
 #else
   throw runtime_error("Table-free GUGA CI requires a CUDA build with cuSOLVER");
 #endif
+}
+
+std::unique_ptr<TableFreeCI> make_table_free_ci(int n,int states,TableFreeGuess guess,double fraction,size_t host_limit) {
+  if (!guess) throw std::invalid_argument("Missing table-free guess");
+  return make_table_free_ci(n,n,states,[guess](int n,int,int states,const double* h,const double* v,double core) {
+    return guess(n,states,h,v,core);
+  },fraction,host_limit);
 }
 
 } }

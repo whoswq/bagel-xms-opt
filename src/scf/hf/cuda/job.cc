@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <bagel_config.h>
 #include <src/scf/hf/cuda/job.h>
+#include <src/df/coulomb_metric.h>
 #include <src/casopt/pt2_handoff.h>
 #include <src/scf/hf/cuda/resident.h>
 #include <src/scf/hf/cuda/options.h>
@@ -126,7 +127,20 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     cfg.setup_moduli = precision.setup;
     cfg.iteration_moduli = precision.iteration;
   }
-  if (cfg.pipeline) metric_inverse = cfg.ozaki2() ? MetricInverse::Spectral : MetricInverse::FP64;
+  const auto whitening = to_lower(option(opt, "whitening", string("auto")));
+  if (whitening != "auto" && (whitening != "spectral" || !cfg.ozaki2()))
+    throw runtime_error("gpu.whitening accepts auto or spectral on an Ozaki II pipeline");
+  if (cfg.pipeline) {
+    metric_inverse = !cfg.ozaki2() ? MetricInverse::FP64 :
+                     whitening == "spectral" ? MetricInverse::Spectral : MetricInverse::Cholesky;
+  }
+  chol_svd = request_chol_svd(*mol);
+  if (chol_svd && cfg.pipeline)
+    throw runtime_error("molecule.df_metric=chol_svd requires gpu.pipeline=false and gpu.resident_scf=false");
+  // The host-controlled path needs a symmetric inverse, including when
+  // checking J/K against a second, independently evaluated Coulomb metric.
+  if (integrals && !cfg.pipeline && !mol->get_child_optional("df_metric"))
+    chol_svd = true;
   cfg.profile = option(opt, "profile", false);
   if (cfg.device < 0 || !(cfg.fraction > 0 && cfg.fraction <= 1))
     throw runtime_error("CUDA requires device >= 0 and 0 < memory_fraction <= 1");
@@ -147,11 +161,11 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
         || !cas->get<bool>("casscf_opt.enabled", false) || !cas->get<bool>("df", true)))
       throw runtime_error("CUDA after HF requires DF-CASSCF with casscf_opt enabled");
     host = HostDF::Immediate;
-    // Raw leases and host AO have the same metric. Spectral leases use
+    // Raw leases and host AO have the same metric. Left-whitened leases use
     // (WB, I) and cannot share the host derivative representation (B, M).
     const bool compatible = device_cas && option(*cas,"casscf_opt.gpu.device",0)==cfg.device &&
         option(*cas,"casscf_opt.gpu.memory_fraction",.8)>=cfg.fraction &&
-        !(metric_inverse==MetricInverse::Spectral && (keep_host_ao ||
+        !(left_whitener_only(metric_inverse) && (keep_host_ao ||
           option(*cas, "casscf_opt.gpu.precision", string("fast"))=="fp64"));
     if (compatible && cfg.pipeline &&
         option(*cas, "casscf_opt.gpu.reuse_cas_df", true) &&
@@ -181,6 +195,11 @@ shared_ptr<const Geometry> gpu::RHFJob::geometry(shared_ptr<const PTree> input) 
   if (options_->host != HostDF::None && !budget)
     throw runtime_error("Insufficient host memory for the DF tensor");
   const auto setup = options_->host == HostDF::Immediate ? Geometry::DFSetup::Build : Geometry::DFSetup::Defer;
+  if (options_->chol_svd && !input->get_child_optional("df_metric")) {
+    auto reference = make_shared<PTree>(*input);
+    reference->put("df_metric", string("chol_svd"));
+    input = std::move(reference);
+  }
   auto geom = make_shared<Geometry>(input, setup, budget);
   if (geom->magnetism() || !geom->spherical() || !geom->naux() || !geom->nbasis())
     throw runtime_error("CUDA DF-HF requires nonmagnetic spherical primary and fitting bases");

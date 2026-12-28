@@ -87,7 +87,7 @@ void report(const string& path, const Reference& guess, const Projections& p, co
     leading(line,json,u,j);
     if (active) {
       json << ",\"valence_overlaps\":";
-      line << " MINAO";
+      line << (p.has_working_ao ? " AO" : " MINAO");
       leading(line,json,character,j,p.valence_labels);
       log << line.str() << '\n';
     }

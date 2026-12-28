@@ -70,9 +70,9 @@ cuda_triples.o: $(srcdir)/cc/cuda/triples.cu cc/cuda/panels.cuh $(cuda_ozaki_rou
 cuda_response.o: $(srcdir)/grad/cas_response.cu $(cas_cuda)/plan.h $(cas_cuda)/ci/plan.h $(cas_cuda)/ci/gram_kernels.cuh $(cuda_response_headers) \
   integral/cuda/df_gradient.h integral/cuda/basis.h util/cuda/runtime.cuh util/cuda/resources.h $(cuda_ozaki_route) $(cuda_csf)
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
-cuda_df_gradient.o: $(srcdir)/integral/cuda/df_gradient.cu integral/cuda/df_gradient.h $(cuda_common) $(cuda_basis) integral/cuda/rys.cuh rys_tables.inc
+cuda_df_gradient.o: $(srcdir)/integral/cuda/df_gradient.cu integral/cuda/df_gradient.h $(cuda_common) $(cuda_basis) integral/cuda/rys.cuh integral/cuda/high_rys.cuh rys_tables.inc
 	$(cuda_compile) -Xcompiler=-fopenmp --default-stream per-thread -c $< -o $@
-cuda_integrals.o: $(srcdir)/integral/cuda/integrals.cu $(cuda_common) $(cuda_basis) integral/cuda/rys.cuh rys_tables.inc
+cuda_integrals.o: $(srcdir)/integral/cuda/integrals.cu $(cuda_common) $(cuda_basis) integral/cuda/rys.cuh integral/cuda/high_rys.cuh rys_tables.inc
 	$(cuda_compile) -c $< -o $@
 cuda_df.o: $(srcdir)/df/cuda/df_jk.cu $(cuda_common) $(cuda_basis) $(cuda_df) $(cuda_ozaki)
 	$(cuda_compile) -c $< -o $@
@@ -83,6 +83,7 @@ cuda_caspt2.o: $(srcdir)/smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/device.
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
 cuda_caspt2_residual.o: $(srcdir)/smith/caspt2/cuda/residual.cu smith/caspt2/cuda/residual.h smith/caspt2/cuda/subspace.h \
   smith/caspt2/cuda/device.h util/cuda/device_rates.h \
+  smith/caspt2/cuda/msmr.h smith/caspt2/cuda/msmr.cuh smith/caspt2/cuda/msmr_transform.cuh \
   smith/caspt2/cuda/schur.cuh smith/caspt2/cuda/pairs.cuh smith/caspt2/cuda/triples.cuh util/cuda/runtime.cuh util/cuda/resources.h $(cuda_ozaki_route)
 	$(cuda_compile) --default-stream per-thread -c $< -o $@
 cuda_caspt2_denominator.o: $(srcdir)/smith/caspt2/cuda/denominator.cu smith/caspt2/cuda/denominator.h smith/caspt2/cuda/device.h util/cuda/runtime.cuh util/cuda/resources.h
@@ -111,7 +112,8 @@ cuda_backend.o: $(srcdir)/$(cas_cuda)/casscf.cu $(cuda_common) $(cuda_ozaki) $(c
 
 rys_tables.inc: $(srcdir)/integral/cuda/tables.py integral/rys/_eriroot_1.cc integral/rys/_eriroot_2.cc \
   integral/rys/_eriroot_3.cc integral/rys/_eriroot_4.cc integral/rys/_eriroot_5.cc integral/rys/_eriroot_6.cc \
-  integral/_carsph_20.cc integral/_carsph_30.cc integral/_carsph_40.cc
+  integral/rys/_eriroot_7.cc integral/rys/_eriroot_8.cc integral/_carsph_20.cc integral/_carsph_30.cc \
+  integral/_carsph_40.cc integral/_carsph_50.cc integral/_carsph_60.cc
 	$(PYTHON) $< >$@.tmp && mv $@.tmp $@
 CLEANFILES = $(cuda_objects) libbagel_cuda.a rys_tables.inc rys_tables.inc.tmp
 endif
@@ -125,6 +127,8 @@ EXTRA_DIST = $(cuda_tiled_rdm) ci/fci/native_csf/table_free.h ci/fci/native_csf/
   smith/caspt2/cuda/residual.cu smith/caspt2/cuda/residual.h smith/caspt2/cuda/device.h \
   smith/caspt2/cuda/schur.cuh smith/caspt2/cuda/pairs.cuh smith/caspt2/cuda/triples.cuh \
   smith/caspt2/gradient_cache.h smith/caspt2/host_schur.h smith/caspt2/solver_vectors.h smith/caspt2/solver_recycling.h \
+  smith/caspt2/cuda/msmr.h smith/caspt2/cuda/msmr.cuh smith/caspt2/cuda/msmr_transform.cuh \
+  smith/caspt2/msmr_residual.h \
   smith/caspt2/resident_layout.h smith/caspt2/resident_solver.h smith/caspt2/solver_budget.h smith/caspt2/ci_projection.h \
   smith/caspt2/cuda/contract_plan.h smith/caspt2/gradient_df.h \
   smith/caspt2/cuda/subspace.cu smith/caspt2/cuda/subspace.h \
@@ -137,6 +141,6 @@ EXTRA_DIST = $(cuda_tiled_rdm) ci/fci/native_csf/table_free.h ci/fci/native_csf/
   pt2/nevpt2/cuda/external.cu pt2/nevpt2/cuda/external.h ci/fci/projected.h \
   pt2/nevpt2/blocked.h pt2/nevpt2/projected.h pt2/mrpt/generated.h \
   $(cuda_common) $(cuda_basis) $(cuda_ozaki) $(cuda_df) $(cuda_cas) \
-  $(cuda_ci) $(cas_cuda)/ci/ci.cu $(cas_cuda)/casscf.cu df/cuda/df_jk.cu integral/cuda/integrals.cu integral/cuda/rys.cuh \
+  $(cuda_ci) $(cas_cuda)/ci/ci.cu $(cas_cuda)/casscf.cu df/cuda/df_jk.cu integral/cuda/integrals.cu integral/cuda/rys.cuh integral/cuda/high_rys.cuh \
   integral/cuda/tables.py df/deferred_df.h scf/hf/cuda/resident.cu scf/hf/cuda/resident.h \
   $(cas_cuda)/options.h util/cuda/options.h casopt/orbital_extrapolation.h

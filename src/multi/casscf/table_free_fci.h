@@ -19,10 +19,11 @@ class TableFreeFCI final : public KnowlesHandy {
 public:
   TableFreeFCI(std::shared_ptr<const PTree> input,std::shared_ptr<const Geometry> geom,
                std::shared_ptr<const Reference> ref,int closed,int active,double fraction,size_t host_limit)
-    : KnowlesHandy(input,geom,ref,closed,active,-1,true),
-      solver_(gpu::make_table_free_ci(active,nstate_,gpu::table_free_guess,fraction,host_limit)) {
-    if (nelea_!=neleb_ || nelea_+neleb_!=active || jop_->hz())
-      throw std::invalid_argument("Tiled CI requires a half-filled spatial singlet");
+    : KnowlesHandy(input,geom,ref,closed,active,-1,true) {
+    if (nelea_!=neleb_ || jop_->hz())
+      throw std::invalid_argument("Tiled CI requires a spatial singlet");
+    solver_=gpu::make_table_free_ci(active,nelea_+neleb_,nstate_,gpu::table_free_singlet_guess,
+                                    fraction,host_limit);
   }
 
   void compute() override {

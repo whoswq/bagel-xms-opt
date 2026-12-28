@@ -23,11 +23,16 @@ def _case(args, roots=2):
 
 
 class TestStream(unittest.TestCase):
-    def actions(self, args, xp, limit, legs=True, exchange=True, sparse=False, compact=False):
+    def actions(self, args, xp, limit, legs=True, exchange=True, sparse=False, compact=False,
+                transitions=None):
         data, h = _case(args)
         op = StreamHamiltonian(data, xp, dense_bytes=limit, workspace_bytes=1 << 20,
                                mixed=True, legs=legs, exchange=exchange, sparse=sparse,
-                               factorized=compact, compact_maps=compact, warp_panels=compact)
+                               factorized=compact, compact_maps=compact, warp_panels=compact,
+                               sparse_transitions=transitions)
+        if transitions:
+            self.assertTrue(any(k.startswith("csr_") for b in op.blocks
+                                for k, _, _ in getattr(b, "factors", ())))
         self.assertEqual(op.dim, h.dim)
         self.assertEqual(op.sectors, h.sectors)
         np.testing.assert_allclose(op.diag, h.diag, rtol=0., atol=2.e-12)
@@ -67,6 +72,17 @@ class TestStream(unittest.TestCase):
         for occ in [(0, 2, 2, 2), (0, 1, 3, 4), (0, 2, 2, 0), (1, 2, 2, 4)]:
             with self.subTest(occ=occ):
                 self.actions(random_problem(*occ), np, 0, sparse=True, compact=True)
+
+    def test_sparse_transitions(self):
+        for occ in [(0,), (0, 1, 3, 4), (0, 2, 3, 2), (1, 2, 2, 4), (0, 0, 4, 4)]:
+            with self.subTest(occ=occ):
+                self.actions(random_problem(*occ), np, 0, sparse=True, compact=True, transitions=True)
+
+    @unittest.skipUnless(os.environ.get("BAGEL_TEST_CUDA") == "1", "requires CUDA")
+    def test_sparse_transitions_cuda(self):
+        import cupy
+        for occ in [(0,), (0, 1, 3, 4), (0, 2, 3, 2)]:
+            self.actions(random_problem(*occ), cupy, 0, sparse=True, compact=True, transitions=True)
 
     def test_wide_cpu_panels(self):
         from .csf_stream import _cpu_panels

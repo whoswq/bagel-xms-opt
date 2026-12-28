@@ -12,14 +12,15 @@ struct SingletModel {
   size_t dimension;
 };
 
-inline SingletModel singlet_model(int n,const double* h,const double* v) {
+inline SingletModel singlet_model(int n,int electrons,const double* h,const double* v) {
   using Paths=guga::PathSet<16>;
   struct Entry { int idx,pair; double val; };
-  const int p=n*(n+1)/2;
-  Paths t(n,n);
+  if (electrons<2 || !h || !v) throw std::invalid_argument("Invalid singlet model inputs");
+  Paths t(n,electrons);
+  const int p=n*(n+1)/2,occupied=electrons/2;
   const int m=t.csf.size();
   auto rank=[&](unsigned sd) {
-    return __builtin_popcount((sd&65535)>>(n/2))+2*__builtin_popcount(sd>>(16+n/2));
+    return __builtin_popcount((sd&65535)>>occupied)+2*__builtin_popcount((sd>>16)>>occupied);
   };
   std::vector<int> ids(m,-1),rows;
   for (int i=0;i<m;++i) if (rank(t.csf[i])<=2) {
@@ -66,5 +67,9 @@ inline SingletModel singlet_model(int n,const double* h,const double* v) {
       mat[x.idx*dim+y.idx]+=.5*x.val*y.val*v[x.pair*p+y.pair];
   }
   return {std::move(rows),std::move(mat),size_t(m)};
+}
+
+inline SingletModel singlet_model(int n,const double* h,const double* v) {
+  return singlet_model(n,n,h,v);
 }
 }

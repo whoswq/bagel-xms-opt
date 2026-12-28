@@ -15,10 +15,12 @@ struct Target {
 struct Projections {
   std::vector<Target> targets;
   std::vector<std::string> valence_labels;
-  Matrix valence;    // <RHF MO | normalized MINAO>
+  Matrix valence;    // <RHF MO | normalized MINAO or requested working AO>
   Matrix raw;        // <RHF MO | individual normalized target>
   Matrix all;        // <RHF MO | orthonormal basis of all targets>
-  std::shared_ptr<Matrix> screen; // orthonormal basis of just the AO and pi targets
+  std::shared_ptr<Matrix> screen; // orthonormal basis of AO, shell and pi targets
+  bool projection_only = false;
+  bool has_working_ao = false;
 };
 
 Projections project(const PTree&, const Reference&);

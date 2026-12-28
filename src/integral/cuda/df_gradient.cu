@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/integral/cuda/df_gradient.h>
 #include <src/integral/cuda/rys.cuh>
+#include <src/integral/cuda/high_rys.cuh>
 #include <cmath>
 #include <map>
 
@@ -124,7 +125,9 @@ void launch(int key, Batch g, double* result, cudaStream_t stream) {
       break;
     DISPATCH_DERIVATIVE
 #undef LAUNCH
-    default: throw runtime_error("unsupported DF gradient shell triple");
+    default:
+      high_rys::launch<true>(key,g.ao,g.ap,g.pairs,g.aux,g.cp,g.nc,size_t(g.np)*g.nc,
+                             g.partial,0,g.naux,0,false,g.density,g.nt,stream);
   }
   check(cudaGetLastError());
   const dim3 sums((2*g.np+g.nc+127)/128,g.nt,3);
@@ -188,7 +191,7 @@ bool df_gradient(const GradientBasis& ao, const GradientBasis& aux, int natom,
                  int threads, vector<double>& out, GradientStats& stats) {
   const int nt=density.size();
   if (nt<1 || nt>2 || natom<=0 || threads<1 ||
-      !valid(ao,3,natom) || !valid(aux,4,natom)) return false;
+      !valid(ao,primary_lmax,natom) || !valid(aux,auxiliary_lmax,natom)) return false;
   for (const auto* q : density) if (!q) return false;
   size_t free,total;
   check(cudaMemGetInfo(&free,&total));
@@ -200,7 +203,7 @@ bool df_gradient(const GradientBasis& ao, const GradientBasis& aux, int natom,
   vector<int> atom;
   vector<Column> cols;
   int largest=0;
-  for (int l=0; l<=4; ++l) {
+  for (int l=0; l<=auxiliary_lmax; ++l) {
     vector<int> order;
     for (int i=0; i<int(aux.shells.size()); ++i)
       if (aux.shells[i].l==l) order.push_back(i);

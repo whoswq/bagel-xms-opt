@@ -9,6 +9,7 @@
 #include <src/scf/hf/rhf_backend.h>
 #include <src/util/string_util.h>
 #include <src/df/deferred_df.h>
+#include <src/df/coulomb_metric.h>
 #include <src/df/cuda/resident_df.h>
 #include <src/mat1e/kinetic.h>
 #include <src/mat1e/nai.h>
@@ -191,7 +192,8 @@ CudaFock::CudaFock(shared_ptr<const Geometry> geom, const RHFOptions& options, i
     backend_->metric(metric->data());
     t.tick_print("CUDA Coulomb metric");
     if (verify_) compare("metric", *metric, *ReferenceMetric(*geom, false).data2());
-    const bool full_rank = metric->inverse_half(geom->overlap_thresh());
+    const bool full_rank = options.chol_svd ? host_chol_svd(*metric, geom->overlap_thresh(), "cuda")
+                                           : metric->inverse_half(geom->overlap_thresh());
     t.tick_print("CPU inverse half");
     // Last-bit differences in near-null eigenvectors can be amplified by
     // J^(-1/2). Use the same projector as CPU BAGEL when directions are lost.
@@ -211,7 +213,7 @@ CudaFock::CudaFock(shared_ptr<const Geometry> geom, const RHFOptions& options, i
       metric->localize();
     }
     if (can_reuse()) {
-      if (options.metric_inverse == MetricInverse::Spectral) {
+      if (left_whitener_only(options.metric_inverse)) {
         // The device triangle now represents W B. All CAS consumers,
         // including the independent active-space check, must use (W B, I).
         metric = make_shared<Matrix>(q, q);
@@ -220,8 +222,8 @@ CudaFock::CudaFock(shared_ptr<const Geometry> geom, const RHFOptions& options, i
       if (options.keep_host_ao) defer(metric);
       cas_metric_ = std::move(metric);
     } else {
-      if (options.cas_active > 0 && options.metric_inverse == MetricInverse::Spectral)
-        cout << "  CUDA spectral CAS reuse unavailable, using separate host DF" << endl;
+      if (options.cas_active > 0 && left_whitener_only(options.metric_inverse))
+        cout << "  CUDA whitened CAS reuse unavailable, using separate host DF" << endl;
       defer(std::move(metric));
     }
   }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/util/cuda/resources.h>
 #include <src/integral/cuda/rys.cuh>
+#include <src/integral/cuda/high_rys.cuh>
 #include <cstdio>
 
 namespace bagel {
@@ -202,7 +203,7 @@ void one_electron(int device, const Basis& ao, const vector<Nucleus>& nuclei, do
       DISPATCH_CORE
 #undef LAUNCH
       default:
-        throw runtime_error("CUDA one-electron integrals support primary s through f");
+        throw runtime_error("CUDA one-electron integrals support primary s through g; use gpu.integrals=false");
     }
     check(cudaGetLastError());
     group += count;
@@ -263,7 +264,8 @@ void integrals(const Basis& ao, const Basis& aux, const DeviceBasis& dev, int be
         DISPATCH_ERI
 #undef LAUNCH
         default:
-          throw runtime_error("Unsupported CUDA shell triple");
+          high_rys::launch<false>(key, dev.shells.p, dev.prim.p, group, col, cp.p, h.second.size(),
+                                  total, dst, base, ld, q0, metric, nullptr, 0, nullptr);
       }
       check(cudaGetLastError());
       col += h.second.size();

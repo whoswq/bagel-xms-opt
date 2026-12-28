@@ -24,6 +24,7 @@
 
 
 #include <src/wfn/geometry.h>
+#include <src/df/coulomb_metric.h>
 #include <src/df/complexdf.h>
 #include <src/integral/rys/eribatch.h>
 #include <src/integral/rys/smalleribatch.h>
@@ -40,6 +41,25 @@ using namespace bagel;
 
 
 BOOST_CLASS_EXPORT_IMPLEMENT(Geometry)
+
+namespace {
+#ifdef LIBINT_INTERFACE
+using RealFit = DFDist_ints<Libint>;
+#else
+using RealFit = DFDist_ints<ERIBatch>;
+#endif
+
+// Ask the ordinary fit for its raw metric. Finish the inverse before
+// publishing this tensor to any consumer. No option leaks to other jobs.
+class CholSVDFit final : public RealFit {
+ public:
+  explicit CholSVDFit(const Geometry& g)
+    : RealFit(g.nbasis(),g.naux(),g.atoms(),g.aux_atoms(),g.overlap_thresh(),false,0.) {
+    host_chol_svd(*data2_,g.overlap_thresh(),"cpu");
+    data2_->localize();
+  }
+};
+}
 
 Geometry::Geometry(shared_ptr<const PTree> geominfo)
  : Geometry(geominfo, DFSetup::Build, 0) { }
@@ -146,11 +166,17 @@ Geometry::Geometry(shared_ptr<const PTree> geominfo, DFSetup setup, size_t max_d
   if (setup == DFSetup::Build && max_df_bytes && nbasis() &&
       naux() > max_df_bytes / sizeof(double) / nbasis() / nbasis())
     throw runtime_error("Insufficient host memory for the DF tensor");
-  common_init2(true, overlap_thresh_, setup == DFSetup::Defer);
+  const bool dofmm = geominfo->get<bool>("cfmm", false);
+  const bool chol_svd=request_chol_svd(*geominfo);
+  if (chol_svd && dofmm)
+    throw invalid_argument("molecule.df_metric=chol_svd is incompatible with cfmm");
+  if (chol_svd && (auxfile_.empty() || do_periodic_df_ || london_ || nonzero_magnetic_field()))
+    throw invalid_argument("molecule.df_metric=chol_svd requires a real molecular DF basis");
+  common_init2(true, overlap_thresh_, setup == DFSetup::Defer || chol_svd);
+  if (chol_svd && setup==DFSetup::Build) df_=make_shared<CholSVDFit>(*this);
   get_electric_field(geominfo);
 
   // FMM
-  const bool dofmm = geominfo->get<bool>("cfmm", false);
   if (dofmm)
     fmm_ = make_shared<const FMMInfo>(atoms_, offsets_, to_lower(geominfo->get<string>("extent_type", "yang")));
 
@@ -304,11 +330,15 @@ Geometry::Geometry(const Geometry& o, shared_ptr<const PTree> geominfo, const bo
 
   common_init1();
 
-  if (o.basisfile_ != basisfile_ || o.auxfile_ != auxfile_ || atoms || newfield) {
+  const bool chol_svd=request_chol_svd(*geominfo);
+  if (chol_svd && (auxfile_.empty() || do_periodic_df_ || london_ || nonzero_magnetic_field() || fmm_))
+    throw invalid_argument("molecule.df_metric=chol_svd requires a real molecular DF basis");
+  if (o.basisfile_ != basisfile_ || o.auxfile_ != auxfile_ || atoms || newfield || geominfo->get_child_optional("df_metric")) {
     // discard the previous one before we compute the new one. Note that df_'s are mutable... too bad, I know..
     if (discard)
       o.discard_df();
-    common_init2(true, overlap_thresh_, auxfile_.empty());
+    common_init2(true, overlap_thresh_, auxfile_.empty() || chol_svd);
+    if (chol_svd) df_=make_shared<CholSVDFit>(*this);
   } else {
     df_ = o.df_;
     dfs_ = o.dfs_;

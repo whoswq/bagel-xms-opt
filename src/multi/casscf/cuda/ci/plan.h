@@ -5,6 +5,27 @@
 
 namespace bagel { namespace gpu { namespace plan {
 
+// The two occupancy masks in PathSet<16> each describe up to 16 orbitals.
+inline bool tiled_singlet(int n,int electrons) {
+  return n>=2 && n<=16 && electrons>=2 && electrons<=2*n && electrons%2==0;
+}
+
+inline size_t ci_strings(int n,int occupied) {
+  if (occupied<0 || occupied>n) return 0;
+  size_t count=1;
+  for (int i=1;i<=occupied;++i) count=count*(n+1-i)/i;
+  return count;
+}
+
+struct CiDimensions { size_t ndet,rows; };
+inline CiDimensions ci_dimensions(int n,int electrons) {
+  const int na=(electrons+1)/2,nb=electrons/2;
+  // The residual RMS uses the original M_s dimension. The spin-pure
+  // rows exclude all multiplets also present at M_s+1.
+  const size_t ndet=ci_strings(n,na)*ci_strings(n,nb);
+  return {ndet,ndet-ci_strings(n,na+1)*ci_strings(n,nb-1)};
+}
+
 // The streamed graph packs 22-bit CSF indices and uses 32-bit offsets.
 // Budget the uncompressed projection maps, even if shared blocks later fit.
 // Optional occupation caches must fit in the remainder after the DF reserve.

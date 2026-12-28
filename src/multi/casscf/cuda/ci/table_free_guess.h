@@ -8,8 +8,8 @@ namespace bagel::gpu {
 
 // Match the spin-complete singles/doubles starting space used by the
 // out-of-core Davidson prototype. The model only chooses starting vectors.
-inline std::vector<double> table_free_guess(int n,int states,const double* h,const double* v,double) {
-  auto model=singlet_model(n,h,v);
+inline std::vector<double> table_free_singlet_guess(int n,int electrons,int states,const double* h,const double* v,double) {
+  auto model=singlet_model(n,electrons,h,v);
   const int dim=model.rows.size();
   if (states<1 || states>dim) throw std::invalid_argument("Insufficient singlet model rank");
   Matrix basis(dim,dim);
@@ -46,5 +46,9 @@ inline std::vector<double> table_free_guess(int n,int states,const double* h,con
     }
   }
   return result;
+}
+
+inline std::vector<double> table_free_guess(int n,int states,const double* h,const double* v,double core) {
+  return table_free_singlet_guess(n,n,states,h,v,core);
 }
 }

@@ -59,6 +59,7 @@ namespace CASPT2 {
 class OrthogonalResidualContext {
   friend class ResidentLayout;
   friend class ResidentSolver;
+  friend class MsmrResidual;
  public:
   struct SectorAxisInfo {
     size_t nblk;
@@ -495,7 +496,7 @@ class OrthogonalResidualContext {
                                 const double* e1_arr, const double* e2_arr,
                                 double s1, double s2, double e0_sub,
                                 const double* x_base, const double* yr_r_x_n1n2,
-                                double* y_base) const {
+                                double* y_base, bool accumulate = false) const {
     const size_t r = rdim_[iext];
     const auto& slices = interm_slices_[iext];
     const auto& tm = tmap_[iext];
@@ -523,7 +524,7 @@ class OrthogonalResidualContext {
             const size_t rr = sl.local_to_ret[j0];
             if (rr != kNullIdx) {
               const double d = eo + phir[rr];
-              ycol[j0] = (d * d + s2_eta) * xcol[j0] + yrcol[rr];
+              ycol[j0] = (accumulate ? ycol[j0] : (d * d + s2_eta) * xcol[j0]) + yrcol[rr];
             } else {
               ycol[j0] = 0.0;
             }
@@ -570,7 +571,7 @@ class OrthogonalResidualContext {
   inline void scatter_y_tile_2d(int iext, size_t b1, size_t n1,
                                 const double* e1_arr, double s1, double e0_sub,
                                 const double* x_base, const double* yr_r_x_n1,
-                                double* y_base) const {
+                                double* y_base, bool accumulate = false) const {
     const size_t r = rdim_[iext];
     const auto& slices = interm_slices_[iext];
     const auto& tm = tmap_[iext];
@@ -595,7 +596,7 @@ class OrthogonalResidualContext {
           const size_t rr = sl.local_to_ret[j0];
           if (rr != kNullIdx) {
             const double d = eo + phir[rr];
-            ycol[j0] = (d * d + s2_eta) * xcol[j0] + yrcol[rr];
+            ycol[j0] = (accumulate ? ycol[j0] : (d * d + s2_eta) * xcol[j0]) + yrcol[rr];
           } else {
             ycol[j0] = 0.0;
           }
@@ -849,22 +850,14 @@ class OrthogonalResidualContext {
     return elems * sizeof(double);
   }
 
-  // Strict Fock diagonality + state setup. Returns false cleanly if ineligible.
-  bool init(const int istate,
-            const Tensor_<double>& f1,
-            const Tensor_<double>& rdm1_ten,
-            const Tensor_<double>& rdm2_ten,
-            const Tensor_<double>& rdm3_ten,
-            const Denom<double>& denom,
-            const DenominatorView& dv,
-            const IndexRange& closed,
-            const IndexRange& active,
-            const IndexRange& virt,
-            const double e0loc,
-            const double shift2,
-            const double fock_tol = 1.0e-11,
-            const double v2_offdiag = 0.,
-            const bool allow_no_closed = false) {
+ private:
+  // The external axes and the orthogonal layout are also used by the
+  // joint MS-MR operator, whose active factors span all references.
+  bool init_layout(const int istate, const Tensor_<double>& f1,
+                   const DenominatorView& dv, const IndexRange& closed,
+                   const IndexRange& active, const IndexRange& virt,
+                   double e0loc, double shift2, double fock_tol,
+                   double v2_offdiag, bool allow_no_closed) {
     ready_ = false;
     istate_ = istate;
     if (mpi__->size() != 1) return false;
@@ -1012,11 +1005,44 @@ class OrthogonalResidualContext {
       return false;
     }
 
-    // Unpack off-diagonal Fock blocks & active RDMs (1, 2, 3 — ZERO rdm4f!)
     if (nc_) unpack_mat2(f1, closed, active, F_cx_);
     unpack_mat2(f1, active, virt, F_xa_);
     if (nc_) unpack_mat2(f1, closed, virt, F_ca_);
 
+    // Build pair task lists
+    v_pairs_.clear();
+    v_pairs_.reserve(ax_v_.nblk * (ax_v_.nblk + 1) / 2);
+    for (size_t vb3 = 0; vb3 < ax_v_.nblk; ++vb3)
+      for (size_t vb1 = 0; vb1 <= vb3; ++vb1)
+        v_pairs_.emplace_back(vb1, vb3);
+    c_pairs_.clear();
+    c_pairs_.reserve(ax_c_.nblk * (ax_c_.nblk + 1) / 2);
+    for (size_t cb2 = 0; cb2 < ax_c_.nblk; ++cb2)
+      for (size_t cb0 = 0; cb0 <= cb2; ++cb0)
+        c_pairs_.emplace_back(cb0, cb2);
+
+    return true;
+  }
+
+ public:
+  // Strict Fock diagonality + state setup. Returns false cleanly if ineligible.
+  bool init(const int istate,
+            const Tensor_<double>& f1,
+            const Tensor_<double>& rdm1_ten,
+            const Tensor_<double>& rdm2_ten,
+            const Tensor_<double>& rdm3_ten,
+            const Denom<double>& denom,
+            const DenominatorView& dv,
+            const IndexRange& closed,
+            const IndexRange& active,
+            const IndexRange& virt,
+            const double e0loc,
+            const double shift2,
+            const double fock_tol = 1.0e-11,
+            const double v2_offdiag = 0.,
+            const bool allow_no_closed = false) {
+    if (!init_layout(istate, f1, dv, closed, active, virt, e0loc, shift2, fock_tol,
+                     v2_offdiag, allow_no_closed)) return false;
     std::vector<double> r1, r2, r3;
     if (nc_) unpack_mat2(rdm1_ten, active, active, r1);
     unpack_rdm2(rdm2_ten, active, r2);
@@ -1377,18 +1403,6 @@ class OrthogonalResidualContext {
       W_airj_rist_.assign(rxhh * rh, 0.0);
       call_dgemm("N", "T", rxhh, rh, a, 1.0, W_airj_red.data(), rxhh, Y_h_.data(), rh, 0.0, W_airj_rist_.data(), rxhh);
     }
-
-    // Build pair task lists
-    v_pairs_.clear();
-    v_pairs_.reserve(ax_v_.nblk * (ax_v_.nblk + 1) / 2);
-    for (size_t vb3 = 0; vb3 < ax_v_.nblk; ++vb3)
-      for (size_t vb1 = 0; vb1 <= vb3; ++vb1)
-        v_pairs_.emplace_back(vb1, vb3);
-    c_pairs_.clear();
-    c_pairs_.reserve(ax_c_.nblk * (ax_c_.nblk + 1) / 2);
-    for (size_t cb2 = 0; cb2 < ax_c_.nblk; ++cb2)
-      for (size_t cb0 = 0; cb0 <= cb2; ++cb0)
-        c_pairs_.emplace_back(cb0, cb2);
 
     ready_ = true;
     return true;
@@ -1921,6 +1935,16 @@ class OrthogonalResidualContext {
              MultiTensor_<double>& y_mt,
              const bool schur_mode,
              const double inv_norm = 1.0) const {
+    apply_slice(x_mt, y_mt, schur_mode, inv_norm, false, 0., Z_xxh_.data(), Z_xhh_.data());
+  }
+
+ private:
+  // MS-MR has one external block per reference. The first slice writes
+  // the diagonal and all pre-summed edges. Further slices add only the
+  // external and triple couplings resolved by the reference index.
+  void apply_slice(MultiTensor_<double>& x_mt, MultiTensor_<double>& y_mt,
+                   bool schur_mode, double inv_norm, bool accumulate,
+                   double external_shift, const double* z_xxh, const double* z_xhh) const {
     if (!ready_ || !nc_) throw std::runtime_error("OrthogonalResidualContext::apply requires a full sector graph");
     const bool do_scale = (inv_norm != 1.0);
     if (do_scale) {
@@ -2209,10 +2233,10 @@ class OrthogonalResidualContext {
           if (rxxh > 0) {
             const double* da = dx_arst.data() + rxxh * o1;
             double* qa = Q_arst.data() + a3 * o1;
-            call_dgemm("T", "N", a3, n1, rxxh, 1.0, Z_xxh_.data(), rxxh, da, rxxh, 0.0, qa, a3);
+            call_dgemm("T", "N", a3, n1, rxxh, 1.0, z_xxh, rxxh, da, rxxh, 0.0, qa, a3);
             call_dgemm("T", "N", na, n1, rxxh, 1.0, W_tr_xxh_.data(), rxxh, da, rxxh, 0.0,
                        q_tr_arst.data() + na * o1, na);
-            if (rx > 0) {
+            if (!accumulate && rx > 0) {
               call_dgemm("T", "N", rx, n1, rxxh, 1.0, W_arbi_arst_.data(), rxxh, da, rxxh, 0.0,
                          q_arbi.data() + rx * o1, rx);
             }
@@ -2243,7 +2267,7 @@ class OrthogonalResidualContext {
                        0.0, m_airs.data() + nc * o1, 1);
             // Pack both couplings once per virtual block for all its partners.
             // Borrow the reverse accumulator before its first use in stage 2.
-            if (rx > 0) {
+            if (!accumulate && rx > 0) {
               double* tmp = S_arbi_airs.data() + (2 * rxa) * nc * o1;
               call_dgemm("N", "N", 2 * rxa, ncols, rxh, 1.0, K_airs_arbi_.data(), 2 * rxa,
                          da, rxh, 0.0, tmp, 2 * rxa);
@@ -2252,7 +2276,7 @@ class OrthogonalResidualContext {
               std::fill_n(tmp, (2 * rxa) * ncols, 0.0);
             }
             // T_airs_airj(2*rh*a, nc*n1) = K_airs_airj * dx_airs
-            if (rh > 0) {
+            if (!accumulate && rh > 0) {
               call_dgemm("N", "N", 2 * rha, ncols, rxh, 1.0, K_airs_airj_.data(), 2 * rha,
                          da, rxh, 0.0, T_airs_airj.data() + (2 * rha) * nc * o1, 2 * rha);
             }
@@ -2346,16 +2370,16 @@ class OrthogonalResidualContext {
           if (rxhh > 0) {
             const double* dr = dx_rist.data() + rxhh * o0c;
             double* qr = Q_rist.data() + a3 * o0c;
-            call_dgemm("T", "N", a3, n0c, rxhh, 1.0, Z_xhh_.data(), rxhh, dr, rxhh, 0.0, qr, a3);
+            call_dgemm("T", "N", a3, n0c, rxhh, 1.0, z_xhh, rxhh, dr, rxhh, 0.0, qr, a3);
             call_dgemm("T", "N", na, n0c, rxhh, 1.0, W_tr_xhh_risj_.data(), rxhh, dr, rxhh, 0.0,
                        q_tr_risj.data() + na * o0c, na);
-            if (rh > 0) {
+            if (!accumulate && rh > 0) {
               call_dgemm("T", "N", rh, n0c, rxhh, 1.0, W_airj_rist_.data(), rxhh, dr, rxhh, 0.0,
                          q_airj.data() + rh * o0c, rh);
             }
           }
           // 3a: T_risj_airj(rh*a, nc*n0c) = K_risj_airj * dx_risj(:, :, cb)
-          if (rh > 0 && rhh > 0) {
+          if (!accumulate && rh > 0 && rhh > 0) {
             call_dgemm("N", "N", rha, nc * n0c, rhh, 1.0, K_risj_airj_.data(), rha,
                        dx_risj.data() + rhh * nc * o0c, rhh,
                        0.0, T_risj_airj.data() + rha * nc * o0c, rha);
@@ -2676,7 +2700,7 @@ class OrthogonalResidualContext {
                         for (size_t j0 = 0; j0 < n0c; ++j0) {
                           double xv = xp[j0];
                           if (do_scale) { xv *= inv_norm; xp[j0] = xv; }
-                          const double D = e321 - eig_c_[o0c + j0];
+                          const double D = e321 - eig_c_[o0c + j0] + external_shift;
                           const double u = h0p[j0] + h1_base[h1_off + j0 * h1_stride];
                           yp[j0] = (D * (D + e0loc_) + shift2_) * xv + u;
                           d0p[j0] = D * xv;
@@ -2705,7 +2729,7 @@ class OrthogonalResidualContext {
                           for (size_t j0 = 0; j0 < n0c; ++j0) {
                             double xv = xp[j0];
                             if (do_scale) { xv *= inv_norm; xp[j0] = xv; }
-                            const double D = e123 - eig_c_[o0c + j0];
+                            const double D = e123 - eig_c_[o0c + j0] + external_shift;
                             const double u = h1p[j0] + H01[h0_off + j0 * h0_stride];
                             yp[j0] = (D * (D + e0loc_) + shift2_) * xv + u;
                             d1p[j0] = D * xv;
@@ -2803,7 +2827,7 @@ class OrthogonalResidualContext {
           }
 
           // 2.3 Group 2: arbs <-> arbi (adaptive c<a vs c>=a FLOP factorization!)
-          if (rx > 0 && rxx > 0) {
+          if (!accumulate && rx > 0 && rxx > 0) {
             if (fuse_fcx_arbs_arbi_) {
               // Fast Oxazole path (c < a): ONE DGEMM W_arbs_arbi(rx*nc x rxx) * dx_arbs(rxx x n1*n3)!
               auto& tmp_y = ts.aux0;
@@ -2988,14 +3012,14 @@ class OrthogonalResidualContext {
 
           // Scatter FINISHED y_arbs(vb1, vb3) and (vb3, vb1) directly to y_mt[arbs]!
           scatter_y_tile_3d(DenominatorView::SEC_ARBS, vb1, vb3, n1, n3, ev1, ev3, 1.0, 1.0, e0_,
-                            x_arbs, yr_arbs01.data(), y_arbs);
+                            x_arbs, yr_arbs01.data(), y_arbs, accumulate);
           if (offdiag) {
             scatter_y_tile_3d(DenominatorView::SEC_ARBS, vb3, vb1, n3, n1, ev3, ev1, 1.0, 1.0, e0_,
-                              x_arbs, yr_arbs10.data(), y_arbs);
+                              x_arbs, yr_arbs10.data(), y_arbs, accumulate);
           }
 
           // 2.5 Group 4: apply both packed F_xa couplings and their adjoints.
-          if (rx > 0 && rxh > 0) {
+          if (!accumulate && rx > 0 && rxh > 0) {
             auto couple_airs_arbi = [&](size_t va, size_t vb, const double* dx, double* yr) {
               const size_t a = ax_v_.sz[va], oa = ax_v_.off[va];
               const size_t b = ax_v_.sz[vb], ob = ax_v_.off[vb];
@@ -3041,7 +3065,7 @@ class OrthogonalResidualContext {
           }
 
           // 2.6 Group 6: arst <-> arbi (6b-iii into yr_arbi, 6a-iii into t_arbi_ca!)
-          if (rx > 0 && rxxh > 0) {
+          if (!accumulate && rx > 0 && rxxh > 0) {
             auto arst_arbi = [&](size_t vb_a, size_t oa, size_t na_l,
                                  size_t vb_b, size_t ob, size_t nb_l,
                                  const double* da_ab, double* yr_ab) {
@@ -3095,7 +3119,7 @@ class OrthogonalResidualContext {
           // 2.7 FINALIZE y_arbi(vb1, vb3) & (vb3, vb1): apply G_arbi^{-1} = (2I + P_v)/3 + (D^2+shift2)*x!
           scatter_y_arbi_vpair(vb1, vb3, x_arbi, y_arbi,
                                yr_arbi01.data(), offdiag ? yr_arbi10.data() : yr_arbi01.data(),
-                               /*add_diag=*/true);
+                               /*add_diag=*/!accumulate);
         });
       }
 
@@ -3138,7 +3162,7 @@ class OrthogonalResidualContext {
           double* yr_aj = yr_airj_v[vb1].data();        // already holds aibj -> airj!
 
           // 3a: risj -> airj: sum_u T_risj_airj(rh, u, i0, i2) * F_xa(u, o1+j1)
-          if (rhh > 0) {
+          if (!accumulate && rhh > 0) {
             tbuf0.resize(rh * n1);
             for (size_t i2 = 0; i2 < nc; ++i2) {
               for (size_t i0 = 0; i0 < nc; ++i0) {
@@ -3175,7 +3199,7 @@ class OrthogonalResidualContext {
           }
 
           // 5a & 5b: airs <-> airj
-          if (rxh > 0) {
+          if (!accumulate && rxh > 0) {
             tbuf0.resize(rh * nc);
             for (size_t j1 = 0; j1 < n1; ++j1) {
               const size_t ga1 = o1 + j1;
@@ -3210,7 +3234,7 @@ class OrthogonalResidualContext {
           }
 
           // 7b-iii & 7a-iii: rist <-> airj
-          if (rxhh > 0) {
+          if (!accumulate && rxhh > 0) {
             for (size_t i2 = 0; i2 < nc; ++i2) {
               const double* q2 = q_airj.data() + rh * i2;
               for (size_t j1 = 0; j1 < n1; ++j1) {
@@ -3269,7 +3293,7 @@ class OrthogonalResidualContext {
                         const size_t rr = sl.local_to_ret[j0];
                         if (rr != kNullIdx) {
                           const double d = eo + phir[rr];
-                          ycol[j0] = (d * d + shift2_) * xcol[j0] + c23 * p0[rr] + c13 * p1[rr];
+                          ycol[j0] = (accumulate ? ycol[j0] : (d * d + shift2_) * xcol[j0]) + c23 * p0[rr] + c13 * p1[rr];
                         } else {
                           ycol[j0] = 0.0;
                         }
@@ -3291,7 +3315,7 @@ class OrthogonalResidualContext {
         for (size_t k = 0; k < rh * nc; ++k) t_airj_ca[k] += t_airj_ca_loc[k];
       }
       // Compute Y3_a = 0.5 * K_risj_airj^T * S3_risj and Y3_b = 0.5 * K_risj_airj_sw^T * S3_risj ONCE in parallel!
-      if (rh > 0 && rhh > 0) {
+      if (!accumulate && rh > 0 && rhh > 0) {
 #ifdef _OPENMP
         #pragma omp for schedule(static)
 #endif
@@ -3333,17 +3357,17 @@ class OrthogonalResidualContext {
                          1.0, U_arst.data() + a3 * o1, nsq);
             }
             double* y_a = yr_arst.data() + rxxh * o1;
-            call_dgemm("N", "N", rxxh, n1, a3, 1.0, Z_xxh_.data(), rxxh,
+            call_dgemm("N", "N", rxxh, n1, a3, 1.0, z_xxh, rxxh,
                        U_arst.data() + a3 * o1, a3, 0.0, y_a, rxxh);
             call_dgemm("N", "N", rxxh, n1, na, 1.0, W_tr_xxh_.data(), rxxh,
                        v_tr_arst.data() + na * o1, na, 1.0, y_a, rxxh);
-            if (rx > 0) {
+            if (!accumulate && rx > 0) {
               call_dgemm("N", "N", rxxh, n1, rx, 1.0, W_arbi_arst_.data(), rxxh,
                          t_arbi_ca.data() + rx * o1, rx, 1.0, y_a, rxxh);
             }
           }
           scatter_y_tile_2d(DenominatorView::SEC_ARST, vb, n1, eig_v_.data() + o1, 1.0, e0_,
-                            x_arst, yr_arst.data() + rxxh * o1, y_arst);
+                            x_arst, yr_arst.data() + rxxh * o1, y_arst, accumulate);
 
           // Finish yr_airs(:, :, vb): add aibj->airs (v_airs * s_ca_aibj), arbi->airs (K4^T * S4),
           // airj->airs (K5^T * S5), and scatter into y_airs!
@@ -3358,7 +3382,7 @@ class OrthogonalResidualContext {
               for (size_t nu = 0; nu < rxh; ++nu) dp[nu] += v_airs_aibj_[nu] * sv;
             }
             // Unpack once after all partner reductions. T is no longer read.
-            if (rx > 0) {
+            if (!accumulate && rx > 0) {
               double* tmp = T_airs_arbi.data() + (2 * rxa) * nc * o1;
               permute_arbi_panels<false>(S_arbi_airs.data() + (2 * rxa) * nc * o1, tmp,
                                          rx, na, 2, nc, n1);
@@ -3366,7 +3390,7 @@ class OrthogonalResidualContext {
                          tmp, 2 * rxa, 1.0, ya, rxh);
             }
             // airj -> airs (5b): K_airs_airj^T * S_airj_airs
-            if (rh > 0) {
+            if (!accumulate && rh > 0) {
               call_dgemm("T", "N", rxh, ncols, 2 * rha, 1.0, K_airs_airj_.data(), 2 * rha,
                          S_airj_airs.data() + (2 * rha) * nc * o1, 2 * rha, 1.0, ya, rxh);
             }
@@ -3382,7 +3406,7 @@ class OrthogonalResidualContext {
             }
             scatter_y_tile_3d(DenominatorView::SEC_AIRS, cb0, vb, n0c, n1,
                               eig_c_.data() + o0c, eig_v_.data() + o1, -1.0, 1.0, e0_,
-                              x_airs, tbuf0.data(), y_airs);
+                              x_airs, tbuf0.data(), y_airs, accumulate);
           }
         });
       }
@@ -3397,17 +3421,17 @@ class OrthogonalResidualContext {
           const size_t n2c = ax_c_.sz[cb], o2c = ax_c_.off[cb];
           if (rxhh > 0) {
             double* yr = yr_rist.data() + rxhh * o2c;
-            call_dgemm("N", "N", rxhh, n2c, a3, 1.0, Z_xhh_.data(), rxhh,
+            call_dgemm("N", "N", rxhh, n2c, a3, 1.0, z_xhh, rxhh,
                        U_rist.data() + a3 * o2c, a3, 0.0, yr, rxhh);
             call_dgemm("N", "N", rxhh, n2c, na, 1.0, W_tr_xhh_risj_.data(), rxhh,
                        v_tr_rist.data() + na * o2c, na, 1.0, yr, rxhh);
-            if (rh > 0) {
+            if (!accumulate && rh > 0) {
               call_dgemm("N", "N", rxhh, n2c, rh, 1.0, W_airj_rist_.data(), rxhh,
                          t_airj_ca.data() + rh * o2c, rh, 1.0, yr, rxhh);
             }
           }
           scatter_y_tile_2d(DenominatorView::SEC_RIST, cb, n2c, eig_c_.data() + o2c, -1.0, e0_,
-                            x_rist, yr_rist.data() + rxhh * o2c, y_rist);
+                            x_rist, yr_rist.data() + rxhh * o2c, y_rist, accumulate);
 
           for (size_t cb0 = 0; cb0 < ax_c_.nblk; ++cb0) {
             const size_t n0c = ax_c_.sz[cb0], o0c = ax_c_.off[cb0];
@@ -3419,7 +3443,7 @@ class OrthogonalResidualContext {
                   const size_t i0 = o0c + j0;
                   const double* yr_p = yr_risj.data() + rhh * (i0 + nc * i2);
                   double* dst = tbuf0.data() + rhh * (j0 + n0c * j2);
-                  if (rh > 0) {
+                  if (!accumulate && rh > 0) {
                     const double* ya_p = Y3_a.data() + rhh * (i0 + nc * i2);
                     const double* yb_p = Y3_b.data() + rhh * (i2 + nc * i0);
                     for (size_t nu = 0; nu < rhh; ++nu) dst[nu] = yr_p[nu] + ya_p[nu] + yb_p[nu];
@@ -3431,7 +3455,7 @@ class OrthogonalResidualContext {
             }
             scatter_y_tile_3d(DenominatorView::SEC_RISJ, cb0, cb, n0c, n2c,
                               eig_c_.data() + o0c, eig_c_.data() + o2c, -1.0, -1.0, e0_,
-                              x_risj, tbuf0.data(), y_risj);
+                              x_risj, tbuf0.data(), y_risj, accumulate);
           }
         });
       }

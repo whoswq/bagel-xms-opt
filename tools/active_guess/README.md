@@ -11,7 +11,7 @@ check=tools/active_guess
 python3 -B "$check/test_inputs.py" "$build/src/BAGEL"
 ```
 
-[输入测试](test_inputs.py)仅使用 Python 标准库，检查目标解析、自动补入、带电体系的电荷传递、CASSCF 空间一致性、Molden 导出和参考波函数的保存与重读。它也检查 RHF 未收敛、指定的方向线性相关及输入冲突等错误。测试在临时目录运行，CPU 和 CUDA 构建均可执行，输入均使用 CPU 路径。
+[输入测试](test_inputs.py)仅使用 Python 标准库，检查目标解析、自动补入、带电体系的电荷传递、CASSCF 空间一致性、Molden 导出和参考波函数的保存与重读。Zn 原子的测试覆盖两套工作基 d 收缩的投影权重、方向选择和简并截断。Ar 原子的测试覆盖 MINAO 与工作基组合、占据和虚轨道候选不足。脚本还检查 RHF 未收敛、指定的方向线性相关及输入冲突等错误。测试在临时目录运行，CPU 和 CUDA 构建均可执行，输入均使用 CPU 路径。
 
 ## 固定 RHF 输入的数值验收
 

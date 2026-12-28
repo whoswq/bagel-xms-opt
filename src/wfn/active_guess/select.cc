@@ -63,12 +63,20 @@ int block(Selection& out, const Projections& p, const Matrix& mo_fock,
     for (double x : singular)
       if (x > 1.e-10 && x*x > threshold) ++candidates;
     const int take = min(quota-k,candidates);
-    const bool trim = candidates > take;
+    // LAPACK orders singular values from largest to smallest. In strict
+    // projection mode keep that ordering, without cutting through a tie.
+    if (p.projection_only && take && take < int(singular.size()) &&
+        abs(singular[take-1]*singular[take-1] - singular[take]*singular[take]) <= 1.e-10)
+      throw runtime_error("active_guess: projection cutoff splits a degenerate group");
+    const bool trim = candidates > take && !p.projection_only;
     if (trim) u = make_shared<Matrix>(canonical(*u->slice_copy(0,candidates),*f));
     const int offset = trim && occupied ? candidates-take : 0;
     for (int i = offset; i < offset+take; ++i)
       append(*u->slice_copy(i,i+1),trim ? "avas_frontier" : "avas");
   }
+  if (p.projection_only && k < quota)
+    throw runtime_error(occupied ? "active_guess: insufficient occupied projection rank" :
+                                   "active_guess: insufficient virtual projection rank");
 
   // The unused left singular vectors span the exact orthogonal complement.
   // Canonicalizing it both supplies the missing frontier functions and

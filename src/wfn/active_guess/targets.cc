@@ -3,6 +3,7 @@
 #include <src/integral/os/overlapbatch.h>
 #include <src/mat1e/mixedbasis.h>
 #include <src/mat1e/overlap.h>
+#include <src/util/atommap.h>
 #include <src/util/math/matop.h>
 #include <src/util/string_util.h>
 
@@ -66,11 +67,12 @@ vector<int> centers(const PTree& t, const Geometry& geom) {
   return out;
 }
 
-// Only valence shells at the original coordinates. Atom normalizes both the
-// primitives and contractions using the same conventions as the working AOs.
+// Start with the MINAO valence functions. Append any requested working
+// contractions before building the common overlap and target metric.
 struct ValenceBasis : Molecule {
   vector<int> first;
   vector<string> labels;
+  size_t nminao;
 
   explicit ValenceBasis(const Geometry& geom) : first(geom.natom(), -1) {
     spherical_ = geom.spherical();
@@ -94,7 +96,39 @@ struct ValenceBasis : Molecule {
       }
       atoms_.push_back(make_shared<Atom>(spherical_, atom->name(), atom->position(), shells));
     }
-    common_init1();
+    nminao = labels.size();
+  }
+
+  void finish() { common_init1(); }
+
+  void append_shell(const Geometry& geom, int atom, const string& angular, int index) {
+    static const AtomMap atommap;
+    const auto center = geom.atoms(atom-1);
+    if (!spherical_) throw runtime_error("active_guess: ao_shell requires spherical AOs");
+    if (center->use_ecp_basis() || center->dummy())
+      throw runtime_error("active_guess: ao_shell requires an all-electron atom");
+    const int l = atommap.angular_number(angular);
+    const string prefix = to_string(atom)+"/"+angular+"["+to_string(index)+"].";
+    if (find(labels.begin(),labels.end(),prefix+"1") != labels.end())
+      throw runtime_error("active_guess: duplicate ao_shell contraction " + prefix);
+    // A radial contraction is numbered across all batches of the same l.
+    // Keep the original normalization and primitive range, including for
+    // general contractions with shared exponents.
+    int offset = 0;
+    for (const auto& shell : center->shells()) {
+      if (shell->angular_number() != l) continue;
+      if (index > offset && index <= offset + shell->num_contracted()) {
+        const int k = index-offset-1;
+        auto subset = make_shared<Atom>(*center);
+        subset->reset_shells({make_shared<Shell>(true,center->position(),l,shell->exponents(),
+            vector<vector<double>>{shell->contractions(k)},vector<pair<int,int>>{shell->contraction_ranges(k)})});
+        atoms_.push_back(subset);
+        for (int m = 1; m <= 2*l+1; ++m) labels.push_back(prefix+to_string(m));
+        return;
+      }
+      offset += shell->num_contracted();
+    }
+    throw runtime_error("active_guess: ao_shell contraction out of range " + prefix);
   }
 
   int offset_of(const Geometry& geom, int atom, bool need_p) const {
@@ -106,7 +140,7 @@ struct ValenceBasis : Molecule {
 
   vector<double> hybrid(const Geometry& geom, int atom, const Direction& d, const string& h) const {
     const int s = offset_of(geom,atom,h != "1s");
-    vector<double> v(nbasis());
+    vector<double> v(labels.size());
     if (h == "1s" && geom.atoms(atom-1)->atom_number() == 1) {
       v[s] = 1.;
       return v;
@@ -121,7 +155,7 @@ struct ValenceBasis : Molecule {
 
 struct Builder {
   const Geometry& geom;
-  const ValenceBasis& basis;
+  ValenceBasis& basis;
   vector<vector<double>> columns;
   vector<Target> targets;
 
@@ -137,6 +171,7 @@ struct Builder {
       const auto key = field->key();
       if (key == "type" || key == "atom" || key == "atoms" || key == "element") continue;
       if ((type == "ao" && key == "orbital") ||
+          (type == "ao_shell" && (key == "angular" || key == "contractions")) ||
           (type == "pi" && (key == "plane" || key == "normal")) ||
           (type == "lone_pair" && (key == "direction" || key == "hybrid")) ||
           (type == "sigma" && key == "hybrid")) continue;
@@ -174,14 +209,31 @@ struct Builder {
       const auto d = normal(t,geom);
       for (int i : ids)
         add("pi("+to_string(i)+")", Role::Screen, basis.hybrid(geom,i,d,"p"));
+    } else if (type == "ao_shell") {
+      const auto angular = to_lower(t.get<string>("angular"));
+      const auto contractions = t.get_child("contractions");
+      if (!contractions->size() || any_of(contractions->begin(),contractions->end(),
+                                         [](const auto& item){ return !item->key().empty(); }))
+        throw runtime_error("active_guess: ao_shell requires a nonempty contractions array");
+      const auto indices = t.get_vector<int>("contractions");
+      for (int atom : ids) for (int index : indices) {
+        const size_t first = basis.labels.size();
+        basis.append_shell(geom,atom,angular,index);
+        for (size_t j = first; j < basis.labels.size(); ++j) {
+          vector<double> v(basis.labels.size());
+          v[j] = 1.;
+          add("ao_shell("+basis.labels[j]+")",Role::Screen,std::move(v));
+        }
+      }
     } else if (type == "ao") {
       const auto orbital = to_lower(t.get<string>("orbital"));
       for (int i : ids) {
         basis.offset_of(geom,i,false);
         const string label = to_string(i)+"/"+orbital;
-        const auto found = find(basis.labels.begin(),basis.labels.end(),label);
-        if (found == basis.labels.end()) throw runtime_error("active_guess: unavailable valence AO "+label);
-        vector<double> v(basis.nbasis());
+        const auto end = basis.labels.begin() + basis.nminao;
+        const auto found = find(basis.labels.begin(),end,label);
+        if (found == end) throw runtime_error("active_guess: unavailable valence AO "+label);
+        vector<double> v(basis.labels.size());
         v[found-basis.labels.begin()] = 1.;
         add("ao("+label+")",Role::Screen,std::move(v));
       }
@@ -191,6 +243,9 @@ struct Builder {
 } // namespace
 
 Projections active_guess::project(const PTree& input, const Reference& rhf) {
+  const string selection = to_lower(input.get<string>("selection","frontier"));
+  if (selection != "frontier" && selection != "projection")
+    throw runtime_error("active_guess: selection must be frontier or projection");
   const auto geom = rhf.geom();
   auto basis = make_shared<ValenceBasis>(*geom);
   Builder b{*geom,*basis,{},{}};
@@ -198,12 +253,15 @@ Projections active_guess::project(const PTree& input, const Reference& rhf) {
   for (const auto& t : *list) b.parse(*t);
   const int count = b.targets.size();
   if (!count) throw runtime_error("active_guess: empty targets");
+  basis->finish();
 
   // Same geometry throughout. Do not use the cross-geometry transport path.
   Matrix valence = *rhf.coeff() % MixedBasis<OverlapBatch>(basis,geom);
   Matrix t(basis->nbasis(),count);
   vector<int> screened;
   for (int j = 0; j < count; ++j) {
+    // Earlier targets have zero coefficients on subsequently added shells.
+    b.columns[j].resize(t.ndim());
     copy_n(b.columns[j].data(),t.ndim(),t.element_ptr(0,j));
     if (b.targets[j].role == Role::Screen) screened.push_back(j);
   }
@@ -236,5 +294,7 @@ Projections active_guess::project(const PTree& input, const Reference& rhf) {
     if (!m.inverse_half(1.e-10)) throw runtime_error("active_guess: dependent AO or pi targets");
     screen = make_shared<Matrix>(r * m);
   }
-  return {std::move(b.targets),std::move(basis->labels),std::move(valence),std::move(raw),std::move(all),screen};
+  const bool working = basis->labels.size() > basis->nminao;
+  return {std::move(b.targets),std::move(basis->labels),std::move(valence),std::move(raw),std::move(all),
+          screen,selection == "projection",working};
 }

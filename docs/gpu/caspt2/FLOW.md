@@ -4,6 +4,26 @@
 
 [双重态能量和解析响应](../DEVELOPMENT.md#li3-双重态基准)沿用单进程实数 SS-SR 流程。ROHF 后的 CASSCF 与 SMITH 使用相同的自旋适配表。态平均旋转、密度、分母和有效 Hamiltonian 沿用现有实现。全部双占轨道冻结时，[T 和逐态 λ 求解](AMPLITUDES.md#全部双占轨道冻结时的振幅)只保留两个非空扇区。小规模 RDM 和分母可由主机处理，核验模式的设备覆盖不代表正常计时路径。
 
+## 比较两种内收缩的能量
+
+两种计算都对角化多态有效哈密顿量。`sssr=true` 为 SS-SR，`sssr=false` 为 MS-MR。[一阶波函数的展开空间](AMPLITUDES.md#参考态与内收缩)决定了简并参考态内的旋转能否改变收缩基张成的空间。
+
+| 核对内容 | 程序或输入 | 保留的证据 |
+| --- | --- | --- |
+| 参考态和活性空间 | [七态示例](../../../examples/active_guess/co_nh3_6_sa7.json)和[选轨方法](../active_guess/FLOW.md) | 完整坐标、投影与自然占据数、CSF 表、收敛日志和同一份参考归档 |
+| 只切换内收缩 | [成对重启和制表](../../../examples/active_guess/README.md#用同一份参考比较两种内收缩) | 三份输入、三份日志、各自完整精度的态能量与最大残差 |
+| 核对 MS-MR 逐根求解 | [振幅程序](../../../src/smith/caspt2/CASPT2.cc)、[联合分母](../../../src/smith/denom.cc)和[单卡路径](AMPLITUDES.md#ms-mr-的单卡路径) | `MSMR_TARGET_STORAGE`、`MSMR_GPU`、`MSMR_RESIDUAL_VERIFY`、求精和回退、`CASPT2_STATE` |
+| 单独排查算子 | [分母](../../../tools/gpu/research/caspt2/check_denom.cc)、[正交作用及投影](../../../tools/gpu/check_msmr.cc)、[库仑度量](../rhf/DF.md#全秩度量的可选逆平方根) | 同一输入的完整矩阵或向量误差、保留秩、实际使用的后端 |
+| 与 NEVPT2 对比 | [逐态强收缩](../nevpt2/FLOW.md)和[共同 Dyall 二阶研究程序](../../../tools/gpu/research/nevpt2/invariant/csf/README.md) | 同一参考、冻结空间、各扇区能量或有效矩阵、投影阶数和正则化定义 |
+
+对近简并根，先核对全部原子坐标的对称性。两次计算共用参考基时，设 $U$ 和 $V$ 是同一组终态在该基中的正交系数列，$U^T V$ 的奇异值给出两组子空间主角的余弦。该量不受简并组内基选择影响，范围限于参考空间。再分别比较组内分裂和各组相对基态的能量重心。归属应使用最终 XMS 旋转矩阵，初始 Fock 旋转只给出一阶方程的参考基。未经对称性处理的能量和矩阵须单独保留。
+
+核对 MS-MR 求解时，先区分 `MSMR_GPU stage=action` 与 `stage=solve backend=fp64`。前者说明设备能计算作用，后者记录常驻迭代。[基准解析器](../../../tools/gpu/bench/methods/caspt2.py)按根匹配实际步数。若 `gpu_steps` 小于 `iters`，主机也参与了迭代。原方程核验的后端须单看 `MSMR_RESIDUAL_VERIFY`。其中 `backend=fp64` 表示设备重建完整方程，`backend=host` 或旧日志缺省表示主机生成队列。
+
+[成对重启检查](../../../tools/gpu/research/caspt2/paired.py)和基准解析器共用原方程验收条件。只有同一根的设备记录显式给出 `projected_converged=0`，才允许把未达到投影阈值的有限候选解送入核验。设备核验的 `first` 记录首次原方程残差，`corrections` 记录设备求精步数，`all_pairs` 记录最终原方程残差。若主机核验的 `all_pairs` 大于或等于阈值，须有 `refine=all_pairs` 和剩余预算内的实际求精步。最终 `CASPT2_STATE` 残差必须严格小于有效阈值。计时应包含源项、投影、设备求解、原始有序态对核验和必要的求精。
+
+常规基准仍走[统一运行入口](../DEVELOPMENT.md)。独立重启不包含建参考态的耗时。解析响应的实现与核验范围见[响应说明](RESPONSE.md)。
+
 ## 参考空间和积分
 
 1. [SMITHInfo](../../../src/smith/smith_info.cc) 和 [SpinFreeBase](../../../src/smith/spinfreebase.cc) 组织占据、活性和外部轨道、分块及态权重。XMS 在参考空间对角化态平均 Fock 的投影，旋转参考态。$r$ 个态的小矩阵对角化为 $O(r^3)$。保留变换以构造最终态及其响应。
@@ -16,11 +36,17 @@
 
 ## 压缩参考态的能量计算
 
-[无全表参考态](../../../src/ci/fci/native_csf/table_free.h)只在同一进程的相邻能量步骤中保留 CSF 根。标准 XMS 输入使用实数 SS-SR、正交基、虚移和对角 RDM4F。求解器在 CI 前预估后续用量，在 SMITH 入口根据实际余量复核。普通表示计入常驻表、双向投影、行列式列和分块密度窗口。压缩表示计入旋转前后的 CSF 根。两者均需为积分和振幅留出空间。
+常规流程的[无全表参考态](../../../src/ci/fci/native_csf/table_free.h)只在同一进程的相邻能量步骤中保留 CSF 根。标准 XMS 输入使用实数 SS-SR、正交基、虚移和对角 RDM4F。求解器在 CI 前预估后续用量，在 SMITH 入口根据实际余量复核。普通表示计入常驻表、双向投影、行列式列和分块密度窗口。压缩表示计入旋转前后的 CSF 根。两者均需为积分和振幅留出空间。
 
 [主存估算](../../../src/smith/caspt2/solver_budget.h)按冻核后的双占数 $c$、活性数 $a$、虚轨道数 $v$ 和态数 $s$ 计算。MO 双电子张量含 $[(c+a)(a+v)]^2$ 个元素。外部双激发为 $(cv)^2$，另七类为 $a^2(c+v)^2+acv(c+v)+a^3(c+v)$。按两种 T 表示、共享外部源、其余源和缓存作用计数，并加上跃迁密度。该估算采用截秩前维数，未覆盖所有临时分配。显式文件暂存交给原驻留控制器。整程能否完成仍需实测。
 
 [设备密度生成](../../../src/smith/caspt2/cuda/table_free_rdm.cuh)直接计算态平均 Fock 在 CSF 根上的投影。小矩阵对角化和参考能旋转与普通 XMS 共用。更新设备上的根后，每个无序态对只生成一次。按组态行和轨道列双向分块，只保存当前条带的单激发和三角 Gram。对角态附带 Fock 加权列，跃迁态只计算一至三阶密度。两种表示共用[正规序重排](../../../src/ci/fci/native_csf/canonical_rdm.h)、分母、T 求解与有效 Hamiltonian。日志 `CASPT2_TABLE_FREE_RDM` 给出条带进度、FP64 对照和 Ozaki-II 实际调用。最小条带仍放不下时终止。
+
+### 在同一套 CSF 上比较两种内收缩
+
+[研究驱动](../mrci/FLOW.md#csf-输入和复现)可从专用归档恢复 CSF 列，单进程、正交基、虚移、FP64 能量计算使用 `sssr=false` 请求 MS-MR，使用 `sssr=true` 请求 SS-SR。此入口不接受梯度、外部 RDM、行列式投影和普通归档重启。
+
+MS-MR 要求每个态对的 Fock 加权四阶密度。设备只保留一列加权向量。[态对调度](../../../src/smith/spinfreebase.cc)每次交给 [TableFreeRdm::higher](../../../src/smith/caspt2/cuda/table_free_rdm.cuh) 一个 ket，按该 ket 生成加权向量。非对角态对若错用 bra，会得到错误的跃迁密度。SS-SR 仍只给对角态加权。对 $m$ 个参考根，核对 MS-MR 日志的 `DIRECT_GUGA_RDM weighted_pairs` 等于 $m(m+1)/2$，并独立核对两个方向的 RDM。最终旋转的行对应原 CAS 根，列对应最终能量。对简并组比较子空间投影和能谱。
 
 ## 按组态行传输密度面板
 
@@ -33,6 +59,22 @@
 [设备收缩](../../../src/smith/caspt2/cuda/rdm.cu)依次尝试跨态驻留、单个 bra 的完整输入和分行传输。分行时保留当前 bra 的转置单激发面板。主机按轨道对的伴随次序打包各 ket 的当前行，传输后立即累加各组 Gram。完整激发表放不下时，对每种候选行数计算非零元最多的切片，据此选择块宽。CSR 切片只重编号行偏移，源列和正规序修正仍索引完整 bra。若最小块也超出预算则回退主机。流式路径的主机转置与当前窗口同时存在，详见[容量预检](RESPONSE.md#大活性空间的容量预检)。
 
 按 `CASPT2_GPU_RDM` 的 `resident`、`reused`、`streamed` 和 `sliced_csr` 分辨采用情况。`tile` 是每块的最大行数，`bytes` 是该工作区的分配量。多组共用一张卡时比较 `CASPT2_RDM_PROFILE` 中的 `contractions` 墙钟，单次调用时间可能包含等待。
+
+## MS-MR 的耦合分母
+
+每个扇区把所有参考态的列合并为一个本征问题。若单个参考态有 $d$ 列，$N$ 个参考态的联合阶数为 $n=Nd$。其中 `xxh` 和 `xhh` 的 $d$ 是活性轨道数的三次方。单进程实数 MS-MR 能量作业开启设备子空间和残差后，[分母构造](../../../src/smith/denom.cc)可在设备上处理 $n\ge512$ 的块。显式核验也覆盖小块。相同阶数的两个扇区顺次复用一个工作区。
+
+[FP64 内核](../../../src/smith/caspt2/cuda/denominator.cu)对重叠矩阵 $S$ 的下三角做对称对角化。取严格大于阈值的特征值与特征向量，令 $X=U_+D_+^{-1/4}$、$H=XX^T$。按主机次序计算 $(H^T W)H$，把其下三角交给第二次全维对称对角化，得到特征向量 $Q$ 和分母。保留 $Y=Q^T H$ 的全部 $n$ 行。这里的重叠秩只描述第一次截断，无法由它确定 $Y$ 中必为零的行。SS-SR 在保留子空间中对称化的算法不能直接替代这一步。
+
+正交求解器需要 $Z=YS$ 时，设备复用第二次对角化后的工作区计算 $Z$，并按 $Y$ 的参考态列顺序保存。主机只在本块全部结果成功后替换原始输入。显存不足、截断边界不明确或求解失败时，未完成的块沿用主机算法。`CASPT2_GPU_DENOM` 报告各组的求解数、工作区与谱重建核验结果。开启迭代剖析后，`CASPT2_MSMR_OVERLAP` 另列每个设备块的保留秩、保留谱两端和投影状态。
+
+### 截断附近的秩判定
+
+令 $t$ 为输入阈值，$\epsilon$ 为 FP64 的机器精度，$d=\min_i|\lambda_i-t|$。当 $d\le64\epsilon\max(1,\|S\|_F)$ 时，取此区间内的全部本征对 $(U_b,D_b)$，用原始下三角复算 $r=\|SU_b-U_bD_b\|_F$。若 $d\le f=64\epsilon\max(1,|t|)$，直接回退。若 $d>f+8r$，常规计算接受原保留秩。
+
+对残差检查未能确定的块，令 $\delta=d/2$，要求 $\delta>f$。用 [cuSOLVER 的 Bunch–Kaufman 分解](https://docs.nvidia.com/cuda/cusolver/index.html)分别计算 $S-(t-\delta)I$ 和 $S-(t+\delta)I$ 的正惯性指数。设备逐个检查 $LDL^T$ 的一阶及二阶对角块，统计正特征值数。两次计数都等于原谱中 $\lambda_i>t$ 的个数，才继续用原本征对构造 $H$。分解复用已有暂存区，两个辅助阈值仅用于核对。奇异主元、符号不确定或计数不一致均触发回退。开启 `gpu_verify` 时，残差检查通过的边界块也做两侧核对。
+
+`CASPT2_MSMR_RANK` 逐块记录最近距离、残差、核对半径、两侧计数与判定路径。值为 $-1$ 的计数表示未取得可靠结果。`CASPT2_MSMR_BOUNDARY` 汇总检查和通过数，结合 `CASPT2_GPU_DENOM` 确认最终设备完成数。[分母单测](../../../tools/gpu/research/caspt2/check_denom.cc)覆盖二阶主元、阈值两侧、恰等及相邻浮点数，另核对拒绝后输出保持原值。
 
 ## 解析导数的设备调度
 

@@ -43,10 +43,32 @@ class Map:
 class Hamiltonian:
     """Use the same spatial generators for the density, H and source terms."""
 
-    def __init__(self, space, xp, cap):
+    def __init__(self, space, xp, cap, *, generators=None):
         self.d, self.a, self.xp, self.cap = len(space), space.a, xp, cap
-        self.op = Map(graph.stack(space), xp)
+        matrix = graph.stack(space) if generators is None else generators
+        if matrix.shape != (self.a*self.a*self.d, self.d):
+            raise ValueError("incompatible GUGA generator stack")
+        self.op = Map(matrix, xp)
         self.calls = 0
+
+    def transpose_images(self, images):
+        """Sum E_pq^T images[p,q] on the existing graph, with no transposed CSR."""
+        a, d, xp = self.a, self.d, self.xp
+        if images.ndim != 4 or images.shape[:3] != (a, a, d) or images.dtype != np.float64:
+            raise ValueError("expected real generator images in ordered pair layout")
+        w = images.shape[-1]
+        if xp is np:
+            return self.op.matrix.T @ images.reshape(a*a*d, w)
+        x = xp.zeros((d, w))
+        h = xp.zeros(a*a)
+        out = xp.empty_like(x)
+        reverse = xp.arange(a*a, dtype=xp.int32).reshape(a, a).T.ravel()
+        if out.size:
+            _kernel("reduce_guga")(((out.size+255)//256,), (256,),
+                                   (*self.op.csr, x, h, xp.ascontiguousarray(images), out,
+                                    np.int32(d), np.int32(w), np.int32(a*a),
+                                    np.float64(0.), reverse))
+        return out
 
     def bind(self, h, g):
         a, xp = self.a, self.xp

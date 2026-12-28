@@ -45,59 +45,6 @@ class ResidentSolver {
     }
   };
 
-  static gpu::a1::Dimensions dimensions(const Context& a) {
-    auto dim=[](size_t n) {
-      if (!n || n>INT_MAX) throw std::runtime_error("unsupported_dimensions");
-      return int(n);
-    };
-    const auto& r=a.rdim_;
-    if (!a.nc_) return {0,dim(a.na_),dim(a.nv_),0,0,dim(r[0]),0,0,dim(r[5]),0,
-                        a.e0_,a.e0loc_,a.shift2_};
-    return {dim(a.nc_),dim(a.na_),dim(a.nv_),dim(r[1]),dim(r[2]),dim(r[0]),dim(r[3]),
-            dim(r[4]),dim(r[5]),dim(r[6]),a.e0_,a.e0loc_,a.shift2_};
-  }
-
-  static gpu::a1::Host factors(const Context& a) {
-    const auto& p=a.phi_ret_;
-    return {&a.eig_c_,&a.eig_v_,&a.F_cx_,&a.F_ca_,&a.F_xa_,
-            &a.M_cx_arbi_,&a.M_xa_airj_,&a.v_airs_aibj_,
-            &a.K_arbs_arbi_,&a.K_arbs_arbi_sw_,&a.K_risj_airj_,&a.K_risj_airj_sw_,
-            &a.K_airs_arbi_,&a.K_airs_airj_,&a.Y_xx_,&a.Y_hh_,&a.Y_xh_,&a.Z_xxh_,&a.Z_xhh_,
-            &a.W_tr_xxh_,&a.W_arbi_arst_,&a.W_tr_xhh_risj_,&a.W_airj_rist_,
-            {&p[0],&p[1],&p[2],&p[3],&p[4],&p[5],&p[6]}};
-  }
-
-  static std::vector<gpu::a1::AibjTile> aibj_tiles(const Context& a,const Tensor& source) {
-    const auto& w=source.storage_window();
-    const auto& c=a.ax_c_;
-    const auto& v=a.ax_v_;
-    const auto& map=a.tmap_[DenominatorView::SEC_AIBJ];
-    const size_t cv=c.total*v.total;
-    if (!cv || cv>INT_MAX/cv || !w.is_local_storage() || w.localsize()!=cv*cv ||
-        map.rank!=4 || map.nb[0]!=c.nblk || map.nb[1]!=v.nblk ||
-        map.nb[2]!=c.nblk || map.nb[3]!=v.nblk) return {};
-    std::vector<gpu::a1::AibjTile> tiles;
-    const auto& ranges=source.indexrange();
-    if (ranges.size()!=4) return {};
-    size_t covered=0;
-    for (size_t b=0;b<v.nblk;++b)
-      for (size_t j=0;j<c.nblk;++j)
-        for (size_t u=0;u<v.nblk;++u)
-          for (size_t i=0;i<c.nblk;++i) {
-            const size_t off=map.off4(i,u,j,b);
-            const size_t pos=c.off[i]+c.total*(v.off[u]+v.total*(c.off[j]+c.total*v.off[b]));
-            const size_t len=c.sz[i]*v.sz[u]*c.sz[j]*v.sz[b];
-            const std::vector<size_t> keys={ranges[0].range().at(i).key(),ranges[1].range().at(u).key(),
-                                            ranges[2].range().at(j).key(),ranges[3].range().at(b).key()};
-            if (!len || off>cv*cv || len>cv*cv-off ||
-                w.locate(generate_hash_key(keys))!=std::make_tuple(size_t(0),off,len)) return {};
-            covered+=len;
-            tiles.push_back({int(off),int(pos),int(c.sz[i]),int(v.sz[u]),int(c.sz[j]),int(v.sz[b])});
-          }
-    if (covered!=cv*cv) return {};
-    return tiles;
-  }
-
   static double now() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
   }
@@ -259,7 +206,7 @@ class ResidentSolver {
       if (!audit && rows<min_rows(a.nc_)) throw std::runtime_error("small");
       if (!a.nc_ && (bd || expand || lambda_target>=0 || (audit && !reference)))
         throw std::runtime_error("two_sector_mode");
-      const auto dims=dimensions(a);
+      const auto dims=ResidentLayout::dimensions(a);
       // Fit the basis and residual together before touching the RHS. An
       // explicit memory limit or concurrent state teams keep the old fallback.
       std::unique_ptr<gpu::Caspt2Space> basis;
@@ -267,7 +214,7 @@ class ResidentSolver {
       for (;;) {
         try {
           basis.reset(new gpu::Caspt2Space(rows,cap,limit));
-          residual.reset(new gpu::a1::Residual(dims,factors(a),rows,limit,*basis,cfg.caspt2_iter_profile));
+          residual.reset(new gpu::a1::Residual(dims,ResidentLayout::factors(a),rows,limit,*basis,cfg.caspt2_iter_profile));
           break;
         } catch (const std::runtime_error& e) {
           if (!adaptive_capacity || budget || teams!=1 || cap<=4 || std::string(e.what())!="budget") throw;
@@ -282,7 +229,7 @@ class ResidentSolver {
       basis_bytes=space.bytes();
       std::shared_ptr<MultiTensor> host_rhs;
       if (bd) {
-        const auto tiles=aibj_tiles(a,*bd);
+        const auto tiles=ResidentLayout::aibj_tiles(a,*bd);
         const double* external=bd->storage_window().local_data();
         on_device=graph.prepare_schur(tiles,external,external_scale);
         // The automatic phase allowance also sets limit. Only an explicit

@@ -138,10 +138,10 @@ Smith::Smith(shared_ptr<const PTree> idata, shared_ptr<const Geometry> g, shared
     cout << "      o Storage requirement for T-amplitude, lambda, and residual is ";
     if (info->orthogonal_basis()) {
       // During iteration      : davidson_subspace * (Lambda or T (ortho) + Residual (ortho)) * nstate + (T-amp(orthogonal, redundant) + Res + Lambda) * nstate * nstate
-      cout << setprecision(2) << (info->davidson_subspace() * 2 + nstate * (4 + info->grad() ? 2 : 0)) * rsize * (info->sssr() ? 1 : nstate) * 8.e-9 / mpi__->size() << " GB" << endl;
+      cout << setprecision(2) << (info->davidson_subspace() * 2 + nstate * (4 + (info->grad() ? 2 : 0))) * rsize * (info->sssr() ? 1 : nstate) * 8.e-9 / mpi__->size() << " GB" << endl;
     } else {
       // During iteration      : davidson_subspace * (Lambda or T (redun) + Residual (r)) * nstate + (T-amp(r) + Res + Lambda) * nstate * nstate
-      cout << setprecision(2) << (info->davidson_subspace() * 2 + nstate * (2 + info->grad() ? 1 : 0)) * rsize * (info->sssr() ? 1 : nstate) * 8.e-9 / mpi__->size() << " GB" << endl;
+      cout << setprecision(2) << (info->davidson_subspace() * 2 + nstate * (2 + (info->grad() ? 1 : 0))) * rsize * (info->sssr() ? 1 : nstate) * 8.e-9 / mpi__->size() << " GB" << endl;
     }
     cout << "      o Storage requirement for MO integrals is ";
     cout << setprecision(2) << (norb*norb*2 + nocc*nocc*(nact+nvirtual)*(nact+nvirtual)) * 8.e-9 / mpi__->size() << " GB" << endl;

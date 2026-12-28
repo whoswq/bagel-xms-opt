@@ -7,7 +7,7 @@
 
 namespace bagel { namespace gpu {
 
-// Single-device, real singlet SS-SR energy. Roots are column-major CSF
+// Single-device, real singlet XMS energy. Roots are column-major CSF
 // coefficients in BGCSF01 order. Construct, use and release on one thread.
 class TableFreeRdm {
   struct Storage;
@@ -26,7 +26,8 @@ public:
   void lower(int bra, int ket, double* one, double* two);
   // Same raw three-pair Gram blocks as FCI::rdm34f_bra_batch_canonical.
   // The caller sizes each block with the high index outermost. For each
-  // ket emit D, then F only for the diagonal. Keep the full transition D.
+  // ket emit D, then F when requested. Off-diagonal F requires a single
+  // ket per batch. SS-SR only requests diagonal F.
   // Returns the total number of row slabs across all column stripes.
   std::size_t higher(int bra, const std::vector<int>& kets,
                      const std::vector<std::uint8_t>& need4, const double* fock,

@@ -107,12 +107,49 @@ def main():
     valence = [dict(type='ao', atom=1, orbital=o) for o in ('3s', '3px', '3py', '3pz')]
     r, _ = run([argon, hf, dict(guess, nelec=8, nact=4, targets=valence)])
     assert r['occupied_candidates'] == 4 and r['nclosed'] == 5
+
+    # A closed 3d shell supplies one occupied radial direction per component.
+    # In the span of two d shells, five directions are then purely virtual.
+    zinc = dict(mol, df_basis='tzvpp-jkfit',
+                geometry=[dict(atom='Zn', xyz=[0, 0, 0], basis='cc-pvtz')])
+    d = dict(type='ao_shell', atom=1, angular='d', contractions=[1, 2])
+    projection = dict(guess, nelec=10, nact=10, threshold=1.e-8,
+                      selection='projection', targets=[d])
+    r, _ = run([zinc, hf, projection])
+    assert r['occupied_candidates'] == 5 and r['virtual_candidates'] == 10
+    assert r['nclosed'] == 10 and r['active_occupied'] == r['active_virtual'] == 5
+    orbitals = r['orbitals']
+    assert math.isclose(sum(x['weight'] for x in orbitals), 10, abs_tol=1.e-10, rel_tol=0)
+    assert all(x['source'] == 'avas' and not x['auto_filled'] for x in orbitals[10:20])
+    assert all(x['weight'] > 0.95 for x in orbitals[10:15])
+    assert all(abs(x['weight'] - 1) < 1.e-10 for x in orbitals[15:20])
+    for block, radial in [(orbitals[10:15], 1), (orbitals[15:20], 2)]:
+        assert all(x['valence_overlaps'][0]['ao'].startswith(f'1/d[{radial}].') for x in block)
+    run([zinc, hf, dict(projection, nact=9)], 'projection cutoff splits a degenerate group')
+    # Combine a MINAO occupied target with all five components of the Ar d shell.
+    one = dict(type='ao_shell', element='Ar', angular='d', contractions=[1])
+    mixed = dict(projection, nelec=2, nact=6, threshold=0.2, targets=[valence[0], one])
+    r, _ = run([argon, hf, mixed])
+    assert r['occupied_candidates'] == 1 and r['virtual_candidates'] == 5
+    assert all(abs(x['weight'] - 1) < 1.e-10 for x in r['orbitals'][9:14])
+    run([argon, hf, dict(mixed, targets=[one])], 'insufficient occupied projection rank')
+    run([argon, hf, dict(mixed, nact=7)], 'insufficient virtual projection rank')
+    run([argon, hf, dict(mixed, targets=[one, dict(valence[0], orbital='d[1].1')])],
+        'unavailable valence AO')
+    run([dict(argon, cartesian=True), hf, mixed], 'ao_shell requires spherical')
+
     run([mol, guess], 'immediately follow')
     run([mol, dict(hf, maxiter=1), guess], 'did not converge')
     for changes, error in [
-        (dict(nelec=5), 'positive even'),
-        (dict(nact=99), 'fitting'),
+        (dict(nelec=5), 'match the HF spin'),
+        (dict(nact=99), 'CAS must fit'),
         (dict(threshold=-0.1), 'threshold'),
+        (dict(selection='energy'), 'selection must be frontier or projection'),
+        (dict(targets=[dict(d, angular='3d')]), 'Unknown angular number'),
+        (dict(targets=[dict(d, contractions=[])]), 'nonempty contractions array'),
+        (dict(targets=[dict(d, contractions=[0])]), 'ao_shell contraction out of range'),
+        (dict(targets=[d]), 'ao_shell contraction out of range'),
+        (dict(targets=[dict(d, contractions=[1, 1])]), 'duplicate ao_shell contraction'),
         (dict(targets=[]), 'empty targets'),
         (dict(targets=[dict(lp, atom=0)]), 'index out of range'),
         (dict(targets=[dict(lp, direction=[0, 0, 0])]), 'degenerate'),

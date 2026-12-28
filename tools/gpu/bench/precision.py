@@ -96,6 +96,7 @@ def _hf_products(scope, row):
 def _products(scope, setup, iteration):
     for tag, keys in (('CUDA_RESIDENT_SCF', ('orbital_moduli',)), ('CUDA_METRIC', ('moduli',)),
                       ('CUDA_SPECTRAL', ('correction_moduli', 'whitening_moduli')),
+                      ('CUDA_CHOLESKY', ('correction_moduli', 'whitening_moduli')),
                       ('CASPT2_GPU_K2EXT_PLAN', ('moduli',)), ('CASPT2_TABLE_FREE_RDM', ('moduli',)), ('NEVPT2_GEMM', ('moduli',)),
                       ('CAS_RESPONSE_Z_PAIRS', ('moduli', 'requested'))):
         for row in scope.get(tag, []):
@@ -244,6 +245,7 @@ _MIXED = {
     'CUDA_METRIC': ('moduli',),
     'CUDA_RESIDENT_SCF': ('orbital_moduli',),
     'CUDA_SPECTRAL': ('correction_moduli', 'whitening_moduli'),
+    'CUDA_CHOLESKY': ('correction_moduli', 'whitening_moduli'),
     'CUDA_SCF_PHASE': ('iteration_moduli', 'orbital_moduli'),
     'CUDA_SCF_PRECISION': ('trials', 'fast_evaluations', 'final_moduli', 'orbital_moduli',
                            'residual_moduli', 'residual_ozaki', 'natural_moduli', 'natural_ozaki',

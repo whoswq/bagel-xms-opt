@@ -8,6 +8,8 @@
 | 复核自由基 XMS 结果 | [C₅H₅· 联合导数](BENCHMARK.md#环戊二烯基自由基) · [三苯甲基能量，仅按需单测](BENCHMARK.md#三苯甲基自由基) · [cuBLAS 整数乘法异常](BENCHMARK.md#cublas-批量整数乘法异常) |
 | 计算开壳层单点能 | [ROHF 与 UHF](rhf/FLOW.md#开壳层-rohf-与-uhf) · [Li₃ 双重态对照](DEVELOPMENT.md#li3-开壳层单点) · [UHF 三档结果](BENCHMARK.md#li3-的-df-uhf-单点) |
 | 计算非收缩 MR-CISD +Q | [单卡入口、参考制备与示例](mrci/FLOW.md#csf-输入和复现) · [单卡 MR-CISD +Q](mrci/FLOW.md#主机保存-davidson-向量的单卡求解) · [逐态配对与差异分解](nevpt2/FLOW.md#与非收缩基准比较) |
+| 从同一份 CSF 参考比较相关能 | [逐态 MR-ACPF、MR-AQCC 与泛函生成器](mrci/FLOW.md#逐态非收缩-mr-acpf-与-mr-aqcc) · [SA-DSRG-MRPT2c 与收缩生成器](dsrg/FLOW.md) |
+| 计算 SA-DSRG-MRPT2c 的核梯度和态间耦合 | [GPU 解析响应、显存与简并约定](dsrg/RESPONSE.md) · [选择目标](dsrg/RESPONSE.md#指定终态和根对) · [投影 CSF 迭代](dsrg/RESPONSE.md#大活性空间的投影响应) |
 | 查阅已确认的性能、工作量和精度 | [标准结果](BENCHMARK.md) |
 | 比较 CASSCF 的 CPU 8 核与单卡 | [已确认的九例](BENCHMARK.md#从几何到-casscf) · [重测与核验](DEVELOPMENT.md#重测独立-casscf) |
 | 核对 fast 纯能量测量与容量边界 | [待确认的 XMS 测量](BENCHMARK.md#xms-caspt2-纯能量2026-12-24) · [压缩图启用和拒绝条件](casscf/CI.md#压缩-guga-与容量拒绝) |
@@ -17,6 +19,7 @@
 | 理解公共机制 | [配置与调度](common/DISPATCH.md) · [内存](common/MEMORY.md) · [计算精度](common/PRECISION.md) |
 | 从几何生成参考态 | [RHF](rhf/FLOW.md) · [DF](rhf/DF.md) · [AVAS](active_guess/FLOW.md) · [CASSCF](casscf/FLOW.md) |
 | 跟踪多参考计算 | [XMS-CASPT2](caspt2/FLOW.md) · [SC-NEVPT2](nevpt2/FLOW.md) · [MRCI](mrci/FLOW.md) |
+| 比较 XMS 的 SS-SR 与 MS-MR 能量 | [程序、输入和诊断](caspt2/FLOW.md#比较两种内收缩的能量) · [MS-MR 常驻求解与核验](caspt2/AMPLITUDES.md#ms-mr-的单卡路径) · [同一份七态参考的重启示例](../../examples/active_guess/README.md#用同一份参考比较两种内收缩) |
 | 跟踪解析导数 | [CASSCF 响应](casscf/RESPONSE.md) · [XMS 响应](caspt2/RESPONSE.md) |
 
 ## 维护约定

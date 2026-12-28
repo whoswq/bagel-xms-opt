@@ -143,7 +143,7 @@ inline void gemm(cublasHandle_t h, cublasOperation_t ta, cublasOperation_t tb,
 
 template<bool Arst, bool PairOnly=false>
 inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y, double* tmp,
-                  ozaki::Route* products) {
+                  ozaki::Route* products, bool include_mixed=true) {
   static_assert(!PairOnly || Arst, "Only ARBS and ARST survive when nc=0");
   const auto N = CUBLAS_OP_N, T = CUBLAS_OP_T;
   const double s05 = 0.7071067811865475244;
@@ -198,6 +198,7 @@ inline void group(cublasHandle_t h, const Data& d, const Vectors& x, Vectors& y,
   else
     gemm(h,N,N,p*n,m,a,1.,buf,d.F_xa,1.,y.airs);
 
+  if (!include_mixed) return;  // A joint MS-MR tail has already summed all references.
   // ARBI/AIRJ <-> ARST/RIST. Reuse the projection after both partial sums.
   const int count = r*n*n*chunks(m);
   double* first = tmp+r*n, *last = first+count;

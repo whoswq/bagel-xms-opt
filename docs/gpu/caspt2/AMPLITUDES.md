@@ -2,6 +2,19 @@
 
 [CASPT2::solve_linear_orthogonal](../../../src/smith/caspt2/CASPT2.cc) 处理旋转后各参考态的源项、外部激发及分母。[正交化](../../../src/smith/orthogonal.cc)在重叠度量的保留空间中构造 $X^\mathsf{T}SX=I$。对维数 $k$ 的稠密度量，分解为 $O(k^3)$，存储为 $O(k^2)$。保留秩、位移和分母保护由输入和求解器决定。
 
+## 参考态与内收缩
+
+设 $|\widetilde I\rangle$ 为态平均 Fock 矩阵旋转后的参考态，$\hat E_\Omega$ 为激发算符。两种内收缩都可组装并对角化多态有效哈密顿量。它们为目标根 $K$ 选择的一阶波函数空间不同。
+
+| 输入 | 一阶波函数 | 求解范围 |
+| --- | --- | --- |
+| SS-SR，`sssr=true` | $\sum_\Omega t_{\Omega K}\hat E_\Omega\lvert\widetilde K\rangle$ | 只从当前参考态生成激发。支持设备常驻和外部双激发消元 |
+| MS-MR，`sssr=false` | $\sum_{I,\Omega}t_{\Omega I,K}\hat E_\Omega\lvert\widetilde I\rangle$ | 每根都在相同的联合空间求解。保留跨参考态的重叠、分母和残差 |
+
+在简并 Fock 子空间内，正交旋转可以改变 SS-SR 的单根激发空间。若要区分物理分裂和内收缩的影响，应固定轨道与 CI 子空间，在简并组内旋转参考向量，把有效矩阵变回同一坐标系，再比较能谱和不同不可约表示间的禁阻矩阵元。只检查求解残差或矩阵的厄米性无法发现这类误差。参见[原始 XMS 公式](https://doi.org/10.1063/1.3633329)、[SS-SR 不变性的限制](https://escholarship.org/content/qt00r5d2br/qt00r5d2br.pdf#page=7)及[虚移与对角能量校正](https://arxiv.org/pdf/1904.06718#page=3)。
+
+[SMITH 启动信息](../../../src/smith/smith.cc)只估算部分张量容量。MS-MR 每个目标根有多份参考态分块，正交基还须计入实际分配的分母、RDM 和求解子空间。启动估算不能作为峰值内存上限。
+
 ## 算子和求解
 
 1. 记含移位的正交算子为 $A$，源项为 $s$，振幅满足 $At=-s$。按目标构造的伴随右端 $g$ 满足 $A^\mathsf{T}\lambda=-g$。主机[残差](../../../src/smith/caspt2/orthogonal_residual.h)及[设备残差](../../../src/smith/caspt2/cuda/residual.cu)都保留各激发扇区的排列和自旋组合。
@@ -10,6 +23,83 @@
 4. [预计算 λ](../../../src/smith/caspt2/CASPT2.cc)可对同一算子的兼容目标批量求解。不同右端独立判断收敛。缩小并发和子空间仍不可行时，使用保存的原始右端顺序求解。保留原始生成队列处理非正交或其他不兼容条件。
 
 [主机向量运算](../../../src/smith/caspt2/solver_vectors.h)供 T、顺序 λ 和批量 λ 共用，按固定的面板次序归约点积和范数。[冗余基 Schur 实现](../../../src/smith/caspt2/host_schur.h)独立计算外部双激发的消元和回代，供非 A1 求解和显式算子核验使用。三种求解流程的调度、收敛记录和回退仍由 [CASPT2.cc](../../../src/smith/caspt2/CASPT2.cc) 负责。
+
+## MS-MR 逐根求能
+
+实数单进程 XMS 单点使用正交基、内部密度矩阵、`solver_mem_opt` 和 `share_solver_denom` 时，[求解器](../../../src/smith/caspt2/CASPT2.cc)保留全部参考态，只为当前目标根分配正交源项、振幅、残差和一份只读分母。设目标根数和参考态数均为 $n$，一个联合向量含 $M$ 个实数，这四项的存储由 $6nM$ 降为 $4M$。冗余源项仍按所有有序态对保存。子空间向量、稠密分母矩阵、积分、RDM 和临时工作区另计。改变目标的求解顺序不改变每个目标的参考态数。
+
+1. [跃迁密度](../../../src/smith/spinfreebase.cc)按 bra 共享自旋无关激发列。MS-MR 要求所有跨态的 Fock 收缩四阶密度。利用实数转置补齐反向块，并按两个方向填入共同度量和零阶哈密顿量。
+2. [分母](../../../src/smith/denom.cc)在所有参考态组成的联合空间中求解，按列块保存变换 $Y$ 和可选的 $Z=YS$。非零虚移下，[联合残差](../../../src/smith/caspt2/msmr_residual.h)以 $Y_I$、$Z_I$ 的收缩构造扇区间的耦合。纯外部双激发仍有 $n$ 份，不能把不同参考态的分母合并。闭壳或虚轨道 Fock 块未通过对角性检查、布局不相容或 `orth_residual=off` 时使用逐态对作用。
+3. 默认在回代后用原始方程重建完整残差，包含全部 $n^2$ 个有序参考态对。设备用联合矩阵收缩，主机用生成队列逐对收缩。若未达到原阈值，在余下迭代次数内求精。`orth_residual=check` 另对首个归一化方向比较两种作用。
+4. 设 $x$ 为求解器向量，$D$ 为虚移方程的有符号分母，物理振幅为 $T=Dx$，$M_s$ 为自旋度量。参考权重用 $1/(1+T^\mathsf{T}M_sT)$，从带虚移的泛函中扣除 $\eta^2 T^\mathsf{T}M_s x$。启用 `projected_residual`、`orthogonal_norm=auto` 且要求收敛时，逐根计算这两项和有效哈密顿量的整行，再释放当前根振幅。所有行完成后才作厄米平均和对角化。
+
+逐根释放不用于 NAMD、解析导数和外部 RDM。`MSMR_TARGET_STORAGE` 表示逐根分配，`MSMR_ORTHOGONAL_ACTION` 表示是否启用联合残差。数值比较须读取各根 `CASPT2_STATE` 及最终的 `CASPT2_ENERGY_FULLPREC`，启用 `caspt2_iter_profile` 才有这两项完整输出。
+
+### MS-MR 的单卡路径
+
+未冻结的双占轨道数为正时，[正交变换](../../../src/smith/caspt2/cuda/msmr_transform.cuh)在设备保存七类联合块，依次处理各参考态的冗余向量。前向累加各列块的投影，回变换使用同一列块的转置和实际分母。若双占轨道全部冻结，[布局](../../../src/smith/caspt2/resident_layout.h)在主机打包仅存的 ARBS 与 ARST，设备跳过含双占指标的扇区。空块的占位标量不参与迭代。
+
+非零虚移的实数 XMS 单点在启用设备子空间、设备残差、Schur 消元和原方程核验时，可使用 [FP64 常驻求解](../../../src/smith/caspt2/cuda/msmr.cuh)。显式核对模式、每轮打印能量、梯度和 NAMD 不走此路径。设 $R$ 为所有含活性指标的扇区，$E$ 为所有参考态的纯外部双激发。第 $I$ 个参考态的外部对角块为 $B_I=(\Delta_{IK}^{abij})^2+\eta^2$。程序按参考态分别消元和回代，用同一个工作区依次计算各块的贡献。
+
+$$ S=A_{RR}-A_{RE}B^{-1}A_{ER},\quad b=s_R-A_{RE}B^{-1}s_E,\quad x_E=-B^{-1}(s_E+A_{ER}x_R). $$
+
+在 $R$ 中取 $P=\operatorname{diag}(D_R^2+\eta^2)^{-1}$、$x_R=Pz$。每步形成 $w=SP r$，以 $\alpha=(r^\mathsf{T}w)/(w^\mathsf{T}w)$ 更新 $z\leftarrow z-\alpha r$ 和 $r\leftarrow r-\alpha w$。这一步沿右预条件方向最小化残差。求解器在算子工作区之外仅保留 $z,r$ 两列，每轮只向主机返回归约标量。回代时重读原始外部源项。没有外部双激发时，约化方程直接使用 $A_{RR}$ 和 $s_R$。
+
+短递推达到投影阈值、停滞或用完步数后，设备重新计算原方程。对含活性指标的扇区 $p$，记 $S_p$、$W_p$ 为[分母构造](../../../src/smith/denom.cc)时的原始重叠和活性 Fock 矩阵，$\omega_p$ 为外部轨道能组合减目标态零阶能量。对角块的作用是
+
+$$ Y_p\bigl[(W_p+\omega_p S_p)(Y_p^\mathsf{T}D_p x_p)\bigr]+\eta^2 x_p. $$
+
+矩阵的行、列同时覆盖所有参考态，$W_p$ 和 $S_p$ 包含不同参考态间的块。直接应用这两个矩阵可保留接近截断阈值时 $Y_p S_p Y_p^\mathsf{T}$ 与单位阵的偏差。ARBI 和 AIRJ 的交换度量与逆度量在对角块中抵消。扇区间的 13 类耦合沿用 $Y_I,Z_I$ 因子，由物理振幅重新计算。程序还逐个计算 $B_I x_{E,I}+A_{ER,I}x_R+s_{E,I}$，合并所有扇区的范数，在设备上归约含残差的 Hylleraas 能量。
+
+首次完整残差低于原阈值即结束。否则在剩余步数内按 $z\leftarrow z-R_R$ 作对角预条件求精，每次重新回代并计算完整残差。主存需额外保存 $S_p,W_p$，显存需容纳这两项及联合 $Y_p$。三者共需 $24\sum_p d_p^2$ 字节，$d_p$ 为该扇区的联合活性维数。验收复用短递推的残差列，若单个外部块更大，该列扩至能容纳一块。
+
+两条原方程路径以同一源项和同一范数尺度验收。设备路径重新计算联合算子的全部扇区，日常计算通过后即采用设备结果。额外矩阵放不下、设备结果停滞或超限时，[主机路径](../../../src/smith/caspt2/CASPT2.cc)依次对每个参考态对执行[生成队列](../../../src/smith/caspt2/CASPT2_residualq.cc)和[纯外部对角项](../../../src/smith/diagonal.cc)，再投影、加虚移和源项，必要时在剩余步数内用原算子求精。不同 bra 可并行，单个 bra 内保持 ket 的累加顺序。设备运算失败或出现非有限值时从未修改的源项恢复。
+
+实现核对和正式计时分开。两态 LiH 的单步和收敛解、五态水的收敛解都曾将同一组振幅代入设备联合算子和主机生成队列，分别比较完整残差范数与 Hylleraas 能量。五个标准算例的计时使用设备联合算子。主机逐态对复算仅用于开发对照及资源或数值回退。近线性相关时，收缩与求和顺序会影响残差末位。
+
+| 日志 | 含义 |
+| --- | --- |
+| `MSMR_GPU stage=project`、`expand` | 正交投影和振幅回变换的选路 |
+| `MSMR_GPU stage=action` | 联合算子及其常驻工作区 |
+| `MSMR_GPU stage=solve` | 常驻迭代和设备求精的总步数、工作向量字节数及求解边界的向量传输量。传输量不含因子上传、独立变换和归约标量 |
+| `MSMR_ORDERED_PAIRS` | 开启剖析且使用并行 bra 时，原方程的工作组数与耗时 |
+| `MSMR_RESIDUAL_VERIFY`、`CASPT2_STATE` | 核验后端和最终结果。设备核验的 `seconds` 已包含在 `stage=solve` 中，`first`、`all_pairs` 分别为设备求精前后的原方程残差。`gpu_steps` 含设备求精，`iters` 还包括主机求精 |
+
+## MS-MR 的外部双激发分母
+
+以 $K$ 为待求根，$I$ 为激发算符作用的参考态。外部双激发 $ij\to ab$ 保留活性空间的电子构型，因此 $H_0-E_K^{(0)}$ 在这一扇区的对角分母为
+
+$$ \Delta_{IK}^{abij} = \epsilon_a+\epsilon_b-\epsilon_i-\epsilon_j+E_I^{(0)}-E_K^{(0)}. $$
+
+SS-SR 只保留 $I=K$，末两项抵消。MS-MR 为每个 $I$ 保存独立的 aibj 块。使用虚移 $\eta$ 时，[正交基](../../../src/smith/orthogonal.cc)将缩放振幅乘以 $\Delta$ 恢复物理振幅，[残差](../../../src/smith/orthogonal_shift.cc)另加 $\eta^2$ 乘缩放振幅。因此分母的符号也会影响虚移下的振幅方程。
+
+[主机检查](../../../tools/gpu/check_msmr.cc)使用[两态 LiH 输入](../../../tools/gpu/research/caspt2/response/examples/lih-xms-chain.json)，将 aibj 的一个分块置为全 1，比较分母、回变换振幅与[冗余基作用](../../../src/smith/diagonal.cc)除以自旋度量 4 的结果。串行和并行分支分别检查 SS-SR 与 MS-MR，最大误差须小于 $10^{-11}$ Eh。另外检查逐根分配和释放、七类联合块及各参考态纯外部双激发的作用。含 CUDA 的构建可用同一工具的 `--gpu` 选项逐项比较主机与设备的源项投影、残差、振幅回变换。`MSMR_SOLVE_CHECK` 分别在单步和收敛后用原始有序态对方程检查常驻 Schur 求解、回代、完整残差及 Hylleraas 能量。完整能量仍需单独求解。
+
+在源码根目录使用已启用 SMITH 的 CPU 共享库构建，沿用[构建环境](../DEVELOPMENT.md#构建)和同一套编译、链接参数。以下命令用 Bash 在独立目录执行检查。
+
+```bash
+root=$PWD
+build=$(cd "$(dirname "${BAGEL_CPU_BINARY:?}")/.." && pwd)
+mkdir -p .local/experiments
+work=$(mktemp -d .local/experiments/msmr.XXXXXXXX)
+for key in CXX CXXFLAGS CPPFLAGS LDFLAGS LIBS; do
+  read -r -a "$key" <<<"$(sed -n "s/^$key = //p" "$build/src/Makefile")"
+done
+"${CXX[@]}" "${CPPFLAGS[@]}" "${CXXFLAGS[@]}" -DHAVE_CONFIG_H -I"$build" -I. \
+  tools/gpu/check_msmr.cc -o "$work/check_msmr" "${LDFLAGS[@]}" \
+  -L"$build/src/.libs" -Wl,-rpath,"$build/src/.libs" -lbagel "${LIBS[@]}"
+(cd "$work" && BAGEL_SHARE="$root/src/basis" ./check_msmr "$root/tools/gpu/research/caspt2/response/examples/lih-xms-chain.json")
+```
+
+对含 CUDA 的 SMITH 共享库，将上面的 `BAGEL_CPU_BINARY` 换成 `BAGEL_GPU_BINARY`，使用对应构建的变量。编译增加 `-DBAGEL_CUDA`。将最后一行替换为下面的单卡核验。
+
+```bash
+(
+  cd "$work" || exit 1
+  export BAGEL_SHARE="$root/src/basis"
+  flock "$BAGEL_WORK/.gpu0.lock" ./check_msmr --gpu "$root/tools/gpu/research/caspt2/response/examples/lih-xms-chain.json"
+)
+```
 
 ## 全部双占轨道冻结时的振幅
 

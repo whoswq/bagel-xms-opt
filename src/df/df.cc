@@ -24,13 +24,94 @@
 
 
 #include <src/df/df.h>
+#include <src/df/coulomb_metric.h>
 #include <src/df/dfdistt.h>
 #include <src/integral/rys/eribatch.h>
 #include <src/integral/libint/libint.h>
+#include <src/util/f77.h>
+#include <src/util/input/input.h>
+#include <src/util/parallel/thread_budget.h>
+#include <src/util/string_util.h>
+#include <cmath>
+#include <limits>
+
+extern "C" void dpotrf_(const char*, const int*, double*, const int*, int*);
 
 using namespace std;
 using namespace bagel;
 using namespace btas;
+
+bool bagel::request_chol_svd(const PTree& molecule) {
+  if (!molecule.get_child_optional("df_metric")) return false;
+  const string method = to_lower(molecule.get<string>("df_metric"));
+  if (method == "standard") return false;
+  if (method != "chol_svd")
+    throw invalid_argument("molecule.df_metric must be standard or chol_svd");
+  return true;
+}
+
+CoulombInverse bagel::chol_svd_inverse(Matrix& m, double cutoff, size_t budget) {
+  // The extra storage is one copy of M, one candidate and LAPACK vectors.
+  // The standard solve remains authoritative for all discarded directions.
+  const auto standard = [&](const char* reason) {
+    return CoulombInverse{m.inverse_half(cutoff), reason};
+  };
+  if (mpi__->size()!=1 || mpi__->world_size()!=1) return standard("mpi");
+  if (!m.ndim() || m.ndim()!=m.mdim() || m.ndim()>size_t(numeric_limits<int>::max())/m.ndim())
+    throw invalid_argument("Invalid Coulomb matrix dimensions");
+  if (!(cutoff>=0. && std::isfinite(cutoff))) throw invalid_argument("Invalid Coulomb metric cutoff");
+  const int n=m.ndim();
+  const size_t squares=2*size_t(n)*n;
+  if (squares+size_t(n)>budget/sizeof(double)) return standard("budget");
+  shared_ptr<Matrix> raw;
+  try {
+    raw=m.copy();
+  } catch (const bad_alloc&) {
+    return standard("allocation");
+  }
+  if (!m.inverse_half(cutoff)) return {false,"rank_deficient"};
+  try {
+    // M = L L^T and L = U diag(s) V^T, hence H = U diag(1/s) U^T.
+    // The condition number of L is the square root of that of M.
+    const double margin=64.*numeric_limits<double>::epsilon()*max(1.,raw->norm());
+    int info=0;
+    dpotrf_("L",&n,raw->data(),&n,&info);
+    if (info) return {true,"cholesky"};
+    for (int j=0;j<n;++j) fill_n(raw->data()+size_t(j)*n,j,0.);
+
+    vector<double> s(n);
+    int lwork=-1, one=1;
+    double query=0., dummy=0.;
+    dgesvd_("O","N",&n,&n,raw->data(),&n,s.data(),&dummy,&one,&dummy,&one,&query,&lwork,&info);
+    if (info || !(query>=1. && query<numeric_limits<int>::max())) return {true,"workspace"};
+    lwork=static_cast<int>(query)+1;
+    if (squares+n+lwork>budget/sizeof(double)) return {true,"budget"};
+    vector<double> work(lwork);
+    dgesvd_("O","N",&n,&n,raw->data(),&n,s.data(),&dummy,&one,&dummy,&one,work.data(),&lwork,&info);
+    if (info) return {true,"svd"};
+    if (!(s.back()*s.back()>cutoff+margin)) return {true,"cutoff"};
+    for (int j=0;j<n;++j) {
+      if (!(s[j]>0. && std::isfinite(s[j])) || (j && s[j]>s[j-1])) return {true,"spectrum"};
+      blas::scale_n(1./sqrt(s[j]),raw->element_ptr(0,j),n);
+    }
+    Matrix candidate(*raw ^ *raw);
+    for (size_t i=0;i<candidate.size();++i)
+      if (!std::isfinite(candidate.data()[i])) return {true,"nonfinite"};
+    m=std::move(candidate);
+    return {true,nullptr};
+  } catch (const bad_alloc&) {
+    return {true,"allocation"};
+  }
+}
+
+bool bagel::host_chol_svd(Matrix& m, double cutoff, const char* source) {
+  const size_t budget=thread_budget::available_extra_worker_bytes(0,0);
+  const auto result=chol_svd_inverse(m,cutoff,budget);
+  cout << "  DF_METRIC source=" << source << " requested=chol_svd method="
+       << (result.fallback ? "standard" : "chol_svd") << " n=" << m.ndim()
+       << " reason=" << (result.fallback ? result.fallback : "none") << endl;
+  return result.full_rank;
+}
 
 
 shared_ptr<DFDist> DFDist::copy() const {

@@ -557,6 +557,17 @@ METHOD: CASSCF 1.2
                'RHF_RESULT energy=-76 residual=9e-13 iterations=18')
         check_backend(log, opt)
         self.assertEqual(scf_retries(log), 0)
+        chol = log.replace('method=spectral', 'method=cholesky removed=0 cutoff=1e-8').replace(
+            'CUDA_SPECTRAL', 'CUDA_CHOLESKY rank=32 lower_bound=2e-7 margin=1e-11')
+        check_backend(chol, opt)
+        check_backend(log + '\nCUDA_CHOLESKY_FALLBACK reason=rank', opt)
+        for bad in (chol.replace('rank=32', 'rank=30'), chol.replace('2e-7', '1e-8'),
+                    chol.replace('2e-7', 'nan'), chol.replace('7e-15', '2e-12'),
+                    chol + '\nCUDA_CHOLESKY_FALLBACK reason=rank'):
+            with self.assertRaises(ValueError):
+                check_backend(bad, opt)
+        with self.assertRaises(ValueError):
+            check_backend(chol, dict(opt, whitening='spectral'))
         for bad in ('7e-12', 'nan', 'inf', '-1', '1.00001e-12'):
             with self.assertRaises(ValueError):
                 check_backend(log.replace('7e-15', bad), opt)

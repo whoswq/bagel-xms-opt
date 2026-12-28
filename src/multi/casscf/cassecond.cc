@@ -172,12 +172,13 @@ void CASSecond::compute() {
     if (device_csf && (electrons<=0 || electrons>2*nact_ || electrons%2!=nspin))
       throw invalid_argument("Invalid CSF active electron count or spin");
     const bool plan_ci=device_csf && nact_>=2 && nact_<=16 && nstate_>=1 && nstate_<=16 &&
-        (nspin==1 || (nact_>=4 && electrons==nact_));
+        (nspin==1 || (gpu::plan::tiled_singlet(nact_,electrons) &&
+                      (direct_csf || (nact_>=4 && electrons==nact_))));
     // Size optional DF packing against the same graph as the live check
     // below. Reading a table header does not allocate the CI workspace.
     const auto& request=gpu::plan::EnergyScope::request();
     if (direct_csf && (!plan_ci || nspin || request.consumer!=gpu::plan::EnergyConsumer::final))
-      throw invalid_argument("Direct CSF reference requires a half-filled singlet energy");
+      throw invalid_argument("Direct CSF reference requires a singlet energy with 2-16 active orbitals");
     gpu::plan::CiCapacity plan{};
     size_t xms_bytes=0;
     if (plan_ci) {
@@ -210,13 +211,24 @@ void CASSecond::compute() {
     if (casopt_cfg.memory_mib_set)
       spill_bytes=min(spill_bytes,size_t(casopt_cfg.memory_mib)*1024*1024/2);
     try {
-      packed_df.device = gpu::make_cas_df(options.device, options.fraction, packed_df.q, packed_df.n,
+      double df_fraction=options.fraction;
+      size_t ci_reserve=direct_csf ? plan.compressed_device : plan.device_reserve();
+      if (direct_csf && !leased_df) {
+        const size_t available=gpu::ci_available_bytes(options.fraction,options.device);
+        df_fraction=plan.direct_df_fraction(options.fraction,available);
+        if (!(df_fraction>0.))
+          throw gpu::CapacityError("Insufficient device memory for direct CSF and CASSCF orbital buffers");
+        ci_reserve=0; // Already included in the lifetime limit, including later cache growth.
+        std::printf("  CUDA_CI_DF_BUDGET available=%zu compressed=%zu df_fraction=%.9f\n",
+                    available,plan.compressed_device,df_fraction);
+      }
+      packed_df.device = gpu::make_cas_df(options.device, df_fraction, packed_df.q, packed_df.n,
           nclosed_, nact_, options.ozaki2,
           on_device && !leased_df ? df->block(0)->data() : packed_df.L_tri.data(),
           on_device ? df->data2()->data() : nullptr, nullptr,
           leased_df ? leased_df->take() : gpu::CasDFLease{},
           {&packed_df.L_tri,spill_bytes}, options.precision=="fast",
-          direct_csf ? plan.compressed_device : plan.device_reserve());
+          ci_reserve);
       packed_df.ready = true;
     } catch (const gpu::CasDFCapacity& error) {
       if (direct_csf) throw;

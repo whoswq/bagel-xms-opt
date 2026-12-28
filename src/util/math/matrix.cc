@@ -305,8 +305,10 @@ bool Matrix::inverse_half(const double thresh) {
 #endif
 
   vector<double> rm;
+  // Both eigensolvers retain only values strictly above the cutoff. The
+  // rank flag also selects the projector in molecular DF and tildex().
   for (int i = 0; i != n; ++i)
-    if (vec[i] < thresh) rm.push_back(vec[i]);
+    if (vec[i] <= thresh) rm.push_back(vec[i]);
   if (!rm.empty())
     cout << "    - linear dependency detected: " << setw(4) << rm.size() << " / " << setw(4) << n <<
             "    min eigenvalue: " << setw(14) << scientific << setprecision(4) << *min_element(rm.begin(), rm.end()) <<

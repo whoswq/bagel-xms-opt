@@ -3,9 +3,12 @@ from pathlib import Path
 import re
 
 integral = Path(__file__).resolve().parents[1]
-# (ff|g) requires six Rys roots. The two-center case uses a dummy s.
-ao_max, aux_max = 3, 4
-max_order = max(2*ao_max+aux_max, 2*aux_max)
+# (gg|i) and its first derivative require eight roots. The two-center
+# case uses a dummy s. Keep the compact low-angular kernels specialized.
+ao_max, aux_max = 4, 6
+unrolled_ao, unrolled_aux = 3, 4
+max_order = max(2*ao_max+aux_max+1, 2*aux_max)
+print(f'static_assert(primary_lmax == {ao_max} && auxiliary_lmax == {aux_max}, "Rys table angular limits");')
 for n in range(1, max_order//2+2):
     src = (integral / f'rys/_eriroot_{n}.cc').read_text()
     for name in ('ax', 'aw', 'x', 'w'):
@@ -32,6 +35,36 @@ def projection(l):
 
 def cart(l):
     return [(l-y-z, y, z) for z in range(l+1) for y in range(l-z+1)]
+
+
+def spherical_terms():
+    """Pack sparse Cartesian terms for a runtime spherical component l*l+m."""
+    offsets = [0]
+    term = re.compile(r'([+-]?)(?:([0-9.]+(?:[Ee][+-]?\d+)?)\*)?source\[(\d+)\]')
+    print('struct SphericalTerm { double factor; int x, y, z; };')
+    print('__device__ const SphericalTerm spherical_terms[] = {')
+    for l in range(max(ao_max, aux_max)+1):
+        powers = cart(l)
+        for expr in projection(l):
+            expr = ''.join(expr.split())
+            pos, count = 0, offsets[-1]
+            while pos < len(expr):
+                match = term.match(expr, pos)
+                if not match:
+                    raise ValueError(f'unsupported spherical term {expr[pos:]}')
+                sign, number, index = match.groups()
+                x, y, z = powers[int(index)]
+                print(f'  {{{sign}{number or "1."}, {x}, {y}, {z}}},')
+                pos = match.end()
+                count += 1
+            offsets.append(count)
+    print('};')
+    print('__device__ const int spherical_offsets[] = {'+', '.join(map(str, offsets))+'};')
+    print('__device__ inline void wide_root(int n, double t, int r, double& u, double& w) {')
+    print('  switch (n) {')
+    for n in range(1, max_order//2+2):
+        print(f'    case {n}: Roots<{n}>::get(t,r,u,w); break;')
+    print('  }\n}')
 
 
 def generate(a, b, c):
@@ -75,10 +108,13 @@ def generate(a, b, c):
     print('  }\n};')
 
 
-cases = [(a,b,c) for a in range(ao_max+1) for b in range(a+1) for c in range(aux_max+1)]
+spherical_terms()
+cases = [(a,b,c) for a in range(unrolled_ao+1) for b in range(a+1) for c in range(unrolled_aux+1)]
 print('#define DISPATCH_DERIVATIVE ' + ' '.join(f'LAUNCH({a},{b},{c})' for a,b,c in cases))
-cases += [(a,0,c) for a in range(ao_max+1,aux_max+1) for c in range(aux_max+1)]
+cases += [(a,0,c) for a in range(unrolled_ao+1,unrolled_aux+1) for c in range(unrolled_aux+1)]
+print('#define DISPATCH_ERI ' + ' '.join(f'LAUNCH({a},{b},{c})' for a,b,c in cases))
+core = [(a,b,0) for a in range(ao_max+1) for b in range(a+1)]
+cases += [abc for abc in core if abc not in cases]
 for abc in cases:
     generate(*abc)
-print('#define DISPATCH_ERI ' + ' '.join(f'LAUNCH({a},{b},{c})' for a,b,c in cases))
-print('#define DISPATCH_CORE ' + ' '.join(f'LAUNCH({a},{b})' for a,b,c in cases if a<=ao_max and c==0))
+print('#define DISPATCH_CORE ' + ' '.join(f'LAUNCH({a},{b})' for a,b,c in core))

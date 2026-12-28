@@ -217,9 +217,11 @@ void solve_denom_job_exact(shared_ptr<Matrix>& shalf_ptr, const shared_ptr<Matri
 #ifdef BAGEL_CUDA
 // Only replace the host overlap after both symmetric solves have succeeded.
 template<class Job>
-size_t cuda_denominators(vector<Job>& jobs, double threshold, size_t n, double*) {
+size_t cuda_denominators(vector<Job>& jobs, double threshold, size_t n, double*,
+                         bool coupled=false, bool project=false) {
   const auto& cfg=smith_opt::active_config();
   if (!cfg.gpu_subspace || !gpu::Caspt2Device::residual() || jobs.empty() ||
+      (coupled && (mpi__->size()!=1 || mpi__->world_size()!=1)) ||
       !n || n>size_t(INT_MAX)/n || (!cfg.gpu_verify && n<512)) return 0;
   unique_ptr<gpu::Caspt2Denom> solver;
   size_t done=0;
@@ -230,18 +232,34 @@ size_t cuda_denominators(vector<Job>& jobs, double threshold, size_t n, double*)
       auto& job=jobs[j];
       if (job.dim!=n) throw runtime_error("dimensions");
       auto result=make_shared<Matrix>(n,n,true);
+      auto projected=project ? make_shared<Matrix>(n,n,true) : nullptr;
+      using Form=gpu::Caspt2Denom::Form;
       const auto r=solver->solve((*job.shalf)->data(),(*job.work)->data(),threshold,
-                                 job.denom->data(),result->data());
+                                 job.denom->data(),result->data(),coupled ? Form::Coupled : Form::Reduced,
+                                 projected ? projected->data() : nullptr);
+      const auto b=solver->boundary();
+      if (b.candidates)
+        std::printf("CASPT2_MSMR_RANK dim=%zu job=%zu cut=%.12e candidates=%d distance=%.8e "
+                    "residual=%.8e radius=%.8e expected=%d below=%d above=%d decision=%s backend=%s\n",
+                    n,j,threshold,b.candidates,b.distance,b.residual,b.radius,b.expected,b.below,b.above,
+                    b.radius ? "inertia" : (b.residual>=0. ? "residual" : "tie"),r.rank ? "gpu" : "cpu");
       if (!r.rank) {
         reason="rank_boundary";
         continue;
       }
       *job.shalf=std::move(result);
-      job.meta->rank=r.rank;
-      job.meta->null_beg=r.negative;
-      job.meta->null_cnt=n-r.rank;
-      job.meta->min_ovlp=r.smallest;
-      job.meta->max_ovlp=r.largest;
+      if (coupled) {
+        *job.work=std::move(projected);
+        if (cfg.caspt2_iter_profile)
+          std::printf("CASPT2_MSMR_OVERLAP dim=%zu job=%zu rank=%d min=%.8e max=%.8e projected=%d\n",
+                      n,j,r.rank,r.smallest,r.largest,int(project));
+      } else {
+        job.meta->rank=r.rank;
+        job.meta->null_beg=r.negative;
+        job.meta->null_cnt=n-r.rank;
+        job.meta->min_ovlp=r.smallest;
+        job.meta->max_ovlp=r.largest;
+      }
       if (done!=j) std::swap(jobs[done],job);
       ++done;
     }
@@ -249,6 +267,9 @@ size_t cuda_denominators(vector<Job>& jobs, double threshold, size_t n, double*)
     reason=e.what();
     for (char& c:reason) if (std::isspace(static_cast<unsigned char>(c))) c='_';
   }
+  if (solver && solver->boundary_checks())
+    std::printf("CASPT2_MSMR_BOUNDARY dim=%zu checks=%d accepted=%d\n",n,
+                solver->boundary_checks(),solver->boundary_accepted());
   std::printf("CASPT2_GPU_DENOM dim=%zu jobs=%zu solved=%zu bytes=%zu reason=%s checked=%d failed=%d abs_fallback=%d max_abs=%.6e\n",
               n,jobs.size(),done,solver ? solver->bytes() : 0,reason.c_str(),solver ? solver->checked() : 0,
               int(reason=="verification" || reason=="nonfinite" || reason=="spectrum" || reason=="eigen_convergence"),
@@ -256,7 +277,7 @@ size_t cuda_denominators(vector<Job>& jobs, double threshold, size_t n, double*)
   return done;
 }
 template<class Job>
-size_t cuda_denominators(vector<Job>&, double, size_t, complex<double>*) { return 0; }
+size_t cuda_denominators(vector<Job>&, double, size_t, complex<double>*, bool=false, bool=false) { return 0; }
 #endif
 
 void solve_denom_job_exact(shared_ptr<ZMatrix>& shalf_ptr, const shared_ptr<ZMatrix>& work_ptr,
@@ -737,51 +758,78 @@ void Denom<DataType>::append(const int jst, const int ist, shared_ptr<const RDM<
 
 template<typename DataType>
 void Denom_MSMR<DataType>::compute() {
-  {
-    shalf_["x"]->inverse_half(thresh_);
-    MatType tmp(*shalf_["x"] % *work_["x"] * *shalf_["x"]);
-    tmp.diagonalize(denom_["x"]);
-    shalf_["x"] = make_shared<MatType>(tmp % *shalf_["x"]);
-  }
-  {
-    shalf_["h"]->inverse_half(thresh_);
-    MatType tmp(*shalf_["h"] % *work_["h"] * *shalf_["h"]);
-    tmp.diagonalize(denom_["h"]);
-    shalf_["h"] = make_shared<MatType>(tmp % *shalf_["h"]);
-  }
-  {
-    shalf_["xx"]->inverse_half(thresh_);
-    MatType tmp(*shalf_["xx"] % *work_["xx"] * *shalf_["xx"]);
-    tmp.diagonalize(denom_["xx"]);
-    shalf_["xx"] = make_shared<MatType>(tmp % *shalf_["xx"]);
-  }
-  {
-    shalf_["hh"]->inverse_half(thresh_);
-    MatType tmp(*shalf_["hh"] % *work_["hh"] * *shalf_["hh"]);
-    tmp.diagonalize(denom_["hh"]);
-    shalf_["hh"] = make_shared<MatType>(tmp % *shalf_["hh"]);
-  }
-  {
-    shalf_["xh"]->inverse_half(thresh_);
-    MatType tmp(*shalf_["xh"] % *work_["xh"] * *shalf_["xh"]);
-    tmp.diagonalize(denom_["xh"]);
-    shalf_["xh"] = make_shared<MatType>(tmp % *shalf_["xh"]);
-  }
-  {
-    shalf_["xxh"]->inverse_half(thresh_);
-    MatType tmp(*shalf_["xxh"] % *work_["xxh"] * *shalf_["xxh"]);
-    tmp.diagonalize(denom_["xxh"]);
-    shalf_["xxh"] = make_shared<MatType>(tmp % *shalf_["xxh"]);
-  }
-  {
-    shalf_["xhh"]->inverse_half(thresh_);
-    MatType tmp(*shalf_["xhh"] % *work_["xhh"] * *shalf_["xhh"]);
-    tmp.diagonalize(denom_["xhh"]);
-    shalf_["xhh"] = make_shared<MatType>(tmp % *shalf_["xhh"]);
-  }
-  work_ = decltype(work_)();
+  compute_impl(false);
 }
 
+
+template<typename DataType>
+void Denom_MSMR<DataType>::compute_impl(bool project) {
+  if (project && !std::is_same<DataType,double>::value)
+    throw std::logic_error("Projected MS-MR metric requires a real basis");
+  // Keep references to the original S and W for the all-pairs residual.
+  // A device eigensolve replaces both matrices without modifying them.
+  // On an in-place host solve use the existing overlap copy for Y S.
+  bool original=false;
+#ifdef BAGEL_CUDA
+  const auto& cfg=smith_opt::active_config();
+  if (project && gpu::Caspt2Device::residual() && !cfg.gpu_verify &&
+      cfg.orth_residual_verify && cfg.orth_residual!="check" && !cfg.smith_iter_energy &&
+      cfg.aibj_schur!="off") {
+    size_t bytes=0;
+    for (const auto& p : work_) bytes+=2*sizeof(DataType)*p.second->size();
+    const size_t limit=smith_opt::mib_to_bytes_clamped(cfg.gpu_device_mib);
+    original=(!limit || bytes<=limit) && bytes<=smith_opt::state_memory_budget_bytes(
+        cfg,smith_opt::StateMemoryPhase::PT2Solver,bytes);
+    if (original)
+      for (const auto& p : work_) {
+        shalf_.emplace("raw_s_"+p.first,shalf_.at(p.first));
+        shalf_.emplace("raw_w_"+p.first,p.second);
+      }
+  }
+#endif
+  struct Job {
+    shared_ptr<MatType>* shalf;
+    shared_ptr<MatType>* work;
+    VectorB* denom;
+    DenomMetaOut* meta;
+    size_t dim;
+  };
+  // Each coupled block spans all references. Reuse one eigensolver
+  // allocation for equal-size sectors without retaining it across groups.
+  auto solve = [&](std::initializer_list<const char*> tags) {
+    vector<Job> jobs;
+    for (auto tag : tags) {
+      auto& s = shalf_.at(tag);
+      jobs.push_back({&s, &work_.at(tag), &denom_.at(tag), nullptr, s->ndim()});
+    }
+    size_t done = 0;
+#ifdef BAGEL_CUDA
+    done = cuda_denominators(jobs, thresh_, jobs.front().dim, static_cast<DataType*>(nullptr), true, project);
+#endif
+    // Keep the original full-matrix host algorithm for ineligible jobs,
+    // failed GPU solves, and eigenvalues too close to the cutoff.
+    for (size_t i = done; i < jobs.size(); ++i) {
+      auto& s = *jobs[i].shalf;
+      auto& w = *jobs[i].work;
+      auto overlap = project ? (original ? s : s->copy()) : nullptr;
+      if (original) s=s->copy();
+      s->inverse_half(thresh_);
+      MatType tmp(*s % *w * *s);
+      tmp.diagonalize(*jobs[i].denom);
+      s = make_shared<MatType>(tmp % *s);
+      w.reset();
+      if (project) w = make_shared<MatType>(*s * *overlap);
+    }
+  };
+  solve({"x","h"});
+  solve({"xx","hh"});
+  solve({"xh"});
+  solve({"xxh","xhh"});
+  if (project)
+    for (auto& entry : work_)
+      shalf_.emplace("projected_" + entry.first, std::move(entry.second));
+  work_.clear();
+}
 
 
 template<typename DataType>

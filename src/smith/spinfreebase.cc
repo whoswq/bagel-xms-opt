@@ -383,7 +383,7 @@ unique_ptr<gpu::TableFreeRdm> prepare_table_free_xms(
 }
 
 vector<RealTransitionRDM> table_free_rdm_batch(gpu::TableFreeRdm& engine, int bra, const vector<int>& kets,
-                                               const shared_ptr<const Matrix>& fock, size_t& slabs) {
+                                               const shared_ptr<const Matrix>& fock, size_t& slabs, bool coupled) {
   const int n = static_cast<int>(fock->ndim());
   vector<RealTransitionRDM> out(kets.size());
   vector<shared_ptr<const RDM<2>>> rdm2(kets.size());
@@ -394,7 +394,7 @@ vector<RealTransitionRDM> table_free_rdm_batch(gpu::TableFreeRdm& engine, int br
     engine.lower(bra, kets[i], one->data(), two->data());
     out[i].one = std::move(one);
     out[i].two = rdm2[i] = std::move(two);
-    need4[i] = kets[i] == bra;
+    need4[i] = coupled || kets[i] == bra;
   }
   native_csf::CanonicalGrams grams(n, need4, n);
   slabs += engine.higher(bra, kets, need4, fock->data(), n, grams.blocks);
@@ -560,7 +560,12 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
   const bool batch_enabled = smith_opt::active_config().rdm_bra_batch;
   const double orbital_pairs = static_cast<double>(nact) * nact;
   const bool panel_fits_blas = nact > 0 && orbital_pairs * (orbital_pairs + 1) / 2 <= numeric_limits<int>::max();
-  const bool eligible = nstates > 1 && panel_fits_blas && info_->sssr() && info_->do_ms() && info_->method() == "caspt2"
+  // MS-MR energy needs every transition 4F, but the same cached spin-free
+  // columns can be shared across kets. Full RDM4 and derivative work stay
+  // on the original path.
+  const bool coupled_energy = !info_->sssr() && !info_->grad() && !build_full_diagonal &&
+                              info_->do_xms() && mpi__->size() == 1;
+  const bool eligible = nstates > 1 && panel_fits_blas && (info_->sssr() || coupled_energy) && info_->do_ms() && info_->method() == "caspt2"
                      && info_->external_rdm().empty() && offdiag_mode == "f";
   const bool batch = batch_enabled && eligible;
   size_t bra_groups = 0, batches = 0, local_slabs = 0, global_slabs = 0;
@@ -573,7 +578,11 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
     auto engine = prepare_table_free_xms(info_, roots, *fockact_, eref_, xmsmat_);
     cache_s = phase.tick();
     auto partners = rdm_bra_partners(nstates, true);
-    const int cap = smith_opt::active_config().rdm_bra_max_kets;
+    // Only one F-weighted ket is resident. In MS-MR every transition
+    // needs this tensor, so process one ket at a time.
+    const int cap = coupled_energy ? 1 : smith_opt::active_config().rdm_bra_max_kets;
+    if (coupled_energy)
+      cout << "DIRECT_GUGA_RDM coupled=1 weighted_pairs=" << nstates*(nstates+1)/2 << endl;
     for (int bra = 0; bra < nstates; ++bra) {
       ++bra_groups;
       auto& ks = partners[bra];
@@ -584,7 +593,7 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
         const vector<int> kets(ks.begin()+first, ks.begin()+first+count);
         width = max(width, static_cast<int>(count));
         ++batches;
-        auto result = table_free_rdm_batch(*engine, bra, kets, fockact_, local_slabs);
+        auto result = table_free_rdm_batch(*engine, bra, kets, fockact_, local_slabs, coupled_energy);
         build_s += phase.tick();
         for (size_t i = 0; i < count; ++i) {
           store_pair(bra, kets[i], result[i]);
@@ -603,7 +612,7 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
     FCI_bare fci_bare(info_->ciwfn());
     // Leave room for the table, transposes, output RDMs and SMITH.
     size_t cache_limit=std::numeric_limits<size_t>::max();
-    if (opt_cfg.sssr_offdiag_rdm4f=="diag_only" && !build_full_diagonal &&
+    if (info_->sssr() && opt_cfg.sssr_offdiag_rdm4f=="diag_only" && !build_full_diagonal &&
         !opt_cfg.state_teams && !opt_cfg.state_inner_threads && opt_cfg.state_memory_auto &&
         !opt_cfg.state_memory_mb_set && !opt_cfg.rdm_bra_max_kets &&
         mpi__->size()==1 && mpi__->world_size()==1) {
@@ -867,7 +876,9 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
       }
       job_results.clear();
 
-      const bool par_store = smith_opt::can_parallel_smith_states(
+      // The parallel SS-SR store appends diagonal denominators only.
+      // store_pair appends both orientations before scaling either 4F.
+      const bool par_store = info_->sssr() && smith_opt::can_parallel_smith_states(
           opt_cfg, /*shared_windows_are_local=*/true, static_cast<int>(upper_pairs.size()));
       const int store_total_p = thread_budget::total_threads();
       const size_t store_worker_bytes = 4ull * nact6 * sizeof(double) + 2ull * 1024ull * 1024ull;
@@ -914,10 +925,6 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
             }
           }
           exc.rethrow_if_any();
-        } else if (!info_->sssr()) {
-          for (const auto& pe : upper_pairs) {
-            denom->append(pe.bra, pe.ket, pe.rdm.one, pe.rdm.two, pe.rdm.three, pe.rdm.four_f);
-          }
         }
 
         append_s=phase.tick();
@@ -1057,7 +1064,14 @@ void SpinFreeMethod<double>::feed_rdm_denom() {
   gpu::Caspt2Device denom_device(gpu::Caspt2Device::current(),
       gpu::Caspt2Device::residual() && info_->method()=="caspt2" && (!info_->grad() || info_->sssr()));
 #endif
-  denom->compute();
+  const auto& solver = smith_opt::active_config();
+  if (coupled_energy && info_->method() == "caspt2" && info_->do_ms() &&
+      info_->orthogonal_basis() && info_->external_rdm().empty() &&
+      info_->shift_imag() && info_->shift() != 0.0 &&
+      solver.solver_mem_opt && solver.share_solver_denom && solver.orth_residual != "off")
+    static_pointer_cast<Denom_MSMR<double>>(denom)->compute_projected();
+  else
+    denom->compute();
   if (smith_opt::active_config().caspt2_iter_profile)
     std::printf("CASPT2_RDM_PROFILE cache=%.6f contractions=%.6f append=%.6f other=%.6f diagonalize=%.6f\n",
                 cache_s,build_s,append_s,store_s,phase.tick());

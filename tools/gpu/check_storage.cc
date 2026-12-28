@@ -52,4 +52,9 @@ int main() {
   must_throw([&] { plan_storage(Storage::Auto, n, q, minimum, host, false, true); });
   must_throw([&] { plan_storage(Storage::Auto, n, q, minimum, 0, true, false); });
   must_throw([&] { plan_storage(Storage::Direct, n, q, fixed+1, 0, false, false); });
+  const size_t direct_i = fixed + 13*(n*n + n*(n+1)/2) + 2*n*q;
+  assert(plan_storage(Storage::Direct,n,q,direct_i,0,false,false,0,13).panel == 13);
+  must_throw([&] { plan_storage(Storage::Direct,n,q,direct_i-1,0,false,false,0,13); });
+  const size_t g_row = 9*5000 - 9*8/2;
+  assert(plan_storage(Storage::Packed,5000,q,size_t(1)<<34,0,false,false,g_row,13).columns == g_row);
 }

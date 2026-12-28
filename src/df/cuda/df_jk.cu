@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstring>
 #include <future>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 
@@ -374,7 +375,7 @@ class CudaDF final : public DFBackend {
       throw runtime_error("Insufficient CUDA storage for metric inversion");
     metric_inv.resize(qq);
 #ifdef BAGEL_GEMMUL8
-    if (method == MetricInverse::Spectral) {
+    if (left_only) {
       pipe.weights.resize(q);
       ops.w = cfg.setup_moduli;
     }
@@ -402,9 +403,9 @@ class CudaDF final : public DFBackend {
     else
       raw_metric(vectors.p);
     Buffer<> original;
-    if (method == MetricInverse::Spectral) {
-      // Dsyevd overwrites J. Keep its authoritative lower triangle on
-      // device for the projected residual, including GPU integral inputs.
+    if (left_whitener_only(method)) {
+      // Both solvers overwrite J. Retain the original lower triangle for
+      // the residual and for any retry through the spectral solver.
       if (traffic.live > limit || qq*sizeof(double) > limit-traffic.live)
         throw runtime_error("Insufficient GPU memory for the original Coulomb metric");
       original.resize(qq);
@@ -412,6 +413,40 @@ class CudaDF final : public DFBackend {
       coulomb::complete_upper<<<dim3((q+31)/32, (q+31)/32), dim3(32,8)>>>(original.p, q);
       check(cudaGetLastError());
     }
+#ifdef BAGEL_GEMMUL8
+    if (method == MetricInverse::Cholesky) {
+      const auto ready = Clock::now();
+      oz2::Ops product;
+      product.limit = limit;
+      const auto result = coulomb::try_cholesky(blas.h, q, threshold, vectors, original,
+                                                 metric_inv, pipe.weights, product);
+      if (!result.fallback) {
+        std::ostringstream msg;
+        msg << std::setprecision(17)
+            << "  CUDA_CHOLESKY correction_moduli=" << product.w << " steps=" << result.steps
+            << " initial=" << result.initial << " final=" << result.final << " rank=" << q
+            << " n=" << q << " cutoff=" << threshold << " whitening_moduli=" << ops.w
+            << " lower_bound=" << result.lower_bound << " margin=" << result.margin;
+        std::cout << msg.str() << std::endl;
+        if (cfg.profile) {
+          const auto end = Clock::now();
+          std::ostringstream metric;
+          metric << std::setprecision(17) << "  CUDA_METRIC source=" << (raw ? "cpu" : "cuda")
+                 << " method=cholesky moduli=" << ops.w << " n=" << q << " cutoff=" << threshold
+                 << " removed=0 lower_bound=" << result.lower_bound
+                 << " setup_s=" << std::chrono::duration<double>(ready-start).count()
+                 << " factor_s=" << std::chrono::duration<double>(result.factorized-ready).count()
+                 << " restore_s=" << std::chrono::duration<double>(end-result.factorized).count()
+                 << " total_s=" << std::chrono::duration<double>(end-start).count();
+          std::cout << metric.str() << std::endl;
+        }
+        return;
+      }
+      std::cout << "  CUDA_CHOLESKY_FALLBACK reason=" << result.fallback << std::endl;
+      check(cudaMemcpy(vectors.p, original.p, qq*sizeof(double), cudaMemcpyDeviceToDevice));
+      method = MetricInverse::Spectral;
+    }
+#endif
     coulomb::InverseHalf solve(blas.h, q, method, vectors.p, limit);
     vector<double> eig;
     auto ready = Clock::now();
@@ -466,9 +501,9 @@ class CudaDF final : public DFBackend {
     if (metric_inv.count != qq) throw runtime_error("Missing inverse Coulomb metric");
     if (!raw_cpu) {
       for (auto& s : ao.shells)
-        if (s.l > 3) throw runtime_error("CUDA ERI supports primary s through f; use gpu.integrals=false");
+        if (s.l > primary_lmax) throw runtime_error("CUDA ERI supports primary s through g; use gpu.integrals=false");
       for (auto& s : aux.shells)
-        if (s.l > 4) throw runtime_error("CUDA ERI supports auxiliary s through g");
+        if (s.l > auxiliary_lmax) throw runtime_error("CUDA ERI supports auxiliary s through i; use gpu.integrals=false");
     }
 #ifdef BAGEL_GEMMUL8
     if (cfg.ozaki2()) {
@@ -483,7 +518,10 @@ class CudaDF final : public DFBackend {
       return;
     }
 #endif
-    const auto plan = plan_storage(cfg.storage, n, q, budget, cfg.host_budget, raw_cpu != nullptr, cfg.ozaki2());
+    size_t aux_shell = 0;
+    for (const auto& s : aux.shells) aux_shell = std::max(aux_shell, size_t(2*s.l+1));
+    const auto plan = plan_storage(cfg.storage, n, q, budget, cfg.host_budget, raw_cpu != nullptr, cfg.ozaki2(),
+                                   largest_shell_row(ao), aux_shell);
     cfg.storage = plan.mode;
     std::cout << "  CUDA df_storage=" << storage_name(plan.mode)
               << " integrals=" << (raw_cpu ? "cpu" : "cuda") << std::endl;

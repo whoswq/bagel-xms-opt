@@ -100,18 +100,76 @@ class ResidentLayout {
   }
 
  public:
+  static gpu::a1::Dimensions dimensions(const Context& a) {
+    auto dim=[](size_t n) {
+      if (!n || n>INT_MAX) throw std::runtime_error("unsupported_dimensions");
+      return int(n);
+    };
+    const auto& r=a.rdim_;
+    if (!a.nc_) return {0,dim(a.na_),dim(a.nv_),0,0,dim(r[0]),0,0,dim(r[5]),0,
+                        a.e0_,a.e0loc_,a.shift2_};
+    return {dim(a.nc_),dim(a.na_),dim(a.nv_),dim(r[1]),dim(r[2]),dim(r[0]),dim(r[3]),
+            dim(r[4]),dim(r[5]),dim(r[6]),a.e0_,a.e0loc_,a.shift2_};
+  }
+
+  static gpu::a1::Host factors(const Context& a) {
+    const auto& p=a.phi_ret_;
+    return {&a.eig_c_,&a.eig_v_,&a.F_cx_,&a.F_ca_,&a.F_xa_,
+            &a.M_cx_arbi_,&a.M_xa_airj_,&a.v_airs_aibj_,
+            &a.K_arbs_arbi_,&a.K_arbs_arbi_sw_,&a.K_risj_airj_,&a.K_risj_airj_sw_,
+            &a.K_airs_arbi_,&a.K_airs_airj_,&a.Y_xx_,&a.Y_hh_,&a.Y_xh_,&a.Z_xxh_,&a.Z_xhh_,
+            &a.W_tr_xxh_,&a.W_arbi_arst_,&a.W_tr_xhh_risj_,&a.W_airj_rist_,
+            {&p[0],&p[1],&p[2],&p[3],&p[4],&p[5],&p[6]}};
+  }
+
+  static std::vector<gpu::a1::AibjTile> aibj_tiles(const Context& a,const Tensor& source) {
+    const auto& w=source.storage_window();
+    const auto& c=a.ax_c_;
+    const auto& v=a.ax_v_;
+    const auto& map=a.tmap_[DenominatorView::SEC_AIBJ];
+    const size_t cv=c.total*v.total;
+    if (!cv || cv>INT_MAX/cv || !w.is_local_storage() || w.localsize()!=cv*cv ||
+        map.rank!=4 || map.nb[0]!=c.nblk || map.nb[1]!=v.nblk ||
+        map.nb[2]!=c.nblk || map.nb[3]!=v.nblk) return {};
+    std::vector<gpu::a1::AibjTile> tiles;
+    const auto& ranges=source.indexrange();
+    if (ranges.size()!=4) return {};
+    size_t covered=0;
+    for (size_t b=0;b<v.nblk;++b)
+      for (size_t j=0;j<c.nblk;++j)
+        for (size_t u=0;u<v.nblk;++u)
+          for (size_t i=0;i<c.nblk;++i) {
+            const size_t off=map.off4(i,u,j,b);
+            const size_t pos=c.off[i]+c.total*(v.off[u]+v.total*(c.off[j]+c.total*v.off[b]));
+            const size_t len=c.sz[i]*v.sz[u]*c.sz[j]*v.sz[b];
+            const std::vector<size_t> keys={ranges[0].range().at(i).key(),ranges[1].range().at(u).key(),
+                                            ranges[2].range().at(j).key(),ranges[3].range().at(b).key()};
+            if (!len || off>cv*cv || len>cv*cv-off ||
+                w.locate(generate_hash_key(keys))!=std::make_tuple(size_t(0),off,len)) return {};
+            covered+=len;
+            tiles.push_back({int(off),int(pos),int(c.sz[i]),int(v.sz[u]),int(c.sz[j]),int(v.sz[b])});
+          }
+    if (covered!=cv*cv) return {};
+    return tiles;
+  }
+
   // The redundant lambda source has seven sectors in one sparse RMA
   // window. Resolve their actual offsets independently of the orthogonal
   // windows, including split active indices and both halves of AIRS.
+  // For MS-MR the raw slice has one reference's width. The output
+  // instead has the full joint rank and a separate external tensor per
+  // reference. Its tiles are resolved by the ordinary device_plan().
   static gpu::a1::SourcePlan lambda_plan(const Orthogonal_Basis& basis,int state,
                                         const IndexRange& active,const Tensor& src,
                                         const IndexRange& closed,const IndexRange& virt,
-                                        bool redundant=false) {
+                                        bool redundant=false, int joint=-1, int ns=1) {
     using TileList=std::vector<gpu::a1::SourceTile>;
     const auto& dst=*basis.data(state);
     const auto& raw=src.storage_window();
     const size_t words=raw.localsize();
-    require(dst.nref()==Excitations::total && raw.is_local_storage() && words && words<=INT_MAX &&
+    require(ns>0 && dst.nref()==sectors+size_t(ns) &&
+            ((ns==1 && joint==-1) || (ns>1 && joint>=0 && joint<ns)) &&
+            raw.is_local_storage() && words && words<=INT_MAX &&
             active.size()>0 && closed.size()>0 && virt.size()>0);
     const size_t a=active.size(), c=closed.size(), v=virt.size();
     require(a*a<=words && a*a*a<=words);
@@ -153,13 +211,13 @@ class ResidentLayout {
     const Axes external[]={{V,V},{V,C,V},{C,V,C},{C,C},{C,V},{V},{C}};
     for (size_t s=0;s<sectors;++s) {
       const size_t r=ranks[s];
-      const auto shalf=basis.shalf(s,state);
-      require(shalf.contiguous() && size_t(shalf.ndim())==r && size_t(shalf.mdim())==r &&
+      const auto shalf=basis.shalf(s,joint>=0 ? joint : state);
+      require(shalf.contiguous() && size_t(shalf.ndim())==ns*r && size_t(shalf.mdim())==r &&
               dst.at(s) && dst.at(s)->allocated());
       const auto& w=dst.at(s)->storage_window();
       const auto& ranges=dst.at(s)->indexrange();
       require(w.is_local_storage() && ranges.size()==external[s].size()+1 &&
-              size_t(ranges[0].size())==r && ranges[0].front().offset()==0);
+              size_t(ranges[0].size())==ns*r && ranges[0].front().offset()==0);
       Axes output{&ranges[0]};
       std::array<size_t,4> stride{1};
       size_t n=r;
@@ -169,9 +227,9 @@ class ResidentLayout {
         stride[d]=n;
         n*=ranges[d].size();
       }
-      require(w.localsize()==n);
+      require(w.localsize()==n*ns);
       plan.sectors[s]={int(r),int(n/r),ranges[1].size(),ranges.size()>2 ? ranges[2].size() : 1,shalf.data()};
-      if (!redundant) append(plan.output,w,offset,output,stride,offset);
+      if (!redundant && joint<0) append(plan.output,w,offset,output,stride,offset);
       auto input=[&](Axes axes,std::array<size_t,4> step,size_t extra=0) {
         // The redundant solution stores the two pairs in the reverse
         // order from the source, except for the two like-pair sectors.
@@ -195,7 +253,7 @@ class ResidentLayout {
       }
       offset+=n;
     }
-    if (redundant) {
+    if (redundant || joint>=0) {
       require(c*v<=words/(c*v));
       append(plan.input,raw,0,{C,V,C,V},{1,c,c*v,c*v*c},offset);
       offset+=c*v*c*v;

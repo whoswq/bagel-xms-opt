@@ -69,11 +69,11 @@ vector<double> cpu(const TestBasis& ao,const TestBasis& aux,int natom,const vect
 }
 } // namespace
 
-int main() try {
-  constexpr int natom=5;
+void verify(int primary, int fitting, size_t small_budget) {
+  const int natom=fitting+1;
   TestBasis ao,aux;
-  for (int l=0;l<4;++l) { ao.add(l,l); ao.add(l,(l+1)%natom); }
-  for (int l=4;l>=0;--l) aux.add(l,4-l);
+  for (int l=0;l<=primary;++l) { ao.add(l,l); ao.add(l,(l+1)%natom); }
+  for (int l=fitting;l>=0;--l) aux.add(l,fitting-l);
   vector<double> a(ao.n*ao.n*aux.n),b(a.size()),out;
   mt19937 gen(431);
   uniform_real_distribution<double> uniform(-1.,1.);
@@ -86,7 +86,7 @@ int main() try {
   const auto ref=cpu(ao,aux,natom,density);
   for (int nt : {2,1}) {
     density.resize(nt);
-    for (size_t budget : {65536,1<<23}) {
+    for (size_t budget : {small_budget,size_t(1)<<23}) {
       bagel::gpu::GradientStats stats;
       if (!bagel::gpu::df_gradient(ao,aux,natom,density,budget,2,out,stats) ||
           stats.peak>budget || out.size()!=size_t(nt*3*natom))
@@ -97,7 +97,8 @@ int main() try {
         aa+=x*x; bb+=y*y; dd+=(x-y)*(x-y);
       }
       const auto err=sqrt(dd/max({aa,bb,1.L}));
-      cout<<"targets="<<nt<<" budget="<<budget<<" panels="<<stats.panels<<" error="<<err<<endl;
+      cout<<"primary="<<primary<<" fitting="<<fitting<<" targets="<<nt
+          <<" budget="<<budget<<" panels="<<stats.panels<<" error="<<err<<endl;
       if (!(err<=1.e-11) || !(aa>0.)) throw runtime_error("DF derivative mismatch");
     }
   }
@@ -105,9 +106,20 @@ int main() try {
   bagel::gpu::GradientStats stats;
   if (bagel::gpu::df_gradient(ao,aux,natom,density,1024,1,out,stats) || out!=expected)
     throw runtime_error("short budget changed output");
-  ao.shells[0].l=4;
-  if (bagel::gpu::df_gradient(ao,aux,natom,density,1<<23,1,out,stats) || out!=expected)
+  // Keep even the unsupported triples within the allocated density.
+  TestBasis small,bad_primary,bad_fitting;
+  small.add(0,0);
+  bad_primary.add(5,1);
+  bad_fitting.add(7,1);
+  if (bagel::gpu::df_gradient(small,bad_fitting,natom,density,1<<23,1,out,stats) || out!=expected)
+    throw runtime_error("unsupported auxiliary shell changed output");
+  if (bagel::gpu::df_gradient(bad_primary,small,natom,density,1<<23,1,out,stats) || out!=expected)
     throw runtime_error("unsupported shell changed output");
+}
+
+int main() try {
+  verify(3,4,65536);
+  verify(4,6,196608);
 } catch (const exception& e) {
   cerr<<e.what()<<endl;
   return 1;

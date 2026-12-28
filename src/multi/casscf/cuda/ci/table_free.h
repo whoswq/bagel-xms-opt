@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <vector>
 
 namespace bagel { namespace gpu {
 
 std::size_t ci_available_bytes(double fraction);
+std::size_t ci_available_bytes(double fraction, int device);
 
 // One column per root, with CSFs in the singlet PathSet order. The caller
 // supplies the accepted roots for the next macro step, including retries.
@@ -19,6 +21,9 @@ struct TableFreeResult {
 };
 
 using TableFreeGuess = std::vector<double>(*)(int, int, const double*, const double*, double);
+// The new callback receives orbitals, electrons and roots, in that order.
+using TableFreeSingletGuess = std::function<std::vector<double>(
+    int, int, int, const double*, const double*, double)>;
 
 class TableFreeCI {
  public:
@@ -31,6 +36,10 @@ class TableFreeCI {
                                 int maxiter, double tol, const double* previous) = 0;
 };
 
+std::unique_ptr<TableFreeCI> make_table_free_ci(int n, int electrons, int states,
+                                                TableFreeSingletGuess guess,
+                                                double fraction = 1., std::size_t host_limit = 0);
+// Historical half-filled callback for existing research drivers.
 std::unique_ptr<TableFreeCI> make_table_free_ci(int n, int states, TableFreeGuess guess,
                                                 double fraction = 1., std::size_t host_limit = 0);
 } }

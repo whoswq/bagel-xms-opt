@@ -30,6 +30,7 @@
 #ifdef COMPILE_SMITH
 
 #include <chrono>
+#include <utility>
 #include <src/ci/fci/civec.h>
 #include <src/util/vec.h>
 #include <src/smith/denom.h>
@@ -73,6 +74,7 @@ class Orthogonal_Basis {
 
     bool sssr_;
     bool imag_;
+    bool per_target_ = false;
     double shift_;
 
     double e0_;
@@ -82,10 +84,11 @@ class Orthogonal_Basis {
 
     std::vector<std::shared_ptr<MultiTensor_<double>>> data_;
     std::vector<std::shared_ptr<MultiTensor_<double>>> denom_;
+    std::shared_ptr<MultiTensor_<double>> allocate_state(int istate);
     std::shared_ptr<Tensor_<double>> init_data(const int iext, const int istate);
     std::shared_ptr<MultiTensor_<double>> weight_by_denom(const int istate, std::shared_ptr<const MultiTensor_<double>> original) const;
     void set_shalf(std::shared_ptr<const Denom<double>> d);
-    void set_denom(std::shared_ptr<const Denom<double>> d);
+    void set_denom(std::shared_ptr<const Denom<double>> d, int target = -1);
 
     // copy of the functions in SpinFreeMethod
     std::shared_ptr<Tensor_<double>> init_amplitude() const;
@@ -95,10 +98,20 @@ class Orthogonal_Basis {
     // Orthogonal basis: construct from scratch (using denom)
     Orthogonal_Basis(std::shared_ptr<const SMITH_Info<double>> i, const IndexRange c, const IndexRange a, const IndexRange v, std::vector<double> f, std::vector<double> e0,
                      std::shared_ptr<const Matrix> fact, std::shared_ptr<const Denom<double>> d, const bool residual);
+    Orthogonal_Basis(std::shared_ptr<const SMITH_Info<double>> i, const IndexRange c, const IndexRange a, const IndexRange v, std::vector<double> f, std::vector<double> e0,
+                     std::shared_ptr<const Matrix> fact, std::shared_ptr<const Denom<double>> d, bool residual, bool per_target);
     // Or copy from existing orthogonal basis
     Orthogonal_Basis(const Orthogonal_Basis& o, const bool clone = true, const bool residual = true);
     enum class SolverDenominators { deep_copy, share_read_only, share_read_only_deferred };
     Orthogonal_Basis(const Orthogonal_Basis& o, bool clone, bool residual, SolverDenominators mode);
+
+    // Sequential MS-MR energy. Prepare the source first. Its amplitude and
+    // residual clones share only the denominator of the current target.
+    size_t target_elements() const;
+    void prepare_target(int istate, const Orthogonal_Basis* source = nullptr);
+    void release_target(int istate) noexcept;
+    // Squared norm and imaginary-shift contraction of the current MS-MR amplitude.
+    std::pair<double, double> target_metric(int istate) const;
 
     void ensure_state_data(const int istate);
     void release_state_data(const int istate);
@@ -106,7 +119,7 @@ class Orthogonal_Basis {
     void attach_state_data(const int istate, std::shared_ptr<MultiTensor_<double>> mt);
     std::vector<IndexRange> sector_ranges(const int iext, const int istate) const;
     std::shared_ptr<Tensor_<double>> alloc_sector_tensor(const int iext, const int istate);
-    bool has_materialized_denom() const { return !denom_.empty() && static_cast<bool>(denom_[0]); }
+    bool has_materialized_denom() const { return !per_target_ && !denom_.empty() && static_cast<bool>(denom_[0]); }
     void ensure_denom_materialized() const;
 
     IndexRange& virt() { return virt_; }
@@ -149,7 +162,7 @@ class Orthogonal_Basis {
     std::shared_ptr<MultiTensor_<double>>& data(const size_t i) { return data_[i]; }
     std::shared_ptr<MultiTensor_<double>> data(const size_t i) const { return data_[i]; }
     std::shared_ptr<MultiTensor_<double>> denom(const size_t i) const {
-      if (i < denom_.size() && !denom_[i]) ensure_denom_materialized();
+      if (!denom_.at(i)) ensure_denom_materialized();
       return denom_[i];
     }
     std::shared_ptr<MultiTensor_<double>> get_contravariant(const int istate, const bool weight = false) const;

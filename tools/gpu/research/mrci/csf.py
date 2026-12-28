@@ -173,7 +173,7 @@ def _transpose_blocks(matrix, count):
     return csr_matrix((coo.data, (i, coo.row % rows)), shape=(count*cols, rows))
 
 
-def _coupling(graph, initial, ops, *, sparse=False):
+def _coupling(graph, initial, ops, *, sparse=False, stack_all=False):
     """Return reduced spin matrices, spectator counts and orbital axis order.
 
     Each lowering operation removes the last slot of its kind. For a
@@ -185,7 +185,7 @@ def _coupling(graph, initial, ops, *, sparse=False):
     factor = 1.
     labels = []
     spin = []
-    stacked = sparse and len(ops) == 2 and not any(op in ("cc", "vv") for op in ops)
+    stacked = stack_all or (sparse and len(ops) == 2 and not any(op in ("cc", "vv") for op in ops))
     for op in reversed(ops):
         if op in ("cc", "vv"):
             t = int(op == "vv")
@@ -285,6 +285,35 @@ class Layout:
         return z
 
 
+def _connected(spin):
+    """Return (active, out, in) indices of connected generator paths only."""
+    if len(spin) == 1:
+        value, count = spin[0]
+        m = value.shape[0]//count
+        z = value.tocoo()
+        return count, m, value.shape[1], z.row//m, z.row % m, z.col, z.data
+    (left, a), (right, b) = spin
+    m, n = left.shape[0]//a, right.shape[1]
+    z = (left @ _transpose_blocks(right, b).T).tocoo()
+    pair = (z.row//m)*b+z.col//n
+    return a*b, m, n, pair, z.row % m, z.col % n, z.data
+
+
+def _spin_rows(spin):
+    """Keep the product sparse through both exchange-parity projections."""
+    k, m, n, pair, row, col, values = _connected(spin)
+    return csr_matrix((values, (row, pair.astype(np.int64)*n+col)), shape=(m, k*n))
+
+
+def _project_rows(rows, src, dst, k):
+    # Project all active labels with two sparse products. Row = out*k+label.
+    # The executor chooses whether to act on spin or orbital indices first.
+    m, n = dst.shape[-1], src.csf.shape[0]
+    t = (csr_matrix(dst.csf.T) @ rows).reshape((m*k, n)).tocsr() @ csr_matrix(src.csf)
+    t.eliminate_zeros()
+    return t
+
+
 def _sparse_product(spin, integral):
     """Contract only connected paths of a pair of GUGA generators.
 
@@ -292,20 +321,17 @@ def _sparse_product(spin, integral):
     Reindex the nonzeros by the two CSFs and the active pair (a,b). No
     integral-dependent dense (a,mid,in) intermediate is needed.
     """
-    (left, a), (right, b) = spin
-    m, n = left.shape[0]//a, right.shape[1]
-    z = (left @ _transpose_blocks(right, b).T).tocoo()
-    pair = (z.row//m)*b+z.col//n
-    row = (z.row % m).astype(np.int64)
-    if a*b <= len(integral):
+    k, m, n, pair, row, col, values = _connected(spin)
+    row = row.astype(np.int64)
+    if k <= len(integral):
         # Keep the separate spin and integral factors. Put the output
         # CSF first in memory for the subsequent exchange projection.
-        mat = csr_matrix((z.data, (row*(a*b)+pair, z.col % n)), shape=(m*a*b, n))
-        return mat.toarray().reshape(m, a*b, n).transpose(1, 0, 2), integral
-    mat = csr_matrix((z.data, (row*n+z.col % n, pair)), shape=(m*n, a*b))
+        mat = csr_matrix((values, (row*k+pair, col)), shape=(m*k, n))
+        return mat.toarray().reshape(m, k, n).transpose(1, 0, 2), integral
+    mat = csr_matrix((values, (row*n+col, pair)), shape=(m*n, k))
     size = len(integral)
     panel = np.ascontiguousarray(integral.T)
-    out = np.empty((m, size, n), dtype=np.result_type(z.data, panel))
+    out = np.empty((m, size, n), dtype=np.result_type(values, panel))
     # Tile the last permutation instead of transposing a complete CSF panel.
     width = max(1, (16 << 20)//(size*n*out.itemsize))
     for start in range(0, m, width):
@@ -461,7 +487,8 @@ class Hamiltonian:
                                              enuc, nclosed, nfrozen, nact)
         return graph, channels, terms
 
-    def _operators(self, graph, channels, terms, skip=None, *, reuse_ladders=False):
+    def _operators(self, graph, channels, terms, skip=None, *, reuse_ladders=False,
+                   sparse_transitions=False):
         """Yield orbital and spin factors in spectator order for either executor."""
         ladders = {}
         for initial, sources in channels.items():
@@ -476,7 +503,10 @@ class Hamiltonian:
                     active = graph.active_csr(*initial).reshape(g.size, -1)
                     internal += scale*(g.ravel() @ active).reshape(internal.shape)
                     continue
-                info = _coupling(graph, initial, ops, sparse=True)
+                # Changing excitation sectors cannot contribute to the
+                # diagonal. Their sparse GUGA factors need never be dense.
+                cross = sparse_transitions and any(sum(CHANGE[op][i] for op in ops) for i in range(2))
+                info = _coupling(graph, initial, ops, sparse=True, stack_all=cross)
                 if info is None or info[0] not in channels:
                     continue
                 final, common, factor, perm, spin = info
@@ -493,7 +523,10 @@ class Hamiltonian:
                     continue
                 t = g.transpose(perm)
                 shape = t.shape[:sum(initial)+sum(final)-2*sum(common)]
-                s, t = _spin_product(spin, t.reshape(prod(shape), -1))
+                if cross:
+                    s = _spin_rows(spin)
+                else:
+                    s, t = _spin_product(spin, t.reshape(prod(shape), -1))
                 t = t.reshape(*shape, -1)
                 if not shape:
                     internal += scale*factor*np.einsum("k,kij->ij", t, s)
@@ -503,7 +536,9 @@ class Hamiltonian:
                            for p, q, n in zip(src.pairs, dst.pairs, common)):
                         continue
                     orbital = _fold_integral(t, src, dst, common)
-                    yield src, dst, common, ops, orbital*(scale*factor), _reduce_spin(s, src, dst)
+                    projected = (_project_rows(s, src, dst, t.shape[-1]) if cross
+                                 else _reduce_spin(s, src, dst))
+                    yield src, dst, common, ops, orbital*(scale*factor), projected
             for src in sources:
                 w = src.csf.T @ internal @ src.csf
                 yield src, src, initial, (), np.ones(1), w[None]
