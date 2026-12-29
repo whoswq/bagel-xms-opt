@@ -12,12 +12,19 @@ using std::size_t;
 struct Data {
   size_t o,v,q,tile;
   const double *eps,*oooo,*ovoo,*ovov,*oovv,*fov,*foo,*fvv,*oo,*ov,*vv;
+  bool oovv_packed=false;
 };
 
-// Closed-shell t(ij,ab) = t(ji,ba). Keep diagonal occupied pairs in
-// full to preserve a contiguous virtual row for the streaming DIIS pass.
+// Closed-shell t(ij,ab) = t(ji,ba). Keep full virtual rectangles for
+// i>j and only the lower virtual triangle for i==j.
 inline size_t history_length(size_t o,size_t v) {
-  return o*v+o*(o+1)/2*v*v;
+  const size_t x=o*v;
+  return x+x*(x+1)/2;
+}
+
+// Only the pair of columns being replaced is dead during a residual.
+inline size_t history_overlap(size_t o,size_t v,size_t scratch_words) {
+  return std::min(2*history_length(o,v),scratch_words);
 }
 
 // Dense row-major submatrix with a possibly non-contiguous parent.
@@ -25,12 +32,14 @@ inline size_t history_length(size_t o,size_t v) {
 // local sizes and leading dimensions.
 struct Engine {
   struct Counters {
-    size_t launches=0, cpu=0, h2d=0, d2h=0, reuse=0;
+    size_t launches=0, cpu=0, h2d=0, d2h=0, reuse=0, mixed_panels=0;
     double flops=0;
   } stats;
   virtual ~Engine()=default;
   // The immutable integral transform and optional triples stay native.
   virtual void begin_ccsd(const Data&,int) {}
+  virtual void begin_eom(const Data&,int) {}
+  virtual int search_precision(int) { return 0; }
   virtual bool refine(double,double,bool) { return false; }
   virtual void end_ccsd() {}
   virtual bool device_residual() const { return false; }
@@ -39,6 +48,8 @@ struct Engine {
   }
   // Return false before writing output if no device ladder fits.
   virtual bool ladder(const Data&,const double*,double*) { return false; }
+  virtual bool packed_ladder(const double*,double*) { return false; }
+  virtual bool mixed(const Data&,const double*,const double*,double*,double*,double*) { return false; }
   virtual void gemm(char ta,char tb,size_t m,size_t n,size_t k,double alpha,
                     const double* a,const double* b,double beta,double* c,
                     size_t lda=0,size_t ldb=0,size_t ldc=0) {

@@ -69,7 +69,8 @@ struct Backend {
     const size_t pairs=std::min(w*w,capacity/(v*(v+d.q)));
     const bool symmetric=pairs>0 && v>1;
     const size_t step=symmetric ? std::max(size_t(1),pairs/v) : w;
-    for (size_t a0=0;a0<v;a0+=step) {
+    const bool delegated=engine.packed_ladder(plus,yp);
+    for (size_t a0=0;!delegated && a0<v;a0+=step) {
       const size_t na=std::min(step,v-a0);
       const size_t limit=symmetric ? a0+na : v;
       const size_t cols=triangle(limit);
@@ -128,7 +129,7 @@ struct Backend {
         }
       }
     }
-    const size_t order=symmetric ? v : w;
+    const size_t order=(delegated || symmetric) ? v : w;
     #pragma omp parallel for schedule(static) if(o>1)
     for (size_t i=0;i<o;++i) {
       for (size_t j=0;j<=i;++j) {
@@ -159,13 +160,13 @@ struct Backend {
   // (kd|ca) for one occupied k and a stripe of d. Read the regenerated
   // panel in three matrix views before reusing its storage. P and Q never
   // require transposing a three-virtual integral.
-  void mixed(const double* t1,const double* tau,double* z,double* p,double* q,double* r1) {
+  void mixed_products(const double* t1,const double* tau,double* z,double* p,double* q,double* r1=nullptr) {
     const size_t o=d.o, v=d.v, tile=width(d);
     // Occupied stripes share the entire ladder buffer. A wider d panel
     // reduces the number of re-reads of the vv factors and tau.
     const size_t capacity=tile*tile*(v*v+triangle(v));
     const size_t w=std::min(std::max(size_t(1),v-1),capacity/(v*v));
-    for (size_t k=0;k<o;++k) {
+    if (!engine.mixed(d,t1,tau,z,p,q)) for (size_t k=0;k<o;++k) {
       for (size_t start=0;start<v;start+=w) {
         const size_t n=std::min(w,v-start);
         gemm('N','T',n,v*v,d.q,1.,d.ov+(k*v+start)*d.q,d.vv,0.,buffer);
@@ -176,6 +177,7 @@ struct Backend {
                     q+k*o*v*v,v,v*v,v*v);
       }
     }
+    if (!r1) return;
     // Z[k,j,i,a] = sum_dc tau[j,i,d,c] (kd|ca). Its spin trace
     // gives the fourth ovvv product after removing the disconnected
     // t1*t1 part. P and Q supply precisely this correction.
@@ -187,6 +189,11 @@ struct Backend {
         for (size_t a=0;a<v;++a) r1[i*v+a]+=2.*x[a]-y[a];
       }
     }
+  }
+
+  void mixed(const double* t1,const double* tau,double* z,double* p,double* q,double* r1) {
+    mixed_products(t1,tau,z,p,q,r1);
+    const size_t o=d.o, v=d.v;
     #pragma omp parallel for schedule(static) if(v*v>=2048)
     for (size_t a=0;a<v;++a) {
       for (size_t c=0;c<v;++c) {

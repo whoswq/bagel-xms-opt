@@ -2,6 +2,7 @@
 #include <src/util/cuda/runtime.cuh>
 #include <src/util/cuda/resources.h>
 #include <src/cc/iterate.h>
+#include <src/cc/eom.h>
 #include <src/cc/triples_plan.h>
 #include <src/cc/cuda/precision.cuh>
 #include <src/cc/cuda/z.cuh>
@@ -144,6 +145,21 @@ struct Device {
   Precision& precision;
   bool used_z_pairs=false,used_z_group=false,used_z_batch=false;
   void start_iterations() { precision.start_iterations(); }
+
+  void start_action(eom::Pass pass,EomResult& result) {
+    // All fixed products and the final acceptance residual use FP64.
+    // No route is active for projections, corrections or orthogonalization.
+    if (pass==eom::Pass::verify) {
+      if (precision.route && precision.route->stats.ozaki_calls) result.moduli=precision.moduli;
+      precision.finish();
+    } else if (!precision.eom) {
+      precision.eom=true;
+      if (precision.opt.eom.threshold>=1.e-10) precision.select(precision.opt.iteration_moduli);
+    }
+    precision.in_action=true;
+  }
+  void end_action() { precision.in_action=false; }
+
   void short_f(const double* spin,const double* t1,const double* fov,double* f) {
     short_fock<<<(l.x+7)/8,256>>>(l.x,spin,t1,fov,f);
     check(cudaGetLastError());
@@ -162,6 +178,29 @@ struct Device {
     };
     if (!precision.eligible(m,n,k,alpha)) return native();
     auto& route=*precision.route;
+#ifdef BAGEL_GEMMUL8
+    // A row panel of the particle-hole product still uses the entire
+    // right operand. Keep its encoding only for adjacent equal panels.
+    if (precision.opt.eom.roots && a=='N' && b=='N' && m==n && n==k && size_t(m)==l.x) {
+      const size_t square=size_t(m)*m;
+      const size_t full=square*(6*precision.moduli+8);
+      const int cuts=full<=precision.budget ? 1 : 2;
+      if (cuts>1 && m>=1024 && precision.budget>=square*(4*precision.moduli+4)) {
+        const int width=(m+1)/2;
+        for (int i=0;i<m;i+=width) {
+          const int take=std::min(width,m-i);
+          const double* panel=A+size_t(i)*k;
+          double* output=C+size_t(i)*n;
+          route.gemm_with_native(handle,CUBLAS_OP_N,n,take,k,B,panel,output,beta!=0,
+                                 i!=0 && take==width,precision.budget,[&] {
+            check(cublasDgemm(handle,CUBLAS_OP_N,CUBLAS_OP_N,n,take,k,&alpha,
+                              B,n,panel,k,&beta,output,n));
+          });
+        }
+        return;
+      }
+    }
+#endif
     if (a=='T') route.gemm_with_native<true>(handle,op(b),n,m,k,B,A,C,beta!=0,false,precision.budget,native);
     else route.gemm_with_native(handle,op(b),n,m,k,B,A,C,beta!=0,false,precision.budget,native);
   }
@@ -269,6 +308,21 @@ struct Device {
   }
 };
 
+struct EomTransfer {
+  void zero(double* d,size_t n) { check(cudaMemsetAsync(d,0,n*sizeof(double))); }
+  void copy(double* d,const double* s,size_t n) {
+    check(cudaMemcpyAsync(d,s,n*sizeof(double),cudaMemcpyDeviceToDevice));
+  }
+  void put(double* d,const double* s,size_t n) {
+    check(cudaMemcpy(d,s,n*sizeof(double),cudaMemcpyHostToDevice));
+    gpu::device_traffic().h2d+=n*sizeof(double);
+  }
+  void get(double* d,const double* s,size_t n) {
+    check(cudaMemcpy(d,s,n*sizeof(double),cudaMemcpyDeviceToHost));
+    gpu::device_traffic().d2h+=n*sizeof(double);
+  }
+};
+
 // cuBLAS loads FP64 kernels lazily, independently of cublasCreate. Warm
 // the operation families used in the fixed residual while the CPU builds
 // the reference. Scratch is zeroed, private, and released before sizing
@@ -308,6 +362,25 @@ std::shared_ptr<gpu::Blas> prepare_cuda(int device) {
   return blas;
 }
 
+// A packed Gram can otherwise grow its transient panel until virtually
+// no workspace remains for mixed products. Reserve at most the storage
+// of the two encodings, residues and a full validation result. Never
+// evict an integral cache or reduce Davidson depth to fund a trial.
+static size_t trial_words(const Layout& l,const Options& opt) {
+#ifdef BAGEL_GEMMUL8
+  if (opt.eom.roots && opt.iteration_moduli && double(l.x)*l.x*l.x>=gpu::ozaki::Route::default_min_work)
+    return (l.x*l.x*(6*opt.iteration_moduli+8)+7)/8+131072;
+#endif
+  return 0;
+}
+
+bool dense_eom_fits_gpu(const Layout& l,const Options& opt) {
+  check(cudaSetDevice(opt.device));
+  gpu::MemoryBudget memory{};
+  check(cudaMemGetInfo(&memory.free,&memory.total));
+  return dense_eom_fits(l,opt,memory.available(opt.fraction,opt.device_bytes)/sizeof(double),17+reductions);
+}
+
 bool solve_gpu(const Layout& l,const Options& opt,const double* g,Solution& sol,bool do_t,gpu::Blas* prepared) {
   check(cudaSetDevice(opt.device));
   gpu::Blas local;
@@ -317,17 +390,35 @@ bool solve_gpu(const Layout& l,const Options& opt,const double* g,Solution& sol,
   check(cudaMemGetInfo(&memory.free,&memory.total));
   const auto limit=memory.available(opt.fraction,opt.device_bytes)/sizeof(double);
   const size_t base=l.n+l.count+17+reductions;
-  const Workspace w(l,opt.history,limit>base ? limit-base : 0);
+  const auto available=limit>base ? limit-base : 0;
+  Workspace w(l,opt.history,available,opt.eom.roots!=0);
+  const size_t trial=trial_words(l,opt);
+  if (trial && w.plan.gram_words && trial<available) {
+    Workspace candidate(l,opt.history,available-trial,true);
+    if (candidate.plan.gram_words) w=candidate;
+  }
   if (!w.plan.tile) {
     std::cout << "CC_FALLBACK stage=ccsd reason=device_capacity budget=" << limit*sizeof(double) << std::endl;
     return false;
   }
   const auto initial=gpu::device_traffic();
+  // A setup using mixed products must not feed the FP64 Jacobian cache.
+  const size_t ram=opt.host_bytes/sizeof(double);
+  const size_t extra=ram-ram/8>base ? ram-ram/8-base : 0;
+  const eom::Plan shared(l,opt.eom,opt.setup_moduli ? 0 : limit-base,extra);
+  bool reuse=shared.shares_ladder(w.plan);
+  size_t arena=reuse ? std::max(w.words,shared.words) : w.words;
   gpu::Buffer<> integrals, t, mem;
   try {
     integrals.resize(l.count);
     t.resize(l.n);
-    mem.resize(w.words+17+reductions);
+    try { mem.resize(arena+17+reductions); }
+    catch (const std::runtime_error&) {
+      if (arena==w.words || cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
+      reuse=false;
+      arena=w.words;
+      mem.resize(arena+17+reductions);
+    }
   } catch (const std::runtime_error&) {
     if (cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
     std::cout << "CC_FALLBACK stage=ccsd reason=device_allocation" << std::endl;
@@ -335,9 +426,9 @@ bool solve_gpu(const Layout& l,const Options& opt,const double* g,Solution& sol,
   }
   integrals.upload(g,l.count);
   t.upload(sol.t);
-  Precision precision(opt,(limit-base-w.words)*sizeof(double));
+  Precision precision(opt,(limit-base-arena)*sizeof(double));
   {
-    Device backend{l,integrals.p,w.plan,mem.p+w.ladder,mem.p+w.words,blas.h,precision};
+    Device backend{l,integrals.p,w.plan,mem.p+arena-w.plan.words,mem.p+arena,blas.h,precision};
     iterate(backend,opt,l,w,integrals.p,t.p,mem.p,sol);
     std::cout<<"CC_Z pairs="<<backend.used_z_pairs<<" group="<<backend.used_z_group
              <<" batch="<<backend.used_z_batch<<std::endl;
@@ -348,7 +439,42 @@ bool solve_gpu(const Layout& l,const Options& opt,const double* g,Solution& sol,
   std::cout << "CC_UPDATE fp32_steps=" << precision.seed_steps << " fused_depth=" << fused_depth
             << " kept_history=" << precision.kept << std::endl;
   const auto peak=gpu::device_traffic().live-initial.live+precision.peak;
-  mem.clear();
+  if (!reuse) mem.clear();
+  if (opt.eom.roots) {
+    const auto begin=gpu::Clock::now();
+    check(cudaMemGetInfo(&memory.free,&memory.total));
+    const size_t live=(l.count+l.n)*sizeof(double);
+    const size_t bytes=memory.remaining(opt.fraction,live,opt.device_bytes);
+    const size_t budget=bytes/sizeof(double);
+    eom::Plan p=reuse ? shared : eom::Plan(l,opt.eom,budget,extra);
+    if (!reuse && trial && p.words && p.plan.gram_words && trial<budget) {
+      const eom::Plan candidate(l,opt.eom,budget-trial,extra);
+      if (candidate.words && candidate.plan.gram_words && candidate.space==p.space &&
+          candidate.host==p.host && candidate.ladder==p.ladder) p=candidate;
+    }
+    if (!reuse && p.words) {
+      try { mem.resize(p.words); }
+      catch (const std::runtime_error&) {
+        if (cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
+      }
+    }
+    if (!mem.p) {
+      std::cout<<"CC_FALLBACK stage=eom reason="<<(p.words?"device_allocation":"device_capacity")
+               <<" budget="<<bytes<<std::endl;
+      t.download(sol.t.data(),l.n);
+    } else {
+      precision.peak=0;
+      precision.budget=reuse ? 0 : (budget-p.words)*sizeof(double);
+      const size_t offset=reuse ? arena-p.plan.words : p.ladder;
+      Device backend{l,integrals.p,p.plan,mem.p+offset,nullptr,blas.h,precision};
+      const auto before=gpu::device_traffic();
+      eom::solve(backend,EomTransfer{},p,opt.eom,g,t.p,mem.p,sol.eom,reuse);
+      const auto after=gpu::device_traffic();
+      sol.eom.seconds=std::chrono::duration<double>(gpu::Clock::now()-begin).count();
+      std::cout<<"EOM_CUDA device="<<opt.device<<" bytes="<<mem.count*sizeof(double)+live+precision.peak
+               <<" h2d="<<after.h2d-before.h2d<<" d2h="<<after.d2h-before.d2h<<std::endl;
+    }
+  }
   if (do_t) {
     const auto begin=gpu::Clock::now();
     const double* d=integrals.p;

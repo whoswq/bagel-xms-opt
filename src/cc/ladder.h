@@ -12,9 +12,10 @@ namespace bagel { namespace cc {
 // Virtual ladder sum_cd (ac|bd) tau_ij^cd. Store the sum and difference
 // channels on unordered pairs. The diagonal's exchange contribution is zero.
 struct LadderPlan {
-  size_t tile=0, words=0;
+  size_t tile=0, words=0, gram_words=0;
   bool cached=false;
-  LadderPlan(const Layout& l, size_t budget) {
+  const char* name() const {return cached ? "pair_cache" : gram_words ? "gram_cache" : "df_stripe";}
+  LadderPlan(const Layout& l, size_t budget, bool allow_gram=false) {
     const size_t p=l.P, v=l.v;
     const size_t pairs_work=4*l.I*p;
     // Packed DF + Gram. The packed factors alias the eventual +/- matrices.
@@ -24,6 +25,12 @@ struct LadderPlan {
       tile=v;
       words=resident;
       cached=true;
+    } else if (allow_gram && p*p+std::max(p*l.q,pairs_work+2*v*p)<=budget) {
+      // Reorder a tile of the packed Gram per action. The suffix holding
+      // the Gram must remain untouched by paired Z's scratch panels.
+      gram_words=p*p;
+      tile=std::min(v,(budget-gram_words-pairs_work)/(2*v*p));
+      words=gram_words+std::max(p*l.q,pairs_work+2*tile*v*p);
     } else {
       // Only (a c | b d) for a contiguous stripe of a is reconstructed.
       // No O(v^4) PCIe stream and no per-iteration integral downloads.
@@ -54,6 +61,7 @@ struct Channels {
   const double* gram;
   double* out;
   int extent=0;
+  int origin=0;
   // A triangular SYRK writes the lower triangle in row-major order.
   CC_HD double pair_value(int i,int j) const {
     return start==-2 && i<j ? gram[size_t(j)*p+i] : gram[size_t(i)*p+j];
@@ -67,8 +75,8 @@ struct Channels {
       exchange=pair_value(packed(a,d),packed(b,c));
     } else {
       const int cols=extent ? extent : v;
-      direct=gram[((size_t(a-start)*v+c)*cols+b)*v+d];
-      exchange=gram[((size_t(a-start)*v+d)*cols+b)*v+c];
+      direct=gram[((size_t(a-start)*v+c)*cols+b-origin)*v+d];
+      exchange=gram[((size_t(a-start)*v+d)*cols+b-origin)*v+c];
     }
     out[k]=direct+exchange;
     out[k+span]=direct-exchange;
@@ -112,10 +120,10 @@ struct Scatter {
 template<class Backend>
 void prepare_ladder(Backend& B, const Layout& l, const double* vv, double* work) {
   const size_t p=l.P;
-  double* gram=work+std::max(2*p*p,p*l.q);
+  double* gram=work+(B.plan.gram_words ? B.plan.words-B.plan.gram_words : std::max(2*p*p,p*l.q));
   B.map(p*l.q,PackVV{int(l.v),int(l.q),vv,work});
   B.gemm('N','T',p,p,l.q,1.,work,work,0.,gram);
-  B.map(p*p,Channels{int(l.v),int(p),0,-1,p*p,gram,work});
+  if (B.plan.cached) B.map(p*p,Channels{int(l.v),int(p),0,-1,p*p,gram,work});
 }
 
 template<class Backend>
@@ -128,7 +136,11 @@ void ladder_product(Backend& B, const Layout& l, const LadderPlan& plan, const d
   for (size_t a=0; a<v; a+=plan.tile) {
     const size_t width=std::min(plan.tile,v-a), offset=pairs(a), rows=pairs(a+width)-offset;
     double* channels=work;
-    if (!plan.cached) {
+    if (plan.gram_words) {
+      channels=y+2*h*p;
+      const double* gram=work+plan.words-plan.gram_words;
+      B.map(rows*p,Channels{int(v),int(p),int(offset),-1,rows*p,gram,channels});
+    } else if (!plan.cached) {
       channels=y+2*h*p;
       double* gram=channels+2*rows*p;
       B.gemm('N','T',width*v,v*v,l.q,1.,vv+a*v*l.q,vv,0.,gram);

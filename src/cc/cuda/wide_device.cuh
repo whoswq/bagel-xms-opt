@@ -4,6 +4,7 @@
 #include <src/cc/ladder.h>
 #include <src/cc/cuda/z.cuh>
 #include <src/cc/wide.h>
+#include <src/cc/wide_pairs.h>
 #include <src/util/cuda/ozaki.cuh>
 #include <climits>
 #include <cstring>
@@ -93,6 +94,19 @@ struct TraceZ {
     r[ia]=value;
   }
 };
+
+// Only the device-resident residual needs the complete (ki|ac) layout.
+// Expand once from the two unordered-pair axes in its idle scratch.
+struct ExpandOOVV {
+  int o,v;
+  size_t p;
+  const double* src;
+  double* dst;
+  __device__ void operator()(size_t i) const {
+    const int ac=i%(v*v),ki=i/(v*v);
+    dst[i]=src[size_t(packed(ki/o,ki%o))*p+packed(ac/v,ac%v)];
+  }
+};
 struct TracePQ {
   size_t o,v;
   const double *p,*q;
@@ -117,13 +131,36 @@ struct ExpandOV {
   }
 };
 
+// In a transposed packed panel adjacent d share the same (ca).
+struct ExpandPairRows {
+  int v;
+  const double* panel;
+  double* out;
+  __device__ void operator()(size_t i) const {
+    const int d=i/(v*v),ca=i%(v*v);
+    out[i]=panel[size_t(packed(ca/v,ca%v))*v+d];
+  }
+};
+
+struct GatherPairRows {
+  int v,q;
+  size_t start;
+  const double* vv;
+  double* panel;
+  __device__ void operator()(size_t i) const {
+    const int row=start+i/q,a=first(row),b=row-triangular(a);
+    panel[i]=vv[(size_t(a)*v+b)*q+i%q];
+  }
+};
+
 // Try a complete residual first, then just the particle ladder. DIIS and
 // amplitudes at rest retain the host/file-backed storage policy in both.
 // No full ovvv is required. The staging buffer belongs to the first lane.
 struct DeviceResidual {
   static constexpr bool device=true;
-  enum class Kind { none,channels,gram,stripes };
+  enum class Kind { none,channels,gram,stripes,host_pack,triangular };
   Kind kind=Kind::none;
+  PairPlan pair;
   Product& op;
   cudaStream_t stream;
   double* staging;
@@ -185,7 +222,22 @@ struct DeviceResidual {
     const size_t band=std::min<size_t>(p,4096);
     const size_t cache=std::max(2*pp,pack);
     size_t permanent=0,words=0;
-    if (cache<=room && std::max({pp,raw,strip,amplitudes+2*h*band})<=room-cache) {
+    // Packed DF strips use the actual output as scratch after packing
+    // tau. Only nonresident products need the extra host transfer slab.
+    const size_t input=full ? 0:x*x;
+    const size_t occupied=x*x+x+v*q+o*o*v+2*o*v*v+cube+p*v;
+    pair=PairPlan{};
+    if (pack+input<room && p>=512 && pp>room)
+      pair=PairPlan(o,v,q,room-pack-input);
+    if (pair.width) {
+      kind=Kind::triangular;
+      rows=pair.width;
+      // When the residual is resident, regenerate packed vv in dead
+      // directional scratch. Otherwise keep it across all applications.
+      permanent=full ? 0:pack;
+      words=std::max(strip,pack+input+pair.words);
+      if (!full && pack+occupied<=room) words=std::max(words,pack+occupied);
+    } else if (cache<=room && std::max({pp,raw,strip,amplitudes+2*h*band})<=room-cache) {
       kind=Kind::channels;
       rows=band;
       permanent=cache;
@@ -208,7 +260,7 @@ struct DeviceResidual {
     }
     // Use only surplus space beyond the selected ladder and CRT reserve.
     // (kd|ca) = (kd|ac) halves both the setup product and persistent data.
-    const size_t extra=full && kind!=Kind::stripes && x<=(room-words)/p ? x*p : 0;
+    const size_t extra=full && kind!=Kind::stripes && kind!=Kind::triangular && x<=(room-words)/p ? x*p : 0;
     try {
       arena.resize(fixed-overlap+words+extra);
     } catch (const std::runtime_error&) {
@@ -223,13 +275,56 @@ struct DeviceResidual {
     return true;
   }
 
-  void prepare(const Data& d,size_t available,size_t reserve) {
+  // If even one full stripe and the expanded doubles do not fit, pack
+  // tau on the host. Only rows b0..b0+take of a single a are live. The
+  // two output rectangles fit in the existing pinned lane.
+  bool plan_packed(size_t available) {
+    const size_t persistent=v*v*q+2*h*p, per=v*v+2*(p+h);
+    if (persistent>=available) return false;
+    rows=std::min({v,(available-persistent)/per,capacity/(2*h)});
+    if (!rows) return false;
+    try { arena.resize(persistent+rows*per); }
+    catch (const std::runtime_error&) {
+      if (cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
+      return false;
+    }
+    group=width=overlap=0;
+    tmp=arena.p;
+    store=tmp+2*h*p+rows*per;
+    kind=Kind::host_pack;
+    return true;
+  }
+
+  bool packed_ladder(const double* tau,double* out) {
+    if (kind!=Kind::host_pack) return false;
+    transfer(tmp,tau,2*h*p,true);
+    double *y=tmp+2*h*p,*channels=y+2*h*rows,*gram=channels+2*p*rows;
+    for (size_t a=0;a<v;++a) {
+      for (size_t b=0;b<=a;b+=rows) {
+        const size_t take=std::min(rows,a+1-b),first=pairs(a)+b;
+        gemm('N','T',v,take*v,q,1.,vv+a*v*q,vv+b*v*q,0.,gram);
+        map(take*p,Channels{int(v),int(p),int(first),int(a),take*p,gram,channels,int(take),int(b)});
+        for (int c=0;c<2;++c)
+          gemm('N','T',h,take,p,1.,tmp+c*h*p,channels+c*take*p,0.,y+c*h*take);
+        const size_t bytes=2*h*take*sizeof(double);
+        check(cudaMemcpyAsync(staging,y,bytes,cudaMemcpyDeviceToHost,stream));
+        check(cudaStreamSynchronize(stream));
+        op.stats.d2h+=bytes;
+        for (size_t ij=0;ij<2*h;++ij)
+          std::copy_n(staging+ij*take,take,out+ij*p+first);
+      }
+    }
+    return true;
+  }
+
+  void prepare(const Data& d,size_t available,size_t reserve,bool ladder_only=false) {
     o=d.o; v=d.v; q=d.q; x=o*v; n=x+x*x; p=pairs(v); h=pairs(o);
     // Local product dimensions remain LP64. The general striped engine
     // handles wider parent matrices and the lowest device budgets.
     if (std::max({o*v*v,o*o*v,o*o*o,v*v,q})>size_t(INT_MAX) ||
-        (!plan(true,available-reserve) && !(reserve && plan(true,available)) &&
-         !plan(false,available-reserve) && !(reserve && plan(false,available)))) {
+        ((ladder_only || (!plan(true,available-reserve) && !(reserve && plan(true,available)))) &&
+         !plan(false,available-reserve) && !(reserve && plan(false,available)) &&
+         !plan_packed(available))) {
       std::cout<<"CC_WIDE_LADDER mode=host_channels resident_residual=0"<<std::endl;
       return;
     }
@@ -242,10 +337,33 @@ struct DeviceResidual {
     };
     if (group) {
       oooo=put(d.oooo,o*o*o*o); ovoo=put(d.ovoo,x*o*o);
-      ovov=put(d.ovov,x*x); oovv=put(d.oovv,x*x);
+      ovov=put(d.ovov,x*x);
+      if (d.oovv_packed) { oovv=cur; cur+=x*x; }
+      else oovv=put(d.oovv,x*x);
       fov=put(d.fov,x); foo=put(d.foo,o*o); fvv=put(d.fvv,v*v);
       ov=put(d.ov,x*q); vv=put(d.vv,v*v*q);
       t=cur; r=t+n; scratch=r+n;
+      if (d.oovv_packed) {
+        transfer(scratch,d.oovv,h*p,true);
+        map(x*x,ExpandOOVV{int(o),int(v),p,scratch,oovv});
+      }
+    }
+    if (kind==Kind::triangular) {
+      if (!group) {
+        // Build only the packed lower triangle, once, without a second
+        // vv buffer. Each source row prefix is contiguous.
+        for (size_t a=0;a<v;++a) transfer(store+pairs(a)*q,d.vv+a*v*q,(a+1)*q,true);
+      }
+      std::cout<<"CC_WIDE_LADDER mode=triangular resident_residual="<<bool(group)
+               <<" rows="<<pair.width<<" bytes="<<8*arena.count<<std::endl;
+      return;
+    }
+    if (kind==Kind::host_pack) {
+      vv=store;
+      transfer(vv,d.vv,v*v*q,true);
+      std::cout<<"CC_WIDE_LADDER mode=host_pack resident_residual=0 rows="<<rows
+               <<" bytes="<<8*arena.count<<std::endl;
+      return;
     }
     const bool cached=kind==Kind::channels;
     double* packed=cached ? store:tmp;
@@ -271,6 +389,12 @@ struct DeviceResidual {
   }
 
   void ladder(double* out,const double* tau) {
+    if (kind==Kind::triangular) {
+      double* factors=group ? tmp+pair.words : store;
+      if (group) map(p*q,PackVV{int(v),int(q),vv,factors});
+      pair_ladder(*this,pair,factors,tau,out,tmp+(group ? 0:x*x));
+      return;
+    }
     double* packed=tmp+(group ? 0:x*x);
     double* y=packed+2*h*p;
     double* panel=y+2*h*rows;
@@ -301,6 +425,94 @@ struct DeviceResidual {
     }
   }
 
+  // For a host-resident Jacobian or residual the striped ladder leaves
+  // [tmp,store) idle and vvQ resident. Keep tau and t1 across all k.
+  // A whole v^2 contraction may exceed the encoded GEMM dimensions.
+  // Place the unordered virtual pair on the row axis and stream it in
+  // contiguous panels. Keep the complete occupied slab only for P,Q,Z.
+  bool build_slab(const double* df,const double* pairs,double* slab,size_t space) {
+    const size_t cube=v*v*v,block=std::min<size_t>(8192,p);
+    if (space<cube+p*v+(pairs ? 0:block*q)) return false;
+    double* rows=slab+cube;
+    double* buffer=rows+p*v;
+    for (size_t j=0;j<p;j+=block) {
+      const size_t take=std::min(block,p-j);
+      if (!pairs) map(take*q,GatherPairRows{int(v),int(q),j,vv,buffer});
+      gemm('N','T',take,v,q,1.,pairs ? pairs+j*q : buffer,df,0.,rows+j*v);
+    }
+    map(cube,ExpandPairRows{int(v),rows,slab});
+    return true;
+  }
+
+  bool sliced_z(const double* tau,double* slab,double* z,size_t space) {
+#ifdef BAGEL_GEMMUL8
+    const size_t v2=v*v,cube=v*v2,oo=o*o;
+    if (!op.route || v2<=65536 || space<=cube || std::min(oo,v)<64 ||
+        std::max(oo,v)>65535) return false;
+    const size_t step=std::min<size_t>(8192,(space-cube)/oo);
+    // Do not pay for a D2D gather if even the trial output and one
+    // residue per modulus cannot fit, or if no panel would be probed.
+    if (step<512 || double(oo)*v*step<gpu::ozaki::Route::default_min_work ||
+        op.budget<8*oo*v+op.residues*step*(oo+v)) return false;
+    double* panel=slab+cube;
+    for (size_t i=0;i<v2;i+=step) {
+      const size_t n=std::min(step,v2-i);
+      check(cudaMemcpy2DAsync(panel,n*sizeof(double),tau+i,v2*sizeof(double),
+                              n*sizeof(double),oo,cudaMemcpyDeviceToDevice,stream));
+      gemm('N','N',oo,v,n,1.,panel,slab+i*v,i ? 1.:0.,z);
+    }
+    return true;
+#else
+    return false;
+#endif
+  }
+
+  // Only the three contracted outputs cross back to the host.
+  bool mixed_host(const Data& d,const double* t1,const double* tau,double* z,double* a,double* b) {
+    const bool triangle=kind==Kind::triangular;
+    if (group || (!triangle && kind!=Kind::stripes) || d.o!=o || d.v!=v || d.q!=q) return false;
+    const size_t v2=v*v,cube=v2*v,oov=o*o*v,ovv=o*v2;
+    const size_t need=x*x+x+v*q+oov+2*ovv+cube;
+    const size_t room=store-tmp;
+    if (need>room || (triangle && p*v>room-need)) return false;
+    double* dtau=tmp;
+    double* dt1=dtau+x*x;
+    double* dov=dt1+x;
+    double* dz=dov+v*q;
+    double* dp=dz+oov;
+    double* dq=dp+ovv;
+    double* slab=dq+ovv;
+    transfer(dtau,tau,x*x,true);
+    transfer(dt1,t1,x,true);
+    // When the two extra panels fit, form only the unordered (ca)
+    // columns and expand the current occupied slab in device memory.
+    const bool compact=triangle || p*(q+v)<=room-need;
+    double* packed=triangle ? store:slab+cube;
+    if (compact && !triangle) map(p*q,PackVV{int(v),int(q),vv,packed});
+    Product fp64{op.handle,op.stats,nullptr,0};
+    for (size_t k=0;k<o;++k) {
+      transfer(dov,d.ov+k*v*q,v*q,true);
+      if (triangle) {
+        if (!build_slab(dov,store,slab,store-slab))
+          throw std::logic_error("Missing packed EOM mixed panel");
+      } else if (compact) {
+        double* pairs=packed+p*q;
+        fp64.gemm('N','T',v,p,q,1.,dov,packed,0.,pairs);
+        map(cube,ExpandOV{int(v),int(p),pairs,slab});
+      } else {
+        fp64.gemm('N','T',v,v2,q,1.,dov,vv,0.,slab);
+      }
+      if (!triangle || !sliced_z(dtau,slab,dz,store-slab))
+        fp64.gemm('N','N',o*o,v,v2,1.,dtau,slab,0.,dz);
+      fp64.gemm('N','T',v2,o,v,1.,slab,dt1,0.,dp);
+      fp64.gemm('N','N',o,v2,v,1.,dt1,slab,0.,dq);
+      transfer(z+k*oov,dz,oov,false);
+      transfer(a+k*ovv,dp,ovv,false);
+      transfer(b+k*ovv,dq,ovv,false);
+    }
+    return true;
+  }
+
   void mixed(const double* t1,const double* tau,double* z,double* a,double* b,double* r1) {
     const size_t vv2=v*v,cube=vv2*v,oo=o*o;
     const double one=1.,zero=0.;
@@ -309,10 +521,13 @@ struct DeviceResidual {
     for (size_t k=0;k<o;k+=group) {
       const size_t num=std::min(group,o-k);
       if (ov_pairs) map(num*cube,ExpandOV{int(v),int(p),ov_pairs+k*v*p,mixed_work});
-      else gemm('N','T',num*v,vv2,q,1.,ov+k*v*q,vv,0.,mixed_work);
+      else if (kind!=Kind::triangular || num!=1 ||
+               !build_slab(ov+k*v*q,nullptr,mixed_work,store-mixed_work))
+        gemm('N','T',num*v,vv2,q,1.,ov+k*v*q,vv,0.,mixed_work);
       // Three views of the same DF slab. The exchange and trace terms
       // are completed before reusing the slab in the next residual.
-      if (!grouped) {
+      if (!grouped && !(kind==Kind::triangular && num==1 &&
+                         sliced_z(tau,mixed_work,z+k*oo*v,store-mixed_work))) {
         check(cublasDgemmStridedBatched(op.handle,CUBLAS_OP_N,CUBLAS_OP_N,
                 v,oo,vv2,&one,mixed_work,v,cube,tau,vv2,0,&zero,z+k*oo*v,v,oo*v,num));
         ++op.stats.launches;

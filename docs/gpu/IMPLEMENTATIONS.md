@@ -4,6 +4,10 @@
 
 [DF-CCSD 和 DF-CCSD(T)](cc/FLOW.md)支持正则 RHF 后的全电子或冻核单点能量，限单进程 CPU 或单卡。CCSD 和 (T) 分别报告执行后端。CPU 采用 FP64，GPU 支持 `fp64`、`accurate` 和 `fast`。MO 三中心变换在主机完成。[专用八例及扩展输入](DEVELOPMENT.md#基态-ccsdt)独立于以下多参考流程。单卡支持驻留积分上的分组 (T) 与原始逐块算法。[分块 CCSD(T)](cc/FLOW.md#分块振幅与磁盘存储)支持文件映射、按需 DF 重建和双精度 CPU 或 CPU 与 GPU 协作计算。分块 CCSD 可将完整残差或粒子梯图放到设备上，三档均有 FP64 回退。分块 (T) 保留 FP64。没有开壳层 CC、解析导数或局域电子对近似。
 
+## EOM-CCSD
+
+[闭壳层 DF-EOM-EE-CCSD](cc/EOM.md)支持正则 RHF 后的单重态垂直激发能及激发态总能。单进程 CPU 与单卡共用解析 Jacobian 和非厄米 Davidson 求解器。支持单根和多根、稠密和分块积分、显存与主存分工。稠密存储超出预算时自动尝试分块。主机按无序轨道对存储 oovv 积分和 DIIS 历史，分块计算直接读压缩向量，复用 Jacobian 与投影工作区。单卡的两种混合精度档可用于搜索。末次用原始 FP64 算子复核。EOM 作业不使用磁盘卸载。未实现开壳层、其他自旋、IP、EA、SF、跃迁性质及导数。[回归输入](DEVELOPMENT.md#eom-ccsd)复用常规八例的分子与 RHF 条件。
+
 ## 七条计算流程
 
 从仓库根目录运行 `python3 -m tools.gpu.bench prepare --backend gpu --cases fulvene --method casscf --tasks energy gradient` 生成输入。换成 `run` 会实际计算。常规多参考任务需要匹配的 CSF 表，XMS 需要启用 SMITH。能量计算在容量受限时可使用[无全表的压缩 GUGA](casscf/CI.md#压缩-guga-与容量拒绝)。三档由 `--precision` 选择，默认 `fast`，另有 `accurate` 和原生双精度 `fp64`。常规八例以 RHF 开始，[Li₃ 双重态](DEVELOPMENT.md#li3-双重态基准)以 ROHF 开始。两种自旋共用 AVAS、二阶 SA-CASSCF、SS-SR XMS-CASPT2 及解析响应。

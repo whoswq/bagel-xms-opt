@@ -61,9 +61,9 @@ cuda_compile = $(NVCC) -O3 -Xcompiler=-fPIC -I$(top_srcdir) -I. $(NVCCFLAGS)
 libbagel_cuda.a: $(cuda_objects)
 	$(AR) rcs $@ $^
 
-cuda_cc.o: $(srcdir)/cc/cuda/solver.cu cc/solver.h cc/cuda/precision.cuh $(cuda_ozaki_route) cc/cuda/z.cuh cc/paired.h cc/ccsd.h cc/iterate.h cc/ladder.h cc/triples_plan.h cc/triples_spin.h util/cuda/runtime.cuh util/cuda/resources.h
+cuda_cc.o: $(srcdir)/cc/cuda/solver.cu cc/eom.h cc/eom_sigma.h cc/eom_fold.h cc/solver.h cc/cuda/precision.cuh $(cuda_ozaki_route) cc/cuda/z.cuh cc/paired.h cc/ccsd.h cc/iterate.h cc/ladder.h cc/triples_plan.h cc/triples_spin.h util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) -c $< -o $@
-cuda_wide.o: $(srcdir)/cc/cuda/wide.cu cc/cuda/wide_device.cuh cc/wide.h cc/ladder.h cc/solver.h cc/cuda/z.cuh cc/paired.h cc/ccsd.h $(cuda_ozaki_route) util/cuda/runtime.cuh util/cuda/resources.h
+cuda_wide.o: $(srcdir)/cc/cuda/wide.cu cc/cuda/wide_device.cuh cc/wide_pairs.h cc/wide.h cc/ladder.h cc/solver.h cc/cuda/z.cuh cc/paired.h cc/ccsd.h $(cuda_ozaki_route) util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) -I.. -c $< -o $@
 cuda_triples.o: $(srcdir)/cc/cuda/triples.cu cc/cuda/panels.cuh $(cuda_ozaki_route) cc/triples.h cc/triples_spin.h cc/triples_plan.h util/cuda/runtime.cuh util/cuda/resources.h
 	$(cuda_compile) -c $< -o $@

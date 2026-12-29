@@ -27,6 +27,7 @@
 #include <src/bagel.h>
 #include <src/global.h>
 #include <src/util/cuda/options.h>
+#include <src/util/cuda/resources.h>
 #ifdef BAGEL_CUDA
 #include <src/scf/hf/cuda/job.h>
 #include <src/multi/casscf/cuda/ci/capacity.h>
@@ -34,6 +35,7 @@
 #endif
 #include <src/pt2/mp2/mp2grad.h>
 #include <src/cc/driver.h>
+#include <src/cc/method.h>
 #include <src/grad/force.h>
 #include <src/grad/hess.h>
 #include <src/opt/optimize.h>
@@ -61,18 +63,16 @@ namespace bagel { namespace impl {
 
 
 namespace {
-template<class Input>
-void run_input(Input& input) {
+void run_blocks(const shared_ptr<const PTree>& idata) {
 #ifdef BAGEL_CUDA
   // PTree parsing is rank-local. A CUDA context can initialize independently
   // of MPI startup. MPI stays on the main thread, including on worker errors.
-  shared_ptr<const PTree> idata = make_shared<const PTree>(input);
   future<void> context;
   cc::Startup task;
   if (auto blocks = idata->get_child_optional("bagel")) {
     const auto last = blocks->size() ? to_lower((*blocks->rbegin())->get<string>("title","")) : "";
     if ((blocks->size()==3 || idata->get<bool>("cc_batch",false)) &&
-        (last == "ccsd" || last == "ccsd(t)")) {
+        cc::is_method(last)) {
       const auto cc = *blocks->rbegin();
       const auto molecule = *blocks->begin();
       const int device = cc->get<int>("device",molecule->get<int>("gpu.device",0));
@@ -93,10 +93,29 @@ void run_input(Input& input) {
   if (context.valid()) context.get();
   impl::run_bagel_(idata,&task);
 #else
-  static_variables();
-  auto idata = make_shared<const PTree>(input);
   impl::run_bagel_(idata);
 #endif
+}
+
+template<class Input>
+void run_input(Input& input) {
+#ifndef BAGEL_CUDA
+  static_variables();
+#endif
+  shared_ptr<const PTree> idata = make_shared<const PTree>(input);
+  try {
+    run_blocks(idata);
+  } catch (const gpu::CapacityError&) {
+    throw;
+  } catch (const exception& e) {
+    // A failed reference or device setup can prevent dispatch to CC
+    // altogether. Signal a failed EOM job to the CLI in those cases too.
+    if (auto blocks=idata->get_child_optional("bagel"))
+      for (const auto& block : *blocks)
+        if (to_lower(block->get<string>("title",""))=="eom-ccsd")
+          throw cc::EomError(e.what());
+    throw;
+  }
 }
 }
 
@@ -134,8 +153,8 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata, cc::Startup* task) {
         throw invalid_argument("cc_batch requires RHF before every CC method");
       if (index%3==2) {
         const int current=item->get<bool>("gpu",false) ? item->get<int>("device",0) : -1;
-        if ((title!="ccsd" && title!="ccsd(t)") || (device!=-2 && device!=current))
-          throw invalid_argument("cc_batch requires CCSD or CCSD(T) with one common backend and device");
+        if (!cc::is_method(title) || (device!=-2 && device!=current))
+          throw invalid_argument("cc_batch requires CCSD, CCSD(T) or EOM-CCSD with one common backend and device");
         device=current;
       }
       ++index;
@@ -179,7 +198,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata, cc::Startup* task) {
     const string title = to_lower(itree->get<string>("title", ""));
     if (title.empty()) throw runtime_error("title is missing in one of the input blocks");
 
-    if (title == "ccsd" || title == "ccsd(t)") {
+    if (cc::is_method(title)) {
       if (!rhf_fock || !cur_ref || cur_ref->geom() != cur_geom)
         throw runtime_error("CCSD requires an immediately preceding converged DF-RHF block");
       cc::energy(*itree, *cur_ref, *rhf_fock, task);
@@ -512,7 +531,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata, cc::Startup* task) {
     auto next = std::next(it);
     const auto consumer = next == keys->end() ? string() : to_lower((*next)->get<string>("title",""));
     request_fock = ((title == "hf" || title == "rohf") && consumer == "active_guess") ||
-                   (title == "hf" && (consumer == "ccsd" || consumer == "ccsd(t)"));
+                   (title == "hf" && cc::is_method(consumer));
     if (request_fock && consumer != "active_guess" && !itree->get<bool>("df", true))
       throw runtime_error("CCSD requires DF-RHF");
     if (title == "casscf" && next != keys->end() && casopt::accepts_packed(**next) &&

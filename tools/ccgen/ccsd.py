@@ -123,6 +123,8 @@ def orders(labels):
 
 def equivalent(tensor, labels):
     """Zero-cost relabellings valid for the real RHF blocks."""
+    # An EOM directional derivative has the primal's pair symmetry.
+    tensor = tensor.removeprefix("dot_")
     yield labels
     if tensor in ("ovov", "oooo", "t2", "tau", "x", "u", "e", "spin"):
         if tensor in ("t2", "tau"):
@@ -178,7 +180,7 @@ class Map:
             atom = f"{abs(float(alpha))} * {atom}"
         self.value += (" + " if alpha > 0 else " - ") + atom
 
-    def emit(self, index, dst):
+    def emit(self, index, dst, namespace="ccsd_detail"):
         # Device threads write contiguous elements. A host invocation writes
         # a row with unit stride, hoisting index division out of the hot loop.
         labels, dims = self.labels, shape(self.labels)
@@ -187,7 +189,7 @@ class Map:
         args = ", ".join([dst] + inputs)
         total = size(labels)
         rows = size(labels[:-1])
-        call = f"B.map(B.device ? {total} : {rows}, ccsd_detail::{tag}<Backend::device, Index>{{Index(o), Index(v), {args}}});"
+        call = f"B.map(B.device ? {total} : {rows}, {namespace}::{tag}<Backend::device, Index>{{Index(o), Index(v), {args}}});"
 
         def load(name, indices):
             source = "x" + str(inputs.index(name))

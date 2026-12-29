@@ -2,6 +2,7 @@
 #pragma once
 #include <src/cc/wide_store.h>
 #include <src/cc/wide.h>
+#include <src/cc/wide_diis.h>
 #include <src/cc/solver.h>
 #include <iomanip>
 #include <iostream>
@@ -10,10 +11,13 @@
 namespace bagel { namespace cc { namespace wide {
 
 // The caller owns t and r, which may themselves be file-backed. No BLAS
-// dimension is formed from the full number of amplitudes.
+// dimension is formed from the full number of amplitudes. If provided,
+// shared_history contains all history columns. Its last two columns
+// may overlap the beginning of the residual workspace.
 template<class Residual>
 void iterate_wide(Engine& engine,const Data& d,const Options& opt,double* t,double* r,
-                  size_t ram_words,const std::string& scratch_dir,Solution& sol,Residual residual) {
+                  size_t ram_words,const std::string& scratch_dir,Solution& sol,Residual residual,
+                  double* shared_history=nullptr) {
   using namespace std;
   const size_t o=d.o,v=d.v;
   const int depth=opt.history;
@@ -32,21 +36,18 @@ void iterate_wide(Engine& engine,const Data& d,const Options& opt,double* t,doub
   // Adjacent columns hold an error and its Jacobi candidate. Partial
   // histories use the first slots, so populate these in RAM first.
   const size_t hot=min(columns,ram_words/packed);
-  Storage ram(hot*packed,false,scratch_dir),disk((columns-hot)*packed,true,scratch_dir);
-  auto history=[&](size_t col) {
-    return col<hot ? ram.data()+col*packed : disk.data()+(col-hot)*packed;
-  };
-  double *errors[16],*candidates[16];
-  for (int h=0;h<depth;++h) {
-    errors[h]=history(2*h);
-    candidates[h]=history(2*h+1);
-  }
+  if (shared_history && hot!=columns)
+    throw invalid_argument("Shared CCSD history requires all DIIS columns in RAM");
+  Storage ram(shared_history ? 0 : hot*packed,false,scratch_dir),disk((columns-hot)*packed,true,scratch_dir);
+  diis_detail::Columns history;
+  auto& errors=history.errors;
+  auto& candidates=history.candidates;
   constexpr size_t chunk=4096;
   const size_t strip=max(size_t(1),chunk/v);
   cout << "CC_WIDE_DIIS history=" << depth << " ram_vectors=" << hot << " disk_vectors=" << columns-hot
        << " vector_words=" << packed
        << " ram_bytes=" << hot*packed*sizeof(double) << " disk_bytes=" << (columns-hot)*packed*sizeof(double)
-       << " chunk_words=" << chunk << endl;
+       << " chunk_words=" << chunk << " shared_history=" << bool(shared_history) << endl;
 
   fill_n(t,x,0.);
   #pragma omp parallel for schedule(static) if(n>=16384)
@@ -61,9 +62,13 @@ void iterate_wide(Engine& engine,const Data& d,const Options& opt,double* t,doub
 
   double gram[16*16]={},weights[16],previous=0.;
   engine.begin_ccsd(d,opt.iteration_moduli);
+  const bool reuse=shared_history && !engine.device_residual();
   int history_count=0;
   for (int iter=0;iter<opt.maxiter;++iter) {
     const int slot=history_count%depth,size=min(history_count+1,depth);
+    if (!history_count)
+      history.reset(depth,packed,hot,shared_history ? shared_history : ram.data(),disk.data());
+    else if (reuse && history_count>=depth) history.recycle(slot,packed);
     residual(engine,d,t,r);
     double *candidate=candidates[slot],*error=errors[slot];
     for (size_t ia=0;ia<x;++ia) {
@@ -80,27 +85,39 @@ void iterate_wide(Engine& engine,const Data& d,const Options& opt,double* t,doub
     for (size_t ij=0;ij<o*o;++ij) for (size_t first=0;first<v;first+=strip) {
       const size_t i=ij/o,j=ij%o;
       if (j>i) continue;
-      const size_t offset=x+(i*(i+1)/2+j)*v*v;
+      const size_t offset=diis_detail::offset(o,v,i,j);
       const size_t last=min(first+strip,v);
-      const double weight=i==j ? 1. : 2.;
+      const bool diagonal=i==j;
       for (size_t a=first;a<last;++a) {
         const double e=eps[i]+eps[j]-eps[o+a];
         const double* direct=d.ovov+(i*v+a)*x+j*v;
         // Pair symmetry (ib|ja) = (ja|ib) keeps both b traversals contiguous.
         const double* exchange=d.ovov+(j*v+a)*x+i*v;
+        const size_t row=offset+(diagonal ? pairs(a) : a*v);
+        const size_t stop=diagonal ? a+1 : v;
         #pragma omp simd reduction(+:corr)
-        for (size_t b=0;b<v;++b) {
-          const size_t k=x+(ij*v+a)*v+b,p=offset+a*v+b;
+        for (size_t b=0;b<stop;++b) {
+          const size_t k=x+(ij*v+a)*v+b,p=row+b;
+          const double weight=diagonal && a==b ? 1. : 2.;
           candidate[p]=r[k]/(e-eps[o+b]);
           error[p]=candidate[p]-t[k];
           corr+=weight*(2*direct[b]-exchange[b])*(t[k]+t[i*v+a]*t[j*v+b]);
         }
       }
       for (int h=0;h<size;++h) {
-        double dot=0.;
-        #pragma omp simd reduction(+:dot)
-        for (size_t k=offset+first*v;k<offset+last*v;++k) dot+=error[k]*errors[h][k];
-        column[h]+=weight*dot;
+        double dot=0.,unique=0.;
+        if (diagonal) {
+          for (size_t a=first;a<last;++a) {
+            const size_t row=offset+pairs(a);
+            #pragma omp simd reduction(+:dot)
+            for (size_t b=0;b<a;++b) dot+=error[row+b]*errors[h][row+b];
+            unique+=error[row+a]*errors[h][row+a];
+          }
+        } else {
+          #pragma omp simd reduction(+:dot)
+          for (size_t k=offset+first*v;k<offset+last*v;++k) dot+=error[k]*errors[h][k];
+        }
+        column[h]+=2.*dot+unique;
       }
     }
     for (int h=0;h<size;++h) {
@@ -146,8 +163,15 @@ void iterate_wide(Engine& engine,const Data& d,const Options& opt,double* t,doub
       if (j>i) continue;
       const size_t last=min(v,first+strip);
       double* dst=t+x+ij*v*v;
-      mix(dst+first*v,x+(i*(i+1)/2+j)*v*v+first*v,(last-first)*v);
-      if (i==j) continue;
+      const size_t offset=diis_detail::offset(o,v,i,j);
+      if (i==j) {
+        for (size_t a=first;a<last;++a) {
+          mix(dst+a*v,offset+pairs(a),a+1);
+          for (size_t b=0;b<a;++b) dst[b*v+a]=dst[a*v+b];
+        }
+        continue;
+      }
+      mix(dst+first*v,offset+first*v,(last-first)*v);
       double* partner=t+x+(j*o+i)*v*v;
       for (size_t a0=first;a0<last;a0+=32)
         for (size_t b=0;b<v;++b)

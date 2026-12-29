@@ -9,6 +9,11 @@
 
 namespace bagel { namespace gpu {struct Blas;} namespace cc {
 using std::size_t;
+struct EomOptions {
+  int roots=0, maxiter=80, space=32;
+  double threshold=1.e-8;
+};
+
 struct Options {
   int maxiter, history;
   double threshold, norm_threshold;
@@ -17,6 +22,7 @@ struct Options {
   int device;
   bool gpu;
   int setup_moduli=0, iteration_moduli=0;
+  EomOptions eom;
 };
 
 inline size_t pairs(size_t n) { return n*(n+1)/2; }
@@ -39,6 +45,13 @@ struct Layout {
   }
 };
 
+struct EomResult {
+  std::vector<double> omega, residual;
+  int iterations=0, matvecs=0, moduli=0;
+  bool gpu=false,host_vectors=false;
+  double seconds=0;
+};
+
 struct Solution {
   std::vector<double> t;
   int iterations = 0;
@@ -46,8 +59,12 @@ struct Solution {
   bool gpu = false;
   bool triples_done = false;
   double triples_energy = 0, triples_seconds = 0;
+  EomResult eom;
 };
 
+bool dense_eom_fits(const Layout&,const Options&,size_t device_words=0,size_t overhead=0);
+bool dense_eom_fits_gpu(const Layout&,const Options&);
+void solve_eom_cpu(const Layout&, const Options&, const double*, Solution&);
 void solve_cpu(const Layout&, const Options&, const double*, Solution&);
 bool solve_gpu(const Layout&, const Options&, const double*, Solution&, bool do_t, gpu::Blas* prepared=nullptr);
 void diis(int size, int slot, int depth, const double* gram, double* weights);

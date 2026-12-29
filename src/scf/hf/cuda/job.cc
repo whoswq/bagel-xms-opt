@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <src/cc/method.h>
 #include <bagel_config.h>
 #include <src/scf/hf/cuda/job.h>
 #include <src/df/coulomb_metric.h>
@@ -61,7 +62,7 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     }
     if (!guess && !cas && title == "active_guess") guess = block;
     else if (!cas && title == "casscf") cas = block;
-    else if (!guess && !cas && !open_shell && (title == "ccsd" || title == "ccsd(t)") &&
+    else if (!guess && !cas && !open_shell && cc::is_method(title) &&
              std::next(it) == blocks.end()) {
       host = HostDF::Immediate;  // CC transforms the whitened AO factors on the host.
     }

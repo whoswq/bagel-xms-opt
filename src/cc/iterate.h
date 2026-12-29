@@ -11,10 +11,10 @@ namespace bagel { namespace cc {
 struct Workspace {
   size_t vectors, errors, r, scratch, ladder, words;
   LadderPlan plan;
-  Workspace(const Layout& l, int history, size_t budget)
+  Workspace(const Layout& l, int history, size_t budget, bool allow_gram=false)
     : vectors(0), errors(history*l.n), r(errors*2), scratch(r+l.n),
       ladder(scratch+residual_size(l.o,l.v)),
-      plan(l,budget>ladder ? budget-ladder : 0) {
+      plan(l,budget>ladder ? budget-ladder : 0,allow_gram) {
     words=ladder+plan.words;
   }
 };
@@ -26,9 +26,9 @@ void iterate(Backend& B, const Options& opt, const Layout& l, const Workspace& w
   const int depth=opt.history;
   vector<double> gram(depth*depth), column(depth), weights(depth);
   double previous=0;
-  if (w.plan.cached) prepare_ladder(B,l,g+l.vv,mem+w.ladder);
+  if (w.plan.cached || w.plan.gram_words) prepare_ladder(B,l,g+l.vv,B.work);
   cout << "CC_PLAN backend=" << (B.device ? "gpu":"cpu")
-       << " ladder=" << (w.plan.cached ? "pair_cache":"df_stripe") << " tile=" << w.plan.tile
+       << " ladder=" << w.plan.name() << " tile=" << w.plan.tile
        << " workspace_bytes=" << w.words*sizeof(double) << " history=" << depth
        << " ladder_bytes=" << w.plan.words*sizeof(double)
        << " paired_hole=" << paired::enabled(l.o,l.v)

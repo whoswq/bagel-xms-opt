@@ -57,6 +57,7 @@ struct Cuda final : Engine {
   size_t side,room;
   size_t released=0;
   int moduli=0;
+  bool eom_search=false;
   std::unique_ptr<DeviceResidual> resident;
   Cuda(size_t width,size_t words) : side(width),room(words-staging(width)) {
     for (auto& l:lanes) {
@@ -69,13 +70,15 @@ struct Cuda final : Engine {
   }
   void select(int m) {
     moduli=m;
-    const size_t bytes=(room+released-resident->arena.count)*sizeof(double);
+    const size_t bonus=device_residual() ? released : 0;
+    const size_t bytes=(room+bonus-resident->arena.count)*sizeof(double);
     for (int i=0;i<2;++i) {
       const size_t share=device_residual() ? (i ? 0:bytes) : bytes/2;
       lanes[i].product->select(m,std::min<size_t>(share,2ul<<30));
     }
   }
   void begin_ccsd(const Data& d,int m) override {
+    eom_search=false;
     auto& l=lanes[0];
     resident=std::make_unique<DeviceResidual>(*l.product,l.stream,l.host,3*side*side);
     // Leave space for input encoding and the per-shape FP64 comparison.
@@ -114,6 +117,7 @@ struct Cuda final : Engine {
              <<" native_calls="<<s.fp64_calls<<" max_error="<<std::scientific<<s.ozaki_error
              <<" scratch="<<bytes<<" released_bytes="<<released*sizeof(double)
              <<" row_splits="<<lanes[0].product->splits+lanes[1].product->splits;
+    if (eom_search) line<<" stage=eom";
     std::cout<<line.str()<<std::endl;
   }
   bool refine(double norm,double tol,bool done) override {
@@ -134,15 +138,52 @@ struct Cuda final : Engine {
     select(0);
     resident.reset();
   }
+  void begin_eom(const Data& d,int m) override {
+    // The full nonlinear residual has a different arena layout. Reserve
+    // only the bare particle ladder and reuse its DF factors across trials.
+    auto& l=lanes[0];
+    resident=std::make_unique<DeviceResidual>(*l.product,l.stream,l.host,3*side*side);
+    // The tiled Jacobian uses both lanes again. Do not count released
+    // staging memory twice in the Ozaki workspace budget.
+    if (released) {
+      try {
+        for (auto& lane:lanes) lane.device.resize(3*side*side);
+        released=0;
+      } catch (const std::runtime_error&) {
+        if (cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
+        // gemm() can retry after memory pressure subsides. Reserve
+        // both lanes in the plan even if only one was restored.
+        std::cout<<"CC_FALLBACK stage=eom_staging reason=device_capacity"<<std::endl;
+      }
+    }
+    const auto reserve=m ? std::min<size_t>(room/3,1ul<<28) : 0;
+    resident->prepare(d,room,reserve,true);
+    eom_search=true;
+  }
+  int search_precision(int m) override {
+    const int previous=moduli && summary().ozaki_calls ? moduli : 0;
+    report();
+    select(m);
+    return previous;
+  }
   void evaluate(const Data&,const double* t,double* r) override {
     resident->evaluate(t,r);
   }
   bool ladder(const Data&,const double* tau,double* dst) override {
-    if (!resident || resident->kind==DeviceResidual::Kind::none || device_residual()) return false;
+    if (!resident || resident->kind==DeviceResidual::Kind::none ||
+        resident->kind==DeviceResidual::Kind::host_pack || device_residual()) return false;
     auto& b=*resident;
     b.transfer(b.tmp,tau,b.x*b.x,true);
     b.ladder(b.tmp,b.tmp);
     b.transfer(dst,b.tmp,b.x*b.x,false);
+    return true;
+  }
+  bool packed_ladder(const double* tau,double* out) override {
+    return resident && resident->packed_ladder(tau,out);
+  }
+  bool mixed(const Data& d,const double* t1,const double* tau,double* z,double* p,double* q) override {
+    if (!resident || !resident->mixed_host(d,t1,tau,z,p,q)) return false;
+    stats.mixed_panels+=d.o;
     return true;
   }
   void gemm(char ta,char tb,size_t m,size_t n,size_t k,double alpha,

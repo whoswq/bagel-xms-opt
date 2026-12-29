@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <src/cc/method.h>
 #include <bagel_config.h>
 #include <src/util/cuda/ozaki.h>
 #include <src/util/input/input.h>
@@ -189,7 +190,7 @@ inline std::shared_ptr<PTree> resolve_blocks(const PTree& blocks) {
       }
     } else if (title == "smith" && to_lower(block->get<std::string>("method","caspt2"))=="caspt2") {
       pt2(*block, global, producer, false);
-    } else if (global && (title == "ccsd(t)" || title == "ccsd")) {
+    } else if (global && cc::is_method(title)) {
       set_default(*block, "gpu", true);
       set_default(*block, "device", read(*global, "device", 0));
       set_default(*block, "memory_fraction", read(*global, "memory_fraction", .95));

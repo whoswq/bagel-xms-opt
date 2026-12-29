@@ -14,7 +14,7 @@ struct Precision {
   size_t budget, peak=0;
   int moduli=0;
   std::unique_ptr<gpu::ozaki::Route> route;
-  bool setup=true;
+  bool setup=true,eom=false,in_action=false;
   bool seed=false, kept=false;
   int seed_steps=0;
   explicit Precision(const Options& options,size_t bytes) : opt(options),budget(bytes) {
@@ -28,10 +28,10 @@ struct Precision {
     if (!route) return;
     const auto& s=route->stats;
     peak=std::max(peak,route->bytes());
-    std::cout << "CC_PRECISION stage=" << (setup ? "setup" : "iteration") << " moduli=" << moduli
+    std::cout << "CC_PRECISION stage=" << (eom ? "eom" : setup ? "setup" : "iteration") << " moduli=" << moduli
               << " probes=" << s.ozaki_probes << " rejected=" << s.ozaki_rejected
               << " int8_calls=" << s.ozaki_calls << " native_calls=" << s.fp64_calls
-              << " max_error=" << s.ozaki_error << " first_ratio=" << s.ozaki_ratio
+              << " encoded_reuse=" << s.ozaki_reuse << " max_error=" << s.ozaki_error << " first_ratio=" << s.ozaki_ratio
               << " scratch=" << route->bytes() << std::endl;
     route.reset();
     moduli=0;
@@ -65,7 +65,7 @@ struct Precision {
     return true;
   }
   bool eligible(int m,int n,int k,double alpha) const {
-    return route && alpha==1. && std::min(m,n)>=128 && k>=128 &&
+    return route && (!eom || in_action) && alpha==1. && std::min(m,n)>=128 && k>=128 &&
            double(m)*n*k>=gpu::ozaki::Route::default_min_work;
   }
 };

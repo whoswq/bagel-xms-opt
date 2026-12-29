@@ -3,6 +3,7 @@
 #include <src/cc/solver.h>
 #include <src/cc/triples.h>
 #include <src/df/df.h>
+#include <src/util/constants.h>
 #include <src/util/cuda/options.h>
 #include <src/util/cuda/resources.h>
 #include <src/util/parallel/thread_budget.h>
@@ -109,16 +110,47 @@ double energy(const PTree& input, const Reference& ref, const Matrix& fock, Star
   const bool oversized=occ>46340 || vir>46340 || occ*vir*(1+occ*vir)>lp ||
       occ*vir*vir*vir>lp || occ*occ*occ*occ>lp || occ*occ*occ*vir>lp ||
       (occ+vir)*(occ+vir)>lp/max<size_t>(1,aux);
-  if (storage=="tiled" || oversized) {
+  if (method=="eom-ccsd") {
+    // Packed Davidson indices and local BLAS dimensions must fit int.
+    // The total extent of ovvv need not fit when rebuilt from DF panels.
+    if (occ>46340 || vir>46340 || occ*vir*(1+occ*vir)>lp)
+      throw gpu::CapacityError("EOM-CCSD excitation space exceeds the supported index range");
+    auto& e=opt.eom;
+    e.roots=read(input,"nroots",1);
+    e.maxiter=read(input,"eom_maxiter",e.maxiter);
+    e.threshold=read(input,"eom_thresh",e.threshold);
+    e.space=read(input,"eom_space",e.space);
+    if (read(input,"nspin",0)!=0 || e.roots<1 || size_t(e.roots)>occ*vir ||
+        e.maxiter<1 || e.space>256 || e.space<2*(e.roots+1) ||
+        !(e.threshold>0 && isfinite(e.threshold)))
+      throw invalid_argument("EOM-CCSD requires singlets, 1 <= nroots <= ov, "
+          "2*(nroots+1) <= eom_space <= 256 and positive iteration limit and threshold");
+  }
+  auto tiled=[&]() {
     if (task && task->valid()) task->get();
     return wide::solve(input,ref,fock,core,opt,do_t);
-  }
+  };
+  if (storage=="tiled" || oversized) return tiled();
   const Layout l(occ,vir,aux);
   const size_t n=l.o+l.v;
   const size_t transform_work=sizeof(double)*((geom->nbasis()+n)*n*l.q + ref.coeff()->size()*2);
   const size_t extra=do_t ? triples_host_bytes(l.o,l.v) : 0;
   const size_t base=(l.count+l.n)*sizeof(double);
-  if (base>opt.host_bytes || max(extra,transform_work)>opt.host_bytes-base)
+  const bool transform_fits=base<=opt.host_bytes && max(extra,transform_work)<=opt.host_bytes-base;
+  if (opt.eom.roots && (!transform_fits || !dense_eom_fits(l,opt))) {
+    bool fits=false;
+#ifdef BAGEL_CUDA
+    if (opt.gpu && transform_fits) {
+      if (task && task->valid()) task->get();
+      fits=dense_eom_fits_gpu(l,opt);
+    }
+#endif
+    if (!fits) {
+      cout<<"CC_STORAGE mode=tiled reason="<<(transform_fits ? "solver_capacity":"transform_capacity")<<endl;
+      return tiled();
+    }
+  }
+  if (!transform_fits)
     throw gpu::CapacityError("Insufficient host memory for CCSD integral transformation or triples");
   cout << "CC_DIM o=" << l.o << " v=" << l.v << " q=" << l.q << " frozen=" << core
        << " host_budget=" << opt.host_bytes << " base_bytes=" << base << endl;
@@ -154,9 +186,31 @@ double energy(const PTree& input, const Reference& ref, const Matrix& fock, Star
          << " triples=" << (do_t ? (on_device?"gpu":"cpu") : "skipped")
          << " converged=1 iterations=" << sol.iterations << " hf=" << ref.energy(0) << " corr=" << sol.corr
          << " et=" << et << " total=" << total << " transform_s=" << chrono::duration<double>(prepared-start).count()
-         << " ccsd_s=" << chrono::duration<double>(converged-prepared).count()-sol.triples_seconds
+         << " ccsd_s=" << chrono::duration<double>(converged-prepared).count()-sol.triples_seconds-sol.eom.seconds
          << " triples_s=" << chrono::duration<double>(done-converged).count()+sol.triples_seconds << " o=" << l.o << " v=" << l.v << " precision=" << (sol.gpu ? mode : "fp64");
   cout << report.str() << endl;
+  if (opt.eom.roots) {
+    if (sol.eom.omega.empty()) solve_eom_cpu(l,opt,g.data(),sol);
+    report_eom(sol.eom,total,sol.eom.gpu ? "gpu":"cpu");
+  }
   return total;
+}
+
+void report_eom(const EomResult& e,double total,const char* backend) {
+  using namespace std;
+  ostringstream roots;
+  roots << setprecision(17);
+  for (size_t k=0;k<e.omega.size();++k) {
+    const double excited=total+e.omega.at(k);
+    if (!isfinite(excited)) throw runtime_error("Nonfinite EOM-CCSD energy");
+    roots << "EOM_ROOT root=" << k+1 << " omega=" << e.omega[k] << " eV=" << e.omega[k]*au2eV__
+          << " total=" << excited << " residual=" << e.residual.at(k) << '\n';
+  }
+  roots << "EOM_RESULT backend=" << backend << " converged=1 nroots=" << e.omega.size()
+        << " iterations=" << e.iterations << " matvecs=" << e.matvecs
+        << " eom_s=" << e.seconds << " precision=" << (e.moduli ? (e.moduli==14 ? "fast":"accurate") : "fp64")
+        << " verification=fp64"
+        << " vectors=" << (e.gpu && !e.host_vectors ? "device" : "host");
+  cout << roots.str() << endl;
 }
 } }

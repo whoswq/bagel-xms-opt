@@ -210,7 +210,15 @@ public:
     const bool loaded=reuse && s==saved_shape_ && need<=work_.count;
     cudaStream_t stream;
     check(cublasGetStream(h,&stream));
-    work_.resize(need);
+    try {
+      work_.resize(need);
+    } catch (const std::runtime_error&) {
+      // The memory query is a snapshot. The product has not started,
+      // so the original beta*C is still intact for a native retry.
+      if (cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
+      shapes_[s].enabled=false;
+      return native();
+    }
     auto ws=work_.p+detail::validation_bytes;
     if (!trial) {
       if (!detail::safe(stream,work_.p,a,loaded ? 0 : size_t(m)*k,b,size_t(n)*k)) return native();

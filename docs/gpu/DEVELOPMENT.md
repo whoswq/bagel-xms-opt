@@ -14,7 +14,7 @@ ENABLE_SMITH=1 ENABLE_CUDA=1 NVCCFLAGS="-arch=native" bash scripts/build_local.s
 export BAGEL_GPU_BINARY="$BUILD_DIR/src/BAGEL"
 ```
 
-仅测 RHF 与 CASSCF 可设置 `ENABLE_SMITH=0`。每种配置使用独立的构建和安装目录。CUDA 基础版需要支持 C++17 的 nvcc、cudart 和 cuBLAS，在配置前设置 CUDA 的 PATH、库路径和链接选项。配置会独立探测 cuSOLVER，检查 `src/Makefile` 的 `NVCCFLAGS`。若要使用 Ozaki II，构建 [GEMMul8](https://github.com/RIKEN-RCCS/GEMMul8) 的 INT8、双精度输入输出版本并导出 `GEMMUL8_ROOT`，另需 cuBLASLt 和支持 C++20 的 CUDA 编译器。异构设备交叉编译时显式选择目标架构。
+仅测 RHF、CASSCF 或 CC 系列可设置 `ENABLE_SMITH=0`。每种配置使用独立的构建和安装目录。CUDA 基础版需要支持 C++17 的 nvcc、cudart 和 cuBLAS，在配置前设置 CUDA 的 PATH、库路径和链接选项。配置会独立探测 cuSOLVER，检查 `src/Makefile` 的 `NVCCFLAGS`。若要使用 Ozaki II，构建 [GEMMul8](https://github.com/RIKEN-RCCS/GEMMul8) 的 INT8、双精度输入输出版本并导出 `GEMMUL8_ROOT`，另需 cuBLASLt 和支持 C++20 的 CUDA 编译器。异构设备交叉编译时显式选择目标架构。
 
 ```bash
 NVCC_CCBIN=g++-12 make -C "$GEMMUL8_ROOT" -j8 BACKEND=cuda GPU_ARCH=auto \
@@ -83,6 +83,117 @@ g++ -std=c++17 -O3 -I. -I"$cuda_build" tools/ccbench/wide_check.cc \
   export OMP_PLACES=cores OMP_PROC_BIND=close
   taskset -c 0-7 timeout -k 3 120 "$work/wide_check" >"$work/wide.log" 2>&1
 )
+```
+
+## EOM-CCSD
+
+从仓库根目录调用 [EOM 专用入口](../../tools/gpu/bench/eom.py)。`plan` 和 `prepare` 默认使用[常规八例](../../examples/gpu/PARAMETERS.md#eom-ccsd)。预检中的 `oversized` 列出超过 LP64 的块，空列表只表示维度符合要求，仍须核算主存和显存。超出稠密索引限制的 `ovvv` 通过 DF 分块生成。整个 EOM 作业要求主存和显存容纳工作集，不启用磁盘卸载。下面依次运行四例的多根和单根回归，保留退出码、进程墙钟和峰值 RSS。两个二进制路径沿用[构建](#构建)设置。示例在 Bash 中执行。先确认设备空闲，按设备编号和物理核心拓扑设置 `card` 和 `cpu_set`。
+
+```bash
+python3 -B tools/ccgen/ccsd.py --check
+python3 -B tools/ccgen/eom.py --check
+python3 -B -m unittest tools.gpu.bench.eom_test tools.ccbench.test_ccbench
+python3 -B -m tools.gpu.bench.eom plan --single
+cases=(watertz fulvene ox oxirane)
+mkdir -p .local/experiments
+run=$(mktemp -d "$PWD/.local/experiments/eom.XXXXXX")
+multi="$run/multi"
+out="$run/single"
+python3 -B -m tools.gpu.bench.eom prepare --out "$multi" --cases "${cases[@]}"
+python3 -B -m tools.gpu.bench.eom prepare --single --out "$out" --cases "${cases[@]}"
+card=0
+cpu_set=0-3
+export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
+export OMP_MAX_ACTIVE_LEVELS=2 OMP_STACKSIZE=1G OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=1
+export I_MPI_PIN=0 I_MPI_FABRICS=shm CUDA_VISIBLE_DEVICES="$card"
+(
+  set -e
+  flock -n 9
+  for suite in "$multi" "$out"; do
+    for name in "${cases[@]}"; do
+      for mode in gpu cpu; do
+        bin="$BAGEL_CPU_BINARY"
+        if [[ "$mode" == gpu ]]; then bin="$BAGEL_GPU_BINARY"; fi
+        (
+          cd "$suite/$name/$mode"
+          rc=0
+          /usr/bin/time -f 'wall_s=%e rss_kib=%M' -o time.txt \
+            taskset -c "$cpu_set" "$bin" input.json >output.log 2>&1 || rc=$?
+          echo "$rc" >exitcode
+        )
+      done
+    done
+  done
+) 9>"$BAGEL_WORK/.gpu$card.lock"
+python3 -B -m tools.gpu.bench.eom compare --out "$multi" --cases "${cases[@]}"
+python3 -B -m tools.gpu.bench.eom compare --single --multiroot "$multi" --out "$out" --cases "${cases[@]}"
+```
+
+[方法说明](cc/EOM.md)给出各阶段的收敛和回退语义。检查 `report.json` 中的执行、收敛、后端、精度和耗时。按根序号核对全部激发能和总能，另按未舍入的总能形成包括基态在内的全部态对能隙。统一使用下文的[严格阈值](#数值比较)。两端在不同机器上运行时，给两条 `compare` 命令都加上 `--different-hosts`，分别保留耗时，跳过墙钟比。回退至 CPU 后仍可核对数值，但不计作 GPU 成绩。报告的 `accepted` 保持为假，等待负责人裁定。比较器只向新文件写入报告。重新核对时用 `--report` 指定新路径。
+
+`matched`、`matched_host_vectors` 和 `matched_hybrid` 分别表示请求后端匹配、GPU 矩阵作用配主机 Davidson、两阶段均有设备分块乘法。要核对已有多根结果中的第一根，可在 `compare --single` 时加 `--multiroot "$previous"`。只选择两个目录中都有的算例。该选项只读取已有结果，不会额外计算激发态。
+
+标准回归使用 `fp64`。单独试测混合精度时，使用新的输出目录，在 `prepare` 和 `compare` 同时传入 `--gpu-precision fast` 或 `--gpu-precision accurate`。CPU 仍用 FP64。报告的 `actual.eom` 按实际采用的混合乘积数区分原生与混合搜索，且要求末次复核使用 FP64。`--multiroot` 始终读取 FP64 参考。早期 FP64 日志缺少复核精度和向量位置字段，报告中 `verification` 为空。
+
+[能隙比较入口](../../tools/gpu/bench/eom_gap.py)读取同一批单根结果和已有的 SS-SR XMS-CASPT2 能量作业。`xms_small` 和 `xms_large` 各指向包含 `plan.json` 的运行目录。各例应只匹配一条指定后端与样本编号的记录。核对标准输入、正常退出、实际后端与收敛情况后，才用最终能量重新计算能隙。保留原有态平均和 XMS 态相互作用空间。换算时统一取 27.211386245988 eV/Eh，差值为 EOM 减 XMS。没有完整能隙时工具报告缺项并返回非零。
+
+```bash
+python3 -B -m tools.gpu.bench.eom_gap --eom "$out" --cases "${cases[@]}" \
+  --xms "$xms_small" "$xms_large" --backend gpu --sample 1 --report "$out/gaps.json"
+```
+
+下列独立检查使用已配置构建目录中的 `bagel_config.h` 及 LP64 BLAS 和 LAPACK。第一项对一般振幅做四点方向导数核验，覆盖缓存、Gram 分条和 DF 分条，另核对单激发对角元、预收缩和仅含单激发分量的初猜。第二项比较双电子模型的完整单重态 Hamiltonian 与 CCSD 基态和前三个激发根，覆盖子空间重启、投影共轭对、简并独立根和线性相关的重复根。[分块残差对照](../../tools/ccbench/wide_compact_check.cc)覆盖完整与压缩 oovv、主机重建与委托收缩。[DIIS 对照](../../tools/ccbench/wide_diis_check.cc)核对三角列权重、循环替换和精度重启。其余检查覆盖双向三角条带、分块 Jacobian 的压缩列、展开列和纯单激发初猜，以及最后一列与作用结果共享时的读写边界。
+
+```bash
+c++ -std=c++17 -O2 -fopenmp -I. -I"$BUILD_DIR" tools/ccbench/eom_sigma_check.cc \
+  -lblas -o "$out/sigma-check"
+c++ -std=c++17 -O2 -fopenmp -I. -I"$BUILD_DIR" tools/ccbench/eom_solver_check.cc \
+  src/cc/solver.cc -llapack -lblas -o "$out/solver-check"
+c++ -std=c++17 -O2 -fopenmp -I. -I"$BUILD_DIR" tools/ccbench/wide_diis_check.cc \
+  src/cc/solver.cc -llapack -lblas -o "$out/diis-check"
+"$out/diis-check"
+for kind in wide_sigma wide_pairs wide_compact eom_memory; do
+  c++ -std=c++17 -O2 -fopenmp -I. -I"$BUILD_DIR" "tools/ccbench/${kind}_check.cc" \
+    -lblas -o "$out/$kind"
+  "$out/$kind"
+done
+"$out/sigma-check"
+"$out/solver-check"
+```
+
+在新的单根 CPU 诊断目录中，可用同例标准输入对照 `storage=tiled` 和保留自动调度、仅限制 `host_mib` 的输入。水的 10 和 18 MiB 分别检查积分变换与求解容量触发的切换，8 MiB 检查拒绝分配。富烯的 280 MiB 检查短子空间重启。核对 `CC_STORAGE`、两阶段 `mapped_bytes=0`、`CC_WIDE_DIIS disk_vectors=0 disk_bytes=0` 和末次 FP64 残差。分块日志应各有一份基态计划、激发态计划和 DIIS 记录，主存历史应含每级两列。水的单卡单根可分别用 `device_mib` 为 1、20、50 的输入核对 CPU 回退、主机向量与设备向量，以实际后端为准。限制内存的诊断单独记录，不替代标准回归。
+
+[分块容量检查](../../tools/ccbench/eom_memory_check.cc)的 `--plan` 模式只构造计划。参数是 RHF 和主机安全预留之后交给 CC 驱动的增量预算，单位 MiB，与 `CC_DIM host_budget` 换算后一致。下例的 94208 MiB 仅用于演示。最小容量按最窄条带和最小搜索空间估计，实际条带与列数按给定预算选择。程序不会分配大张量。对每例再用 `min_host_mib` 和少 1 MiB 的预算检查边界。请分别检查 `ground_ok` 与 `eom_ok`，容量不足时保留该行并继续处理下一例。
+
+```bash
+python3 -B - <<'PY' | "$out/eom_memory" --plan 94208
+from tools.gpu.bench.cases import CASES, DEFAULT
+from tools.gpu.bench.eom import dimensions
+for name in DEFAULT:
+    d = dimensions(name, single=True)
+    print(name, d['o'], d['v'], d['q'], CASES[name]['ao'])
+PY
+```
+
+在已构建共享库的 CUDA 环境中，将[同一检查](../../tools/ccbench/eom_sigma_check.cc)编译为 CUDA 程序。它还会固定积分和振幅，逐个比较 CPU 与设备的 CCSD Jacobi 分子的完整方向导数和单激发对角元。核对 `GPU_SIGMA` 的归一化差和程序退出码。按构建环境选择兼容的主机编译器。
+
+```bash
+cuda_build=$(dirname "$(dirname "$BAGEL_GPU_BINARY")")
+cuda_root=$(dirname "$(command -v nvcc)")/..
+export LD_LIBRARY_PATH="$cuda_build/src/.libs:${LD_LIBRARY_PATH:-}"
+nvcc -std=c++20 -O2 -arch=native -I. -I"$cuda_build" -I"$cuda_build/src" \
+  -Xcompiler=-fopenmp -x cu tools/ccbench/eom_sigma_check.cc -o "$out/sigma-device" \
+  -L"$cuda_build/src/.libs" -lbagel -L"$cuda_root/lib64" -lcublas \
+  -L"$MKLROOT/lib" -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -liomp5
+flock "$BAGEL_WORK/.gpu0.lock" "$out/sigma-device"
+```
+
+[分块单卡检查](../../tools/ccbench/wide_action_check.cc)使用合成的对角虚轨道 DF 因子和非零双激发方向，逐项核对粒子梯图和 Z 的自旋迹。无参数时覆盖超过 65536 的求和轴与不完整尾块。可选的五个正整数依次为 `o v q ao host_mib`。大尺寸运行会实际写入所有计划中的搜索列、像和工作区，需先确认当前可用主存大于预算并留出系统余量。仅适用于检查分块设备计算，不能据此报告分子能量、收敛或正式耗时。
+
+```bash
+c++ -std=c++17 -O3 -fopenmp -I. -I"$cuda_build" tools/ccbench/wide_action_check.cc \
+  -L"$cuda_build/src/.libs" -lbagel -lblas -o "$out/wide-action"
+flock "$BAGEL_WORK/.gpu0.lock" "$out/wide-action"
 ```
 
 ## 最小任务和标准集

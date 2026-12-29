@@ -128,7 +128,7 @@ struct UnpackZ {
 // channels remain live, and Q can hold both output panels.
 template<class B> size_t panel_words(const B& b) {
   const size_t h=b.l.I,p=b.l.P;
-  return b.plan.words-(b.plan.cached ? 2*p*p : 0)-2*h*p;
+  return b.plan.words-b.plan.gram_words-(b.plan.cached ? 2*p*p : 0)-2*h*p;
 }
 template<class B> size_t z_width(const B& b) {
   const size_t h=b.l.I,p=b.l.P,x=b.l.x;

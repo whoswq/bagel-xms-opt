@@ -2,6 +2,7 @@
 #include <src/cc/driver.h>
 #include <src/cc/wide_plan.h>
 #include <src/cc/wide_iterate.h>
+#include <src/cc/wide_eom.h>
 #include <src/df/df.h>
 #include <src/util/string_util.h>
 #include <chrono>
@@ -54,7 +55,7 @@ bool route(Engine& engine,const char* stage) {
   const auto s=engine.stats;
   cout<<"CC_WIDE_ROUTE stage="<<stage<<" gpu_tiles="<<s.launches<<" cpu_products="<<s.cpu
       <<" gpu_flops="<<s.flops<<" h2d_bytes="<<s.h2d<<" d2h_bytes="<<s.d2h
-      <<" reuse="<<s.reuse<<endl;
+      <<" reuse="<<s.reuse<<" mixed_panels="<<s.mixed_panels<<endl;
   engine.stats={};
   return s.launches>0;
 }
@@ -63,19 +64,29 @@ bool route(Engine& engine,const char* stage) {
 double solve(const PTree& input,const Reference& ref,const Matrix& fock,int core,const Options& opt,bool triples) {
   const auto begin=Clock::now();
   const auto dir=input.get<string>("scratch_dir","");
-  const Plan l(ref.nocc()-core,ref.nvirt(),ref.geom()->df()->naux(),ref.geom()->nbasis(),
-               opt.host_bytes,opt.history,opt.gpu,triples);
+  const auto l=ground_plan(ref.nocc()-core,ref.nvirt(),ref.geom()->df()->naux(),
+                           ref.geom()->nbasis(),opt,triples);
+  const size_t o=l.o,v=l.v,x=l.x,q=l.q;
+  cout<<"CC_DIM o="<<o<<" v="<<v<<" q="<<q<<" frozen="<<core<<" host_budget="<<opt.host_bytes<<endl;
+  if (opt.eom.roots && l.file_words) {
+    const size_t capacity=opt.host_bytes/sizeof(double);
+    cout<<"CC_MEMORY_LIMIT stage=ccsd required_bytes="<<8*(l.ram+l.file_words)
+        <<" usable_bytes="<<8*(capacity-capacity/8)<<" host_budget="<<opt.host_bytes
+        <<" mapped_bytes=0"<<endl;
+    throw gpu::CapacityError("Insufficient RAM for EOM-CCSD ground state (disk offload disabled)");
+  }
   l.print();
-  if (l.file_words) {
+  const ExcitedPlan excited(l,opt);
+  if (opt.eom.roots) excited.print();
+  const size_t files=l.file_words;
+  if (files) {
     if (dir.empty()) throw gpu::CapacityError("Wide CCSD requires scratch_dir for the reported file-backed storage");
     struct statvfs volume;
     if (statvfs(dir.c_str(),&volume)!=0) throw system_error(errno,generic_category(),"Check CC scratch_dir");
     const size_t bs=volume.f_frsize ? volume.f_frsize : volume.f_bsize;
-    if (!bs || (8*l.file_words-1)/bs+1>volume.f_bavail)
+    if (!bs || (8*files-1)/bs+1>volume.f_bavail)
       throw gpu::CapacityError("Insufficient file space for wide CCSD");
   }
-  const size_t o=l.o,v=l.v,x=l.x,q=l.q;
-  cout<<"CC_DIM o="<<o<<" v="<<v<<" q="<<q<<" frozen="<<core<<" host_budget="<<opt.host_bytes<<endl;
   unique_ptr<Engine> engine;
 #ifdef BAGEL_CUDA
   if (opt.gpu && l.side) engine=make_cuda(opt.device,opt.fraction,opt.device_bytes,l.side);
@@ -93,20 +104,26 @@ double solve(const PTree& input,const Reference& ref,const Matrix& fock,int core
   engine->gemm('N','T',o*o,o*o,q,1.,oo,oo,0.,oooo);
   engine->gemm('N','T',x,o*o,q,1.,ov,oo,0.,ovoo);
   engine->gemm('N','T',x,x,q,1.,ov,ov,0.,ovov);
-  engine->gemm('N','T',o*o,v*v,q,1.,oo,vv,0.,oovv);
+  const Data d{o,v,q,l.tile,eps,oooo,ovoo,ovov,oovv,fov,foo,fvv,oo,ov,vv,l.compact};
+  form_oovv(*engine,d,oovv,amp.data(),l.amps);
   route(*engine,"transform");
-  const Data d{o,v,q,l.tile,eps,oooo,ovoo,ovov,oovv,fov,foo,fvv,oo,ov,vv};
   const auto prepared=Clock::now();
   Solution sol;
   {
     Storage r(l.amps,l.r_disk,dir);
     unique_ptr<Storage> scratch;
+    // Only an in-memory EOM job has this layout. The last DIIS pair
+    // is available to the host residual until its output is consumed.
+    unique_ptr<double[]> arena;
+    if (l.compact) arena.reset(new double[l.history_words+l.scratch-l.shared]);
     iterate_wide(*engine,d,opt,amp.data(),r.data(),l.history_words,dir,sol,
       [&](Engine& e,const Data& data,const double* t,double* residual) {
         if (e.device_residual()) return e.evaluate(data,t,residual);
+        if (l.compact)
+          return residual_compact(e,data,t,residual,arena.get()+l.history_words-l.shared);
         if (!scratch) scratch=make_unique<Storage>(l.scratch,l.work_disk,dir);
         residual_wide(e,data,t,residual,scratch->data());
-      });
+      },arena.get());
   }
   const bool on_gpu=route(*engine,"ccsd");
   const auto converged=Clock::now();
@@ -126,6 +143,10 @@ double solve(const PTree& input,const Reference& ref,const Matrix& fock,int core
         <<(on_gpu && opt.iteration_moduli ? (opt.iteration_moduli==14 ? "fast":"accurate") : "fp64")
         <<" storage=tiled";
   cout<<report.str()<<endl;
+  if (opt.eom.roots) {
+    solve_excited(*engine,d,l,excited,opt,amp.data(),sol.eom);
+    report_eom(sol.eom,total,route(*engine,"eom") ? "hybrid":"cpu");
+  }
   return total;
 }
 } } }
