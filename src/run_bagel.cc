@@ -114,7 +114,8 @@ void run_input(Input& input) {
     if (auto blocks=idata->get_child_optional("bagel"))
       for (const auto& block : *blocks) {
         const auto title=to_lower(block->get<string>("title",""));
-        if (title=="eom-ccsd" || posthf::is_adc(title)) throw cc::EomError(e.what());
+        if (cc::is_cc3(title) || cc::is_eom(title) || posthf::is_adc(title))
+          throw cc::EomError(e.what());
       }
     throw;
   }
@@ -156,7 +157,7 @@ void bagel::impl::run_bagel_(shared_ptr<const PTree> idata, cc::Startup* task) {
       if (index%3==2) {
         const int current=item->get<bool>("gpu",false) ? item->get<int>("device",0) : -1;
         if (!cc::is_method(title) || (device!=-2 && device!=current))
-          throw invalid_argument("cc_batch requires CCSD, CCSD(T) or EOM-CCSD with one common backend and device");
+          throw invalid_argument("cc_batch requires CCSD, CCSD(T), CC3, EOM-CCSD or EOM-CC3 with one common backend and device");
         device=current;
       }
       ++index;

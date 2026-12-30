@@ -25,6 +25,188 @@ EOM_RESULT backend=gpu converged=1 precision=fp64 nroots=2 iterations=8 matvecs=
 """
 
 
+def cc3_log(backend='gpu', single=False):
+    history = '\n'.join(f'CC_ITER step={k} corr=-0.5 delta=-5e-12 norm=2e-9' for k in range(1, 12))
+    log = (LOG.replace('CC_ITER step=12', history + '\nCC_ITER step=12')
+           .replace('eom-ccsd', 'eom-cc3').replace('triples=skipped', 'triples=gpu')
+           .replace('ccsd_s=0.4 triples_s=0', 'cc3_s=0.4 feedback_s=0.3')
+           .replace('EOM_RESULT ', 'EOM_RESULT verification=fp64 '))
+    log += 'CC3_ROUTE backend=gpu arithmetic=fp64 triples=3360 workspace_bytes=1024\n'
+    log += 'EOM_CC3 backend=gpu actions=8 feedback_bytes=4096 verification=fp64\n'
+    if backend == 'gpu':
+        log += 'CC3_SEARCH fp32_steps=0 fp64_steps=12 reused_steps=0 rechecks=0 verification=fp64\n'
+    else:
+        log = '\n'.join(line for line in log.replace('gpu', 'cpu').splitlines()
+                        if not line.startswith('EOM_CUDA'))
+    if single:
+        log = '\n'.join(line for line in log.replace('nroots=2', 'nroots=1').splitlines()
+                        if 'root=2 ' not in line)
+    return log
+
+
+class CC3Benchmark(unittest.TestCase):
+    def test_cc3_decks_and_plan(self):
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(main(['plan', '--cc3']), 0)
+        plans = json.loads(out.getvalue())
+        self.assertEqual(plans['watertz']['triples'], 60)
+        self.assertEqual(plans['watertz']['nroots'], 4)
+        self.assertIn('ovvv', plans['naphthalene']['oversized'])
+        for name in DEFAULT:
+            self.assertEqual(plans[name]['storage'], 'dense')
+            self.assertNotIn('ovvv_strip_occ', plans[name])
+            for mode in ('cpu', 'gpu'):
+                expected = deck(name, mode, gpu_precision='fast')
+                expected['bagel'][2]['title'] = 'eom-cc3'
+                self.assertEqual(deck(name, mode, gpu_precision='fast', cc3=True), expected)
+
+    def test_cc3_actual_and_fallback(self):
+        for mode in ('cpu', 'gpu'):
+            log = cc3_log(mode)
+            run = parse(log, 'fulvene', mode, cc3=True)
+            self.assertEqual(run['coverage'], 'matched')
+            self.assertTrue(run['convergence'])
+            self.assertEqual(run['actual']['cc3']['ordered_triples'], 3360)
+            self.assertEqual(run['actual']['eom']['actions'], 8)
+            self.assertEqual(run['actual']['eom']['feedback_bytes'], 4096)
+            self.assertEqual(run['timing'], dict(transform_s=0.1, cc3_s=0.4, feedback_s=0.3, eom_s=0.6))
+            self.assertFalse(parse(log.replace('5e-9', '2e-8'), 'fulvene', mode, cc3=True)['convergence'])
+        self.assertEqual(parse(cc3_log('cpu'), 'fulvene', 'gpu', cc3=True)['coverage'], 'mismatch')
+        partial = (cc3_log().replace('EOM_CC3 backend=gpu', 'EOM_CC3 backend=cpu')
+                   .replace('EOM_RESULT verification=fp64 backend=gpu', 'EOM_RESULT verification=fp64 backend=cpu'))
+        self.assertEqual(parse(partial, 'fulvene', 'gpu', cc3=True)['coverage'], 'mismatch')
+        with self.assertRaises(ValueError):
+            parse(cc3_log(), 'fulvene', 'gpu')
+        with self.assertRaises(ValueError):
+            parse(LOG, 'fulvene', 'gpu', cc3=True)
+
+    def test_cc3_work_and_verification(self):
+        log = cc3_log()
+        for marker in ('CC3_ROUTE', 'CC3_SEARCH', 'EOM_CC3'):
+            line = next(s for s in log.splitlines() if s.startswith(marker + ' '))
+            for copies in (0, 2):
+                with self.subTest(marker=marker, copies=copies), self.assertRaisesRegex(ValueError, marker):
+                    parse(log.replace(line, '\n'.join([line]*copies)), 'fulvene', 'gpu', cc3=True)
+        for before, after in [('triples=gpu', 'triples=skipped'), ('triples=3360', 'triples=3375'),
+                              ('CC3_ROUTE backend=gpu', 'CC3_ROUTE backend=cpu'),
+                              ('arithmetic=fp64', 'arithmetic=fp32'), ('et=0 ', 'et=0.1 '),
+                              ('feedback_s=0.3', 'feedback_s=0'), ('feedback_s=0.3', 'feedback_s=nan'),
+                              ('cc3_s=0.4', 'cc3_s=0.2'), ('CC_RESULT ', 'CC_RESULT storage=tiled '),
+                              ('backend=gpu', 'backend=hybrid'), ('fp64_steps=12', 'fp64_steps=11'),
+                              ('CC_ITER step=6', 'CC_ITER step=7'),
+                              ('EOM_CC3 backend=gpu', 'EOM_CC3 backend=cpu'),
+                              ('actions=8', 'actions=2'), ('actions=8', 'actions=19'),
+                              ('feedback_bytes=4096', 'feedback_bytes=0'),
+                              ('EOM_RESULT verification=fp64', 'EOM_RESULT'),
+                              ('4096 verification=fp64', '4096 verification=fast'),
+                              ('rechecks=0 verification=fp64', 'rechecks=0 verification=fp32')]:
+            with self.subTest(before=before, after=after), self.assertRaises(ValueError):
+                parse(log.replace(before, after), 'fulvene', 'gpu', cc3=True)
+
+    def test_cc3_inner_history(self):
+        log = cc3_log().replace('actions=8', 'actions=7')
+        log += ''.join(f'EOM_ITER step={i} complex=0 full={int(i in (3, 6, 8))} deferred={int(i == 6)}\n'
+                       for i in range(1, 9))
+        log += 'EOM_CC3_INNER refreshes=3 model_steps=5 secants=2 olsen=12 unscaled=1 skipped=1\n'
+        work = parse(log, 'fulvene', 'gpu', cc3=True)['actual']['eom']
+        self.assertEqual((work['actions'], work['refreshes'], work['model_steps'], work['skipped']),
+                         (7, 3, 5, 1))
+        for old, new in [('refreshes=3', 'refreshes=4'), ('secants=2', 'secants=3'),
+                         ('skipped=1', 'skipped=0'), ('model_steps=5', 'model_steps=4'),
+                         ('olsen=12', 'olsen=15'), ('actions=7', 'actions=8'),
+                         ('complex=0 full=1', 'complex=1 full=1'), ('deferred=1', 'deferred=0')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                parse(log.replace(old, new), 'fulvene', 'gpu', cc3=True)
+
+    def test_cc3_search(self):
+        log = cc3_log().replace('fp32_steps=0 fp64_steps=12 reused_steps=0 rechecks=0',
+                                'fp32_steps=8 fp64_steps=2 reused_steps=2 rechecks=1')
+        with self.assertRaisesRegex(ValueError, 'CC3 search'):
+            parse(log, 'fulvene', 'gpu', cc3=True)
+        log = log.replace('triples=gpu precision=fp64', 'triples=gpu precision=fast')
+        log += 'CC_PRECISION stage=eom moduli=14 int8_calls=0\n'
+        run = parse(log, 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        self.assertEqual(run['coverage'], 'matched')
+        self.assertEqual(run['actual']['cc3']['reused_steps'], 2)
+        self.assertEqual(run['actual']['cc3']['fp32_steps'], 8)
+        self.assertEqual(run['actual']['eom']['precision'], 'fp64')
+        tensor = (log.replace('arithmetic=fp64', 'arithmetic=int8_split')
+                  .replace('fp64_steps=2', 'fp64_steps=1 tensor_steps=1'))
+        with self.assertRaisesRegex(ValueError, 'CC3_TENSOR'):
+            parse(tensor, 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        tensor += 'CC3_TENSOR selected=1\n'
+        data = parse(tensor, 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        self.assertEqual(data['actual']['cc3']['tensor_steps'], 1)
+        response = (tensor.replace('EOM_CUDA ', 'EOM_CUDA tensor_actions=5 ')
+                    .replace('precision=fp64 nroots', 'precision=fast nroots'))
+        response += 'EOM_CC3_TENSOR selected=1\n'
+        data = parse(response, 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        self.assertEqual(data['actual']['eom']['tensor_actions'], 5)
+        coarse = response.replace('tensor_actions=5', 'ground_cache_bytes=4000 fp32_actions=5')
+        coarse += 'EOM_CC3_FP32 selected=1\n'
+        work = parse(coarse, 'fulvene', 'gpu', cc3=True, gpu_precision='fast')['actual']['eom']
+        self.assertEqual((work['fp32_actions'], work['ground_cache_bytes']), (5, 4000))
+        for key, value in [('FP32 selected=1', 'FP32 selected=0'), ('fp32_actions=5', 'fp32_actions=-1'),
+                           ('fp32_actions=5', 'fp32_actions=5 tensor_actions=1'),
+                           ('ground_cache_bytes=4000', 'ground_cache_bytes=13000')]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                parse(coarse.replace(key, value), 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        for key, value in [('selected=1', 'selected=0'), ('tensor_actions=5', 'tensor_actions=6'),
+                           ('tensor_actions=5', 'tensor_actions=-1')]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                parse(response.replace(key, value), 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        retry = tensor.replace('fp64_steps=1 tensor_steps=1', 'fp64_steps=2 tensor_steps=0')
+        with self.assertRaisesRegex(ValueError, 'CC3 search'):
+            parse(retry, 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        retry += 'CC3_TENSOR_RETRY reason=nonfinite\n'
+        data = parse(retry, 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        self.assertEqual(data['actual']['cc3']['tensor_retries'], 1)
+        for before, after in [('fp64_steps=1', 'fp64_steps=0'), ('tensor_steps=1', 'tensor_steps=2'),
+                              ('arithmetic=int8_split', 'arithmetic=fp64')]:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                parse(tensor.replace(before, after), 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+        for before, after in [('reused_steps=2', 'reused_steps=1'), ('rechecks=1', 'rechecks=2'),
+                              ('fp32_steps=8 fp64_steps=2', 'fp32_steps=9 fp64_steps=1'),
+                              ('fp32_steps=8 fp64_steps=2', 'fp32_steps=1 fp64_steps=9'),
+                              ('int8_calls=0', 'int8_calls=4')]:
+            with self.subTest(before=before, after=after), self.assertRaises(ValueError):
+                parse(log.replace(before, after), 'fulvene', 'gpu', cc3=True, gpu_precision='fast')
+
+    def test_cc3_single_and_multi_cli(self):
+        with TemporaryDirectory() as directory, redirect_stdout(StringIO()):
+            ref = Path(directory) / 'multi'
+            target = Path(directory) / 'single'
+            args = ['--cc3', '--cases', 'fulvene']
+            for folder, single in [(ref, False), (target, True)]:
+                self.assertEqual(main(['prepare', '--out', str(folder)] + args + (['--single'] if single else [])), 0)
+                for mode in ('cpu', 'gpu'):
+                    path = folder / 'fulvene' / mode
+                    self.assertEqual(json.loads((path / 'input.json').read_text()),
+                                     deck('fulvene', mode, cc3=True, single=single))
+                    (path / 'exitcode').write_text('0')
+                    (path / 'output.log').write_text(cc3_log(mode, single))
+                    (path / 'time.txt').write_text('wall_s=2 rss_kib=1024\n')
+            cmd = ['compare', '--single', '--out', str(target), '--multiroot', str(ref), '--different-hosts']
+            self.assertEqual(main(cmd + args), 0)
+            result = json.loads((target / 'report.json').read_text())['fulvene']
+            self.assertTrue(result['passed'])
+            self.assertFalse(result['accepted'])
+            self.assertEqual(result['first_root_check']['gpu']['status'], 'matched')
+            self.assertNotIn('wall_ratio', result)
+            self.assertFalse(compare(target / 'fulvene', 'fulvene', single=True)['passed'])
+            for base, single in [(target, True), (ref, False)]:
+                path = base / 'fulvene/gpu'
+                mixed = deck('fulvene', 'gpu', single=single, cc3=True, gpu_precision='fast')
+                (path / 'input.json').write_text(json.dumps(mixed))
+                log = cc3_log(single=single).replace('triples=gpu precision=fp64', 'triples=gpu precision=fast')
+                (path / 'output.log').write_text(log + '\nCC_PRECISION stage=eom moduli=14 int8_calls=0\n')
+                result = compare(target / 'fulvene', 'fulvene', single=True, multiroot=ref, cc3=True, gpu_precision='fast')
+                self.assertTrue(result['passed'])
+            (ref / 'fulvene/gpu/output.log').write_text(LOG)
+            self.assertFalse(compare(target / 'fulvene', 'fulvene', single=True, multiroot=ref,
+                                     cc3=True, gpu_precision='fast')['passed'])
+
+
 class Benchmark(unittest.TestCase):
     def test_dense_limits(self):
         self.assertEqual(dimensions('watertz')['vector'], 22790)
@@ -271,6 +453,16 @@ class GapComparison(unittest.TestCase):
                 missing = root / 'missing.json'
                 self.assertEqual(eom_gap.main(args + ['--sample', '2', '--report', str(missing)]), 1)
                 self.assertNotIn('eom_minus_xms_eV', json.loads(missing.read_text())['cases']['fulvene'])
+                cc3 = deck('fulvene', 'gpu', single=True, cc3=True, gpu_precision='fast')
+                (folder / 'input.json').write_text(json.dumps(cc3))
+                text = cc3_log(single=True).replace('triples=gpu precision=fp64', 'triples=gpu precision=fast')
+                (folder / 'output.log').write_text(text + '\nCC_PRECISION stage=eom moduli=14 int8_calls=0\n')
+                self.assertEqual(eom_gap.main(args + ['--report', str(root / 'wrong.json')]), 1)
+                path = root / 'cc3.json'
+                self.assertEqual(eom_gap.main(args + ['--cc3', '--gpu-precision', 'fast', '--report', str(path)]), 0)
+                data = json.loads(path.read_text())
+                self.assertEqual(data['eom_method'], 'eom-cc3')
+                self.assertAlmostEqual(data['cases']['fulvene']['eom_minus_xms_eV'], -0.025 * eom_gap.EV)
                 plan['jobs'].append(self.job)
                 (root / 'plan.json').write_text(json.dumps(plan))
                 with self.assertRaises(SystemExit):

@@ -2,6 +2,7 @@
 #include <src/util/cuda/runtime.cuh>
 #include <src/util/cuda/resources.h>
 #include <src/cc/iterate.h>
+#include <src/cc/cuda/cc3_search.cuh>
 #include <src/cc/eom.h>
 #include <src/cc/triples_plan.h>
 #include <src/cc/cuda/precision.cuh>
@@ -126,6 +127,30 @@ __global__ void finish(int count,const double* partial,double* out) {
 
 struct Weights { double w[16]; };
 
+// B.update already waits for the DIIS column. Read the previous pair of
+// events after that barrier, without a per-stage stream synchronization.
+struct FeedbackTimer {
+  cudaEvent_t start{},stop{};
+  ~FeedbackTimer() {
+    if (start) cudaEventDestroy(start);
+    if (stop) cudaEventDestroy(stop);
+  }
+  void collect(Solution& sol) const {
+    if (!stop) return;
+    float ms=0;
+    check(cudaEventElapsedTime(&ms,start,stop));
+    sol.feedback_seconds+=ms*.001;
+  }
+  void begin(Solution& sol) {
+    if (start) collect(sol);
+    else {
+      check(cudaEventCreate(&start));
+      check(cudaEventCreate(&stop));
+    }
+    check(cudaEventRecord(start));
+  }
+};
+
 __global__ void extrapolate(size_t n,int size,const double* history,Weights weights,double* t) {
   for (size_t i=blockIdx.x*blockDim.x+threadIdx.x;i<n;i+=size_t(gridDim.x)*blockDim.x) {
     double y=0.;
@@ -144,6 +169,7 @@ struct Device {
   cublasHandle_t handle;
   Precision& precision;
   bool used_z_pairs=false,used_z_group=false,used_z_batch=false;
+  cc3::Search search;
   void start_iterations() { precision.start_iterations(); }
 
   void start_action(eom::Pass pass,EomResult& result) {
@@ -169,7 +195,10 @@ struct Device {
     short_singles<<<(l.x+l.o*l.o+7)/8,256>>>(l.o,l.v,ovoo,ovov,foo,t1,u,f,loo,r1);
     check(cudaGetLastError());
   }
-  bool refine(double norm,double tol,bool done) { return precision.refine(norm,tol,done); }
+  bool refine(double norm,double tol,bool done) {
+    const bool check_triples=search.refine(norm,tol,done);
+    return precision.refine(norm,tol,done) || check_triples;
+  }
 
   static cublasOperation_t op(char c) { return c=='N' ? CUBLAS_OP_N : CUBLAS_OP_T; }
   void gemm(char a,char b,int m,int n,int k,double alpha,const double* A,const double* B,double beta,double* C) {
@@ -391,45 +420,78 @@ bool solve_gpu(const Layout& l,const Options& opt,const double* g,Solution& sol,
   const auto limit=memory.available(opt.fraction,opt.device_bytes)/sizeof(double);
   const size_t base=l.n+l.count+17+reductions;
   const auto available=limit>base ? limit-base : 0;
-  Workspace w(l,opt.history,available,opt.eom.roots!=0);
+  const bool fast=opt.iteration_moduli==14;
+  Workspace w=ground_workspace(l,opt,available,[fast](const Layout& dims,size_t budget) {
+    return cc3::feedback_words(dims,budget,fast);
+  });
   const size_t trial=trial_words(l,opt);
-  if (trial && w.plan.gram_words && trial<available) {
+  if (!opt.cc3 && trial && w.plan.gram_words && trial<available) {
     Workspace candidate(l,opt.history,available-trial,true);
     if (candidate.plan.gram_words) w=candidate;
   }
   if (!w.plan.tile) {
-    std::cout << "CC_FALLBACK stage=ccsd reason=device_capacity budget=" << limit*sizeof(double) << std::endl;
+    std::cout << "CC_FALLBACK stage=" << (opt.cc3?"cc3":"ccsd") << " reason=device_capacity budget=" << limit*sizeof(double) << std::endl;
     return false;
   }
   const auto initial=gpu::device_traffic();
   // A setup using mixed products must not feed the FP64 Jacobian cache.
   const size_t ram=opt.host_bytes/sizeof(double);
   const size_t extra=ram-ram/8>base ? ram-ram/8-base : 0;
-  const eom::Plan shared(l,opt.eom,opt.setup_moduli ? 0 : limit-base,extra);
+  const auto shared=eom::response_plan(l,opt.eom,opt.setup_moduli ? 0 : limit-base,extra,
+                                       cc3::gpu_sigma_words);
   bool reuse=shared.shares_ladder(w.plan);
   size_t arena=reuse ? std::max(w.words,shared.words) : w.words;
+  size_t predictor=fast && w.feedback && l.x>=512 && available-arena>=8*l.n ? 4*l.n : 0;
+  size_t split=0;
+  if (predictor && cc3::tensor::available(l.v)) {
+    const int slots=cc3::device_detail::Plan(l,w.feedback-cc3::panel_words(l)).slots;
+    const size_t need=l.n+cc3::tensor::words(l.v,slots);
+    if (need<= (available-arena-predictor)/2) split=need;
+  }
   gpu::Buffer<> integrals, t, mem;
   try {
     integrals.resize(l.count);
     t.resize(l.n);
-    try { mem.resize(arena+17+reductions); }
+    try { mem.resize(arena+17+reductions+predictor+split); }
     catch (const std::runtime_error&) {
-      if (arena==w.words || cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
+      if ((arena==w.words && !predictor) || cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
       reuse=false;
+      predictor=split=0;
       arena=w.words;
       mem.resize(arena+17+reductions);
     }
   } catch (const std::runtime_error&) {
     if (cudaGetLastError()!=cudaErrorMemoryAllocation) throw;
-    std::cout << "CC_FALLBACK stage=ccsd reason=device_allocation" << std::endl;
+    std::cout << "CC_FALLBACK stage=" << (opt.cc3?"cc3":"ccsd") << " reason=device_allocation" << std::endl;
     return false;
   }
   integrals.upload(g,l.count);
   t.upload(sol.t);
-  Precision precision(opt,(limit-base-arena)*sizeof(double));
+  Precision precision(opt,(limit-base-arena-predictor-split)*sizeof(double));
+  bool compact=false,split_used=false;
   {
     Device backend{l,integrals.p,w.plan,mem.p+arena-w.plan.words,mem.p+arena,blas.h,precision};
-    iterate(backend,opt,l,w,integrals.p,t.p,mem.p,sol);
+    if (predictor) backend.search.anchor=mem.p+arena+17+reductions;
+    if (split) backend.search.integer=backend.search.anchor+predictor;
+    FeedbackTimer timer;
+    iterate(backend,opt,l,w,integrals.p,t.p,mem.p,sol,
+        [&](const double* amps,double* r,double* work,size_t words,bool first) {
+          timer.begin(sol);
+          cc3::Panels p(l,work);
+          if (!backend.search.predict(blas.h,l,amps,r,work,opt.norm_threshold)) {
+            cc3::dress(backend,l,integrals.p,amps,p);
+            backend.search.apply(blas.h,l,integrals.p,amps+l.x,p,r,words-cc3::panel_words(l),first,fast);
+          }
+          check(cudaEventRecord(timer.stop));
+        });
+    timer.collect(sol);
+    compact=backend.search.route.compact;
+    split_used=backend.search.split_steps!=0;
+    if (w.feedback)
+      std::cout<<"CC3_SEARCH fp32_steps="<<backend.search.steps<<" fp64_steps="<<backend.search.native_steps
+               <<" reused_steps="<<backend.search.reused<<" tensor_steps="<<backend.search.split_steps
+               <<" rechecks="<<backend.search.rechecks<<" rejected="<<backend.search.rejected
+               <<" verification=fp64"<<std::endl;
     std::cout<<"CC_Z pairs="<<backend.used_z_pairs<<" group="<<backend.used_z_group
              <<" batch="<<backend.used_z_batch<<std::endl;
   }
@@ -446,8 +508,8 @@ bool solve_gpu(const Layout& l,const Options& opt,const double* g,Solution& sol,
     const size_t live=(l.count+l.n)*sizeof(double);
     const size_t bytes=memory.remaining(opt.fraction,live,opt.device_bytes);
     const size_t budget=bytes/sizeof(double);
-    eom::Plan p=reuse ? shared : eom::Plan(l,opt.eom,budget,extra);
-    if (!reuse && trial && p.words && p.plan.gram_words && trial<budget) {
+    eom::Plan p=reuse ? shared : eom::response_plan(l,opt.eom,budget,extra,cc3::gpu_sigma_words);
+    if (!opt.cc3 && !reuse && trial && p.words && p.plan.gram_words && trial<budget) {
       const eom::Plan candidate(l,opt.eom,budget-trial,extra);
       if (candidate.words && candidate.plan.gram_words && candidate.space==p.space &&
           candidate.host==p.host && candidate.ladder==p.ladder) p=candidate;
@@ -464,14 +526,26 @@ bool solve_gpu(const Layout& l,const Options& opt,const double* g,Solution& sol,
       t.download(sol.t.data(),l.n);
     } else {
       precision.peak=0;
-      precision.budget=reuse ? 0 : (budget-p.words)*sizeof(double);
+      cc3::ResponseSearch search;
+      if (split_used && !reuse && p.feedback && opt.eom.threshold>=1.e-10)
+        search.prepare(l,(budget-p.words)/2,p.feedback);
+      const size_t spare=reuse ? limit-(l.count+l.n+mem.count) : budget-p.words-search.storage.count;
+      if (p.feedback) search.ground.prepare(l,spare/2);
+      precision.budget=reuse ? 0 : (spare-search.ground.data.count)*sizeof(double);
       const size_t offset=reuse ? arena-p.plan.words : p.ladder;
       Device backend{l,integrals.p,p.plan,mem.p+offset,nullptr,blas.h,precision};
       const auto before=gpu::device_traffic();
-      eom::solve(backend,EomTransfer{},p,opt.eom,g,t.p,mem.p,sol.eom,reuse);
+      eom::solve(backend,EomTransfer{},p,opt.eom,g,t.p,mem.p,sol.eom,reuse,
+        [&](const double* u,double omega,double* s,double* work,size_t words,eom::Evaluation mode) {
+          search.apply(backend,blas.h,l,integrals.p,t.p,u,omega,s,work,words,compact,mode.verify,mode.model_residual);
+        });
+      if (search.actions || search.single_actions) sol.eom.moduli=14;
       const auto after=gpu::device_traffic();
       sol.eom.seconds=std::chrono::duration<double>(gpu::Clock::now()-begin).count();
-      std::cout<<"EOM_CUDA device="<<opt.device<<" bytes="<<mem.count*sizeof(double)+live+precision.peak
+      const size_t cache=search.ground.data.count;
+      std::cout<<"EOM_CUDA device="<<opt.device<<" bytes="<<(mem.count+search.storage.count+cache)*sizeof(double)+live+precision.peak
+               <<" ground_cache_bytes="<<cache*sizeof(double)
+               <<" tensor_actions="<<search.actions<<" fp32_actions="<<search.single_actions
                <<" h2d="<<after.h2d-before.h2d<<" d2h="<<after.d2h-before.d2h<<std::endl;
     }
   }

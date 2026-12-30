@@ -53,6 +53,8 @@ def main(argv=None):
     parser.add_argument('--xms', type=Path, nargs='+', required=True, help='Run directories with plan.json')
     parser.add_argument('--cases', choices=DEFAULT, nargs='+', default=DEFAULT)
     parser.add_argument('--backend', choices=('cpu', 'gpu'), default='gpu')
+    parser.add_argument('--cc3', action='store_true', help='Read EOM-CC3 instead of EOM-CCSD')
+    parser.add_argument('--gpu-precision', choices=('fp64', 'accurate', 'fast'), default='fp64')
     parser.add_argument('--sample', type=int, default=1)
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args(argv)
@@ -70,11 +72,14 @@ def main(argv=None):
             targets[name] = dict(xms_run(folder, plan, job), archive_index=index)
     rows = {}
     for name in args.cases:
-        run = read_run(args.eom/name/args.backend, name, args.backend, single=True)
+        run = read_run(args.eom/name/args.backend, name, args.backend, single=True,
+                       cc3=args.cc3, gpu_precision=args.gpu_precision)
         rows[name] = compare_gap(run, targets.get(name, dict(execution='missing')))
         print(name, *(f'{key}={rows[name].get(key, "missing")}' for key in
                       ('eom_eV', 'xms_eV', 'eom_minus_xms_eV')))
-    write(args.report, dict(eV_per_Eh=EV, backend=args.backend, cases=rows))
+    write(args.report, dict(eV_per_Eh=EV, backend=args.backend, cases=rows,
+                            eom_method='eom-cc3' if args.cc3 else 'eom-ccsd',
+                            requested_precision=args.gpu_precision if args.backend == 'gpu' else 'fp64'))
     return int(any('eom_minus_xms_eV' not in row for row in rows.values()))
 
 

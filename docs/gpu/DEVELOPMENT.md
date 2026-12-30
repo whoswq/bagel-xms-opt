@@ -85,6 +85,117 @@ g++ -std=c++17 -O3 -I. -I"$cuda_build" tools/ccbench/wide_check.cc \
 )
 ```
 
+## 基态 CC3
+
+[闭壳层 CC3](cc/CC3.md)与 CCSD(T) 共用[清单](../../examples/gpu/ccsdt/suite.json)及 `tools.ccbench`。命令从源码根目录运行。先检查单卡和物理核空闲状态，设置 `DEVICE` 为选定的物理设备序号。下面以可用的六个物理核为例。可以在调用前用 `taskset` 限定整个脚本的核集。
+
+```bash
+set -e
+mkdir -p .local/experiments
+work=$(mktemp -d "$PWD/.local/experiments/cc3.XXXXXXXX")
+cpu_build=$(dirname "$(dirname "$BAGEL_CPU_BINARY")")
+cuda_build=$(dirname "$(dirname "$BAGEL_GPU_BINARY")")
+c++ -std=c++17 -O2 -fopenmp -I. -I"$cpu_build" tools/ccbench/cc3_check.cc \
+  -lblas -o "$work/check"
+OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 "$work/check"
+c++ -std=c++17 -O2 -fopenmp -I. -I"$cpu_build" tools/ccbench/cc3_sigma_check.cc \
+  -lblas -o "$work/response-check"
+OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 "$work/response-check"
+nvcc -std=c++17 -O2 -arch=native -I. -I"$cuda_build" tools/ccbench/cc3_cuda_check.cu \
+  -lcublas -L"$MKLROOT/lib" -lmkl_rt -o "$work/cuda-check"
+nvcc -std=c++17 -O3 -arch=native -I. -I"$cuda_build" tools/ccbench/cc3_tensor_check.cu \
+  -lcublas -o "$work/tensor-check"
+mkdir -p .local/benchmarks
+(
+  flock 8
+  flock 9
+  CUDA_VISIBLE_DEVICES="$DEVICE" MKL_NUM_THREADS=6 "$work/cuda-check"
+  CUDA_VISIBLE_DEVICES="$DEVICE" "$work/tensor-check" || test "$?" -eq 2
+) 8>.local/benchmarks/.ccbench.lock 9>"$BAGEL_WORK/.gpu$DEVICE.lock"
+python3 -B -m unittest tools.ccbench.test_ccbench tools.gpu.bench.eom_test
+common=(--threads 6 --device "$DEVICE" --lock "$BAGEL_WORK/.gpu$DEVICE.lock")
+small=(--cases co2 ethylene watertz ethanol --backend cpu fp64 fast --repeat 3)
+python3 -B -m tools.ccbench "${common[@]}" "${small[@]}" --cc3 --output "$work/cc3"
+python3 -B -m tools.ccbench "${common[@]}" "${small[@]}" --output "$work/control"
+python3 -B -m tools.ccbench.compare_cc3 "$work/cc3" "$work/control" > "$work/pairs.json"
+```
+
+[配对程序](../../tools/ccbench/compare_cc3.py)检查运行清单、设备、绑核、构建信息及每一个实际输入。两端只允许方法名不同。它要求所有重复都执行成功、收敛、后端匹配，且 RHF 能量差不超过 $10^{-9}$ Eh。`wall_ratio` 是 CC3 和 CCSD(T) 两组完整进程墙钟中位数之比，`cc3_minus_ccsd_t_eh` 是配对总能差的中位数。检验同一方法跨实现的数值精度时，另看各自 `report.json` 中相对于 CPU 和原生 GPU 的误差。
+
+扩展到其余四例时，把 `small` 换成 `(--cases c3h6 propane acetone malondialdehyde --backend fp64 fast)`，使用新目录。核对 `CC3_ROUTE`、`CC3_PROBE` 和 `CC3_SEARCH`，确认实际三激发路径与最终双精度验收。`feedback_s` 已包含在 `cc3_s` 内。CCSD(T) 的求解器总耗时为每次运行的 `ccsd_s+triples_s`。两者的整程墙钟还包括 CPU RHF、变换和进程启动。
+
+比较两版单卡代码时，可将首四例的后端列表改成 `--backend fp64 fast`，对扩展四例也可加 `--repeat 3`。两版使用同一设备、物理核、输入和后端，分别保存独立进程的结果。检查 `CC3_TRIAL` 的选路、`CC3_PROBE` 的 `weighted_error` 和 `paired`。三激发空间非空时，`CC3_SEARCH` 的 `fp32_steps`、`fp64_steps`、`tensor_steps`、`reused_steps` 之和应等于迭代次数。整数首轮与增量更新分别至多一次、两次。核对 `CC3_TENSOR` 选路和回退，末轮必须保留原生 FP64。`rechecks=1` 对应相同振幅的双精度重算。提前退出搜索可以没有此记录。分别报告反馈、求解与整程时间，按同一方法的 FP64 结果核对能量。
+
+以下命令分别用于小分子核验、批模式、有限显存和强制回退。最后一条预期返回非零，需查看三个 GPU 请求对应的 `CC_FALLBACK` 和 `CC_RESULT`。该轮仅核对回退后的 CPU FP64 总能。
+
+```bash
+python3 -B -m tools.ccbench "${common[@]}" --cc3 --cases h2 hf nh3 n2 h2co co2
+python3 -B -m tools.ccbench "${common[@]}" --cc3 --cases co2 ethylene watertz --batch
+python3 -B -m tools.ccbench "${common[@]}" --cc3 --cases co2 --backend cpu fp64 fast --device-mib 64
+python3 -B -m tools.ccbench "${common[@]}" --cc3 --cases co2 --device-mib 1
+```
+
+[行列式检查](../../tools/ccbench/cc3_check.cc)包含零和非零单激发、重复指标及空三激发空间。[CUDA 对照](../../tools/ccbench/cc3_cuda_check.cu)以 18 组形状和工作区组合检查分组、补齐、分块乘法、最小预算和尾批。另强制检查单精度配对、预条件误差、紧阈值切换、停滞、越界回退及双精度复核。按[统一标准](#数值比较)分别检查单双激发残差的完整范数。标准 CPU 进程仍限时 120 秒。超时、后端不符和跨机器的数值诊断均不用于计算加速比。原始记录留在 `.local/`，由负责人决定是否收录。
+
+本轮验证覆盖常规八例单卡 `fp64` 和 `fast`、四例同机 CPU 重复、六例独立方程对照以及批输入和容量回退。丙二醛的标准 CPU 运行超时，另作数值诊断。运行 `compute-sanitizer --tool memcheck` 和 `--tool initcheck` 时，将上面的 CUDA 测试作为目标程序。cuBLAS 12.9 的完整检查在创建句柄时报告一次 `cuCtxGetLimit` 参数错误，单独创建和释放句柄也能复现。该版本只检查设备内存时两项通过。系统 cuBLAS 12.0 的两项完整检查均通过。性能测量使用 12.9。
+
+[整数乘法检查](../../tools/ccbench/cc3_tensor_check.cu)覆盖两个粒子项、零行、按行缩放、共享输入、非法数和工作区边界。退出码 2 表示当前设备或构建不支持该路径，需单列为跳过。CUDA 对照还包括增量预测的方向拒绝、次数上限与末次复核。对 `narrow_gemm` 和 `multiply` 分别抽查前四次内核启动的竞争与同步错误。
+
+## EOM-CC3
+
+使用[单重态 EOM 基准](../../tools/gpu/bench/eom.py)与[标准输入](../../examples/gpu/PARAMETERS.md#eom-cc3)。以下命令生成水的四根与单根输入。设置 `BAGEL_CPU_BINARY`、`BAGEL_GPU_BINARY`、`BAGEL_WORK` 和空闲的 `DEVICE`，按本机拓扑设置六个物理核的 `cpu_set`。单卡搜索对照将 `profile` 改为 `fast`，使用新目录，保留默认的分子、冻核和阈值。
+
+```bash
+set -e
+mkdir -p .local/experiments .local/benchmarks
+run=$(mktemp -d "$PWD/.local/experiments/eom-cc3.XXXXXXXX")
+profile=fp64
+cpu_set=6-11
+export OMP_NUM_THREADS=6 MKL_NUM_THREADS=6 OPENBLAS_NUM_THREADS=1
+export OMP_MAX_ACTIVE_LEVELS=2 OMP_STACKSIZE=1G OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=1
+export I_MPI_PIN=0 I_MPI_FABRICS=shm CUDA_VISIBLE_DEVICES="$DEVICE"
+args=(--cc3 --cases watertz --gpu-precision "$profile")
+python3 -B -m tools.gpu.bench.eom plan "${args[@]}"
+python3 -B -m tools.gpu.bench.eom prepare "${args[@]}" --out "$run/multi"
+python3 -B -m tools.gpu.bench.eom prepare "${args[@]}" --single --out "$run/single"
+(
+  flock 8
+  flock 9
+  for suite in multi single; do
+    for mode in gpu cpu; do
+      bin="$BAGEL_CPU_BINARY"
+      if [[ "$mode" == gpu ]]; then bin="$BAGEL_GPU_BINARY"; fi
+      (
+        cd "$run/$suite/watertz/$mode"
+        rc=0
+        /usr/bin/time -f 'wall_s=%e rss_kib=%M' -o time.txt \
+          taskset -c "$cpu_set" "$bin" input.json >output.log 2>&1 || rc=$?
+        echo "$rc" >exitcode
+      )
+    done
+  done
+) 8>.local/benchmarks/.ccbench.lock 9>"$BAGEL_WORK/.gpu$DEVICE.lock"
+python3 -B -m tools.gpu.bench.eom compare "${args[@]}" --out "$run/multi"
+python3 -B -m tools.gpu.bench.eom compare "${args[@]}" --single --multiroot "$run/multi" --out "$run/single"
+```
+
+基态 CC3 和 EOM-CC3 共用[三激发日志检查](../../tools/ccbench/__main__.py)。核对实际后端、非空三激发空间的工作区、反馈耗时、搜索与复核次数，以及整数试算是否选中。首轮整数反馈被拒绝并重算时，该步计入原生 FP64。
+
+检查 [EOM-CC3 输出](cc/EOM_CC3.md#输出)，分别报告执行、RHF 与基态收敛、逐根残差、实际后端、能量差、激发阶段和整程时间。单根再与多根首根比较。水用独立的显式三激发右本征方程另行核验，富烯仅做单卡诊断。独立求解器对照、剖析和原始计时留在 `.local/`。本轮没有覆盖整个单重态清单，结果未收录。对 `oversized` 非空的体系，当前 CC3 驱动拒绝运行。
+
+从 `EOM_CC3_INNER` 和 `EOM_ITER` 复核刷新次数、暂缓根数和模型步数。`EOM_CUDA` 区分基态缓存、整数分解和带频移的单精度响应。计时包含首轮试算。水的 CPU 与 GPU 能量、能隙及独立显式三激发对照通过。富烯用 `--cases fulvene`，对照同一构建的 `fast` 和 `fp64`。引入迭代预条件后，多根第二个激发能与更早版本的差异超过 $10^{-9}$ Eh，尽管两者都通过了各自的最终残差检查。求解收敛和版本间能量一致性分别判定。
+
+整理三激发工作区后的回归覆盖 CO₂、乙烯和水的基态 CC3 与 CCSD(T)。使用上面的 `small` 命令，将算例设为 `--cases co2 ethylene watertz`、后端设为 `--backend cpu fp64 accurate fast`，各跑一次。另按上文做 CO₂ 的 1 MiB 回退检查。水的 EOM-CC3 分别运行单根、四根，对照 CPU FP64 与单卡 `fp64`、`fast`，省略 `--cc3` 可检查 EOM-CCSD。富烯仅运行单卡 `fast` 双根。整理前后按相同输入和精度核对，单次计时不用于判断加速，未收录。
+
+固定振幅下运行[响应测试](../../tools/ccbench/cc3_sigma_check.cc)与[设备测试](../../tools/ccbench/cc3_cuda_check.cu)，构建命令见[基态 CC3](#基态-cc3)。CPU 测试检查最小响应工作区以及少一个双精度数时的拒绝。设备测试改变频率、方向和批宽，检查两级缓存、单精度范围、整数收缩和复核时绕过缓存。[求解器检查](../../tools/ccbench/eom_solver_check.cc)另测试非正交双根、缺少新方向时的频率更新、割线降秩、Olsen 约束奇异、暂缓与补算、简并轨道和受损的末次响应。编译与 EOM-CCSD 共用。
+
+用[能隙工具](../../tools/gpu/bench/eom_gap.py)比较标准单根与已有 SS-SR XMS-CASPT2 能量作业。`xms` 指向含 `plan.json` 的目录。该工具按能量选首根，统一用 27.211386245988 eV/Eh 换算，输出 EOM 减 XMS 的差值。多根比较还要核对对称性和主导组态。水中两种 XMS 的第二、三根相对于 EOM 次序互换。跨方法差值不适用同一方法的精度阈值。
+
+```bash
+python3 -B -m tools.gpu.bench.eom_gap --cc3 --gpu-precision "$profile" --cases watertz \
+  --eom "$run/single" --xms "$xms" --report "$run/gaps.json"
+```
+
 ## DF-RI-ADC(2)
 
 可用 `ENABLE_SMITH=0`。从仓库根目录使用[专用入口](../../tools/gpu/bench/adc.py)。完整驻留 RHF 需要 cuSOLVER 与 GEMMul8 构建。以下示例保留[标准物理输入](../../examples/gpu/PARAMETERS.md#df-ri-adc2)。先选定单个空闲设备，令 `DEVICE` 为物理序号。省略 `--cases` 时使用常规八例。每轮用新目录，CPU 与 GPU 可分开运行。`run` 可直接生成输入，也可检查并复用 `prepare` 生成的输入。仅测单卡时 `compare` 也传入 `--backend gpu`，此时精度为未配对。

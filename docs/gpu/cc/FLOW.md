@@ -2,6 +2,8 @@
 
 [输入集](../../../examples/gpu/ccsdt/suite.json) · [编译与复现](../DEVELOPMENT.md#基态-ccsdt) · [收敛与精度](../common/PRECISION.md)
 
+[基态 CC3](CC3.md)沿用这里的参考态、单双激发残差和 DIIS，每轮附加三激发反馈。比较两种方法时，对 CC3 取完整相关能，对 CCSD(T) 取 CCSD 相关能与 (T) 修正之和。
+
 求中性单重态激发能时，改用 [EOM-CCSD](EOM.md)。该方法在同一任务中先求基态 CCSD，再复用收敛振幅和兼容的 FP64 粒子梯图缓存。下文的文件映射仅用于独立基态方法。EOM 作业的两个阶段都仅用主存和显存。
 
 ## 接口和物理模型
@@ -18,7 +20,7 @@
 - HF 和相关部分共用同一辅助基。固定 DF 哈密顿量下使用全部相关轨道，没有局域电子对筛选。当前实现限于能量，未实现 UHF、ROHF、一般非正则轨道、周期体系、多卡、解析导数及全迭代 CCSDT。默认稠密实现的张量下标受 LP64 限制。另有[分块实现](#分块振幅与磁盘存储)使用 64 位全局下标，每次 BLAS 调用只处理局部矩阵。
 - CPU 使用 FP64。GPU 精度选项为 `fp64`、`accurate` 和 `fast`。全局 `molecule.gpu.enabled` 开启时，CC 默认继承设备、精度和显存比例。方法块可设 `gpu: false`，或在 CPU RHF 之后单独设 `gpu: true`。方法单独启用时默认 `device=0`、`precision=fast`、`memory_fraction=0.9`。全局作业各 GPU 阶段的精度必须一致。AO 至 MO 的三中心变换在主机完成。分块路径允许 GPU 参与四指标重建。
 
-[程序入口](../../../src/run_bagel.cc)在 CPU RHF 之前启动独立的 CUDA 初始化任务，在 CC 使用设备前取回句柄。对许多小体系可在顶层设置 `"cc_batch":true`，依次给出若干组 `molecule`、`hf` 和相关方法块（`ccsd`、`ccsd(t)` 或 `eom-ccsd`）。每组独立求解 RHF，切换分子时释放前一组几何与参考态。一个进程共用后端和设备，计一次启动开销。[复现命令](../DEVELOPMENT.md#基态-ccsdt)分别记录整批墙钟与各点的求解时间。
+[程序入口](../../../src/run_bagel.cc)在 CPU RHF 之前启动独立的 CUDA 初始化任务，在 CC 使用设备前取回句柄。对许多小体系可在顶层设置 `"cc_batch":true`，依次给出若干组 `molecule`、`hf` 和相关方法块（`ccsd`、`ccsd(t)`、`cc3`、`eom-ccsd` 或 [`eom-cc3`](EOM_CC3.md)）。每组独立求解 RHF，切换分子时释放前一组几何与参考态。一个进程共用后端和设备，计一次启动开销。[复现命令](../DEVELOPMENT.md#基态-ccsdt)分别记录整批墙钟与各点的求解时间。
 
 ## 生成器的输入与选择
 

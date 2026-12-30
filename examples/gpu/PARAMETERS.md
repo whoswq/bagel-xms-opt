@@ -12,6 +12,14 @@
 
 全部为中性闭壳层、球谐 AO、全电子。RHF 阈值 1e−11、最多 100 步。CCSD 能量变化和振幅更新二范数阈值分别为 1e−10 和 1e−8，最多 60 步，DIIS 深度 7。[生成输入与后端核验](../../docs/gpu/DEVELOPMENT.md#基态-ccsdt)使用专用入口，不改变下文多参考标准集。
 
+## 闭壳层基态 CC3
+
+使用[同一份基态 CC 清单](ccsdt/suite.json)和上面的常规八例。`python3 -m tools.ccbench --cc3` 把方法名设为 `cc3`，保留几何、主基、辅助基、全电子空间、CPU RHF、DIIS 和收敛参数。默认四个后端与 CCSD(T) 一致。[小体系配对复现](../../docs/gpu/DEVELOPMENT.md#基态-cc3)同时给出三激发反馈、求解器和整程时间。此方法只支持稠密存储。
+
+## EOM-CC3
+
+[单重态 EOM-CC3](../../docs/gpu/cc/EOM_CC3.md) 在下述 EOM-CCSD 的 `plan`、`prepare`、`compare` 命令中增加 `--cc3`，方法块为 `eom-cc3`。保持同一份分子、RHF、冻核、根数和迭代参数，基态改为迭代 CC3。默认两端均为 FP64，单卡搜索对照另用 `--gpu-precision fast`。[复现示例](../../docs/gpu/DEVELOPMENT.md#eom-cc3)采用水的单根和四根输入。只支持稠密存储。
+
 ## EOM-CCSD
 
 [单重态 EOM 基准](../../tools/gpu/bench/eom.py)读取下表常规八例的分子与 HF 块。去掉分子块的设备配置，使两端从相同 CPU RHF 开始。按 [suite.json](suite.json) 的 `frozen` 列冻结内层，默认求 `nstate - 1` 个单重激发态。用 `--single` 指定 `nroots=1` 时，只求最低单重激发态，并可与多根结果的第一根核对。计算使用全部其余占据轨道和全部虚轨道，不需要 AVAS、活性空间或 CSF 表。两种方法的同序号根不保证具有相同的态性质。

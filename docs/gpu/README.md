@@ -2,7 +2,9 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 计算闭壳层基态 CC3 | [三激发反馈与单卡实现](cc/CC3.md) · [与 CCSD(T) 同输入比较](DEVELOPMENT.md#基态-cc3) |
 | 计算闭壳层基态 CCSD 与 CCSD(T) | [方程生成、分块和三档精度](cc/FLOW.md) · [八例基线](BENCHMARK.md#基态-ccsdt-第一版) · [纯 CCSD、硝基苯与小体系批处理](DEVELOPMENT.md#基态-ccsdt) · [大体系存储](cc/FLOW.md#分块振幅与磁盘存储) |
+| 计算闭壳层单重态 EOM-CC3 | [频率相关响应与逐根复核](cc/EOM_CC3.md) · [水的单根与多根](DEVELOPMENT.md#eom-cc3) |
 | 计算闭壳层单重态 EOM-CCSD | [单根和多根、解析 Jacobian 与主存分工](cc/EOM.md) · [CPU 与单卡复现](DEVELOPMENT.md#eom-ccsd) |
 | 计算 DF-RI-ADC(2) 单重态垂直激发 | [折叠方程、GPU 交接和残差](adc/FLOW.md) · [从几何运行与独立核验](DEVELOPMENT.md#df-ri-adc2) |
 | 选择 HF、SA-CASSCF、XMS 的能量和导数任务 | [七条计算流程](IMPLEMENTATIONS.md#七条计算流程) · [三档回归](DEVELOPMENT.md#七条流程的回归) |

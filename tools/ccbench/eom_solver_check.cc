@@ -24,9 +24,117 @@ static bool repeated_root(bool defective) {
     eom::davidson(host,host,apply,{2,1,space,1.e-8},result,{1,2,2,eps},diag,
                   2,space,keep,V.data(),AV.data(),x.data(),r.data(),small.data());
   } catch (const std::runtime_error& error) {
-    return defective && std::string(error.what())=="EOM-CCSD linearly dependent Ritz vectors";
+    return defective && std::string(error.what())=="EOM linearly dependent Ritz vectors";
   }
   return !defective && result.omega.size()==2 && result.matvecs==4;
+}
+
+// Two nonorthogonal right eigenvectors in a complete SD subspace.
+// Eliminating a level at 4 adds the same rational term to both roots.
+static bool folded_roots(bool corrupt) {
+  using namespace bagel::cc;
+  eom::HostVectors host;
+  EomResult result;
+  const double eps[]={0.,1.,2.},diag[]={3.,3.};
+  const int n=2+pairs(2),space=6,keep=3;
+  eom::Vector V(n*space),AV(n*space),x(n*keep),r(n*keep),small(space*space),tmp(n);
+  V[0]=V[n+1]=1.;
+  int checks=0;
+  auto apply=[&](const double* in,double* out,eom::Pass) {
+    host.copy(out,in,n);
+    out[0]+=.1*in[1];
+    out[1]*=2.;
+  };
+  auto folded=[&](const double* in,double* out,double omega,eom::Evaluation mode) {
+    const bool verify=mode.verify;
+    apply(in,out,eom::Pass::search);
+    if (verify) ++checks;
+    for (int j=0;j<2;++j) out[j]+=.04/(omega-4.)*in[j];
+    if (corrupt && verify) out[0]+=.01;
+  };
+  try {
+    eom::davidson(host,host,apply,{2,60,space,1.e-11},result,{1,2,2,eps},diag,
+                  2,space,keep,V.data(),AV.data(),x.data(),r.data(),small.data(),false,folded,tmp.data());
+  } catch (const std::runtime_error& error) {
+    return corrupt && checks==2 && std::string(error.what())=="EOM-CC3 final Jacobian residual check failed";
+  }
+  for (int j=1;j<=2;++j) {
+    const double expected=.5*(j+4-std::sqrt((4-j)*(4-j)+.16));
+    if (!(std::abs(result.omega.at(j-1)-expected)<1.e-11)) return false;
+  }
+  return !corrupt && checks==2 && result.iterations>1;
+}
+
+// The diagonal inverse returns a vector parallel to the Ritz vector.
+// The Olsen denominator vanishes, but the raw residual spans the missing root.
+static bool singular_constraint() {
+  using namespace bagel::cc;
+  eom::HostVectors host;
+  EomResult result;
+  const double eps[]={0.,1.,3.},diag[]={1.,3.};
+  const int n=2+pairs(2),space=6,keep=3;
+  eom::Vector V(n*space),AV(n*space),x(n*keep),r(n*keep),small(space*space),tmp(n);
+  V[0]=V[1]=std::sqrt(.5);
+  int checks=0;
+  auto apply=[&](const double* in,double* out,eom::Pass) {
+    host.copy(out,in,n);
+    out[1]*=3.;
+  };
+  auto folded=[&](const double* in,double* out,double,eom::Evaluation mode) {
+    apply(in,out,eom::Pass::search);
+    if (mode.verify) ++checks;
+  };
+  eom::davidson(host,host,apply,{1,12,space,1.e-9},result,{1,2,2,eps},diag,
+                1,space,keep,V.data(),AV.data(),x.data(),r.data(),small.data(),false,folded,tmp.data());
+  return checks==1 && std::abs(result.omega.at(0)-1.)<1.e-12;
+}
+
+// The first root is exact from the first refresh. The second needs
+// two new directions. Both must receive a full image and a separate
+// verification at the end, even when a deferred root is unchanged.
+static bool settled_root() {
+  using namespace bagel::cc;
+  eom::HostVectors host;
+  EomResult result;
+  const double eps[]={0.,1.,2.},diag[]={1.,2.};
+  const int n=2+pairs(2),space=6,keep=3;
+  eom::Vector V(n*space),AV(n*space),x(n*keep),r(n*keep),small(space*space),tmp(n);
+  V[0]=V[n+1]=1.;
+  int calls[2]={},checks[2]={};
+  auto apply=[&](const double* in,double* out,eom::Pass) {
+    for (int i=0;i<n;++i) out[i]=(1.+i)*in[i];
+    out[1]+=.1*in[2];
+    out[2]+=.02*in[3];
+    out[3]+=.02*in[2];
+  };
+  auto folded=[&](const double* in,double* out,double omega,eom::Evaluation mode) {
+    const int j=omega>1.5;
+    if (mode.verify) ++checks[j];
+    else ++calls[j];
+    apply(in,out,eom::Pass::search);
+    out[2]+=.1*in[1];
+  };
+  eom::davidson(host,host,apply,{2,12,space,1.e-10},result,{1,2,2,eps},diag,
+                2,space,keep,V.data(),AV.data(),x.data(),r.data(),small.data(),false,folded,tmp.data());
+  return checks[0]==1 && checks[1]==1 && calls[0]>=2 && calls[0]<calls[1];
+}
+
+static bool projected_secants() {
+  using namespace bagel::cc::eom;
+  const Ritz y{{1.,2.},{0.,0.},{1.,0.,0.,0.,0., .6,.8,0.,0.,0.}};
+  const Vector old{.6,0.,.8,0., 0.,.8,0.,.6};
+  int used=0;
+  const auto d=secant_basis(y,5,old,4,1.e-9,used);
+  if (used!=1) return false;
+  for (int i=0;i<2;++i) for (int j=0;j<2;++j) {
+    if (std::abs(ddot_(5,d.data()+5*i,1,y.coeff.data()+5*j,1)-(i==j))>1.e-13 ||
+        std::abs(ddot_(4,d.data()+5*i,1,old.data()+4*j,1))>1.e-13) return false;
+  }
+  const auto plain=secant_basis(y,5,{},0,1.e-9,used);
+  // The previous block is either unchanged or deficient after projection.
+  const Vector deficient{.6,0.,.8,0., 0.,.6,.8,0.};
+  return secant_basis(y,5,y.coeff,5,1.e-9,used)==plain &&
+         secant_basis(y,5,deficient,4,1.e-9,used)==plain && used==1;
 }
 
 int main() {
@@ -106,6 +214,10 @@ int main() {
   auto complex=eom::project({0.,1.,-1.,0.},2,1);
   if (complex.imag.size()!=2 || !(complex.imag[0]>0 && complex.imag[1]<0)) return 1;
   if (!repeated_root(false) || !repeated_root(true)) return 1;
+  if (!folded_roots(false) || !folded_roots(true)) return 1;
+  if (!singular_constraint() || !projected_secants() || !settled_root()) return 1;
+  const double permuted[]={-1.,-5.,-2.,3.,1.},degenerate[]={-1.,-1.,-4.,2.,1.};
+  if (eom::triples_pole(3,2,permuted)!=7. || eom::triples_pole(3,2,degenerate)!=6.) return 1;
   std::cout<<"EOM_FCI_CHECK max_abs="<<worst<<std::endl;
   return !(worst<1.e-9);
 }

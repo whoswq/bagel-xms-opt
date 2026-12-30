@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from .__main__ import GPU_MODES, SUITE, batch_deck, compare, deck, diagnostics, main, parse, valid
+from .compare_cc3 import paired
 
 
 class Benchmark(unittest.TestCase):
@@ -48,6 +49,97 @@ CC_RESULT method=ccsd(t) backend=gpu triples=gpu precision=fp64 converged=1 iter
             batch = batch_deck(args, mode)
             self.assertTrue(batch['cc_batch'])
             self.assertEqual(batch['bagel'], deck('co2', mode, args)['bagel'] + deck('watertz', mode, args)['bagel'])
+
+    def test_cc3_feedback(self):
+        args = SimpleNamespace(**vars(self.args), cc3=True)
+        spec = deck('hf', 'fp64', args)
+        default = deck('hf', 'fp64', self.args)
+        default['bagel'][2]['title'] = 'cc3'
+        self.assertEqual(spec, default)
+        log = self.log.replace('ccsd(t)', 'cc3').replace('et=-0.01 total=-1.21', 'et=0 total=-1.2')
+        log = log.replace('ccsd_s=', 'cc3_s=').replace('triples_s=', 'feedback_s=')
+        log += 'CC3_ROUTE backend=gpu group=2 arithmetic=fp64 triples=120 workspace_bytes=1024\n'
+        log += 'CC3_SEARCH fp32_steps=0 verification=fp64\n'
+
+        def parsed(text):
+            row = dict(requested='fp64', timing={}, accuracy={})
+            parse(row, text, spec)
+            return row
+
+        self.assertTrue(valid(parsed(log)))
+        counted = log.replace('fp32_steps=0', 'fp32_steps=0 fp64_steps=11 rechecks=0')
+        self.assertTrue(valid(parsed(counted)))
+        for malformed in (counted.replace('fp64_steps=11', 'fp64_steps=10'),
+                          counted.replace('rechecks=0', 'rechecks=1')):
+            with self.assertRaises(ValueError):
+                parsed(malformed)
+        self.assertEqual(parsed(log)['timing'], dict(transform_s=.2, cc3_s=.4, feedback_s=.12))
+        for key, value in [('et=0', 'et=-0.01'), ('triples=120', 'triples=0'),
+                           ('fp32_steps=0', 'fp32_steps=2'), ('verification=fp64', 'verification=fp32'),
+                           ('feedback_s=0.12', 'feedback_s=0'), ('cc3_s=0.4', 'cc3_s=0.1'),
+                           ('workspace_bytes=1024', 'workspace_bytes=0'), ('triples=gpu', 'triples=cpu')]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                parsed(log.replace(key, value))
+        fallback = log.split('CC3_SEARCH')[0].replace('=gpu', '=cpu')
+        self.assertFalse(valid(parsed(fallback)))
+        with self.assertRaisesRegex(ValueError, 'CPU CC3'):
+            parsed(log.replace('=gpu', '=cpu'))
+        empty = log.split('CC3_ROUTE')[0].replace('o=5', 'o=1').replace('triples=gpu', 'triples=skipped')
+        self.assertTrue(valid(parsed(empty.replace('feedback_s=0.12', 'feedback_s=0'))))
+        spec = deck('hf', 'fast', args)
+        tensor = (log.replace('precision=fp64', 'precision=fast')
+                  .replace('group=2 arithmetic=fp64', 'group=1 arithmetic=int8_split')
+                  .replace('fp32_steps=0', 'fp32_steps=7 fp64_steps=1 reused_steps=2 tensor_steps=1'))
+        tensor += 'CC3_TENSOR selected=1\n'
+
+        def mixed(text):
+            row = dict(requested='fast', timing={}, accuracy={})
+            parse(row, text, spec)
+            return row
+
+        self.assertTrue(valid(mixed(tensor)))
+        for key, value in [('fp64_steps=1', 'fp64_steps=0'), ('reused_steps=2', 'reused_steps=3'),
+                           ('int8_split', 'fp64'), ('selected=1', 'selected=0')]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                mixed(tensor.replace(key, value))
+
+    def test_cc3_options(self):
+        for flag in ('--ccsd-only', '--tiled'):
+            with patch('sys.argv', ['ccbench', '--cc3', '--prepare', flag]), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                main()
+
+    def test_cc3_pairs(self):
+        with TemporaryDirectory() as tmp:
+            cc3, baseline = Path(tmp)/'cc3', Path(tmp)/'control'
+            for root in (cc3, baseline):
+                active = root == cc3
+                job = root/'fp64'/'hf-1'
+                job.mkdir(parents=True)
+                plan = dict(cases=['hf'], backend=['fp64'], repeat=1, cc3=active,
+                            ccsd_only=False, batch=False, tiled=False)
+                env = dict(platform='linux', affinity=[0], gpu='one', builds={})
+                row = self.result(self.log)
+                row.update(case='hf', sample=1, execution='completed', thread_settings={})
+                if active:
+                    row['method'] = 'cc3'
+                    row['energies'].update(total=-1.22, corr=-.22, et=0.)
+                row['timing']['wall_s'] = 2. if active else 1.
+                spec = deck('hf', 'fp64', SimpleNamespace(**vars(self.args), cc3=active))
+                (job/'input.json').write_text(json.dumps(spec))
+                (root/'plan.json').write_text(json.dumps(plan))
+                (root/'environment.json').write_text(json.dumps(env))
+                (root/'report.json').write_text(json.dumps(dict(runs=[row])))
+            pair = paired(cc3, baseline)['pairs'][0]
+            self.assertEqual(pair['wall_ratio'], 2.)
+            self.assertAlmostEqual(pair['cc3_minus_ccsd_t_eh'], -.01)
+            spec['bagel'][2]['thresh'] *= 10.
+            (job/'input.json').write_text(json.dumps(spec))
+            with self.assertRaisesRegex(ValueError, 'Different inputs'):
+                paired(cc3, baseline)
+            row['coverage'] = 'mismatch'
+            (baseline/'report.json').write_text(json.dumps(dict(runs=[row])))
+            with self.assertRaisesRegex(ValueError, 'Unusable'):
+                paired(cc3, baseline)
 
     def test_ccsd_only_prepare(self):
         with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):

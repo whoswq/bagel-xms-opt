@@ -1,6 +1,6 @@
 # 闭壳层单重态 EOM-EE-CCSD
 
-[基态 CCSD](FLOW.md) · [生成输入与核验](../DEVELOPMENT.md#eom-ccsd) · [基准参数](../../../examples/gpu/PARAMETERS.md#eom-ccsd)
+[基态 CCSD](FLOW.md) · [单重态 EOM-CC3](EOM_CC3.md) · [生成输入与核验](../DEVELOPMENT.md#eom-ccsd) · [基准参数](../../../examples/gpu/PARAMETERS.md#eom-ccsd)
 
 在同一几何构型上先收敛正则 DF-RHF 和基态 CCSD，再求中性单重激发态。以下方法块紧接标准的 `molecule` 和 `hf`。这里按水的基准冻结一个双占轨道，只求第一个单重激发态。
 
@@ -21,6 +21,8 @@
 | `eom_space` | 32 | 子空间列数上限，范围为 2 × (`nroots` + 1) 到 256，容量不足时可缩短至下界 |
 
 `CC_RESULT` 给出基态 CCSD 总能量和实际后端。每个 `EOM_ROOT` 给出从 1 开始的根序号、激发能 `omega`（Eh）及 `eV`、激发态总能量 `total`（Eh）和复核残差 `residual`（Eh）。只有全部目标根通过复核才打印各根记录，并在 `EOM_RESULT` 中标注 `converged=1`。其中 `matvecs` 含末次逐根复核，`eom_s` 含 EOM 工作区分配、初猜、中间量构造和迭代，基态计时单独扣除 EOM 阶段。
+
+通过复核后，`EOM_SINGLES` 给出归一化单双激发右矢中单激发分量的平方和、最大分量的绝对值和对应的轨道下标。占据与虚轨道分别在各自活性子空间从零编号。对照其他方法时先统一轨道顺序与冻核定义。这些量只辅助辨认电子态，不能给出跃迁强度。
 
 ## 从基态残差构造矩阵作用
 

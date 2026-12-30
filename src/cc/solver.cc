@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <src/cc/host.h>
+#include <src/cc/cc3_cpu.h>
 #include <src/cc/eom_ritz.h>
 #include <src/cc/eom_host.h>
 #include <src/util/cuda/resources.h>
@@ -48,7 +49,10 @@ namespace {
 void run_eom(const Layout& l,const Options& opt,const double* g,Solution& sol,
              const eom::Plan& p,double* mem,size_t arena,bool reuse) {
   Host host{l,g,p.plan,mem+arena-p.plan.words};
-  eom::solve(host,eom::HostVectors{},p,opt.eom,g,sol.t.data(),mem,sol.eom,reuse);
+  eom::solve(host,eom::HostVectors{},p,opt.eom,g,sol.t.data(),mem,sol.eom,reuse,
+    [&](const double* u,double omega,double* s,double* work,size_t words,eom::Evaluation) {
+      cc3::cpu_sigma(l,g,sol.t.data(),u,omega,s,work,words);
+    });
 }
 }
 
@@ -72,14 +76,20 @@ bool dense_eom_fits(const Layout& l,const Options& opt,size_t device_words,size_
 void solve_cpu(const Layout& l,const Options& opt,const double* g,Solution& sol) {
   const auto budget=opt.host_bytes/sizeof(double), base=l.count+l.n;
   const auto available=budget>base ? budget-base : 0;
-  const Workspace w(l,opt.history,available,opt.eom.roots!=0);
-  if (!w.plan.tile) throw gpu::CapacityError("Insufficient host memory for CCSD residuals and one virtual stripe");
-  const eom::Plan p(l,opt.eom,available);
+  const Workspace w=ground_workspace(l,opt,available,cc3::cpu_words);
+  if (!w.plan.tile) throw gpu::CapacityError(opt.cc3 ? "Insufficient host memory for CC3 residuals and triples" :
+      "Insufficient host memory for CCSD residuals and one virtual stripe");
+  const auto p=eom::response_plan(l,opt.eom,available,0,cc3::cpu_sigma_words);
   const bool reuse=p.shares_ladder(w.plan);
   const size_t arena=reuse ? max(w.words,p.words) : w.words;
   unique_ptr<double[]> mem(new double[arena]);
   Host host{l,g,w.plan,mem.get()+arena-w.plan.words};
-  iterate(host,opt,l,w,g,sol.t.data(),mem.get(),sol);
+  iterate(host,opt,l,w,g,sol.t.data(),mem.get(),sol,
+      [&](const double* t,double* r,double* work,size_t words,bool first) {
+        const auto start=chrono::steady_clock::now();
+        cc3::cpu_residual(l,g,t,r,work,words,first);
+        sol.feedback_seconds+=chrono::duration<double>(chrono::steady_clock::now()-start).count();
+      });
   if (reuse) {
     const auto start=chrono::steady_clock::now();
     run_eom(l,opt,g,sol,p,mem.get(),arena,true);
@@ -90,8 +100,9 @@ void solve_cpu(const Layout& l,const Options& opt,const double* g,Solution& sol)
 void solve_eom_cpu(const Layout& l,const Options& opt,const double* g,Solution& sol) {
   const auto start=chrono::steady_clock::now();
   const auto budget=opt.host_bytes/sizeof(double), base=l.count+l.n;
-  const eom::Plan p(l,opt.eom,budget>base ? budget-base : 0);
-  if (!p.words) throw gpu::CapacityError("Insufficient host memory for EOM-CCSD and one virtual stripe");
+  const auto p=eom::response_plan(l,opt.eom,budget>base ? budget-base : 0,0,cc3::cpu_sigma_words);
+  if (!p.words) throw gpu::CapacityError(opt.cc3 ? "Insufficient host memory for EOM-CC3 response" :
+                                       "Insufficient host memory for EOM-CCSD and one virtual stripe");
   unique_ptr<double[]> mem(new double[p.words]);
   run_eom(l,opt,g,sol,p,mem.get(),p.words,false);
   sol.eom.seconds=chrono::duration<double>(chrono::steady_clock::now()-start).count();
