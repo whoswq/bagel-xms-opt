@@ -18,6 +18,10 @@
 
 基态迭代参数取 [CC 清单](ccsdt/suite.json) 的 `cc` 段。两端均用 FP64，EOM 残差阈值为 1e−8 Eh，最多 80 轮，子空间上限 32 列。[运行前预检](../../docs/gpu/DEVELOPMENT.md#eom-ccsd)列出稠密块维数。输入可生成不代表当前实现或设备能容纳该任务。
 
+## DF-RI-ADC(2)
+
+[ADC 入口](../../tools/gpu/bench/adc.py)保留常规八例的几何、主基、辅助基、HF 输入和清单中的 `frozen`。采用全虚空间并关联其余占据轨道。基态为 MP2，单重激发根数同 EOM，默认 `nstate - 1`，`--single` 只求第一根。ADC 完整残差阈值为 1e−8 Eh，最多 80 轮，子空间上限 32 列。CPU 走 DF-RHF 与 ADC 双精度，单卡从几何开始使用驻留 RHF。基准精度选项为 `fp64` 和 `fast`，两者均用双精度重算终态残差。[复现和比较](../../docs/gpu/DEVELOPMENT.md#df-ri-adc2)单列独立自旋轨道矩阵核验。
+
 ## 体系
 
 常规集合为以下前八项。最后两项仅在明确点名单例时单独运行，均可经同一 GPU 程序请求 CASSCF 或 XMS-CASPT2 能量。`dz14` 另支持[完整 XMS 联合任务的容量验证](../../docs/gpu/DEVELOPMENT.md#最小任务和标准集)。均为闭壳层 RHF 和等权单重态平均，`nspin=0`。SA𝑛 中每个态的权重为 1/𝑛。辅助基组一律为同名轨道基组加 `-jkfit`。AO 采用球谐函数。下表双占数为 CASSCF 非活性轨道数，冻核数为后续冻结原子内层时从双占空间中扣除的轨道数。单独 CASSCF 不扣除该列。

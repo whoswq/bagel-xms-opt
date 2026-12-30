@@ -71,10 +71,20 @@ def gpu_samples(folder, device):
                 sampler.wait()
 
 
-def launch(cmd, folder, env):
+@contextmanager
+def device_lock(path):
+    """Leave lock contention outside the timed process. CPU jobs pass None."""
+    with (path.open('a') if path else nullcontext()) as stream:
+        if stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
+def launch(cmd, folder, env, *, monitor=nullcontext):
+    """Run an optional per-process monitor inside the same timing and sampling path."""
     device = env['CUDA_VISIBLE_DEVICES']
     with gpu_samples(folder, device if cmd[0] != 'bash' else '') as trace:
-        result, pid = measure(cmd, folder, env)
+        result, pid = measure(cmd, folder, env, monitor=monitor)
     if trace:
         samples = []
         for line in trace.read_text(errors='replace').splitlines():
@@ -85,13 +95,14 @@ def launch(cmd, folder, env):
     return result
 
 
-def measure(cmd, folder, env):
+def measure(cmd, folder, env, *, monitor=nullcontext):
     with (folder/'run.log').open('xb') as log:
         start = time.perf_counter()
-        proc = subprocess.Popen(cmd, cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT)
-        _, status, usage = os.wait4(proc.pid, 0)
-        wall = time.perf_counter() - start
-        proc.returncode = os.waitstatus_to_exitcode(status)
+        with subprocess.Popen(cmd, cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT) as proc:
+            with monitor(proc.pid):
+                _, status, usage = os.wait4(proc.pid, 0)
+                wall = time.perf_counter() - start
+                proc.returncode = os.waitstatus_to_exitcode(status)
     return dict(code=proc.returncode, wall_s=wall, peak_rss_kib=usage.ru_maxrss,
                 log_bytes=(folder/'run.log').stat().st_size), proc.pid
 
@@ -139,9 +150,7 @@ def run(args, root):
         write(folder/'metadata.json', meta)
         print(folder, flush=True)
         try:
-            with (lock.open('a') if gpu else nullcontext()) as stream:
-                if stream:
-                    fcntl.flock(stream, fcntl.LOCK_EX)
+            with device_lock(lock if gpu else None):
                 if meta['files'] != system['builds'][str(exe)]['files']:
                     raise ValueError('Executable changed before launch')
                 result = launch(cmd, folder, env)

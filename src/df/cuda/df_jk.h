@@ -70,6 +70,9 @@ class DFBackend {
   virtual size_t scf_headroom() const = 0;
   virtual size_t scf_host_budget() const = 0;
   virtual void reserve_scf_host(size_t bytes) = 0;
+  // Retain only the raw AO triangle and its metric, with headroom for
+  // the next method. Ownership is transferred through release_cas().
+  virtual bool retain_raw(size_t workspace_bytes) = 0;
   virtual bool retain_for_cas(int closed, int active) = 0;
   virtual CasDFLease release_cas() = 0;
   // Invalidate the exchange encoding without recomputing the whitener.

@@ -20,6 +20,7 @@ struct RHFOptions {
   bool verify = false;
   bool resident_scf = false;
   bool keep_host_ao = false;
+  bool retain_adc_df = false;
   int cas_closed = 0, cas_active = 0, guess_electrons = 0;
   MetricInverse metric_inverse = MetricInverse::CPU;
 };

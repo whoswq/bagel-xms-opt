@@ -8,6 +8,10 @@
 
 [闭壳层 DF-EOM-EE-CCSD](cc/EOM.md)支持正则 RHF 后的单重态垂直激发能及激发态总能。单进程 CPU 与单卡共用解析 Jacobian 和非厄米 Davidson 求解器。支持单根和多根、稠密和分块积分、显存与主存分工。稠密存储超出预算时自动尝试分块。主机按无序轨道对存储 oovv 积分和 DIIS 历史，分块计算直接读压缩向量，复用 Jacobian 与投影工作区。单卡的两种混合精度档可用于搜索。末次用原始 FP64 算子复核。EOM 作业不使用磁盘卸载。未实现开壳层、其他自旋、IP、EA、SF、跃迁性质及导数。[回归输入](DEVELOPMENT.md#eom-ccsd)复用常规八例的分子与 RHF 条件。
 
+## DF-RI-ADC(2)
+
+[单重态 EE-ADC(2)](adc/FLOW.md)支持单进程、实正则 DF-RHF 参考、全电子或冻核的垂直激发能。返回 MP2 基态能、每根激发能、对应总能、单激发权重与完整残差。CPU 使用 FP64。单卡支持原生 FP64 和混合精度搜索，GPU 执行三中心变换、二阶中间量及折叠矩阵作用，主机负责 Davidson 投影。仅求最低双激发极点以下、有单激发投影的根。未实现开壳层、三重态、ADC(2)-x、IP、EA、跃迁性质及导数。[基准](DEVELOPMENT.md#df-ri-adc2)使用常规八例的分子、HF 与冻核条件。
+
 ## 七条计算流程
 
 从仓库根目录运行 `python3 -m tools.gpu.bench prepare --backend gpu --cases fulvene --method casscf --tasks energy gradient` 生成输入。换成 `run` 会实际计算。常规多参考任务需要匹配的 CSF 表，XMS 需要启用 SMITH。能量计算在容量受限时可使用[无全表的压缩 GUGA](casscf/CI.md#压缩-guga-与容量拒绝)。三档由 `--precision` 选择，默认 `fast`，另有 `accurate` 和原生双精度 `fp64`。常规八例以 RHF 开始，[Li₃ 双重态](DEVELOPMENT.md#li3-双重态基准)以 ROHF 开始。两种自旋共用 AVAS、二阶 SA-CASSCF、SS-SR XMS-CASPT2 及解析响应。

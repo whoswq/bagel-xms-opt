@@ -186,6 +186,12 @@ class CudaDF final : public DFBackend {
     return budget_bytes() - std::min(budget_bytes(), reserve);
   }
   bool retain_for_cas(int closed, int active) override {
+    return retain_df(cas_df_min_bytes(q,n,closed,active),true);
+  }
+  bool retain_raw(size_t workspace_bytes) override {
+    return !left_only && retain_df(workspace_bytes,false);
+  }
+  bool retain_df(size_t need, bool allow_planes) {
 #ifdef BAGEL_GEMMUL8
     if ((left_only && !pipe.weights.p) || !has_raw_triangle()) return false;
     size_t free, total;
@@ -200,13 +206,12 @@ class CudaDF final : public DFBackend {
     const size_t planes = (pairs+1)*q*sizeof(double) + n2*sizeof(int);
     const size_t limit = traffic.live + MemoryBudget{free,total}.remaining(1.,traffic.live,budget_bytes());
     if (traffic.live>budget_bytes()) return false;
-    const size_t need = cas_df_min_bytes(q,n,closed,active);
     if (limit <= keep || need > limit - keep) return false;
     // The compressed RHF planes are optional. When both representations
     // cannot coexist with the CAS workspace, retain just the triangle and
     // its metric. ResidentCasDF whitens once and reuses the raw triangle
     // at every macro iteration without staging it through host memory.
-    retain_planes = !left_only && planes <= limit - keep - need;
+    retain_planes = allow_planes && !left_only && planes <= limit - keep - need;
     retain = true;
     pipe.retain = true;
     return true;

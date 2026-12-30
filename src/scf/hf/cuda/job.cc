@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include <src/cc/method.h>
+#include <src/util/posthf.h>
 #include <bagel_config.h>
 #include <src/scf/hf/cuda/job.h>
 #include <src/df/coulomb_metric.h>
@@ -46,7 +46,7 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     throw runtime_error("CUDA open-shell HF requires an atomic guess and UHF must be standalone");
 
   shared_ptr<const PTree> guess, cas;
-  bool adjacent=false;
+  bool adjacent=false, adc=false;
   for (++it; it != blocks.end(); ++it) {
     auto block = *it;
     const auto title = to_lower(block->get<string>("title", ""));
@@ -62,9 +62,18 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
     }
     if (!guess && !cas && title == "active_guess") guess = block;
     else if (!cas && title == "casscf") cas = block;
-    else if (!guess && !cas && !open_shell && cc::is_method(title) &&
+    else if (!guess && !cas && !open_shell && posthf::needs_rhf(title) &&
              std::next(it) == blocks.end()) {
-      host = HostDF::Immediate;  // CC transforms the whitened AO factors on the host.
+      // ADC uses the same canonical metric and raw factors as RHF.
+      // Explicit left whitening requires a separate host representation.
+      adc=posthf::is_adc(title) && to_lower(option(opt,"whitening",string("auto")))=="auto";
+      host = adc && option(opt,"pipeline",false) ? HostDF::Overlap : HostDF::Immediate;
+      if (host==HostDF::Overlap && option(*block,"gpu",true) && option(*block,"reuse_df",true) &&
+          option(*block,"device",0)==option(opt,"device",0) && !option(*block,"device_mib",0) &&
+          option(*block,"memory_fraction",.95)>=option(opt,"memory_fraction",.8)) {
+        // A smaller consumer budget may force a fresh, tiled AO upload.
+        retain_adc_df = true;
+      }
     }
     else if (cas && title == "nevpt2") {
       keep_host_ao |= !adjacent || !casopt::accepts_packed(*block);
@@ -124,7 +133,12 @@ gpu::RHFOptions::RHFOptions(const PTree& blocks, const PTree& opt) {
   }
   // The resident solver owns the precision transition and DIIS history.
   // Host-controlled and verification paths keep native arithmetic.
-  if (resident_scf) {
+  if (adc && resident_scf) {
+    // A mixed SCF can shift the absolute MP2 energy even when the
+    // excitation gaps agree. Keep the entire reference in FP64.
+    cfg.setup_moduli = cfg.iteration_moduli = 0;
+    cout << "  CUDA_ADC_REFERENCE precision=fp64" << endl;
+  } else if (resident_scf) {
     cfg.setup_moduli = precision.setup;
     cfg.iteration_moduli = precision.iteration;
   }

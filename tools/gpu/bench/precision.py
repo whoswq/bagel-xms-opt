@@ -6,9 +6,9 @@ def _counts(row, *keys):
     return all(isinstance(row.get(k), int) and row[k] >= 0 for k in keys)
 
 
-def precision_errors(scope, precision, method):
+def precision_errors(scope, precision, method, *, native_reference=False):
     """Audit the current profiles. Native products are legal in every profile."""
-    iteration = {'fast': 14, 'accurate': 18, 'fp64': 0}[precision]
+    iteration = 0 if native_reference else {'fast': 14, 'accurate': 18, 'fp64': 0}[precision]
     setup = 20 if iteration else 0
     options = scope.get('CUDA_CAS_OPTIONS', [])
     if ([r.get('precision') for r in scope.get('GPU_REQUEST', [])] != [precision] or
@@ -23,7 +23,7 @@ def precision_errors(scope, precision, method):
     yield from _pt2(scope, setup, iteration, method)
     yield from _products(scope, setup, iteration)
     if not iteration:
-        yield from _native(scope)
+        yield from _native(scope, precision)
 
 
 def _hf(scope, iteration):
@@ -267,11 +267,11 @@ def _used(scope, indicators):
     return any(r.get(k) for tag, keys in indicators.items() for r in scope.get(tag, []) for k in keys)
 
 
-def _native(scope):
+def _native(scope, requested='fp64'):
     if (scope.get('rhf_ozaki_moduli') or scope.get('cas_precision', 'FP64') != 'FP64' or
             any(scope.get(k) for k in (*_OZAKI_CAS, 'CUDA_CAS_PHASE', 'CUDA_CAS_USAGE')) or
-            any(r.get('precision') != 'fp64' for tag in ('GPU_REQUEST', 'CUDA_CAS_OPTIONS')
-                for r in scope.get(tag, [])) or
+            any(r.get('precision') != requested for r in scope.get('GPU_REQUEST', [])) or
+            any(r.get('precision') != 'fp64' for r in scope.get('CUDA_CAS_OPTIONS', [])) or
             any(r.get('method') == 'ozaki2' for r in scope.get('CUDA_SCF_WHITEN', [])) or
             any(r.get('backend') == 'ozaki' for tag in _MIXED for r in scope.get(tag, [])) or
             _used(scope, _FP32) or _used(scope, _MIXED)):

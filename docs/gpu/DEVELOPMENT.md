@@ -85,6 +85,47 @@ g++ -std=c++17 -O3 -I. -I"$cuda_build" tools/ccbench/wide_check.cc \
 )
 ```
 
+## DF-RI-ADC(2)
+
+可用 `ENABLE_SMITH=0`。从仓库根目录使用[专用入口](../../tools/gpu/bench/adc.py)。完整驻留 RHF 需要 cuSOLVER 与 GEMMul8 构建。以下示例保留[标准物理输入](../../examples/gpu/PARAMETERS.md#df-ri-adc2)。先选定单个空闲设备，令 `DEVICE` 为物理序号。省略 `--cases` 时使用常规八例。每轮用新目录，CPU 与 GPU 可分开运行。`run` 可直接生成输入，也可检查并复用 `prepare` 生成的输入。仅测单卡时 `compare` 也传入 `--backend gpu`，此时精度为未配对。
+
+```bash
+out=.local/experiments/adc-pair
+cases=(watertz fulvene ox oxirane)
+python3 -B -m tools.gpu.bench.adc prepare --out "$out" --precision fast --cases "${cases[@]}"
+systemd-run --user --scope -p MemoryMax=55500000000 -p MemorySwapMax=0 \
+  python3 -B -m tools.gpu.bench.adc run --out "$out" --device "$DEVICE" --threads 4 \
+  --precision fast --cases "${cases[@]}"
+python3 -B -m tools.gpu.bench.adc compare --out "$out" --precision fast --cases "${cases[@]}"
+```
+
+在支持用户控制组的机器上，示例对整个作业设置 55.5 GB 主存硬上限。程序的 `memory_mb` 只限制 ADC 额外工作区。[公共运行器](../../tools/gpu/bench/run.py)在取得设备锁后独立计墙钟，ADC 另监测主进程 RSS，达到 58 GB 时终止作业。`exit.json` 记录主进程峰值 RSS、GPU 进程显存采样和绑核。显存采样可能漏过瞬时峰值。检查 `summary.json` 中 RHF 与 ADC 的实际后端、两个收敛条件、每根真残差、`ADC_PLAN` 与 `ADC_CUDA`。在 `report.json` 分别比较 RHF、相关能、MP2、逐根总能、激发能与所有态间能隙。只在同机同核、两端收敛、后端相符且能量达标时报告墙钟比。新结果均为未收录。
+
+用另一个目录做小体系显式核验。在 `watertz` 的 ADC 块中加入 `"dump_df": "dump.bin"`，在输入目录调用对应的 BAGEL 程序并将输出存为 `run.log`。以下命令在仓库根目录使用 NumPy 和 SciPy 求解[自旋轨道矩阵](../../tools/gpu/bench/check_adc.py)，`dir` 指向该诊断目录。维数和根数取自同次计算的 `ADC_DIM` 和 `ADC_RESULT`。单独读取因子文件时需显式给出 `--o`、`--v`、`--q` 和 `--nroots`。诊断不计入整程性能。
+
+```bash
+python3 -B -m tools.gpu.bench.check_adc "$dir/dump.bin" --log "$dir/run.log"
+python3 -B -m unittest tools.gpu.bench.tests.test_adc tools.gpu.bench.tests.test_check_adc
+```
+
+另用[固定向量检查](../../tools/gpu/check_adc.cc)验证完整与分块作用、压缩存储、主机暂存、算子对称性、双激发范数与频率导数的关系、简并根和失败退出。双列测试覆盖缓存和临时空间的调度边界、同能初猜、尾列、第二列非法范数和原生复核。使用已配置的构建目录和 LP64 BLAS、LAPACK。
+
+```bash
+c++ -std=c++17 -O2 -fopenmp -I. -I"$BUILD_DIR" tools/gpu/check_adc.cc src/adc/davidson.cc \
+  -llapack -lblas -o "$out/check_adc"
+"$out/check_adc"
+```
+
+[CUDA 固定向量检查](../../tools/gpu/check_adc_cuda.cu)覆盖整块、分块及尾块的交换和范数、复用前后的压缩回投以及带跨距的四种 GEMM 转置组合。令 `GEMMUL8_ROOT` 指向构建采用的安装目录，按本机构建选择主机编译器和归档路径。检查 `ADC_ACCEL` 的 `int8_calls`，若为零则只验证了原生回退。该检查不计入整程性能。
+
+```bash
+nvcc -std=c++20 -O3 -I. -DBAGEL_GEMMUL8 -I"$GEMMUL8_ROOT/include" -arch=native -ccbin=g++-12 \
+  tools/gpu/check_adc_cuda.cu "$GEMMUL8_ROOT/lib/libgemmul8.a" -lcublasLt -lcublas -o "$out/check_adc_cuda"
+CUDA_VISIBLE_DEVICES="$DEVICE" "$out/check_adc_cuda"
+```
+
+检查 `ADC_T_TEST` 的单列两个右端、双列四个右端及两种面板方向，核对 `ADC_PAIR_TEST` 两个不同能量下的回投与范数。这里的 FP32 搜索向量误差只用于诊断。整程仍要求每根原生 FP64 残差通过。比较[同轮双右端](adc/FLOW.md#同轮双右端)时使用各版本相同的多根输入，分开记录 `block_pairs`、`t_pairs`、`df_pairs`、`dense_pairs`、总作用次数和墙钟。`--single` 用于首根一致性检查，不能替代多根单列基线。
+
 ## EOM-CCSD
 
 从仓库根目录调用 [EOM 专用入口](../../tools/gpu/bench/eom.py)。`plan` 和 `prepare` 默认使用[常规八例](../../examples/gpu/PARAMETERS.md#eom-ccsd)。预检中的 `oversized` 列出超过 LP64 的块，空列表只表示维度符合要求，仍须核算主存和显存。超出稠密索引限制的 `ovvv` 通过 DF 分块生成。整个 EOM 作业要求主存和显存容纳工作集，不启用磁盘卸载。下面依次运行四例的多根和单根回归，保留退出码、进程墙钟和峰值 RSS。两个二进制路径沿用[构建](#构建)设置。示例在 Bash 中执行。先确认设备空闲，按设备编号和物理核心拓扑设置 `card` 和 `cpu_set`。

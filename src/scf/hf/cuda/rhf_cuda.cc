@@ -70,6 +70,7 @@ class CudaFock final : public RHFBackend, public OpenHFBackend {
   unique_ptr<ResidentSCF> resident_;
   unique_ptr<DeferredDF> deferred_;
   shared_ptr<Matrix> cas_metric_;
+  bool adc_handoff_ = false;
   bool verify_, pipeline_, verify_spin_;
   size_t jk_calls_ = 0;
   vector<double> work_;
@@ -100,7 +101,8 @@ class CudaFock final : public RHFBackend, public OpenHFBackend {
     auto host = deferred_ ? deferred_->finish(bool(cas_metric_)) : nullptr;
     if (cas_metric_) {
       DeferredDF::publish(*geometry_, make_shared<ResidentDF>(backend_->release_cas(), std::move(cas_metric_), host));
-      cout << "  CUDA_CAS_HANDOFF host_ao=" << bool(host) << " device=1" << endl;
+      cout << (adc_handoff_ ? "  CUDA_ADC_HANDOFF" : "  CUDA_CAS_HANDOFF")
+           << " host_ao=" << bool(host) << " device=1" << endl;
     }
   }
 };
@@ -162,7 +164,16 @@ CudaFock::CudaFock(shared_ptr<const Geometry> geom, const RHFOptions& options, i
   // Delay host allocation until both the raw and whitened storage plans
   // are known. An otherwise unnecessary task queue can be very large.
   auto can_reuse = [&] {
-    if (!overlap_df || options.cas_active <= 0) return false;
+    if (!overlap_df) return false;
+    if (options.retain_adc_df) {
+      // Use the unreduced AO rank as an upper bound on all MO dimensions.
+      // MO factors and one row of each half-transform suffice. The ADC
+      // driver rechecks free memory and chooses the actual row count.
+      const size_t bytes=sizeof(double)*(n*n*q+2*n*q+n*n)+(size_t(8)<<20);
+      adc_handoff_=backend_->retain_raw(bytes);
+      return adc_handoff_;
+    }
+    if (options.cas_active <= 0) return false;
     int closed = options.cas_closed;
     if (options.guess_electrons > 0) {
       // occupied is the alpha count. All ROHF singly occupied orbitals
